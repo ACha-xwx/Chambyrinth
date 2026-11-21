@@ -1,6 +1,6 @@
-# 折光工坊 Demo
+# Chambyrinth
 
-Java 25、FXGL 25 与 JavaFX 25.0.1 制作的俯视角像素肉鸽游戏 Demo。
+折光工坊的俯视角像素肉鸽游戏 Demo，使用 Java 25、FXGL 25 与 JavaFX 25.0.1 制作。
 
 ## 启动
 
