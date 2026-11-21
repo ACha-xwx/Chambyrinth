@@ -1,0 +1,150 @@
+package cn.zheguang.demo;
+
+enum WeaponMod {
+    SPLITTER(Theme.PRISM, Slot.TRAJECTORY, Quality.RARE, "分光片", "每枚主弹分成三束，伤害按 50%、25%、25% 分配", Weapon.PISTOL_AND_SHOTGUN),
+    FOCUS(Theme.PRISM, Slot.TRAJECTORY, Quality.COMMON, "收束管", "霰弹枪射程 +25%，散布 −25%", Weapon.SHOTGUN),
+    PRISM_MATRIX(Theme.PRISM, Slot.TRAJECTORY, Quality.TOP, "光棱矩阵", "每枚主弹分成三束，每束造成 70% 伤害，与分光片不叠加", Weapon.PISTOL_AND_SHOTGUN),
+    TWIN_LENS(Theme.PRISM, Slot.TRAJECTORY, Quality.RARE, "双子透镜", "每次开火额外发射一枚平行副弹，造成 60% 伤害，耗能 +40%", Weapon.PISTOL_AND_SHOTGUN),
+    LONG_BARREL(Theme.PRISM, Slot.TRAJECTORY, Quality.COMMON, "长焦膛", "射程 +30%，弹速 −10%", Weapon.PISTOL_AND_SHOTGUN),
+    SHRAPNEL(Theme.PRISM, Slot.IMPACT, Quality.COMMON, "破片芯", "首个有效命中溅射，2 格内最多 2 名无遮挡敌人各受 15% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    FUSE(Theme.PRISM, Slot.IMPACT, Quality.COMMON, "近爆引信", "首次命中 3 格内目标时追加 20% 基值伤害", Weapon.PISTOL_AND_SHOTGUN),
+    PRISM_RESONANCE(Theme.PRISM, Slot.IMPACT, Quality.RARE, "棱镜共鸣", "0.5 秒内至少两枚分光束命中同一目标时追加 20% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    REFRACT(Theme.PRISM, Slot.IMPACT, Quality.COMMON, "跳射折射", "首击向两侧各发出一枚 15% 基值折射束，飞行 2 格", Weapon.PISTOL_AND_SHOTGUN),
+    SCATTER_COMBO(Theme.PRISM, Slot.IMPACT, Quality.COMMON, "连击棱纹", "同次霰弹开火命中同一目标时，从第二枚弹丸起各追加 10% 基值", Weapon.SHOTGUN),
+    POWER(Theme.PRISM, Slot.ACTION, Quality.COMMON, "强装药", "武器开火伤害 +15%", Weapon.PISTOL_AND_SHOTGUN),
+    LIGHT(Theme.PRISM, Slot.ACTION, Quality.RARE, "轻量枪机", "射速 +15%", Weapon.PISTOL_AND_SHOTGUN),
+    CONSTANT(Theme.PRISM, Slot.ACTION, Quality.TOP, "恒压枪机", "开火伤害 +20%，射速 +10%", Weapon.PISTOL_AND_SHOTGUN),
+    OVERLOAD(Theme.PRISM, Slot.ACTION, Quality.RARE, "过载装药", "开火伤害 +25%，每次开火耗能 +15%", Weapon.PISTOL_AND_SHOTGUN),
+    CHARGE(Theme.PRISM, Slot.ACTION, Quality.COMMON, "蓄压枪机", "按住开火蓄力最多 0.8 秒，伤害最高 +50%", Weapon.PISTOL_AND_SHOTGUN),
+    EQUALIZE(Theme.PRISM, Slot.ACTION, Quality.FLAWED, "均压枪机", "开火伤害 +25%，每次开火耗能 +25%", Weapon.PISTOL_AND_SHOTGUN),
+
+    RICOCHET(Theme.MIRROR, Slot.TRAJECTORY, Quality.RARE, "折返镜", "每枚主弹首次撞实墙反弹，反弹后伤害 ×0.70", Weapon.PISTOL_AND_SHOTGUN),
+    HEAVY(Theme.MIRROR, Slot.TRAJECTORY, Quality.COMMON, "重弹套筒", "子弹碰撞直径 +35%，速度 −25%", Weapon.PISTOL_AND_SHOTGUN),
+    DOUBLE_BOUNCE(Theme.MIRROR, Slot.TRAJECTORY, Quality.RARE, "复返镜组", "每枚主弹可反弹两次，每次反弹后伤害 ×0.60", Weapon.PISTOL_AND_SHOTGUN),
+    MIRROR_BULLET(Theme.MIRROR, Slot.TRAJECTORY, Quality.RARE, "镜像弹", "主弹首次撞墙时，从开火点发出一枚 35% 伤害镜像弹", Weapon.PISTOL_AND_SHOTGUN),
+    LEAD_CORE(Theme.MIRROR, Slot.TRAJECTORY, Quality.COMMON, "铅芯重弹", "子弹碰撞直径 +20%，击退 +30%，速度 −10%", Weapon.PISTOL_AND_SHOTGUN),
+    PRECISION(Theme.MIRROR, Slot.IMPACT, Quality.COMMON, "精准镜组", "手枪首次命中距离超过基础射程 60% 的目标时追加 15% 基值", Weapon.PISTOL),
+    WALL_CATALYST(Theme.MIRROR, Slot.IMPACT, Quality.COMMON, "裂墙触媒", "反弹弹首次命中后追加 25% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    PERFECT_REFLECT(Theme.MIRROR, Slot.IMPACT, Quality.TOP, "完美反射", "反弹弹不再衰减，首次命中追加 30% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    MIRROR_HIT(Theme.MIRROR, Slot.IMPACT, Quality.RARE, "镜像命中", "反弹弹命中时，1.5 格内其他无遮挡敌人各受 15% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    BACKSTAB(Theme.MIRROR, Slot.IMPACT, Quality.COMMON, "背袭镜纹", "命中背向玩家的目标时追加 15% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    INTERLOCK(Theme.MIRROR, Slot.ACTION, Quality.COMMON, "护盾联锁", "护盾全满时开火伤害 +15%", Weapon.PISTOL_AND_SHOTGUN),
+    MOBILE(Theme.MIRROR, Slot.ACTION, Quality.COMMON, "机动扳机", "持续走位时射速 +15%，冲刺不计走位", Weapon.PISTOL_AND_SHOTGUN),
+    SHIELD_RESONANCE(Theme.MIRROR, Slot.ACTION, Quality.TOP, "护盾共鸣", "护盾全满时开火伤害 +30%", Weapon.PISTOL_AND_SHOTGUN),
+    DASH_RELOAD(Theme.MIRROR, Slot.ACTION, Quality.RARE, "冲刺装填", "冲刺结束后 1 秒内射速 +25%", Weapon.PISTOL_AND_SHOTGUN),
+    LIGHT_MIRROR(Theme.MIRROR, Slot.ACTION, Quality.COMMON, "轻镜枪机", "射速 +10%，子弹碰撞直径 +10%", Weapon.PISTOL_AND_SHOTGUN),
+    RECOIL(Theme.MIRROR, Slot.ACTION, Quality.FLAWED, "高后座枪机", "开火伤害 +20%，每次开火向后推移 0.25 格", Weapon.PISTOL_AND_SHOTGUN),
+
+    PIERCE(Theme.ARC, Slot.TRAJECTORY, Quality.RARE, "穿透芯", "每枚主弹首次命中后继续飞行，第二个不同目标受 35% 原伤害", Weapon.PISTOL_AND_SHOTGUN),
+    SEEK(Theme.ARC, Slot.TRAJECTORY, Quality.COMMON, "牵引弹", "出膛时向前方最近可见目标偏转最多 10°", Weapon.PISTOL_AND_SHOTGUN),
+    SUPER_PIERCE(Theme.ARC, Slot.TRAJECTORY, Quality.TOP, "超导穿芯", "每枚主弹最多命中三个不同目标，后续目标各受 50% 原伤害", Weapon.PISTOL_AND_SHOTGUN),
+    FOLLOWER(Theme.ARC, Slot.TRAJECTORY, Quality.RARE, "从属弹", "主弹出膛 0.4 秒后沿相同路径跟随一枚 30% 伤害弹", Weapon.PISTOL_AND_SHOTGUN),
+    ION_TRAIL(Theme.ARC, Slot.TRAJECTORY, Quality.COMMON, "电离尾迹", "主弹路径留下 0.5 秒电离轨迹，每弹每目标造成 10% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    VOLTAGE_SPLIT(Theme.ARC, Slot.TRAJECTORY, Quality.COMMON, "分压弹头", "主弹伤害 −10%，碰撞直径 +30%", Weapon.PISTOL_AND_SHOTGUN),
+    COIL(Theme.ARC, Slot.IMPACT, Quality.RARE, "电弧线圈", "首击传导到 3 格内最近的无遮挡目标，追加 25% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    THIRD(Theme.ARC, Slot.IMPACT, Quality.COMMON, "三拍点火", "每第三次耗能射击的首个命中追加 25% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    ARC_BURST(Theme.ARC, Slot.IMPACT, Quality.TOP, "过载放电", "首击向 3 格内最多 3 名无遮挡敌人各追加 20% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    DOUBLE_CHAIN(Theme.ARC, Slot.IMPACT, Quality.RARE, "双链电容", "首击连锁两次，分别追加 15%、10% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    SHOCK_MARK(Theme.ARC, Slot.IMPACT, Quality.COMMON, "感电标记", "首次命中使目标感电 2 秒，期间开火伤害 +10%", Weapon.PISTOL_AND_SHOTGUN),
+    ECONOMY(Theme.ARC, Slot.ACTION, Quality.RARE, "节能阀", "每次开火能耗 −25%", Weapon.PISTOL_AND_SHOTGUN),
+    LOW_ENERGY(Theme.ARC, Slot.ACTION, Quality.COMMON, "低能稳压器", "开火前能量不超过 60 时伤害 +15%", Weapon.PISTOL_AND_SHOTGUN),
+    VOLTAGE_FEEDBACK(Theme.ARC, Slot.ACTION, Quality.COMMON, "电压反馈", "本次开火命中后返还其耗能的 10%", Weapon.PISTOL_AND_SHOTGUN),
+    CAPACITOR(Theme.ARC, Slot.ACTION, Quality.COMMON, "增容电池", "能量上限 +25", Weapon.PISTOL_AND_SHOTGUN),
+    AGED_CAPACITOR(Theme.ARC, Slot.ACTION, Quality.FLAWED, "老化电容", "每次开火能耗 −25%，伤害 −20%", Weapon.PISTOL_AND_SHOTGUN),
+
+    RAIL(Theme.MAGNET, Slot.TRAJECTORY, Quality.COMMON, "磁轨加速", "弹速 +30%，射程 +10%", Weapon.PISTOL_AND_SHOTGUN),
+    DEFLECTION_FIELD(Theme.MAGNET, Slot.TRAJECTORY, Quality.RARE, "偏转场", "主弹出膛 0.3 秒后开始向准星弯曲，最多偏转 15°", Weapon.PISTOL_AND_SHOTGUN),
+    MAGNETIC_DRAG(Theme.MAGNET, Slot.TRAJECTORY, Quality.RARE, "磁曳弹", "命中或掠过敌人时将其沿弹道拖拽 0.5 格", Weapon.PISTOL_AND_SHOTGUN),
+    FERRO_CORE(Theme.MAGNET, Slot.TRAJECTORY, Quality.COMMON, "铁磁弹芯", "主弹命中实墙后吸附 1 秒，脉冲造成 10% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    MAGNET_STORM(Theme.MAGNET, Slot.TRAJECTORY, Quality.TOP, "磁暴弹头", "命中时 2 格内非头目敌人拉向命中点并受 15% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    MAGNET_NOZZLE(Theme.MAGNET, Slot.TRAJECTORY, Quality.COMMON, "导磁装喉", "弹速 +20%，碰撞直径 +15%", Weapon.PISTOL_AND_SHOTGUN),
+    MAGNET_PULL(Theme.MAGNET, Slot.IMPACT, Quality.COMMON, "磁吸弹着", "命中时将非头目目标拉近 0.3 格", Weapon.PISTOL_AND_SHOTGUN),
+    MAGNET_KNOCKBACK(Theme.MAGNET, Slot.IMPACT, Quality.COMMON, "磁极反冲", "命中时将非头目目标击退 0.6 格", Weapon.PISTOL_AND_SHOTGUN),
+    RESONANCE(Theme.MAGNET, Slot.IMPACT, Quality.RARE, "谐振磁核", "0.8 秒内连续命中同目标时追加 12% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    MAGNET_LOCK(Theme.MAGNET, Slot.IMPACT, Quality.TOP, "磁场过载", "首击使 2.5 格内非头目敌人定身并受 10% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    PROXIMITY_FUSE(Theme.MAGNET, Slot.IMPACT, Quality.COMMON, "感应引信", "主弹靠近敌人时提前引爆，溅射范围 1.2 格", Weapon.PISTOL_AND_SHOTGUN),
+    ELECTROMAGNETIC(Theme.MAGNET, Slot.ACTION, Quality.COMMON, "电磁线圈", "射速 +12%", Weapon.PISTOL_AND_SHOTGUN),
+    SUPERCONDUCTOR(Theme.MAGNET, Slot.ACTION, Quality.COMMON, "超导回路", "每次开火能耗 −10%", Weapon.PISTOL_AND_SHOTGUN),
+    MAGNET_RESIST(Theme.MAGNET, Slot.ACTION, Quality.RARE, "磁阻枪机", "停火 1 秒后蓄势 3 秒，期间射速 +25%", Weapon.PISTOL_AND_SHOTGUN),
+    FULL_CHARGE(Theme.MAGNET, Slot.ACTION, Quality.RARE, "满充击发", "能量不少于上限 80% 时伤害 +15%", Weapon.PISTOL_AND_SHOTGUN),
+    ALTERNATOR(Theme.MAGNET, Slot.ACTION, Quality.FLAWED, "交变枪机", "交替开火造成 +25% 和 −25% 伤害", Weapon.PISTOL_AND_SHOTGUN),
+
+    BURNING(Theme.FIRE, Slot.TRAJECTORY, Quality.COMMON, "燃烧弹头", "命中点燃 3 秒，每 0.5 秒造成 2% 基值灼烧", Weapon.PISTOL_AND_SHOTGUN),
+    FIRE_BURST(Theme.FIRE, Slot.TRAJECTORY, Quality.TOP, "燃爆装药", "命中爆炸，2 格内所有敌人各受 30% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    PRESSURIZED(Theme.FIRE, Slot.TRAJECTORY, Quality.RARE, "加压燃室", "弹速 −15%，命中处火圈持续 1.5 秒并周期灼烧", Weapon.PISTOL_AND_SHOTGUN),
+    QUENCH(Theme.FIRE, Slot.TRAJECTORY, Quality.COMMON, "淬火弹头", "命中留下 1 秒火焰，进入敌人受到灼烧", Weapon.PISTOL_AND_SHOTGUN),
+    TRACER(Theme.FIRE, Slot.TRAJECTORY, Quality.COMMON, "曳光燃剂", "弹速 +15%，射程 +10%，命中附加短灼烧", Weapon.PISTOL_AND_SHOTGUN),
+    SCORCH_HARVEST(Theme.FIRE, Slot.IMPACT, Quality.TOP, "燃尽收割", "对灼烧目标伤害 +20%，击杀返还本次 50% 耗能", Weapon.PISTOL_AND_SHOTGUN),
+    OVERHEAT_STRIKE(Theme.FIRE, Slot.IMPACT, Quality.RARE, "过热打击", "命中灼烧目标时追加 25% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    EXPLOSIVE_DEATH(Theme.FIRE, Slot.IMPACT, Quality.RARE, "爆燃芯", "击杀时尸体爆燃，1.5 格内敌人受 20% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    SPREAD_FIRE(Theme.FIRE, Slot.IMPACT, Quality.RARE, "蔓延火种", "灼烧结束时将余火传给附近无遮挡目标", Weapon.PISTOL_AND_SHOTGUN),
+    RAPID_BURN(Theme.FIRE, Slot.IMPACT, Quality.COMMON, "迅燃引信", "灼烧每跳伤害提升至 3% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    FOCUS_HEAT(Theme.FIRE, Slot.IMPACT, Quality.COMMON, "热聚焦", "目标附近没有其他敌人时对其伤害 +12%", Weapon.PISTOL_AND_SHOTGUN),
+    THERMAL(Theme.FIRE, Slot.ACTION, Quality.RARE, "热熔击发", "开火伤害 +15%，命中附加短灼烧", Weapon.PISTOL_AND_SHOTGUN),
+    AIR_FUEL(Theme.FIRE, Slot.ACTION, Quality.COMMON, "空燃比", "射速 +10%，每次开火能耗 −8%", Weapon.PISTOL_AND_SHOTGUN),
+    HEAT_CYCLE(Theme.FIRE, Slot.ACTION, Quality.COMMON, "热循环枪机", "开火后 0.5 秒内再次开火时耗能 −10%", Weapon.PISTOL_AND_SHOTGUN),
+    FURNACE(Theme.FIRE, Slot.ACTION, Quality.COMMON, "炉心增压", "能量上限 +25", Weapon.PISTOL_AND_SHOTGUN),
+    HEAT_LOCK(Theme.FIRE, Slot.ACTION, Quality.FLAWED, "回燃枪机", "开火伤害 +25%，开火后过热 0.3 秒", Weapon.PISTOL_AND_SHOTGUN),
+
+    ORBITAL_BEES(Theme.HIVE, Slot.TRAJECTORY, Quality.RARE, "环绕蜂", "获得两枚环绕蜂，各造成 15% 基值并自动撞击近处敌人", Weapon.PISTOL_AND_SHOTGUN),
+    SWARM_VOLLEY(Theme.HIVE, Slot.TRAJECTORY, Quality.TOP, "蜂群齐射", "每次开火额外发射三枚各造成 30% 基值的蜂群弹", Weapon.PISTOL_AND_SHOTGUN),
+    HOMING_BEE(Theme.HIVE, Slot.TRAJECTORY, Quality.RARE, "归巢蜂", "每第三次开火额外发射一枚 50% 基值追踪蜂", Weapon.PISTOL_AND_SHOTGUN),
+    HIVE_PROTOCOL(Theme.HIVE, Slot.TRAJECTORY, Quality.COMMON, "分巢协议", "每第四次开火额外发射一枚 25% 基值蜂弹", Weapon.PISTOL_AND_SHOTGUN),
+    DENSE_FORMATION(Theme.HIVE, Slot.TRAJECTORY, Quality.COMMON, "密集编队", "主弹碰撞直径 +20%，蜂弹碰撞直径 +40%", Weapon.PISTOL_AND_SHOTGUN),
+    BEE_VENOM(Theme.HIVE, Slot.IMPACT, Quality.COMMON, "蜂毒", "蜂弹命中使目标 2 秒内受到开火伤害 +8%，最多两层", Weapon.PISTOL_AND_SHOTGUN),
+    PACK_HUNT(Theme.HIVE, Slot.IMPACT, Quality.RARE, "群体围猎", "主弹与蜂弹在 0.5 秒内命中同一目标时追加 15% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    QUEEN_MARK(Theme.HIVE, Slot.IMPACT, Quality.TOP, "蜂后标记", "主弹标记目标 4 秒，蜂弹优先追踪且伤害 +25%", Weapon.PISTOL_AND_SHOTGUN),
+    PREDATORY(Theme.HIVE, Slot.IMPACT, Quality.COMMON, "掠食本能", "蜂弹对满血目标伤害 +20%", Weapon.PISTOL_AND_SHOTGUN),
+    SWARM_RAGE(Theme.HIVE, Slot.IMPACT, Quality.COMMON, "蜂群激怒", "击杀使环绕蜂伤害 +2%，本场战斗累积", Weapon.PISTOL_AND_SHOTGUN),
+    HIVE_SCHEDULER(Theme.HIVE, Slot.ACTION, Quality.RARE, "蜂群调度", "环绕蜂数量 +1", Weapon.PISTOL_AND_SHOTGUN),
+    HIGH_FREQUENCY(Theme.HIVE, Slot.ACTION, Quality.COMMON, "高频振翅", "蜂弹撞击与触发间隔缩短 25%", Weapon.PISTOL_AND_SHOTGUN),
+    HIVE_ENERGY(Theme.HIVE, Slot.ACTION, Quality.COMMON, "蜂群能量学", "每枚环绕蜂使开火能耗 −5%，最多 −15%", Weapon.PISTOL_AND_SHOTGUN),
+    HIVE_COMMAND(Theme.HIVE, Slot.ACTION, Quality.FLAWED, "蜂王指令", "环绕蜂数量 +1，环绕蜂伤害 −30%", Weapon.PISTOL_AND_SHOTGUN),
+    HIVE_CELL(Theme.HIVE, Slot.ACTION, Quality.COMMON, "巢穴供能", "能量上限 +20", Weapon.PISTOL_AND_SHOTGUN),
+    SWARM_CHARGE(Theme.HIVE, Slot.ACTION, Quality.RARE, "群体冲锋", "冲刺时环绕蜂沿冲刺方向射出，1.5 秒后返回", Weapon.PISTOL_AND_SHOTGUN);
+
+    enum Theme {
+        PRISM("棱镜", "#91e7cc"), MIRROR("镜面", "#9fc9ef"), ARC("电弧", "#ddafe9"),
+        MAGNET("磁枢", "#f0cf72"), FIRE("燃点", "#ef9773"), HIVE("蜂群", "#b7df78");
+        final String name, color;
+        Theme(String name, String color) { this.name=name; this.color=color; }
+    }
+    enum Slot {
+        TRAJECTORY("弹道"), IMPACT("命中"), ACTION("枪机");
+        final String name;
+        Slot(String name) { this.name=name; }
+    }
+    enum Quality {
+        COMMON("普通"), RARE("优秀"), TOP("顶级"), FLAWED("差");
+        final String label;
+        Quality(String label) { this.label=label; }
+    }
+    private enum Weapon { PISTOL, SHOTGUN, PISTOL_AND_SHOTGUN }
+    final Theme theme;
+    final Slot slot;
+    final Quality quality;
+    final String name, description;
+    private final Weapon weapon;
+
+    WeaponMod(Theme theme, Slot slot, Quality quality, String name, String description, Weapon weapon) {
+        this.theme=theme; this.slot=slot; this.quality=quality; this.name=name; this.description=description; this.weapon=weapon;
+    }
+    boolean supports(WeaponState.Profile profile) {
+        return weapon==Weapon.PISTOL_AND_SHOTGUN || weapon==Weapon.PISTOL && profile==WeaponState.Profile.PISTOL
+                || weapon==Weapon.SHOTGUN && profile==WeaponState.Profile.SHOTGUN;
+    }
+    String weaponLabel() {
+        return weapon==Weapon.PISTOL ? "手枪限定" : weapon==Weapon.SHOTGUN ? "霰弹枪限定" : "";
+    }
+    boolean availableInDemo() {
+        return switch (this) {
+            case SPLITTER, FOCUS, SHRAPNEL, FUSE, POWER, LIGHT,
+                    RICOCHET, HEAVY, PRECISION, WALL_CATALYST, INTERLOCK, MOBILE,
+                    PIERCE, SEEK, COIL, THIRD, ECONOMY, LOW_ENERGY,
+                    DOUBLE_BOUNCE, SUPER_PIERCE, SCATTER_COMBO, ARC_BURST, FIRE_BURST, SWARM_VOLLEY,
+                    LONG_BARREL, RAIL, MAGNET_NOZZLE, CONSTANT, SHIELD_RESONANCE,
+                    FULL_CHARGE, ALTERNATOR, HEAT_LOCK, HIVE_CELL -> true;
+            default -> false;
+        };
+    }
+}

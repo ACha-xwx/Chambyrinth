@@ -1,0 +1,28 @@
+package cn.zheguang.demo;
+
+import javafx.geometry.Point2D;
+
+final class SeedBolt {
+    static final double SPEED=380;
+    final double turn;
+    final int damage;
+    Point2D position;
+    boolean reflected;
+    double angle, life=2.6, homing=2;
+    SeedBolt(Point2D start, Point2D facing, double turn, int damage) {
+        position=start;
+        angle=Math.atan2(facing.getY(),facing.getX());
+        this.turn=turn;
+        this.damage=damage;
+    }
+    Point2D step(double dt, Point2D target, boolean visible) {
+        if (visible && homing>0) {
+            double desired=Math.atan2(target.getY()-position.getY(),target.getX()-position.getX());
+            double delta=desired-angle;
+            angle+=Math.clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-turn*dt,turn*dt);
+        }
+        homing=Math.max(0,homing-dt);
+        life-=dt;
+        return new Point2D(Math.cos(angle)*dt*SPEED,Math.sin(angle)*dt*SPEED);
+    }
+}

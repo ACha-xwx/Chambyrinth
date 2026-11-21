@@ -1,0 +1,367 @@
+package cn.zheguang.demo;
+
+import cn.zheguang.demo.map.*;
+import com.almasb.fxgl.app.GameApplication;
+import com.almasb.fxgl.dsl.FXGL;
+import javafx.application.Platform;
+import javafx.geometry.Point2D;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import java.util.*;
+import java.util.concurrent.*;
+import static cn.zheguang.demo.GrassPlaythrough.*;
+import static com.almasb.fxgl.dsl.FXGL.getPrimaryStage;
+
+/** Headed drop regression. Room checkpoints and lethal hits are injected; production encounter updates,
+ * chest placement, movement, E input and the reward panel perform the rest. */
+public class RewardChestPlaythrough {
+    private static Object state(String key) throws Exception {return field(app,key);}
+    private static void set(String name,Object value) throws Exception {
+        var f=app.getClass().getDeclaredField(name);f.setAccessible(true);f.set(app,value);
+    }
+    private static Object call(String name,Class<?>[] types,Object... args) throws Exception {
+        var m=app.getClass().getDeclaredMethod(name,types);m.setAccessible(true);return m.invoke(app,args);
+    }
+    private static Point2D feet() throws Exception {
+        return new Point2D((double)state("playerX"),(double)state("playerY"));
+    }
+    private static void teleport(Point2D at) throws Exception {
+        var delta=at.subtract(feet());
+        player().translate(delta.getX(),delta.getY());set("playerX",at.getX());set("playerY",at.getY());
+    }
+    private static Point2D position(Object fixture) throws Exception {
+        return new Point2D((double)field(fixture,"x"),(double)field(fixture,"y"));
+    }
+    private static List<?> fixtures() throws Exception {return (List<?>)state("interactables");}
+    private static Object fixture(String fieldName,String match) throws Exception {
+        var list=fixtures();
+        for(int i=list.size()-1;i>=0;i--)if(match.equals(field(list.get(i),fieldName)))return list.get(i);
+        throw new AssertionError("fixture missing "+match);
+    }
+    @SuppressWarnings("unchecked")
+    private static List<SolidBounds> walls() throws Exception {return (List<SolidBounds>)state("solidBounds");}
+    private static GameMap map() throws Exception {return (GameMap)state("gameMap");}
+    private static Point2D center(RoomNode r){return new Point2D(16*r.centerX(),16*r.centerY());}
+    private static void enter(RoomNode room,Point2D at) throws Exception {
+        set("currentRoomId",map().adjacency().get(room.id()).getFirst());
+        teleport(at);call("checkRoomTransition",new Class<?>[0]);
+        check((int)state("currentRoomId")==room.id(),"room-entry checkpoint");
+    }
+    private static boolean scenarioReady() throws Exception {
+        for(var f:fixtures())if("拟态箱".equals(field(f,"id")))return true;
+        return false;
+    }
+    private static void killTargets() throws Exception {
+        var shots=(ShotField)state("shots");
+        for(var t:List.copyOf((List<?>)field(shots,"targets")))shots.damageOwner(field(t,"owner"),10000);
+    }
+    private static void clearRoom() throws Exception {
+        var battle=(GrassBattle)state("battle");
+        check(battle.locked(),"normal room did not lock");
+        for(int i=0;i<1200 && battle.locked();i++){killTargets();tick(1);}
+        check(!battle.locked(),"ordinary room stayed locked");
+    }
+    private static boolean clearAt(Point2D at,List<SolidBounds> walls) {
+        var box=new SolidBounds(at.getX()-12,at.getY()-12,24,24);
+        return walls.stream().noneMatch(box::overlaps);
+    }
+    private static final Map<KeyCode,Point2D> DELTA=Map.of(KeyCode.W,new Point2D(0,-4),KeyCode.S,new Point2D(0,4),
+            KeyCode.A,new Point2D(-4,0),KeyCode.D,new Point2D(4,0));
+    private static List<KeyCode> walkRoute(Point2D start,Point2D site,List<SolidBounds> walls,List<Point2D> otherFixtures) {
+        var from=new HashMap<Point2D,KeyCode>();var queue=new ArrayDeque<Point2D>();
+        from.put(start,null);queue.add(start);
+        while(!queue.isEmpty()){
+            var p=queue.remove();
+            Point2D standing = p;
+            double reach = standing.distance(site);
+            if(reach<=31 && !p.equals(start) && otherFixtures.stream().noneMatch(f -> f.distance(standing) <= reach)){
+                var route=new ArrayList<KeyCode>();
+                while(!p.equals(start)){var key=from.get(p);route.add(key);p=p.subtract(DELTA.get(key));}
+                Collections.reverse(route);return route;
+            }
+            for(var entry:DELTA.entrySet()){
+                var next=p.add(entry.getValue());
+                if(next.distance(start)>180 || from.containsKey(next) || !clearAt(next,walls))continue;
+                from.put(next,entry.getKey());queue.add(next);
+            }
+        }
+        throw new AssertionError("no player-sized route to chest from "+start+" to "+site);
+    }
+    private static void inspect(String label,String title,RoomNode room) throws Exception {
+        var f=fixture("title",title);Point2D site=position(f),start=feet();
+        var bounds=ArenaGrid.chestFootprint(site.getX(),site.getY());
+        var all=walls();
+        check(all.contains(bounds),"missing real chest collision");
+        check(FXGL.getGameWorld().getEntitiesByType(EntityType.SOLID).stream()
+                .anyMatch(e->e.getX()==bounds.x() && e.getY()==bounds.y()),"missing FXGL solid entity");
+        check(clearAt(start,all),"player starts inside wall or chest");
+        check(new ArenaGrid(room,all.stream().filter(w->!w.equals(bounds)).toList()).walkable(site),"chest outside floor");
+        check(site.distance(start)>=46,"chest too near overlapping player");
+        var box=new SolidBounds(start.getX()-12,start.getY()-12,24,24);
+        check(!bounds.overlaps(box),"player inside loot");
+        var otherFixtures=new ArrayList<Point2D>();
+        for(var other:fixtures()) if(other != f) otherFixtures.add(position(other));
+        var route=walkRoute(start,site,all,otherFixtures);
+        for(var key:route){var old=feet();move(key,1);check(feet().distance(old)>3.99,"WASD blocked at "+old);}
+        snapshot("drop-"+label+"-walk");
+        int opens=(int)state("chestsTaken");
+        var economy=(RunEconomy)state("economy");
+        var kind=switch(room.kind()) {
+            case EXIT -> RunEconomy.ChestKind.BOSS;
+            case ELITE -> RunEconomy.ChestKind.ELITE;
+            default -> RunEconomy.ChestKind.NORMAL;
+        };
+        String panelTitle=switch(kind) {
+            case BOSS -> "草坪首领宝箱";
+            case ELITE -> "精英宝箱";
+            case NORMAL -> "补给宝箱";
+        };
+        var reward=economy.prepareChest((int)state("stageNumber"),room.id(),kind);
+        int coins=economy.vitals.coins,tickets=(int)state("tickets");
+        press(KeyCode.E);
+        check((int)state("chestsTaken")==opens+1,"E did not open chest");
+        var panel=getPrimaryStage().getScene().getRoot();
+        check(panel.lookupAll(".label").stream().map(Label.class::cast)
+                .anyMatch(l->l.getText().equals(panelTitle)),"wrong loot screen");
+        if(reward.waiting!=null) button("替换随身药");
+        if(reward.part!=null) button("确认安装");
+        check(reward.opened && !reward.receipts.isEmpty(),"empty receipt");
+        check(economy.vitals.coins==coins+reward.coins && (int)state("tickets")==tickets+reward.tickets,"wallet mismatch");
+        button("返回");press(KeyCode.E);check((int)state("chestsTaken")==opens+1,"duplicate chest");button("返回");
+        check(economy.vitals.coins==coins+reward.coins && (int)state("tickets")==tickets+reward.tickets,"duplicate award");
+        System.out.printf("DROP PASS %s start=(%.0f,%.0f) chest=(%.0f,%.0f) distance=%.2f walkSteps=%d E+reopen%n",
+                label,start.getX(),start.getY(),site.getX(),site.getY(),site.distance(start),route.size());
+    }
+    private static void verifyEliteFloor(int stage, int waves) throws Exception {
+        long seed = 654221L + stage - 1;
+        set("stageNumber",stage);
+        call("startLevel",new Class<?>[]{long.class},seed);
+        var room=map().rooms().stream().filter(r->r.kind()==RoomKind.ELITE).findFirst().orElseThrow();
+        var battle=(GrassBattle)state("battle");
+        var doors=(BattleDoors)state("battleDoors");
+        enter(room,center(room));
+        var active=field(battle,"active");
+        check((int)field(active,"total")==waves,"elite wave count");
+        var counts=new ArrayList<Integer>();
+        for(int wave=1;wave<=waves;wave++) {
+            var actors=(List<?>)field(active,"actors");
+            counts.add(actors.size());
+            check(actors.size()>=5 && actors.size()<=6,"elite group size");
+            int plants=0;
+            for(var actor:actors) {
+                var mob=(GrassEnemy)field(actor,"mob");
+                check(mob.elite && mob.hp==2*mob.kind.hp(false),"expected full-health elite");
+                if(mob.kind.ranged()) plants++;
+            }
+            check(plants>=1 && plants<=2,"elite plant mix");
+            check(battle.locked() && !doors.bars.isEmpty(),"elite room unexpectedly open");
+            killTargets();
+            tick(1);
+            if(wave<waves) {
+                tick(65);
+                check(!((List<?>)field(battle,"marks")).isEmpty(),"missing reinforcement warnings");
+                for(int frame=0;frame<135 && actors.isEmpty();frame++) tick(1);
+            }
+        }
+        check(!battle.locked() && doors.bars.isEmpty(),"elite room did not open");
+        inspect("elite-"+stage,"清房宝箱",room);
+        int cleared=(int)state("clearedRooms"), before=fixtures().size();
+        enter(room,center(room));
+        tick(1);
+        check(!battle.locked() && doors.bars.isEmpty() && fixtures().size()==before
+                && (int)state("clearedRooms")==cleared,"elite room reset on revisit");
+        System.out.printf("ELITE PASS run=654221 stage=1-%d floorSeed=%d room=%d waveSizes=%s%n",
+                stage,seed,room.id(),counts);
+    }
+    private static void developerMenu() {
+        esc();
+        button("开发者选项");
+    }
+    private static void warp(int stage) throws Exception {
+        int tickets = (int)state("tickets");
+        developerMenu();
+        button("1-" + stage);
+        check((int)state("stageNumber") == stage && (int)state("currentRoomId") == map().entranceId()
+                && state("mode") == RunMode.PLAYING, "wrong warp destination");
+        check((int)state("tickets") == tickets && !(boolean)field(state("economy"),"fighting"),
+                "warp produced a floor reward or carried a battle to the entrance");
+    }
+    private static void verifyDeveloperCommands() throws Exception {
+        app=FXGL.getAppCast();
+        button("开始游戏");
+        var vitals = (PlayerVitals)state("vitals");
+        vitals.hit(4);
+        tick(300);
+        check(vitals.shield == 2, "shield recovered during five-second delay");
+        Point2D start=feet();
+        move(KeyCode.D,18);
+        check(feet().distance(start)>71, "walking test path blocked");
+        move(KeyCode.A,18);
+        check(vitals.shield == 2, "walking recovered a whole point in one second");
+        move(KeyCode.D,18); move(KeyCode.A,18);
+        check(vitals.shield == 3, "two seconds walking");
+        tick(60);
+        check(vitals.shield == 4, "one second standing");
+        System.out.println("SHIELD PASS normal input: 5s delay, 2s walking, 1s standing");
+        press(KeyCode.Z);
+        for (int stage : List.of(2,4,1,3)) warp(stage);
+        int before = (int)state("clearedRooms");
+        press(KeyCode.Z);
+        check((int)state("clearedRooms")==before, "safe room cleared");
+        RoomNode elite = map().rooms().stream().filter(r->r.kind()==RoomKind.ELITE).findFirst().orElseThrow();
+        enter(elite,center(elite));
+        killTargets(); tick(70);
+        var battle = (GrassBattle)state("battle");
+        check(!((List<?>)field(battle,"marks")).isEmpty(), "expected pending elite reinforcements");
+        developerMenu();
+        press(KeyCode.Z);
+        check(battle.locked(), "shortcut fired while paused");
+        snapshot("developer-travel");
+        button("完成当前房间");
+        tick(240);
+        check(!battle.locked() && ((List<?>)field(battle,"marks")).isEmpty()
+                && ((BattleDoors)state("battleDoors")).bars.isEmpty(), "reinforcement or gate survived clear");
+        press(KeyCode.Z);
+        check((int)state("clearedRooms")==before+1, "duplicate elite clear");
+        inspect("developer-elite","清房宝箱",elite);
+
+        RoomNode ordinary = map().rooms().stream().filter(r->r.kind()==RoomKind.COMBAT).findFirst().orElseThrow();
+        enter(ordinary,center(ordinary));
+        press(KeyCode.Z);
+        check(!battle.locked() && (int)state("clearedRooms")==before+2, "ordinary Z");
+        enter(ordinary,center(ordinary)); press(KeyCode.Z);
+        check((int)state("clearedRooms")==before+2, "ordinary revisit");
+        var other = map().rooms().stream().filter(r->r.kind()==RoomKind.COMBAT && r.id()!=ordinary.id()).findFirst().orElseThrow();
+        enter(other,center(other));
+        check(battle.locked(), "neighbour was cleared too");
+        warp(5);
+        RoomNode boss=map().room(map().exitId());
+        enter(boss,center(boss));
+        press(KeyCode.Z); press(KeyCode.Z);
+        check((boolean)state("bossDefeated") && (int)state("clearedRooms")==before+3, "boss Z");
+        fixture("id","传送门");
+        inspect("developer-boss","首领宝箱",boss);
+        warp(1);
+        for(boolean awakened : List.of(false,true)) {
+            call("startLevel",new Class<?>[]{long.class},4L);
+            var chest=map().rooms().stream().filter(r->r.kind()==RoomKind.CHEST).findFirst().orElseThrow();
+            enter(chest,position(fixture("id","拟态箱")).add(0,30));
+            if(awakened) press(KeyCode.E);
+            press(KeyCode.Z); press(KeyCode.Z);
+            check(state("mimic")==null && (int)state("clearedRooms")==before+(awakened?5:4), "mimic clear");
+            inspect("developer-mimic-"+awakened,"清房宝箱",chest);
+        }
+        System.out.println("DEVELOPER PASS five floors, mid-battle warp, elite intermission, ordinary revisit, boss portal, dormant and active mimic");
+    }
+
+    private static void walkThrough(Point2D target,String encounter) throws Exception {
+        teleport(target.add(-40,0));
+        move(KeyCode.D,10);
+        check(feet().distance(target)<0.01,encounter+" stopped the player before its centre");
+        move(KeyCode.D,10);
+        check(feet().distance(target.add(40,0))<0.01,encounter+" trapped the player inside");
+        System.out.println("WALK THROUGH "+encounter+" distance=80 px");
+    }
+
+    private static void verifyEnemyPassage() throws Exception {
+        app=FXGL.getAppCast();
+        button("开始游戏");
+        call("startLevel",new Class<?>[]{long.class},4L);
+        RoomNode normal=map().rooms().stream().filter(r->r.kind()==RoomKind.COMBAT).findFirst().orElseThrow();
+        enter(normal,center(normal));
+        var active=field(state("battle"),"active");
+        var grid=(ArenaGrid)field(active,"grid");
+        var solids=walls();
+        // Arrange one live melee attacker in a clear lane so a blocked step is unambiguous.
+        var lane=grid.cells.stream().map(grid::point).filter(p->p.distance(center(normal))<80)
+                .filter(p->java.util.stream.IntStream.rangeClosed(-10,10)
+                        .allMatch(i->clearAt(p.add(4*i,0),solids))).findFirst().orElseThrow();
+        GrassEnemy enemy=null;
+        for(var actor:(List<?>)field(active,"actors")) {
+            var candidate=(GrassEnemy)field(actor,"mob");
+            if(!candidate.kind.ranged()) {enemy=candidate;break;}
+        }
+        check(enemy!=null,"missing melee actor");
+        enemy.feet=lane;
+        enemy.action=GrassEnemy.Action.WINDUP;
+        enemy.facing=new Point2D(-1,0);
+        enemy.time=Math.max(0,enemy.kind.windup-.20);
+        var vitals=(PlayerVitals)state("vitals");
+        int shield=vitals.shield;
+        walkThrough(lane,"ordinary melee");
+        check(vitals.shield<shield,"walking through a swing cancelled its damage");
+        press(KeyCode.Z);
+        var site=position(fixture("title","清房宝箱"));
+        var footprint=ArenaGrid.chestFootprint(site.getX(),site.getY());
+        teleport(site.add(0,42));
+        move(KeyCode.W,18);
+        check(feet().getY()>footprint.y()+footprint.height() && feet().getY()<site.getY()+42,
+                "reward chest lost its solid boundary");
+
+        var chest=map().rooms().stream().filter(r->r.kind()==RoomKind.CHEST).findFirst().orElseThrow();
+        var mimicSite=position(fixture("id","拟态箱"));
+        enter(chest,mimicSite.add(0,30));press(KeyCode.E);
+        check(state("mimic")!=null,"mimic didn't wake");
+        walkThrough(mimicSite,"awakened mimic");
+
+        set("stageNumber",5);
+        call("startLevel",new Class<?>[]{long.class},654188L);
+        var bossRoom=map().room(map().exitId());
+        enter(bossRoom,center(bossRoom).add(60,0));
+        check(state("boss")!=null,"boss did not activate");
+        walkThrough(center(bossRoom),"slime stack");
+        var arenaCentre=center(bossRoom);
+        FXGL.getInput().mockKeyPress(KeyCode.A);
+        press(KeyCode.SPACE);
+        FXGL.getInput().mockKeyRelease(KeyCode.A);
+        tick(25);
+        check(feet().distance(arenaCentre.add(-40,0))<0.01,"dash stopped at a slime body");
+        double rim=arenaCentre.getX()+bossRoom.template().widthTiles()*8;
+        teleport(new Point2D(rim-64,arenaCentre.getY()+32));
+        move(KeyCode.D,30);
+        check(feet().getX()<rim && feet().getX()>rim-64,"boss arena wall did not stop forward movement");
+        System.out.println("PASSAGE PASS: enemy overlap, melee damage, chest and arena boundaries");
+    }
+
+    private static void run() throws Exception {
+        if (Boolean.getBoolean("play.enemyPassage")) { verifyEnemyPassage(); return; }
+        if (Boolean.getBoolean("play.developerCommands")) { verifyDeveloperCommands(); return; }
+        app=FXGL.getAppCast();button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);
+        move(KeyCode.D,90);press(KeyCode.E);
+        long s=1;
+        while(!scenarioReady() && s<30)call("startLevel",new Class<?>[]{long.class},s++);
+        var mimicSite=position(fixture("id","拟态箱"));
+        var chest=map().rooms().stream().filter(r->r.kind()==RoomKind.CHEST).findFirst().orElseThrow();
+        System.out.println("MIMIC seed="+map().seed());
+        enter(chest,mimicSite.add(0,30));press(KeyCode.E);
+        var mimic=(MimicFight)state("mimic");check(mimic!=null,"E did not start mimic");
+        teleport(mimic.feet());killTargets();tick(1);
+        check(state("mimic")==null,"mimic still alive");inspect("mimic","清房宝箱",chest);
+        var normal=map().rooms().stream().filter(r->r.kind()==RoomKind.COMBAT).findFirst().orElseThrow();
+        enter(normal,center(normal));clearRoom();inspect("normal","清房宝箱",normal);
+        verifyEliteFloor(3,3);
+        verifyEliteFloor(4,2);
+        verifyEliteFloor(5,1);
+        var boss=map().room(map().exitId());
+        enter(boss,center(boss).add(48,32));check(state("boss")!=null,"boss inactive");
+        for(int i=0;i<150 && !(boolean)state("bossDefeated");i++){killTargets();tick(1);}
+        check((boolean)state("bossDefeated"),"boss alive");
+        inspect("boss","首领宝箱",boss);
+    }
+    public static void main(String[] args) {
+        var driver=new Thread(()->{
+            try {
+                for(int i=0;i<80;i++){
+                    Thread.sleep(200);var ready=new FutureTask<Boolean>(()->getPrimaryStage().getScene().getRoot()
+                            .lookupAll(".button").stream().map(Button.class::cast).anyMatch(b->b.getText().equals("开始游戏")));
+                    try{Platform.runLater(ready);if(ready.get(2,TimeUnit.SECONDS))break;}catch(Exception ignored){}
+                }
+                var result=new FutureTask<Void>(()->{run();return null;});
+                Platform.runLater(result);result.get(90,TimeUnit.SECONDS);
+                Platform.runLater(()->FXGL.getGameController().exit());
+            }catch(Throwable failure){failure.printStackTrace();System.exit(1);}
+        });
+        driver.setDaemon(true);driver.start();GameApplication.launch(RefractionWorkshopApp.class,args);
+    }
+}

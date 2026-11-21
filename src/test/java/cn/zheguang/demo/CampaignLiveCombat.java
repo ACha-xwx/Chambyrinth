@@ -1,0 +1,192 @@
+package cn.zheguang.demo;
+
+import cn.zheguang.demo.map.GameMap;
+import javafx.geometry.Point2D;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseEvent;
+
+import java.util.*;
+import static cn.zheguang.demo.GrassPlaythrough.*;
+import static com.almasb.fxgl.dsl.FXGL.getInput;
+
+/** Optional playtester. Observes actor positions and routes all actions through game input. */
+final class CampaignLiveCombat {
+    private record Target(Point2D feet, Point2D aim, boolean melee, boolean winding, int hp) {}
+    private record Threat(Point2D at, Point2D velocity) {}
+    private final EnumSet<KeyCode> held=EnumSet.noneOf(KeyCode.class);
+    private final RefractionWorkshopApp game;
+    private final GrassBattle grass;
+    private final ArenaGrid grid;
+    private final SlimeEncounter slime;
+    private final PlayerVitals vitals;
+    private final WeaponState guns;
+    private final Point2D center;
+    private final Object room;
+    private final int stage;
+    private Point2D previous=Point2D.ZERO;
+    private int flank=1, stuck;
+    private boolean firing;
+    private int oldHp=-1, stale;
+
+    @SuppressWarnings("unchecked")
+    private CampaignLiveCombat(RefractionWorkshopApp game,GrassBattle grass,boolean boss) throws Exception {
+        this.game=game;this.grass=grass;
+        vitals=(PlayerVitals)field(game,"vitals");
+        guns=(WeaponState)field(game,"weapons");
+        stage=(int)field(game,"stageNumber");
+        room=field(grass,"active");
+        if(boss) {
+            var battle=field(game,"boss");
+            slime=(SlimeEncounter)field(battle,"model");
+            var map=(GameMap)field(game,"gameMap");
+            grid=new ArenaGrid(map.room(map.exitId()),(List<SolidBounds>)field(game,"solidBounds"));
+        } else {
+            slime=null;
+            grid=(ArenaGrid)field(room,"grid");
+        }
+        center=new Point2D(grid.room.centerX()*16,grid.room.centerY()*16);
+    }
+    static void fight(RefractionWorkshopApp game,GrassBattle grass,boolean boss) throws Exception {
+        new CampaignLiveCombat(game,grass,boss).play();
+    }
+    private Point2D feet() throws Exception {
+        return new Point2D((double)field(game,"playerX"),(double)field(game,"playerY"));
+    }
+    private void keys(int x,int y) {
+        var next=EnumSet.noneOf(KeyCode.class);
+        if(x!=0) next.add(x>0?KeyCode.D:KeyCode.A);
+        if(y!=0) next.add(y>0?KeyCode.S:KeyCode.W);
+        for(var key:held) if(!next.contains(key))getInput().mockKeyRelease(key);
+        for(var key:next) if(!held.contains(key))getInput().mockKeyPress(key);
+        held.clear();held.addAll(next);
+    }
+    private List<Target> targets() throws Exception {
+        var list=new ArrayList<Target>();
+        if(slime==null) {
+            for(var actor:(List<?>)field(room,"actors")) {
+                var mob=(GrassEnemy)field(actor,"mob");
+                list.add(new Target(mob.feet,mob.feet.add(0,-12),!mob.kind.ranged(),
+                        mob.action==GrassEnemy.Action.WINDUP,(int)Math.ceil(mob.hp)));
+            }
+        } else {
+            for(var body:slime.bodies) if(body.alive()) {
+                var box=slime.box(body);
+                list.add(new Target(center.add(body.feet),center.add(box.x()+box.width()/2,box.y()+box.height()/2),
+                        true,false,(int)body.hp));
+            }
+        }
+        return list;
+    }
+    private List<Threat> threats() throws Exception {
+        var list=new ArrayList<Threat>();
+        if(slime==null) {
+            for(var missile:(List<?>)field(grass,"missiles")) {
+                var bolt=(SeedBolt)field(missile,"bolt");
+                if(!bolt.reflected) list.add(new Threat(bolt.position,new Point2D(Math.cos(bolt.angle),Math.sin(bolt.angle)).multiply(SeedBolt.SPEED)));
+            }
+        } else {
+            for(var bolt:slime.bolts) if(!bolt.friendly) list.add(new Threat(center.add(bolt.at),bolt.velocity));
+        }
+        return list;
+    }
+    private boolean inside(Point2D pos) {
+        return grid.walkable(pos) && grid.walkable(pos.add(5,0)) && grid.walkable(pos.add(-5,0))
+                &&grid.walkable(pos.add(0,5)) && grid.walkable(pos.add(0,-5));
+    }
+    private void steer(Point2D feet,List<Target> actors,Target target,List<Threat> missiles) {
+        int dx=0,dy=0;double best=-Double.MAX_VALUE;
+        Point2D radial=feet.subtract(center).normalize();
+        for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) {
+            Point2D dir=new Point2D(x,y).normalize(),future=feet.add(dir.multiply(28));
+            if(!inside(future)||!grid.sight(feet,future)) continue;
+            double safety=actors.stream().filter(Target::melee).mapToDouble(t->future.distance(t.feet)).min().orElse(120);
+            double ideal=slime==null?(stale>40?44:(guns.energy()>0?83:55)):81;
+            double score=Math.min(safety,80)*1.9-Math.abs(future.distance(target.feet)-ideal)*.65
+                    +(grid.sight(future.add(0,-12),target.aim)?38:0)+dir.dotProduct(-radial.getY(),radial.getX())*flank*17;
+            // Avoid choosing a cul-de-sac just because the first short step looks safe.
+            if(!inside(future.add(dir.multiply(20)))) score-=55;
+            for(var enemy:actors) if(enemy.melee) score-=Math.max(0,49-future.distance(enemy.feet))*1.6;
+            if(slime!=null && slime.goo!=null && future.distance(center.add(slime.goo))<31) score-=65;
+            if(x==0&&y==0)score-=22;
+            for(var threat:missiles){
+                Point2D relative=threat.at.subtract(feet);
+                Point2D velocity=threat.velocity.subtract(dir.multiply(144));
+                double t=Math.clamp(-relative.dotProduct(velocity)/Math.max(1,velocity.dotProduct(velocity)),0,.28);
+                score-=Math.max(0,28-relative.add(velocity.multiply(t)).magnitude())*3;
+            }
+            if(slime!=null && slime.orb!=null && guns.energy()<75)score-=future.distance(center.add(slime.orb))*2.1;
+            if(score>best){best=score;dx=x;dy=y;}
+        }
+        if(best==-Double.MAX_VALUE) {
+            // If combat began in the doorway, step fully into its interior before circling.
+            Point2D inward=center.subtract(feet);
+            if(Math.abs(inward.getX())>Math.abs(inward.getY()))dx=(int)Math.signum(inward.getX());
+            else dy=(int)Math.signum(inward.getY());
+        }
+        keys(dx,dy);
+        double nearestMelee=actors.stream().filter(Target::melee).mapToDouble(t->feet.distance(t.feet)).min().orElse(Double.POSITIVE_INFINITY);
+        boolean immediate=actors.stream().anyMatch(t->t.melee&&feet.distance(t.feet)<(t.winding?68:56));
+        if(nearestMelee<52 && (dx!=0||dy!=0))press(KeyCode.SPACE);
+    }
+    private void decide() throws Exception {
+        var feet=feet();var actors=targets();
+        int hp=actors.stream().mapToInt(Target::hp).sum();
+        stale=hp==oldHp?stale+1:0;
+        oldHp=hp;
+        if(stale>0&&stale%36==0)flank=-flank;
+        if(actors.isEmpty()){
+            if(firing)release(0,0);
+            firing=false;keys(0,0);return;
+        }
+        stuck=previous.distance(feet)<1?stuck+1:0;
+        if(stuck>=8){flank=-flank;stuck=0;}
+        previous=feet;
+        Target target=actors.stream().min(Comparator.comparingDouble(t->feet.distance(t.feet)
+                +(grid.sight(feet,t.feet)?0:180)+t.hp*.15-(t.melee?92:0)-(t.winding?52:0))).orElseThrow();
+        double dist=feet.distance(target.feet);
+        if(dist<94)press(KeyCode.DIGIT2);
+        if(dist>112)press(KeyCode.DIGIT1);
+        Point2D aim=(slime==null && stale>28)?target.feet.add(0,-2):target.aim;
+        mouse(MouseEvent.MOUSE_MOVED,aim.getX(),aim.getY());
+        boolean inRange=dist<=(guns.energy()==0?105:guns.equipped().range+9) && grid.sight(feet,target.feet);
+        if(inRange&&!firing)hold(aim.getX(),aim.getY());
+        if(!inRange&&firing)release(target.aim.getX(),target.aim.getY());
+        firing=inRange;
+        var missiles=threats();
+        steer(feet,actors,target,missiles);
+        // Press the normal secondary action when an incoming volley is about to arrive.
+        var shield=(ReflectShield)field(game,"reflect");
+        if(shield.cooldown<=0) {
+            var chest=feet.add(0,-10);
+            var incoming=missiles.stream().filter(m->{
+                Point2D delta=chest.subtract(m.at);
+                double time=delta.dotProduct(m.velocity)/Math.max(1,m.velocity.dotProduct(m.velocity));
+                return time>=0 && time<.20 && delta.subtract(m.velocity.multiply(time)).magnitude()<21;
+            }).min(Comparator.comparingDouble(m->chest.distance(m.at)));
+            if(incoming.isPresent()) {
+                var p=incoming.get().at;
+                mouse(MouseEvent.MOUSE_MOVED,p.getX(),p.getY());
+                getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
+                getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
+            }
+        }
+    }
+    private void play() throws Exception {
+        int tickNo=0,initialEnergy=guns.energy(),minimumShield=vitals.shield;
+        String id="stage="+stage+" room="+grid.room.id()+" "+grid.room.kind();
+        try{
+            while((slime==null?grass.locked():!(boolean)field(game,"bossDefeated"))&&vitals.health>0&&tickNo<18000){
+                if(tickNo%5==0)decide();
+                tick(1);tickNo++;
+                minimumShield=Math.min(minimumShield,vitals.shield);
+            }
+            String status=id+" steps="+tickNo+" health="+vitals.health+" shield="+vitals.shield
+                    +" lowShield="+minimumShield+" energy="+initialEnergy+"->"+guns.energy()+" "+grass.status();
+            if(vitals.health==0||tickNo>=18000){
+                snapshot("campaign-live-"+System.getProperty("demo.seed","default")+"-stopped");
+                throw new AssertionError("LIVE STOP "+status+" feet="+feet()+" targets="+targets());
+            }
+            System.out.println("LIVE CLEAR "+status);
+        } finally {keys(0,0);if(firing)release(0,0);}
+    }
+}
