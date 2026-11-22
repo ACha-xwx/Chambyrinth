@@ -7,6 +7,7 @@ final class DeveloperOptions {
     boolean ignoreDamage;
     boolean oneHitKill;
     boolean showFullMap;
+    boolean showFps;
 
     void applyDamage(PlayerVitals vitals,int damage) {
         if(ignoreDamage) return;

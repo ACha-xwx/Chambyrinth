@@ -91,4 +91,14 @@ class MeadowLayoutTest {
             }
         }
     }
+
+    @Test
+    void rockCollisionBoundsExcludeTransparentSideAndTopMargins() {
+        var rock = new RoomTemplate.Obstacle(-2, 3, 2, 2, RoomTemplate.ObstacleKind.ROCK);
+        var bounds = MeadowLayout.collisionBounds(rock, 16);
+        assertEquals(-25.6, bounds.x(), .001);
+        assertEquals(56, bounds.y(), .001);
+        assertEquals(19.2, bounds.width(), .001);
+        assertEquals(24, bounds.height(), .001);
+    }
 }

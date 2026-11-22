@@ -34,7 +34,7 @@ class ImpactFeedbackTest {
                 int[] hits={0};
                 field.trackHit(this,()->new SolidBounds(15,-50,12,20),(amount,direction,crit)->{
                     hits[0]++;
-                    assertEquals(critical ? 4 : 2,amount);
+                    assertEquals(critical ? 8 : 4,amount);
                     assertEquals(critical,crit);
                     assertEquals(new Point2D(1,0),direction);
                     return .75;

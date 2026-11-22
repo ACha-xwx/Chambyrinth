@@ -223,6 +223,10 @@ final class GrassBattle {
         return icon;
     }
     boolean locked() { return active!=null; }
+    List<Point2D> enemyFeet() {
+        return rooms.values().stream().flatMap(room -> room.actors.stream())
+                .map(actor -> actor.mob.feet).toList();
+    }
 
     void completeRoom(Point2D player) {
         Room room = active;

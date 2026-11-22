@@ -18,7 +18,8 @@ final class VisualOptions {
         SHAKE("屏震强度","fx-shake",.45),
         FLASH("闪光强度","fx-flash",.75),
         PARTICLES("装饰粒子","fx-particles",.65),
-        LIGHT("环境光影","fx-light",.75);
+        LIGHT("环境光影","fx-light",.75),
+        DEPTH_OF_FIELD("景深虚化","fx-depth-of-field",.58);
         final String label,key;
         final double initial;
         Channel(String label,String key,double initial) { this.label=label; this.key=key; this.initial=initial; }
@@ -35,6 +36,7 @@ final class VisualOptions {
     DoubleProperty flashProperty() { return channels.get(Channel.FLASH); }
     DoubleProperty lightProperty() { return channels.get(Channel.LIGHT); }
     DoubleProperty particlesProperty() { return channels.get(Channel.PARTICLES); }
+    DoubleProperty getProperty(Channel channel) { return channels.get(channel); }
     double get(Channel channel) { return channels.get(channel).get(); }
     void set(Channel channel,double value) {
         channels.get(channel).set(Double.isFinite(value)?Math.clamp(value,0,1):channel.initial);

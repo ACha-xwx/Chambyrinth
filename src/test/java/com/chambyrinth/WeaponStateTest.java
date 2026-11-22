@@ -15,11 +15,11 @@ class WeaponStateTest {
         w.select(SHOTGUN);
         w.advance(.18);
         assertNull(w.fire(false));
-        w.advance(.07);
+        w.advance(.16);
         var volley = w.fire(false);
         assertEquals(237, w.energy());
         assertEquals(192, first.range);
-        assertEquals(2, first.damage);
+        assertEquals(4, first.damage);
         assertEquals(1, first.pellets);
         assertEquals(96, volley.range);
         assertEquals(5, volley.pellets);
@@ -34,9 +34,19 @@ class WeaponStateTest {
         assertEquals(PISTOL, w.fire(false));
     }
 
+    @Test void pistolDealsTwiceTheBaseDamageAtThreeQuarterRate() {
+        var w = new WeaponState();
+        var shot = w.shoot(false, false, false, false, false);
+        assertEquals(4, shot.profile().damage);
+        assertEquals(1.0 / 3.0, PISTOL.interval, 1e-9);
+        assertNull(w.shoot(false, false, false, false, false));
+        w.advance(1.0 / 3.0);
+        assertNotNull(w.shoot(false, false, false, false, false));
+    }
+
     @Test void eachPelletCanCritAtItsOwnWeaponThreshold() {
-        assertEquals(4, PISTOL.pelletDamage(.14999));
-        assertEquals(2, PISTOL.pelletDamage(.15));
+        assertEquals(8, PISTOL.pelletDamage(.14999));
+        assertEquals(4, PISTOL.pelletDamage(.15));
         assertEquals(2, SHOTGUN.pelletDamage(.24999));
         assertEquals(1, SHOTGUN.pelletDamage(.25));
         assertEquals(4, EMERGENCY.pelletDamage(0));
@@ -59,7 +69,7 @@ class WeaponStateTest {
         var w = new WeaponState();
         for (int i = 0; i < 239; i++) {
             assertEquals(PISTOL, w.fire(false));
-            w.advance(.25);
+            w.advance(1.0 / 3.0);
         }
         w.select(SHOTGUN);
         w.advance(.18);
@@ -82,7 +92,7 @@ class WeaponStateTest {
         for (int i=0;i<4;i++) {
             assertEquals(PISTOL,pistol.fire(false));
             assertEquals(i<3 ? 239-i : 237,pistol.energy());
-            pistol.advance(.25);
+            pistol.advance(1.0 / 3.0);
         }
         assertEquals(237,pistol.energy());
 
@@ -115,14 +125,14 @@ class WeaponStateTest {
         var w = new WeaponState();
         w.install(LONG_BARREL);
         assertEquals(396,w.shoot(true,false,false,false,false).speed(),1e-8);
-        w.advance(.25);
+        w.advance(.34);
         w.install(RAIL);
         assertEquals(572,w.shoot(true,false,false,false,false).speed(),1e-8);
-        w.advance(.25);
+        w.advance(.34);
         w.install(MAGNET_NOZZLE);
         assertEquals(528,w.shoot(true,false,false,false,false).speed(),1e-8);
 
-        w.advance(.25);
+        w.advance(.34);
         w.install(CONSTANT);
         var constant=w.shoot(true,false,false,false,false);
         assertEquals(1.2,constant.power(),1e-8);
@@ -138,15 +148,15 @@ class WeaponStateTest {
         w.advance(.5);
         w.install(ALTERNATOR);
         assertEquals(1.25,w.shoot(true,false,false,false,false).power(),1e-8);
-        w.advance(.25);
+        w.advance(.34);
         assertEquals(.75,w.shoot(true,false,false,false,false).power(),1e-8);
-        w.advance(.25);
+        w.advance(.34);
         w.install(HEAT_LOCK);
         w.shoot(true,false,false,false,false);
         assertNull(w.shoot(true,false,false,false,false));
-        w.advance(.54);
+        w.advance(.62);
         assertNull(w.shoot(true,false,false,false,false));
-        w.advance(.01);
+        w.advance(.02);
         assertNotNull(w.shoot(true,false,false,false,false));
     }
 

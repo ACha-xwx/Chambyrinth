@@ -18,7 +18,7 @@ class GrassRulesTest {
     }
     @Test void eachEnemyAndEliteHasSpecifiedHealthAndDamage() {
         for (var k:EnemyKind.values()) {
-            assertEquals(6,k.hp(false)/WeaponState.Profile.PISTOL.damage);
+            assertEquals(3,k.hp(false)/WeaponState.Profile.PISTOL.damage);
             assertEquals(2*k.hp(false),k.hp(true)); assertEquals(2*k.damage(false),k.damage(true));
         }
         assertEquals(2,GrassBattle.coins(false,.05)); assertEquals(12,GrassBattle.energy(.07));

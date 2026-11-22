@@ -10,6 +10,21 @@ public record MeadowLayout(List<Plant> shrubs, List<Cluster> clusters) {
     public static final int PORTAL_WIDTH = 34, PORTAL_HEIGHT = 64;
     public record Plant(int x, int y, int variant) {}
     public record Cluster(int x, int y, List<Plant> plants) {}
+    public record Bounds(double x, double y, double width, double height) {}
+
+    public static Bounds collisionBounds(RoomTemplate.Obstacle obstacle, double tileSize) {
+        double x = obstacle.x() * tileSize;
+        double y = obstacle.y() * tileSize;
+        double width = obstacle.width() * tileSize;
+        double height = obstacle.height() * tileSize;
+        if (obstacle.kind() == RoomTemplate.ObstacleKind.ROCK) {
+            double horizontalInset = width * .20;
+            double topInset = height * .25;
+            return new Bounds(x + horizontalInset, y + topInset, width - horizontalInset * 2,
+                    height - topInset);
+        }
+        return new Bounds(x, y, width, height);
+    }
 
     static List<RoomTemplate.Obstacle> solids(RoomShape shape, int width, int height,
             List<RoomTemplate.InteractionPoint> fixtures, boolean rocky, long seed) {

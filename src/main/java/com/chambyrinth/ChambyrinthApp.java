@@ -69,6 +69,8 @@ public final class ChambyrinthApp extends GameApplication {
     private double noticeTime;
     private final Map<Integer,SlotMachine> themeMachines=new java.util.HashMap<>();
     private final SettingsStore settingsStore = new SettingsStore();
+    private TiltShiftDepthOfField depthOfField;
+    private final Pane fpsLayer = new Pane();
     private final MeadowMusic meadowMusic = new MeadowMusic();
     private final DeveloperOptions developer = new DeveloperOptions();
     private final List<Entity> sceneEntities = new ArrayList<>();
@@ -103,6 +105,11 @@ public final class ChambyrinthApp extends GameApplication {
     private final java.util.Set<ImageView> openedChests = new java.util.HashSet<>();
     private PlayerVitals vitals = new PlayerVitals();
     private GrassBattle battle;
+    private final TreeOcclusion treeOcclusion = new TreeOcclusion();
+    private MeadowLighting meadowLighting;
+    private PracticeDamageMeter practiceMeter;
+    private Label practiceReadout;
+    private Entity practiceTarget;
     private GrassBattle.World combatWorld;
     private BattleDoors battleDoors;
     private SlimeBattle boss;
@@ -135,6 +142,10 @@ public final class ChambyrinthApp extends GameApplication {
     private boolean mapExpanded;
     private boolean settingsFromPause;
     private boolean fullscreen;
+    private Label fpsLabel;
+    private double smoothedFrameTime;
+    private int displayedFps = -1;
+    private int displayedFrameMillis = -1;
     private final BorderlessWindow borderlessWindow = new BorderlessWindow();
     private double windowedX = Double.NaN, windowedY = Double.NaN;
     private double windowedWidth = WINDOW_WIDTH, windowedHeight = WINDOW_HEIGHT;
@@ -171,6 +182,7 @@ public final class ChambyrinthApp extends GameApplication {
     protected void initGame() {
         getGameScene().setBackgroundColor(Color.web("#162720"));
         getGameScene().addUINode(uiLayer);
+        getGameScene().addUINode(fpsLayer);
         Stage stage=getPrimaryStage();
         if(stage!=null) {
             Platform.runLater(() -> {
@@ -185,6 +197,15 @@ public final class ChambyrinthApp extends GameApplication {
         } catch(java.io.IOException ex) { throw new IllegalStateException("Failed to load Fusion Pixel",ex); }
         art = new PixelArt();
         GameUi.theme(uiLayer);
+        depthOfField = new TiltShiftDepthOfField(getGameScene(), settingsStore.visuals());
+        fpsLabel = label("FPS --", 13, "#dce8cc", true);
+        fpsLabel.setTranslateX(24);
+        fpsLabel.setTranslateY(154);
+        fpsLabel.setStyle("-fx-background-color: rgba(11,26,23,0.90); -fx-border-color: #b7ba8b; "
+                + "-fx-border-width: 1; -fx-padding: 3 8;");
+        fpsLabel.setMouseTransparent(true);
+        fpsLabel.setVisible(false);
+        fpsLayer.getChildren().add(fpsLabel);
 
         loadCharacterFrames();
         showTitle();
@@ -239,6 +260,9 @@ public final class ChambyrinthApp extends GameApplication {
         getInput().addAction(new UserAction("Toggle fullscreen") {
             @Override protected void onActionBegin() { toggleFullscreen(); }
         }, KeyCode.F11);
+        getInput().addAction(new UserAction("Toggle FPS display") {
+            @Override protected void onActionBegin() { setFpsVisible(!developer.showFps); }
+        }, KeyCode.F3);
     }
 
     private void toggleFullscreen() {
@@ -307,6 +331,7 @@ public final class ChambyrinthApp extends GameApplication {
         triggerHeld = false;
         if (next != RunMode.PLAYING) shootingCamera.reset();
         mode = next;
+        if (depthOfField != null) depthOfField.setEnabled(next != RunMode.TITLE);
         meadowMusic.update(gameMap != null, next, getSettings().globalMusicVolumeProperty());
         var cursor = switch (next) {
             case PLAYING -> equippedGun == null ? art.pointer : art.aim;
@@ -347,6 +372,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     @Override
     protected void onUpdate(double tpf) {
+        updateFps(tpf);
         if (mode==RunMode.DYING) {
             deathTime+=Math.min(tpf,.05);
             playerSprite.setViewport(new Rectangle2D(Math.min(6,(int)(deathTime*10))*64,facingRow*64,64,64));
@@ -355,6 +381,14 @@ public final class ChambyrinthApp extends GameApplication {
         }
         if (mode != RunMode.PLAYING || player == null) return;
         double dt = Math.min(tpf, 0.05);
+        if (meadowLighting != null) meadowLighting.update(dt);
+        if (practiceMeter != null) {
+            practiceMeter.advance(dt);
+            if (practiceReadout != null)
+                practiceReadout.setText("DPS " + DamageNumbers.format(practiceMeter.dps())
+                        + "   累计 " + DamageNumbers.format(practiceMeter.total()));
+            if (practiceTarget != null) practiceTarget.setProperty("practiceDps", practiceMeter.dps());
+        }
         if (indoorDoor != null) indoorDoor.update(dt, playerX, playerY);
         if (resident != null) resident.update(dt, (x, y) -> overlapsSolid(x, y)
                 || Math.abs(x - playerX) < 20 && Math.abs(y - playerY) < 18);
@@ -403,6 +437,8 @@ public final class ChambyrinthApp extends GameApplication {
         developer.updateVitals(vitals,dt,playerX != initialX || playerY != initialY);
         if (battleDoors != null) battleDoors.update(dt);
         if (battle != null) battle.update(dt, new Point2D(playerX,playerY));
+        treeOcclusion.update(battle == null ? List.of() : battle.enemyFeet(),
+                new Point2D(playerX, playerY), dt);
         if(boss!=null && vitals.health>0) boss.update(dt,new Point2D(playerX,playerY));
         if(mimic!=null && vitals.health>0) mimic.update(dt,new Point2D(playerX,playerY));
         if(entranceButterfly!=null && currentRoomId==gameMap.entranceId())
@@ -441,6 +477,30 @@ public final class ChambyrinthApp extends GameApplication {
             dashTrail.setTranslateX(-dash.directionX() * trailLength);
             dashTrail.setTranslateY(-dash.directionY() * trailLength);
         }
+    }
+
+    private void updateFps(double tpf) {
+        if (!developer.showFps || fpsLabel == null || !Double.isFinite(tpf) || tpf <= 0) return;
+        smoothedFrameTime = smoothedFrameTime == 0
+                ? tpf : smoothedFrameTime + (tpf - smoothedFrameTime) * .18;
+        int fps = (int) Math.round(1.0 / smoothedFrameTime);
+        int frameMillis = (int) Math.round(smoothedFrameTime * 1000);
+        if (fps != displayedFps || frameMillis != displayedFrameMillis) {
+            fpsLabel.setText("FPS " + fps + "  " + frameMillis + " ms");
+            displayedFps = fps;
+            displayedFrameMillis = frameMillis;
+        }
+    }
+
+    private void setFpsVisible(boolean visible) {
+        developer.showFps = visible;
+        if (fpsLabel != null) {
+            fpsLabel.setVisible(visible);
+            if (visible) fpsLabel.toFront();
+        }
+        smoothedFrameTime = 0;
+        displayedFps = -1;
+        displayedFrameMillis = -1;
     }
 
     private SolidBounds closedDoor() { return indoorDoor == null ? null : indoorDoor.closedBounds(); }
@@ -651,7 +711,7 @@ public final class ChambyrinthApp extends GameApplication {
         addResident(-84, 96, null);
         addSolidShape(-119, 80, 70, 16, Color.TRANSPARENT);
         addFixture("改枪老虎机", -70, -42, "改枪老虎机", "当前手枪与霰弹枪共用三槽配装。", Color.web("#e1b45e"));
-        addFixture("试射靶", 73, -101, "试射位", "在这间靶室内按住左键免费试射。1、2 选枪，Q 换枪。靶上方显示每次命中的伤害，靶牌记录本次试射的单次与累计伤害。", Color.web("#d07852"));
+        addFixture("试射靶", 73, -101, "试射位", "在这间靶室内按住左键免费试射。1、2 选枪，Q 换枪。靶牌显示近一秒 DPS 与本次试射的累计伤害。", Color.web("#d07852"));
         addFixture("workshopExit", 152, 20, "进入 1-"+stageNumber, "离开工坊，进入草坪。", Color.web("#79d5ac"));
         playerX = -140;
         playerY = 0;
@@ -679,6 +739,9 @@ public final class ChambyrinthApp extends GameApplication {
             addMapRoom(room);
         }
         for (RoomNode room : gameMap.rooms()) drawBridgeConnections(room);
+        meadowLighting = new MeadowLighting(gameMap, seed);
+        meadowLighting.view.opacityProperty().bind(settingsStore.visuals().lightProperty());
+        addWorldNode(meadowLighting.view, null, 0, 0, false).setZIndex(10000);
         openedChests.clear();
         combatWorld = new GrassBattle.World() {
             public Entity place(Node n, Point2D p, int depth) {
@@ -767,6 +830,11 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void removeWorldEntities() {
+        treeOcclusion.clear();
+        meadowLighting = null;
+        practiceMeter = null;
+        practiceReadout = null;
+        practiceTarget = null;
         entranceButterfly=null;
         battleDoors=null;
         mimic=null;
@@ -841,9 +909,6 @@ public final class ChambyrinthApp extends GameApplication {
         Canvas ground = RoomLandscape.meadow((int)width,(int)height,round,room.doorSides(),art.grass,
                 meadowSeed,obstacles);
         addWorldNode(ground,null,left,top,false);
-        Canvas shafts=RoomLandscape.sunlight((int)width,(int)height,round,meadowSeed,obstacles);
-        shafts.opacityProperty().bind(settingsStore.visuals().lightProperty());
-        addWorldNode(shafts,null,left,top,false).setZIndex(38000);
         buildWalls(left, top, room.template().widthTiles(), room.template().heightTiles(), round, room.doorSides());
         var meadow=MeadowLayout.grow(room,meadowSeed,stageNumber==5 && room.kind()==RoomKind.EXIT);
         if(room.kind()==RoomKind.ENTRANCE && !meadow.clusters().isEmpty()) {
@@ -867,9 +932,14 @@ public final class ChambyrinthApp extends GameApplication {
             ImageView visual = art.meadowObstacle(obstacle);
             double footX = x + obstacle.width() * TILE / 2.0;
             double footY = y + obstacle.height() * TILE;
-            addWorldShape(x, y, obstacle.width() * TILE, obstacle.height() * TILE, Color.TRANSPARENT, false, EntityType.SOLID);
-            addWorldNode(visual, null, footX - visual.getFitWidth() / 2,
-                    footY - visual.getFitHeight(), false).setZIndex(depth(footY));
+            var collision = MeadowLayout.collisionBounds(obstacle, TILE);
+            addWorldShape(centerX + collision.x(), centerY + collision.y(), collision.width(),
+                    collision.height(), Color.TRANSPARENT, false, EntityType.SOLID);
+            double treeLeft = footX - visual.getFitWidth() / 2;
+            double treeTop = footY - visual.getFitHeight();
+            addWorldNode(visual, null, treeLeft, treeTop, false).setZIndex(depth(footY));
+            if (obstacle.kind() == RoomTemplate.ObstacleKind.TREE)
+                treeOcclusion.track(visual, treeLeft, treeTop, footY);
         }
         for (RoomTemplate.InteractionPoint point : room.template().interactions()) {
             double x = centerX + point.position().x();
@@ -997,7 +1067,10 @@ public final class ChambyrinthApp extends GameApplication {
             addSolidShape(x - 20, top + 54, 40, 22, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 76));
         } else if (id.equals("试射靶")) {
-            caption.setText("单次 0   累计 0");
+            practiceMeter = new PracticeDamageMeter();
+            practiceReadout = caption;
+            practiceTarget = entity;
+            caption.setText("DPS 0   累计 0");
             caption.setId("practice-readout");
             caption.setTranslateY(object.getFitHeight()-23);
             caption.setMouseTransparent(true);
@@ -1005,11 +1078,14 @@ public final class ChambyrinthApp extends GameApplication {
             SolidBounds plate=new SolidBounds(x-28,top+2,56,42);
             entity.setProperty("damage",0);
             entity.setProperty("practiceDamage",0.0);
+            entity.setProperty("practiceDps",0.0);
             shots.trackPracticeHit(entity,()->plate,(amount,direction,critical)->{
-                double total=entity.getDouble("practiceDamage")+amount;
-                entity.setProperty("practiceDamage",total);
-                entity.setProperty("damage",(int)Math.floor(total+1e-9));
-                caption.setText("单次 "+DamageNumbers.format(amount)+"   累计 "+DamageNumbers.format(total));
+                practiceMeter.hit(amount);
+                entity.setProperty("practiceDamage",practiceMeter.total());
+                entity.setProperty("practiceDps",practiceMeter.dps());
+                entity.setProperty("damage",(int)Math.floor(practiceMeter.total()+1e-9));
+                caption.setText("DPS "+DamageNumbers.format(practiceMeter.dps())+"   累计 "
+                        +DamageNumbers.format(practiceMeter.total()));
                 return amount;
             });
             addSolidShape(x - 27, top + 37, 54, 6, Color.TRANSPARENT);
@@ -1425,16 +1501,12 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void checkRoomTransition() {
         if (gameMap == null || currentRoomId < 0) return;
+        // playerX/Y are the collider center, while the 96px sprite is offset around it.
+        Point2D playerCenter = new Point2D(playerX, playerY);
         for (int neighborId : gameMap.adjacency().get(currentRoomId)) {
             RoomNode room = gameMap.room(currentRoomId);
             RoomNode next = gameMap.room(neighborId);
-            double targetX = next.centerX() * TILE;
-            double targetY = next.centerY() * TILE;
-            double halfWidth = next.template().widthTiles() * TILE / 2 - 24;
-            double halfHeight = next.template().heightTiles() * TILE / 2 - 24;
-            boolean inside = Math.abs(targetX - playerX) <= halfWidth && Math.abs(targetY - playerY) <= halfHeight;
-            if (inside && (next.template().shape() == RoomShape.RECTANGLE
-                    || Math.hypot(targetX - playerX, targetY - playerY) <= halfWidth)) {
+            if (RoomEntryTrigger.entered(room, next, playerCenter)) {
                 currentRoomId = neighborId;
                 exploration.enter(neighborId);
                 if(stageNumber==5 && next.kind()==RoomKind.EXIT && !bossDefeated && boss==null) startBoss(next);
@@ -1548,6 +1620,7 @@ public final class ChambyrinthApp extends GameApplication {
                     developer.showFullMap = value;
                     drawRoomMap();
                 }),
+                developerToggle("显示实时 FPS (F3)", developer.showFps, this::setFpsVisible),
                 label("传送到草坪层", 18, "#f2e9d0", true),
                 label("重新载入所选层，从入口出发，保留随身物品。", 13, "#aebcaf", false),
                 floors, complete,

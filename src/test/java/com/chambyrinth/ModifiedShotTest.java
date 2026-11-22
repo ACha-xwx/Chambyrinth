@@ -46,7 +46,7 @@ class ModifiedShotTest {
     @Test void bouncingOffWallTriggersCatalystAndConservesRange() {
         var f=field(new SolidBounds(45,-20,4,40));var hit=target(f,new Object(),-25,-4,4,8);
         fire(f,RICOCHET,WALL_CATALYST,WeaponState.Profile.PISTOL,false);
-        assertEquals(1.9,hit[0],1e-8);
+        assertEquals(3.8,hit[0],1e-8);
         var far=field(new SolidBounds(100,-20,4,40));var missed=target(far,new Object(),-15,-4,4,8);
         fire(far,RICOCHET,null,WeaponState.Profile.PISTOL,false);assertEquals(0,missed[0]);
     }
@@ -58,7 +58,7 @@ class ModifiedShotTest {
         var c=target(f,new Object(),58,-4,12,8);
         var d=target(f,new Object(),78,-4,12,8);
         fire(f,PIERCE,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(2,a[0]);assertEquals(0,b[0]);assertEquals(.7,c[0],1e-8);assertEquals(0,d[0]);
+        assertEquals(4,a[0]);assertEquals(0,b[0]);assertEquals(1.4,c[0],1e-8);assertEquals(0,d[0]);
     }
     @Test void superPierceHitsAtMostThreeDistinctTargetsWithinOneVolleyBudget() {
         var f=field();
@@ -67,7 +67,7 @@ class ModifiedShotTest {
         var c=target(f,new Object(),58,-4,12,8);
         var d=target(f,new Object(),78,-4,12,8);
         fire(f,SUPER_PIERCE,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(2,a[0]);assertEquals(1,b[0]);assertEquals(.7,c[0],1e-8);assertEquals(0,d[0]);
+        assertEquals(4,a[0]);assertEquals(2,b[0]);assertEquals(1.4,c[0],1e-8);assertEquals(0,d[0]);
     }
     @Test void doubleBounceRetainsRangeAndReducesDamageAtEachWall() {
         var f=field(new SolidBounds(45,0,4,50),new SolidBounds(-45,60,90,4));
@@ -75,7 +75,7 @@ class ModifiedShotTest {
         f.fire(new ShotSpec(WeaponState.Profile.PISTOL,DOUBLE_BOUNCE,null,1,440,false),
                 false,ORIGIN,ORIGIN,Math.PI/4,null);
         for(int i=0;i<60;i++) f.update(1./60,null);
-        assertEquals(.72,hit[0],1e-8);
+        assertEquals(1.44,hit[0],1e-8);
         var shortRange=field(new SolidBounds(45,-20,4,40),new SolidBounds(-45,-20,4,40));
         var tooFar=target(shortRange,new Object(),120,-4,4,8);
         fire(shortRange,DOUBLE_BOUNCE,null,WeaponState.Profile.PISTOL,false);
@@ -88,7 +88,7 @@ class ModifiedShotTest {
         assertEquals(7,hit[0],1e-8);
         var pistol=field();var single=target(pistol,new Object(),20,-4,12,8);
         fire(pistol,null,SCATTER_COMBO,WeaponState.Profile.PISTOL,false);
-        assertEquals(2,single[0],1e-8);
+        assertEquals(4,single[0],1e-8);
     }
     @Test void overloadDischargeIsOneImpactProcAndStaysInsideVolleyDamageLimit() {
         var f=field();
@@ -98,8 +98,8 @@ class ModifiedShotTest {
         var c=target(f,new Object(),42,-2,6,6);
         var d=target(f,new Object(),52,-2,6,6);
         fire(f,null,ARC_BURST,WeaponState.Profile.PISTOL,false);
-        assertEquals(2,primary[0]);assertEquals(.4,a[0],1e-8);assertEquals(.4,b[0],1e-8);
-        assertEquals(.4,c[0],1e-8);assertEquals(0,d[0]);
+        assertEquals(4,primary[0]);assertEquals(.8,a[0],1e-8);assertEquals(.8,b[0],1e-8);
+        assertEquals(.8,c[0],1e-8);assertEquals(0,d[0]);
     }
     @Test void fireBurstDamagesPrimaryAndVisibleNeighborsOnlyOncePerMainPellet() {
         var f=field(new SolidBounds(26,7,10,8));
@@ -107,7 +107,7 @@ class ModifiedShotTest {
         var close=target(f,new Object(),36,-8,8,8);
         var blocked=target(f,new Object(),34,14,8,8);
         fire(f,FIRE_BURST,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(2.6,primary[0],1e-8);assertEquals(.6,close[0],1e-8);
+        assertEquals(5.2,primary[0],1e-8);assertEquals(1.2,close[0],1e-8);
         assertEquals(0,blocked[0]);
     }
     @Test void shotgunSwarmVolleyAddsExactlyThreeSmallProjectilesPerTrigger() {
@@ -129,9 +129,9 @@ class ModifiedShotTest {
     @Test void seekIsLimitedAndHonorsCoverAndFocusAltersRange() {
         var f=field();
         var angled=target(f,new Object(),75,12,8,4);
-        fire(f,SEEK,null,WeaponState.Profile.PISTOL,false);assertEquals(2,angled[0]);
+        fire(f,SEEK,null,WeaponState.Profile.PISTOL,false);assertEquals(4,angled[0]);
         var far=field();var focus=target(far,new Object(),150,-4,6,8);
-        fire(far,null,PRECISION,WeaponState.Profile.PISTOL,false);assertEquals(2.3,focus[0],1e-8);
+        fire(far,null,PRECISION,WeaponState.Profile.PISTOL,false);assertEquals(4.6,focus[0],1e-8);
         var spread=new ShotSpec(WeaponState.Profile.SHOTGUN,FOCUS,null,1,440,false);
         assertEquals(120,spread.range(),1e-8);
         assertEquals(11.25,spread.direction(4,0));
@@ -140,7 +140,7 @@ class ModifiedShotTest {
         var normal=field();var clip=target(normal,new Object(),20,1.2,8,5);
         fire(normal,null,null,WeaponState.Profile.PISTOL,false);assertEquals(0,clip[0]);
         var heavy=field();var heavyClip=target(heavy,new Object(),20,1.2,8,5);
-        fire(heavy,HEAVY,THIRD,WeaponState.Profile.PISTOL,true);assertEquals(2.5,heavyClip[0]);
+        fire(heavy,HEAVY,THIRD,WeaponState.Profile.PISTOL,true);assertEquals(5,heavyClip[0]);
     }
     @Test void splashAndArcOnlyHitVisibleOtherTargetsInTheirRadii() {
         for(var effect:List.of(COIL,SHRAPNEL)) {
@@ -150,9 +150,9 @@ class ModifiedShotTest {
             var close=target(f,new Object(),36,-10,4,4);
             var further=target(f,new Object(),41,-14,4,4);
             fire(f,null,effect,WeaponState.Profile.PISTOL,false);
-            assertEquals(2,primary[0]);assertEquals(0,hidden[0]);
-            assertEquals(effect==COIL?.5:.3,close[0],1e-8);
-            assertEquals(effect==COIL?0:.3,further[0],1e-8);
+            assertEquals(4,primary[0]);assertEquals(0,hidden[0]);
+            assertEquals(effect==COIL?1:.6,close[0],1e-8);
+            assertEquals(effect==COIL?0:.6,further[0],1e-8);
         }
     }
 }

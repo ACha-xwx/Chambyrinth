@@ -308,13 +308,14 @@ public class GrassPlaythrough {
         double pistolKick=checkRangeShot("pistol");
         double pistol=target.getDouble("practiceDamage");
         check(pistol==2 || pistol==4,"pistol impact not registered: "+pistol);
-        check(caption.getText().equals("单次 "+DamageNumbers.format(pistol)+"   累计 "+DamageNumbers.format(pistol)),
+        check(caption.getText().startsWith("DPS ") && caption.getText().endsWith("累计 "+DamageNumbers.format(pistol)),
                 "practice pistol readout: "+caption.getText());
         press(KeyCode.Q);tick(12);
         check(checkRangeShot("shotgun")>pistolKick,"shotgun should kick harder than pistol");
         double volley=target.getDouble("practiceDamage")-pistol;
         check(volley>=5 && volley<=10,"unexpected practice shotgun damage: "+volley);
-        check(caption.getText().matches("单次 [12]   累计 "+DamageNumbers.format(pistol+volley)),
+        check(caption.getText().startsWith("DPS ")
+                        && caption.getText().endsWith("累计 "+DamageNumbers.format(pistol+volley)),
                 "practice shotgun readout: "+caption.getText());
         snapshot("feedback-range");
         System.out.println("RANGE PASS: pistol="+pistol+" shotgun="+volley+" board="+caption.getText());

@@ -168,42 +168,4 @@ final class RoomLandscape {
         return top*(1-v)+bottom*v;
     }
 
-    /** A room-fixed shaft of warm light crossing cool skylight, cut by gaps in the canopy. */
-    static Canvas sunlight(int w,int h,boolean round,long seed,List<RoomTemplate.Obstacle> obstacles) {
-        var canvas=new Canvas(w,h);
-        var g=canvas.getGraphicsContext2D();
-        g.setImageSmoothing(true);
-        var pixels=new WritableImage(w/2,h/2);
-        var writer=pixels.getPixelWriter();
-        int key=(int)(seed^(seed>>>32));
-        double phase=hash(0,0,key)*1.4;
-        for(int y=1;y<h;y+=2) for(int x=1;x<w;x+=2) {
-            if(!floorCell(x,y,w,h,round)) continue;
-            double stripe=x*.018+y*.011+phase;
-            double sky=noise(x/95.,y/77.,key+21);
-            double sunlight=.55*Math.cos(stripe)+.22*Math.cos(2.7*stripe+sky)
-                    +.55*(sky-.5)+.18*noise(x/26.,y/18.,key+33);
-            double shadow=0;
-            for(var o:obstacles) {
-                int fx=w/2+MeadowLayout.footX(o), fy=h/2+MeadowLayout.footY(o);
-                boolean tree=o.kind()==RoomTemplate.ObstacleKind.TREE;
-                double dx=x-fx, dy=y-fy;
-                // Project the foliage away from the upper-right key light.
-                double along=(-dx+dy)*.707, across=(dx+dy)*.707;
-                double dist=Math.hypot((along-(tree?22:6))/(tree?40:14),across/(tree?28:10));
-                if(dist<1.25) {
-                    double holes=noise(x/9.,y/7.,key+fx);
-                    shadow=Math.max(shadow,Math.clamp((1.15-dist)*1.8,0,1)*(.32+.68*holes)*(tree?1:.72));
-                }
-            }
-            // Narrow shafts inside the broader light break up the edge like gaps between leaves.
-            double shaft=Math.max(0,Math.cos(stripe*5+sky*.9));
-            double energy=sunlight+.32*shaft*shaft*Math.clamp(sunlight*3,0,1)-shadow*1.55;
-            int alpha=(int)Math.clamp(Math.abs(energy)*(energy<0?118:99),0,145);
-            writer.setArgb(x/2,y/2,(alpha<<24)|(energy<0?0x19384a:0xffdc90));
-        }
-        g.drawImage(pixels,0,0,w,h);
-        canvas.setMouseTransparent(true);
-        return canvas;
-    }
 }
