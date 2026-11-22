@@ -1,0 +1,150 @@
+package com.chambyrinth;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.Cursor;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+
+/** HUD pop-ups use native-sized icon cells, enlarged by an integer factor. */
+final class EconomyPanel {
+    private static final String INK="#e8eddf", MUTED="#b7c8bc", GOLD="#f2cc86", MINT="#a8efcf";
+    private static final Image STOCK=new Image(EconomyPanel.class.getResource("/art/economy/stock.png").toExternalForm());
+    private final String font;
+    private final Runnable changed, close;
+    private final VBox root=new VBox(13);
+    private final RunEconomy run;
+    private final Label feedback;
+    private EconomyPanel(RunEconomy run,Runnable changed,Runnable close,String font) {
+        this.run=run; this.changed=changed; this.close=close; this.font=font;
+        root.setPadding(new Insets(22,26,20,26));
+        root.setMaxSize(Region.USE_PREF_SIZE,Region.USE_PREF_SIZE);
+        root.setStyle("-fx-background-color:#172b2c;-fx-border-color:#101b20,#a89b70;-fx-border-insets:0,3;-fx-border-width:3,1;");
+        feedback=text("",15,MINT);
+        feedback.setWrapText(true);
+    }
+    static VBox shop(RunEconomy run,RunEconomy.Shop shop,Runnable changed,Runnable close,String font) {
+        var panel=new EconomyPanel(run,changed,close,font);panel.shopView(shop,-1);return panel.root;
+    }
+    static VBox chest(RunEconomy run,RunEconomy.Chest chest,Runnable changed,Runnable close,String font) {
+        var panel=new EconomyPanel(run,changed,close,font);panel.chestView(chest);return panel.root;
+    }
+    static VBox passives(RunEconomy run,int stage,Runnable changed,Runnable close,String font) {
+        var panel=new EconomyPanel(run,changed,close,font);panel.passiveView(stage);return panel.root;
+    }
+    static ImageView icon(int index,int size) {
+        ImageView v=new ImageView(STOCK);
+        v.setViewport(new Rectangle2D(index*24,0,24,24));
+        v.setFitWidth(size); v.setFitHeight(size); v.setSmooth(false);
+        return v;
+    }
+    private Label text(String value,int size,String color) {
+        var l=new Label(value);
+        l.setFont(new Font(font,size)); l.setTextFill(Color.web(color));
+        return l;
+    }
+    private Label copy(String value,double width) {
+        var l=text(value,15,MUTED); l.setWrapText(true);l.setPrefWidth(width);
+        return l;
+    }
+    private Button action(String title,Runnable fn,boolean primary) {
+        Button b=new Button(title);b.setFont(new Font(font,16));b.setCursor(Cursor.HAND);
+        b.setTextFill(Color.web(primary?"#193334":INK));
+        String base=primary?"#dbc88d":"#334442",hover=primary?"#f3dda0":"#435c53";
+        String edge=primary?"#fff1bc":"#74867b";
+        String style="-fx-background-radius:0;-fx-border-color:"+edge+";-fx-border-width:1 1 3 1;-fx-padding:6 12;-fx-background-color:";
+        b.setStyle(style+base);b.setOnMouseEntered(e->b.setStyle(style+hover));b.setOnMouseExited(e->b.setStyle(style+base));
+        b.setOnAction(e->{GameSound.MENU.play();fn.run();});return b;
+    }
+    private void heading(String title,String summary) {
+        var spacer=new Region();HBox.setHgrow(spacer,Priority.ALWAYS);
+        var header=new HBox(12,text(title,24,GOLD),spacer,text(summary,15,MUTED));
+        header.setAlignment(Pos.CENTER_LEFT);
+        root.getChildren().setAll(header);
+        var rule=new Region();rule.setMinHeight(2);rule.setStyle("-fx-background-color:#7f825f;");root.getChildren().add(rule);
+    }
+    private VBox card(double width,Node... contents) {
+        var card=new VBox(7,contents);card.setPadding(new Insets(12,14,12,14));
+        card.setPrefWidth(width);card.setStyle("-fx-background-color:#243c3b;-fx-border-color:#55675b;-fx-border-width:1;");
+        return card;
+    }
+    private void footer() {
+        var spacer=new Region();HBox.setHgrow(spacer,Priority.ALWAYS);
+        var row=new HBox(8,feedback,spacer,action("返回",close,false));row.setAlignment(Pos.CENTER_LEFT);root.getChildren().add(row);
+    }
+    private void shopView(RunEconomy.Shop shelf,int selected) {
+        heading("草坪补给铺","金币 "+run.vitals.coins+"   ·   药槽 "+run.slotText());
+        var grid=new GridPane();grid.setHgap(9);grid.setVgap(8);
+        for(int i=0;i<shelf.goods.size();i++) {
+            int index=i;
+            var item=shelf.goods.get(i);
+            int picture=item.potion()!=null?item.potion().ordinal():item.ticket()?16:18;
+            var top=new HBox(6,icon(picture,48),text(item.title(),18,INK));top.setAlignment(Pos.CENTER_LEFT);
+            String info=item.potion()!=null?item.potion().description():item.ticket()?"用于工坊老虎机":item.mod().description;
+            var body=copy(info,216);body.setMinHeight(38);
+            String label=shelf.sold(i)?"售罄":item.price()+" 金币";
+            Button buy=action(label,()->{
+                feedback.setText("");
+                if(item.mod()!=null || item.potion()!=null && run.carried()!=null) shopView(shelf,index);
+                else finishPurchase(shelf,index);
+            },!shelf.sold(i));
+            buy.setDisable(shelf.sold(i) || run.vitals.coins<item.price());
+            grid.add(card(232,top,body,buy),i%3,i/3);
+        }
+        root.getChildren().add(grid);
+        if(selected>=0) {
+            var item=shelf.goods.get(selected);
+            String message=item.mod()!=null?modReceipt(item.mod()):"现有 "+run.slotText()+"  →  新药 "+item.title();
+            var confirm=action("支付 "+item.price()+" 金币",()->finishPurchase(shelf,selected),true);
+            root.getChildren().add(card(720,text(message,16,GOLD),new HBox(8,confirm,action("取消",()->shopView(shelf,-1),false))));
+        }
+        footer();
+    }
+    private String modReceipt(WeaponMod mod) {
+        var old=run.replacedBy(mod);
+        return mod.slot.name+"槽    "+(old==null?"空":old.name)+"  →  "+mod.name;
+    }
+    private void finishPurchase(RunEconomy.Shop shop,int i) {
+        var item=shop.goods.get(i);
+        boolean bought=run.purchase(shop,i,true);
+        feedback.setText(bought?"已购入 "+item.title():"无法购买，请核对金币和现有配装");
+        if(bought) {GameSound.PURCHASE.play();changed.run();}
+        shopView(shop,-1);
+    }
+    private void chestView(RunEconomy.Chest chest) {
+        heading(switch(chest.kind){case NORMAL->"补给宝箱";case ELITE->"精英宝箱";case BOSS->"草坪首领宝箱";},"随身药槽 · "+run.slotText());
+        for(String receipt:chest.receipts) root.getChildren().add(text(receipt,18,MINT));
+        if(chest.waiting!=null) {
+            var next=chest.waiting;
+            var row=new HBox(12,icon(next.ordinal(),48),new VBox(4,text(next.title,18,GOLD),copy(next.description(),330)));
+            root.getChildren().add(card(460,row,text("当前携带 · "+run.slotText(),16,MUTED),new HBox(8,
+                    action("替换随身药",()->{run.takeBottle(chest);changed.run();chestView(chest);},true),
+                    action("留在箱内",close,false))));
+        }
+        if(chest.part!=null) {
+            root.getChildren().add(card(460,text(modReceipt(chest.part),16,GOLD),copy(chest.part.description,400),new HBox(8,
+                    action("确认安装",()->{run.resolvePart(chest,true);changed.run();chestView(chest);},true),
+                    action("放弃改件",()->{run.resolvePart(chest,false);changed.run();chestView(chest);},false))));
+        }
+        root.setMinWidth(490); footer();
+    }
+    private void passiveView(int stage) {
+        heading("工坊能力台","草坪 1-"+stage+" 前   ·   任选一项");
+        var choices=new HBox(10);
+        for(var p:run.passives(stage)) {
+            var effect=copy(p.effect,168);effect.setMinHeight(72);
+            var choose=action("领取",()->{if(run.choose(stage,p)) {GameSound.ABILITY.play();changed.run();close.run();}},true);
+            choices.getChildren().add(card(194,icon(7+p.ordinal(),72),text(p.title,20,GOLD),effect,choose));
+        }
+        if(choices.getChildren().isEmpty()) root.getChildren().add(text("本层能力已领取",18,MINT));
+        else root.getChildren().add(choices);
+        footer();
+    }
+}

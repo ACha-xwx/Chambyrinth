@@ -1,0 +1,407 @@
+package com.chambyrinth;
+
+import com.chambyrinth.map.*;
+import com.almasb.fxgl.entity.Entity;
+import javafx.geometry.Point2D;
+import javafx.scene.Group;
+import javafx.scene.Node;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.WritableImage;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
+import java.util.*;
+
+final class GrassBattle {
+    interface World {
+        Entity place(Node node, Point2D at, int depth);
+        void remove(Entity e);
+        void hurt(int damage);
+        default void sound(GameSound cue) {}
+        default void slamImpact() {}
+        default void freeze(double duration) {}
+        default double particleStrength() { return 1; }
+        ReflectShield reflector();
+        void hazard(FloorHazard.Type type);
+        void reward(int coins, int energy);
+        void cleared(Point2D chest);
+    }
+    private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, Rectangle cue, Rectangle health) {}
+    private record Missile(SeedBolt bolt, Entity entity, ImageView sprite) {}
+    private static final class Drop {
+        Point2D at;
+        final Entity entity;
+        final int coins, energy;
+        boolean attracted;
+        Drop(Point2D at, Entity entity, int coins, int energy) {
+            this.at=at;this.entity=entity;this.coins=coins;this.energy=energy;
+        }
+    }
+
+    private final World world;
+    private final ShotField shots;
+
+    private final EnemyArt art=new EnemyArt();
+    private final Image hostileSeed=seedImage(false), returnedSeed=seedImage(true);
+    private final Map<Integer,Room> rooms=new HashMap<>();
+    private static final class Remnant {
+        final Entity entity; final GrassEnemy mob; final ImageView sprite;
+        double age;
+        Remnant(Actor a){entity=a.entity;mob=a.mob;sprite=a.sprite;}
+    }
+    private final List<Remnant> remnants=new ArrayList<>();
+    private final List<Missile> missiles=new ArrayList<>();
+    private final List<Drop> drops=new ArrayList<>();
+    private final BattleDoors doors;
+    private static final double WARNING_START = 1;
+    private static final double NEXT_WAVE_AT = 3;
+    private static final double EMERGENCE_SECONDS = .30;
+    private static final String SUMMON_FX = "spawn/summon-rise";
+    private final List<Entity> marks=new ArrayList<>();
+    private Room active;
+    private FloorHazard hazard;
+    private Entity hazardEntity;
+
+    record StageWaves(int twoWaveWeight, int threeWaveWeight, int minGroup, int maxGroup, int energy) {
+        int rollBound(boolean allowFour) { return allowFour ? 100 : twoWaveWeight + threeWaveWeight; }
+        int waves(int roll) {
+            if (roll < twoWaveWeight) return 2;
+            return roll < twoWaveWeight + threeWaveWeight ? 3 : 4;
+        }
+        int groupSize(Random random) {
+            return minGroup == maxGroup ? minGroup : minGroup + random.nextInt(maxGroup - minGroup + 1);
+        }
+    }
+    static final List<StageWaves> STAGES = List.of(
+            new StageWaves(80,18,6,6,120), new StageWaves(65,30,7,8,140),
+            new StageWaves(45,45,9,9,156), new StageWaves(30,50,10,11,172),
+            new StageWaves(20,50,12,12,184));
+    static int eliteGroupSize(int stage) { return stage+1; }
+    static int coins(boolean elite,double roll) { return (elite?2:0)+(roll<.06?2:0); }
+    static int energy(double roll) { return roll<.08?12:0; }
+    private static class Room {
+        final ArenaGrid grid;
+        final Random spawn,loot;
+        final List<Actor> actors=new ArrayList<>();
+        final int total,stage;
+        final StageWaves tuning;
+        final boolean eliteRoom;
+        int wave=1;
+        double intermission=-1;
+        List<Point2D> sites;
+        boolean cleared;
+        Room(ArenaGrid grid,long seed,int limit,int stage) {
+            this.stage=stage;
+            this.grid=grid;
+            spawn=new Random(seed);
+            loot=new Random(~seed);
+            tuning = STAGES.get(stage-1);
+            eliteRoom = grid.room.kind() == RoomKind.ELITE;
+            total = eliteRoom ? spawn.nextInt(1, 4) : tuning.waves(spawn.nextInt(tuning.rollBound(limit==4)));
+        }
+        int groupSize() {
+            return eliteRoom ? eliteGroupSize(stage) : tuning.groupSize(spawn);
+        }
+    }
+
+    GrassBattle(GameMap map,List<SolidBounds> solids,ShotField shots,World world,int stage,BattleDoors doors) {
+        this.world=world;this.shots=shots;
+        this.doors=doors;
+        Set<Integer> longRooms=new HashSet<>();
+        for (var node:map.rooms()) if (node.kind()==RoomKind.COMBAT || node.kind()==RoomKind.ELITE) {
+            int limit=longRooms.size()>=2 || node.doors().values().stream().anyMatch(longRooms::contains)?3:4;
+            Room room=new Room(new ArenaGrid(node,solids),map.seed()^((node.id()+1L)*0x9e3779b97f4a7c15L),limit,stage);
+            if (room.total==4) longRooms.add(node.id());
+            rooms.put(node.id(),room);
+            room.sites=room.grid.spawnPoints(room.spawn,null,room.groupSize());
+            spawnWave(room,null);
+        }
+    }
+    private static Rectangle rect(double x,double y,double w,double h,String color) {
+        var r=new Rectangle(x,y,w,h);r.setFill(Color.web(color));return r;
+    }
+    private void spawnWave(Room r,Point2D player) {
+        int bonusElite = !r.eliteRoom && r.spawn.nextDouble()<.03 ? r.spawn.nextInt(r.sites.size()) : -1;
+        boolean tutorial=r.wave==1 && r.grid.room.doors().containsValue(0);
+        List<EnemyKind> kinds=GrassRoster.wave(r.stage,r.sites.size(),tutorial,r.spawn);
+        for (int i=0;i<r.sites.size();i++) {
+            GrassEnemy m=new GrassEnemy(kinds.get(i),r.eliteRoom || i==bonusElite,r.sites.get(i));
+            double scale=m.elite?1.25:1;
+            var sprite=new ImageView();sprite.setSmooth(false);
+            sprite.setFitWidth(64*scale);sprite.setFitHeight(64*scale);
+            sprite.setX(-32*scale);sprite.setY(-44*scale);
+            var group=new Group(sprite);
+            var cue=rect(-5,-37*scale,10,2,"#ffac66");cue.setVisible(false);
+            var hp=rect(-8,-33*scale,16,2,m.elite?"#ffd067":"#a9d28d");hp.setVisible(m.elite);
+            group.getChildren().addAll(hp,cue);
+            if (m.elite) group.getChildren().add(new Group(rect(-5,-43,10,2,"#462d37"),rect(-4,-45,8,3,"#f8ba63"),rect(-1,-47,2,4,"#fff6bd")));
+            Entity e=world.place(group,m.feet,depth(m.feet));
+            Actor a=new Actor(m,e,sprite,cue,hp);
+            r.actors.add(a);art.draw(sprite,m);
+            if(player!=null) {
+                m.arrival=EMERGENCE_SECONDS;
+                updateEmergence(a);
+                wake(a,r,player);
+            }
+        }
+    }
+    private static int depth(Point2D p) { return 20000+(int)Math.round(p.getY()); }
+
+    private static void updateEmergence(Actor actor) {
+        Group body = (Group)actor.sprite.getParent();
+        if (actor.mob.arrival <= 0) {
+            actor.sprite.setTranslateY(0);
+            body.setTranslateY(0);
+            return;
+        }
+        double remaining = actor.mob.arrival / EMERGENCE_SECONDS;
+        double offset = Math.rint(actor.sprite.getFitHeight() * .78 * remaining * remaining);
+        body.setTranslateY(offset);
+    }
+
+    private void updateSummonMarks(Room room) {
+        var strip = PixelFxLayer.strip(SUMMON_FX);
+        if (marks.isEmpty()) {
+            world.sound(GameSound.WARNING);
+            for (var site : room.sites) {
+                var circle = PixelFxLayer.sprite(SUMMON_FX);
+                // The fixed 2x camera puts each source pixel on one screen pixel.
+                circle.setFitWidth(circle.getViewport().getWidth() * .5);
+                circle.setFitHeight(circle.getViewport().getHeight() * .5);
+                circle.setX(-strip.originX() * .5);
+                circle.setY(-strip.originY() * .5);
+                marks.add(world.place(circle,site,depth(site)-1));
+            }
+        }
+        double progress = (room.intermission - WARNING_START) / (NEXT_WAVE_AT - WARNING_START);
+        int index = Math.clamp((int)(progress * strip.frames().length), 0, strip.frames().length-1);
+        for (var mark : marks) {
+            var circle = (ImageView)mark.getViewComponent().getChildren().getFirst();
+            circle.setViewport(strip.frames()[index]);
+        }
+    }
+
+    private void clearSummonMarks() {
+        marks.forEach(world::remove);
+        marks.clear();
+    }
+
+    private void wake(Actor a,Room r,Point2D p) {
+        a.mob.wake(p,r.spawn.nextDouble()*.24);
+        shots.trackHit(a.mob,a.mob::hurtbox,(damage,direction,critical)->{
+            double lost=Math.min(a.mob.hp,damage);
+            a.mob.pushFromHit(direction,critical);
+            if (damage > 0) world.sound(a.mob.kind.ranged() ? GameSound.PLANT_HURT : GameSound.ORC_HURT);
+            a.mob.hp=Math.max(0,a.mob.hp-damage);
+            a.health.setVisible(true);
+            a.health.setWidth(16.0*a.mob.hp/a.mob.kind.hp(a.mob.elite));
+            if (a.mob.hp==0) {
+                shots.untrack(a.mob);
+                r.actors.remove(a);
+                ((Group)a.sprite.getParent()).getChildren().setAll(a.sprite);
+                a.mob.arrival=0;
+                updateEmergence(a);
+                remnants.add(new Remnant(a));
+                int gold=coins(a.mob.elite,r.loot.nextDouble()), en=energy(r.loot.nextDouble());
+                if(gold>0 || en>0) drop(a.mob.feet,gold,en);
+            }
+            return lost;
+        });
+    }
+    private void drop(Point2D p,int gold,int energy) {
+        Group g=new Group();
+        boolean combined=gold>0 && energy>0;
+        if(gold>0) shots.coinDrop(p);
+        if(gold>0) g.getChildren().add(pickupIcon("/art/mod-icons/Icon69_1.png",combined?-16:-8));
+        if(energy>0) g.getChildren().add(pickupIcon("/art/mod-icons/Icon8_1.png",combined?0:-8));
+        drops.add(new Drop(p,world.place(g,p,depth(p)),gold,energy));
+    }
+    private static ImageView pickupIcon(String path,double x) {
+        var icon=new ImageView(new Image(GrassBattle.class.getResource(path).toExternalForm()));
+        icon.setFitWidth(16);icon.setFitHeight(16);icon.setSmooth(false);
+        icon.setX(x);icon.setY(-16);
+        return icon;
+    }
+    boolean locked() { return active!=null; }
+
+    void completeRoom(Point2D player) {
+        Room room = active;
+        if (room == null) return;
+        for (Actor actor : room.actors) {
+            shots.untrack(actor.mob);
+            world.remove(actor.entity);
+        }
+        room.actors.clear();
+        clearSummonMarks();
+        clearWaveShots();
+        world.reward(0, (room.total - room.wave + 1) * room.tuning.energy());
+        finishRoom(room, player);
+    }
+
+    private void clearWaveShots() {
+        missiles.forEach(m -> world.remove(m.entity));
+        missiles.clear();
+        shots.clearPellets();
+    }
+
+    private void finishRoom(Room room, Point2D player) {
+        room.cleared = true;
+        active = null;
+        doors.open();
+        if (hazardEntity != null) {
+            world.remove(hazardEntity);
+            hazardEntity = null;
+            hazard = null;
+        }
+        Point2D center = new Point2D(room.grid.room.centerX()*16, room.grid.room.centerY()*16);
+        Point2D chest = room.grid.cells.stream().map(room.grid::point).filter(q -> q.distance(player)>36)
+                .min(Comparator.comparingDouble(q -> q.distance(center))).orElse(center);
+        world.cleared(chest);
+    }
+    String status() {
+        if(active==null) return "";
+        return "第 "+active.wave+" / "+active.total+" 波  ·  "+(active.intermission>=0?"增援将至":"余 "+active.actors.size());
+    }
+    void enter(int id, Point2D p) {
+        Room r=rooms.get(id);
+        if(active!=null || r==null || r.cleared) return;
+        active=r;
+        if(r.stage>=2 && (r.grid.room.id()==1 || r.grid.room.id()%3==0)) {
+            var type=FloorHazard.Type.values()[r.grid.room.id()==1?Math.min(r.stage-2,2):r.spawn.nextInt(Math.min(r.stage-1,3))];
+            var center=new Point2D(r.grid.room.centerX()*16,r.grid.room.centerY()*16);
+            Point2D site=r.grid.cells.stream().map(r.grid::point)
+                    .filter(q->q.distance(center)>34 && q.distance(center)<85 && r.sites.stream().noneMatch(s->s.distance(q)<32))
+                    .findFirst().orElse(null);
+            if(site!=null) {
+                hazard=new FloorHazard(type,site);
+                hazardEntity=world.place(hazard.view,site.add(-28,-28),2);
+            }
+        }
+        doors.close(r.grid.room);
+        for(var actor:r.actors) wake(actor,r,p);
+    }
+    void update(double dt,Point2D p) {
+        drops.removeIf(d->{
+            var step=PickupMagnet.advance(d.at,p,dt,d.attracted);
+            d.at=step.position();d.attracted=step.attracted();
+            d.entity.setPosition(d.at);d.entity.setZIndex(depth(d.at));
+            if(!step.collected()) return false;
+            if(d.coins>0) shots.effects.play("pickups/coin-spin",d.at.getX(),d.at.getY()-8,32,1.65);
+            if(d.energy>0) shots.effects.play("pickups/collect-burst",d.at.getX(),d.at.getY()-8,40,.78);
+            world.reward(d.coins,d.energy);world.remove(d.entity);return true;
+        });
+        remnants.removeIf(remnant->{
+            remnant.age+=dt;
+            if(!art.death(remnant.sprite,remnant.mob,remnant.age)) return false;
+            remnant.entity.setZIndex(3);
+            return true;
+        });
+        Room r=active;
+        if(r==null) return;
+        if(r.intermission>=0) {
+            r.intermission+=dt;
+            if(r.intermission+1e-8>=NEXT_WAVE_AT) {
+                clearSummonMarks();r.intermission=-1;spawnWave(r,p);
+            } else if (r.intermission>=WARNING_START) {
+                updateSummonMarks(r);
+            }
+            return;
+        }
+        if(hazard!=null && !r.actors.isEmpty() && hazard.update(dt,p)) world.hazard(hazard.type);
+        if(r.actors.isEmpty()) {
+            clearWaveShots();
+            world.reward(0,r.tuning.energy());
+            if(r.wave==r.total) {
+                finishRoom(r, p);
+            } else {
+                r.wave++;r.intermission=0;int count=r.groupSize();
+                r.sites=r.grid.spawnPoints(r.spawn,p,count,hazard==null?null:hazard.at);
+            }
+            return;
+        }
+        for(Actor a:r.actors) {
+            GrassEnemy mob=a.mob;
+            Point2D push=Point2D.ZERO;
+            List<SolidBounds> occupied=new ArrayList<>();
+            for(Actor other:r.actors) if(other!=a){
+                Point2D delta=mob.feet.subtract(other.mob.feet);
+                if(delta.magnitude()<19) push=push.add(delta.normalize().multiply(1-delta.magnitude()/19));
+                occupied.add(other.mob.collisionbox());
+            }
+            boolean strike=mob.update(dt,r.grid,p,push,occupied);
+            if(strike && mob.kind.ranged()) launch(mob);
+            if(strike && !mob.kind.ranged()) {
+                Point2D blade=mob.feet.add(mob.facing.multiply(mob.kind.reach*.55)).add(0,-9);
+                double angle=Math.toDegrees(Math.atan2(mob.facing.getY(),mob.facing.getX()));
+                shots.effects.play("melee/sword-slash",blade.getX(),blade.getY(),30,.22,angle);
+                if(mob.meleeConnects(r.grid,p)) world.hurt(mob.kind.damage(mob.elite));
+            }
+            art.draw(a.sprite,mob);
+            updateEmergence(a);
+            a.cue.setVisible(mob.action==GrassEnemy.Action.WINDUP);
+            a.cue.setWidth(2+12*Math.min(1,mob.time/mob.kind.windup));
+            a.entity.setPosition(mob.feet);a.entity.setZIndex(depth(mob.feet));
+        }
+        Point2D chest=p.add(0,-10);
+        missiles.removeIf(m->{
+            SeedBolt b=m.bolt;
+            Point2D step=b.step(dt,chest,!b.reflected && r.grid.sight(b.position,chest));
+            double wall=Double.POSITIVE_INFINITY;
+            for(var bound:r.grid.walls) wall=Math.min(wall,bound.hit(b.position.getX(),b.position.getY(),step.getX(),step.getY()));
+            for(var gate:doors.bars) wall=Math.min(wall,gate.hit(b.position.getX(),b.position.getY(),step.getX(),step.getY()));
+            double hit=new SolidBounds(chest.getX()-8,chest.getY()-10,16,20).hit(b.position.getX(),b.position.getY(),step.getX(),step.getY());
+            if (!b.reflected && world.reflector().active>0) {
+                double t=world.reflector().contact(b.position.subtract(chest),step);
+                if (t<=1 && t<wall && t<=hit) {
+                    world.sound(GameSound.REFLECT);
+                    b.reflected=true;
+                    b.position=b.position.add(step.multiply(t));
+                    shots.effects.play("impacts/parry",b.position.getX(),b.position.getY(),24,.24);
+                    m.entity.setPosition(b.position);
+                    Point2D dir=world.reflector().direction;
+                    b.angle=Math.atan2(dir.getY(),dir.getX());
+                    b.life=1.2;
+                    m.sprite.setImage(returnedSeed);
+                    return false;
+                }
+            }
+            if (b.reflected) {
+                hit=Double.POSITIVE_INFINITY;
+                Actor target=null;
+                for (var a:r.actors) {
+                    double t=a.mob.hurtbox().hit(b.position.getX(),b.position.getY(),step.getX(),step.getY());
+                    if(t<hit && t<wall) {hit=t;target=a;}
+                }
+                if(target!=null) shots.damageOwner(target.mob,ReflectShield.returnedDamage(b.damage),step.normalize());
+            } else if(hit<wall && hit<=1) world.hurt(b.damage);
+            if(hit<=1 || wall<=1 || b.life<=0){world.remove(m.entity);return true;}
+            b.position=b.position.add(step);m.entity.setPosition(b.position);return false;
+        });
+    }
+    private void launch(GrassEnemy m) {
+        Point2D p=m.feet.add(0,-12).add(m.facing.multiply(7));
+        int count=m.kind.volley();
+        for(int i=0;i<count;i++) {
+            double spread=Math.toRadians(9)*(i-(count-1)/2.0);
+            double angle=Math.atan2(m.facing.getY(),m.facing.getX())+spread;
+            Point2D direction=new Point2D(Math.cos(angle),Math.sin(angle));
+            var bolt=new SeedBolt(p,direction,m.kind.turnRate,m.kind.damage(m.elite));
+            ImageView seed=new ImageView(hostileSeed);
+            seed.setSmooth(false);
+            seed.setX(-5);seed.setY(-5);
+            missiles.add(new Missile(bolt,world.place(seed,p,39000),seed));
+        }
+    }
+
+    private static Image seedImage(boolean reflected) {
+        var image = new WritableImage(11,11);
+        int outline = reflected ? 0xff265264 : 0xff672d45;
+        int fill = reflected ? 0xff6fe2d5 : 0xffff9865;
+        int glint = reflected ? 0xffeffff5 : 0xfffff2c3;
+        for(int y=0;y<11;y++) for(int x=0;x<11;x++) {
+            int radius = Math.abs(x-5) + Math.abs(y-5);
+            if(radius<=5) image.getPixelWriter().setArgb(x,y,radius==5 ? outline : radius<=2 ? glint : fill);
+        }
+        return image;
+    }
+}

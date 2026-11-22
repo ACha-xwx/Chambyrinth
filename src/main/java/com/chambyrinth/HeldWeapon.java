@@ -1,0 +1,138 @@
+package com.chambyrinth;
+
+import javafx.geometry.Point2D;
+import javafx.scene.Group;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.effect.BlendMode;
+import javafx.scene.paint.Color;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.transform.Rotate;
+
+/** Positions are in the original 64px character frame. Each row begins with its idle pose. */
+final class HeldWeapon extends Group {
+    private static final int[][] PALM_X = {
+        {36,36,36,36,34,36,36,36,34},
+        {29,27,28,28,27,29,28,28,27},
+        {34,36,35,34,35,36,35,34,35},
+        {36,37,36,36,35,36,36,36,35}
+    };
+    private static final int[][] PALM_Y = {
+        {37,34,37,32,36,35,37,32,36},
+        {38,37,39,38,33,37,39,38,33},
+        {37,37,38,37,34,37,38,37,34},
+        {38,34,37,36,37,34,37,36,37}
+    };
+    private final ImageView sprite = new ImageView();
+    private final ImageView flash = new ImageView();
+    private final Canvas glow = VisualOptions.glow(94,72,Color.web("#ffc66e"),.74);
+    private final javafx.beans.property.DoubleProperty glowEnvelope=new javafx.beans.property.SimpleDoubleProperty();
+    // Half a world unit per source pixel at the game's 2x camera scale.
+    static final double FLASH_SCALE = .5;
+    static final int SOURCE_BARREL_HEIGHT = 26;
+    private final PixelFxLayer.Strip pistolFlash = PixelFxLayer.strip("projectiles/muzzle-pistol");
+    private final PixelFxLayer.Strip shotgunFlash = PixelFxLayer.strip("projectiles/muzzle-shotgun");
+    private PixelFxLayer.Strip flashFrames;
+    private double flashAge;
+    private boolean wideFlash;
+    private final Rotate aim = new Rotate();
+
+    HeldWeapon() {
+        sprite.setSmooth(false);
+        flash.setVisible(false);
+        flash.setSmooth(false);
+        glow.setViewOrder(-1.5);
+        glow.setBlendMode(BlendMode.SCREEN);
+        glow.setVisible(false);
+        getChildren().addAll(sprite, flash);
+        getTransforms().add(aim);
+    }
+
+    void equip(Image image, boolean shotgun, double scale) {
+        flash.setVisible(false);
+        glow.setVisible(false);
+        sprite.setTranslateX(0);
+        sprite.setImage(image);
+        sprite.setFitWidth(image.getWidth() * scale);
+        sprite.setFitHeight(image.getHeight() * scale);
+        // Both source images point right. Put the grip at this group's origin.
+        sprite.setX(-(shotgun ? 3 : 2.5) * scale);
+        sprite.setY(-(shotgun ? 5 : 4.5) * scale);
+    }
+
+    private Point2D muzzleInGrip() {
+        double tipX = sprite.getX() + sprite.getFitWidth();
+        double tipY = sprite.getY() + 2 * sprite.getFitHeight() / sprite.getImage().getHeight();
+        return sprite.localToParent(tipX, tipY);
+    }
+
+    javafx.beans.property.DoubleProperty flashOpacityProperty() { return flash.opacityProperty(); }
+    void setLighting(VisualOptions options) {
+        glow.opacityProperty().bind(glowEnvelope.multiply(options.lightProperty()).multiply(options.flashProperty()));
+    }
+
+    Point2D muzzleInFrame() { return localToParent(muzzleInGrip()); }
+    Canvas spillLight() { return glow; }
+
+    void showFlash(boolean wide) {
+        wideFlash = wide;
+        flashFrames = wide ? shotgunFlash : pistolFlash;
+        flash.setImage(flashFrames.image());
+        flashAge = 0;
+        var first = flashFrames.frames()[0];
+        flash.setViewport(first);
+        flash.setFitWidth(first.getWidth()*FLASH_SCALE);
+        flash.setFitHeight(first.getHeight()*FLASH_SCALE);
+        flash.setVisible(true);
+        glow.setVisible(true);
+        updateImpulse();
+    }
+
+    private void alignFlash() {
+        if (!flash.isVisible() && !glow.isVisible()) return;
+        Point2D tip = muzzleInGrip();
+        flash.setX(tip.getX() - flashFrames.originX()*FLASH_SCALE);
+        flash.setY(tip.getY() - (flashFrames.originY()-SOURCE_BARREL_HEIGHT)*FLASH_SCALE);
+        Point2D worldTip = localToParent(tip);
+        glow.setTranslateX(worldTip.getX()-glow.getWidth()/2);
+        glow.setTranslateY(worldTip.getY()-glow.getHeight()/2);
+    }
+
+    double angleRadians() { return Math.toRadians(aim.getAngle()); }
+
+    void recover(double dt) {
+        if (!flash.isVisible() && !glow.isVisible() && sprite.getTranslateX()==0) return;
+        flashAge += dt;
+        int index = (int)(flashAge * flashFrames.fps());
+        if (index >= flashFrames.frames().length) flash.setVisible(false);
+        else flash.setViewport(flashFrames.frames()[index]);
+        updateImpulse();
+    }
+
+    private void updateImpulse() {
+        double recovery = Math.max(0, 1 - flashAge / (wideFlash ? .19 : .12));
+        sprite.setTranslateX(-(wideFlash ? 5 : 2.5) * recovery * recovery);
+        double t = Math.min(1, flashAge / (wideFlash ? .16 : .115));
+        double spread = (wideFlash ? 1.12 : .74) * (.22 + .78 * (1 - (1-t)*(1-t)));
+        glow.setScaleX(spread);
+        glow.setScaleY(spread);
+        // The source atlas supplies the white core. Warm spill peaks a frame later.
+        glowEnvelope.set(Math.min(1, t * 7) * (1-t) * (1-t));
+        glow.setVisible(t < 1);
+        alignFlash();
+    }
+
+    void pose(int row, int column, double scale, Point2D targetInFrame) {
+        double handX = (PALM_X[row][column] + 0.5) * scale;
+        double handY = (PALM_Y[row][column] + 0.5) * scale;
+        setTranslateX(handX);
+        setTranslateY(handY);
+        double dx = targetInFrame.getX() - handX;
+        double dy = targetInFrame.getY() - handY;
+        // Mirror about the grip when aiming left so the grip remains under the barrel.
+        sprite.setScaleY(dx < 0 ? -1 : 1);
+        sprite.setTranslateY(dx < 0 ? -2 * sprite.getY() - sprite.getFitHeight() : 0);
+        aim.setAngle(Math.toDegrees(Math.atan2(dy, dx)));
+        alignFlash();
+    }
+}

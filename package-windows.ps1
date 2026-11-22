@@ -5,10 +5,10 @@ param([switch]$Offline)
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Parent $PSScriptRoot
 $outputs = Join-Path $workspace 'outputs'
-$name = 'RefractionWorkshop'
+$name = 'Chambyrinth'
 $releaseZip = Join-Path $outputs "$name-Windows-x64.zip"
 $buildId = [Guid]::NewGuid().ToString('N')
-$stage = Join-Path $workspace ".refraction-package-$buildId"
+$stage = Join-Path $PSScriptRoot ".chambyrinth-package-$buildId"
 $partialZip = Join-Path $outputs ".$name-$buildId.zip"
 $jdkBin = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin' } else { Split-Path (Get-Command jpackage.exe).Source }
 $jpackage = Join-Path $jdkBin 'jpackage.exe'
@@ -35,7 +35,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Maven compilation or dependency resolution failed.' }
 
     $inputDir = New-Item -Type Directory -Path (Join-Path $stage 'input')
-    $mainJar = 'refraction-workshop.jar'
+    $mainJar = 'chambyrinth.jar'
     & $jar --create --file (Join-Path $inputDir.FullName $mainJar) -C (Join-Path $stage 'target/classes') .
     if ($LASTEXITCODE -ne 0) { throw 'Could not assemble the game JAR.' }
     $jars = (Get-Content -Raw -LiteralPath $runtimePath).Trim() -split ';'
@@ -43,7 +43,7 @@ try {
 
     $imageDir = Join-Path $stage 'image'
     & $jpackage --type app-image --name $name --input $inputDir.FullName --dest $imageDir --main-jar $mainJar `
-        --main-class cn.zheguang.demo.RefractionWorkshopApp --java-options '--enable-native-access=ALL-UNNAMED'
+        --main-class com.chambyrinth.ChambyrinthApp --java-options '--enable-native-access=ALL-UNNAMED'
     if ($LASTEXITCODE -ne 0) { throw 'jpackage failed to build the native launcher and runtime.' }
 
     New-Item -Force -Type Directory -Path $outputs | Out-Null
@@ -59,7 +59,7 @@ try {
     Pop-Location
     if (Test-Path -LiteralPath $partialZip) { Remove-Item -LiteralPath $partialZip }
     $actualStage = (Resolve-Path -LiteralPath $stage).Path
-    if ((Split-Path -Parent $actualStage) -eq $workspace -and (Split-Path -Leaf $actualStage) -eq ".refraction-package-$buildId") {
+    if ((Split-Path -Parent $actualStage) -eq $PSScriptRoot -and (Split-Path -Leaf $actualStage) -eq ".chambyrinth-package-$buildId") {
         Remove-Item -Recurse -Force -LiteralPath $actualStage
     }
 }

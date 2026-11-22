@@ -1,0 +1,104 @@
+package com.chambyrinth;
+
+import javafx.geometry.Rectangle2D;
+import javafx.scene.Group;
+import javafx.scene.layout.Pane;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Properties;
+import java.io.IOException;
+
+/** Floor-local one-shots advanced by the gameplay clock (menus freeze them). */
+final class PixelFxLayer {
+    record Strip(Image image,Rectangle2D[] frames,int originX,int originY,double fps) {}
+    private static final Properties atlas=new Properties();
+    static {
+        try(var input=Objects.requireNonNull(PixelFxLayer.class.getResourceAsStream("/art/pixelfx/atlas.properties"))) {
+            atlas.load(input);
+        } catch(IOException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+    private static final Map<String,Strip> strips=new HashMap<>();
+    private static final class Burst {
+        final ImageView view;
+        final Strip strip;
+        final double lifetime;
+        double age;
+        Burst(ImageView view,Strip strip,double lifetime) {
+            this.view=view;this.strip=strip;this.lifetime=lifetime;
+        }
+    }
+    private final Group layer;
+    private final Pane ui;
+    private final ArrayList<Burst> active=new ArrayList<>();
+    PixelFxLayer(Group layer) { this(layer,null); }
+    PixelFxLayer(Group layer,Pane ui) { this.layer=layer;this.ui=ui; }
+
+    static Strip strip(String id) {
+        return strips.computeIfAbsent(id,PixelFxLayer::load);
+    }
+    static ImageView sprite(String id) {
+        var strip=strip(id);
+        var view=new ImageView(strip.image);
+        view.setViewport(strip.frames[0]);
+        view.setMouseTransparent(true);
+        view.setSmooth(false);
+        return view;
+    }
+    private static Strip load(String id) {
+        var url=Objects.requireNonNull(PixelFxLayer.class.getResource("/art/pixelfx/"+id+".png"),id);
+        var image=new Image(url.toExternalForm());
+        int[] spec=java.util.Arrays.stream(Objects.requireNonNull(atlas.getProperty(id),id).split(","))
+                .mapToInt(Integer::parseInt).toArray();
+        int w=spec[0],h=spec[1],cols=spec[2],count=spec[3];
+        if(image.getWidth()!=w*cols || image.getHeight()!=h*Math.ceilDiv(count,cols))
+            throw new IllegalArgumentException("Unexpected PixelFX atlas dimensions for "+id);
+        var frames=new Rectangle2D[count];
+        for(int i=0;i<count;i++) frames[i]=new Rectangle2D(w*(i%cols),h*(i/cols),w,h);
+        return new Strip(image,frames,spec[4],spec[5],spec[6]);
+    }
+    void play(String id,double x,double y,double size,double seconds) {
+        play(id,x,y,size,seconds,0);
+    }
+    void play(String id,double x,double y,double size,double seconds,double degrees) {
+        playOn(layer.getChildren(),id,x,y,size,seconds,degrees);
+    }
+    void playHud(String id,double x,double y,double size,double seconds) {
+        playOn(ui==null?layer.getChildren():ui.getChildren(),id,x,y,size,seconds,0);
+    }
+    void collectCoins(double walletX,double walletY) {
+        var strip=strip("ui/coin-collect");
+        if(active.stream().anyMatch(b->b.strip==strip)) return;
+        // The native 176x116 frame delivers the coins at (122,25).
+        playHud("ui/coin-collect",walletX+88-122,walletY+58-25,176,2.45);
+    }
+    private void remove(Burst b) {
+        if(ui!=null && b.view.getParent()==ui) ui.getChildren().remove(b.view);
+        else layer.getChildren().remove(b.view);
+    }
+    private void playOn(javafx.collections.ObservableList<javafx.scene.Node> nodes,String id,double x,double y,double size,double seconds,double degrees) {
+        if(seconds<=0 || size<=0) return;
+        if(active.size()>=48) remove(active.removeFirst());
+        var view=sprite(id);
+        view.setFitWidth(size);view.setPreserveRatio(true);
+        view.setRotate(degrees);
+        view.setTranslateX(Math.rint(x-size/2));
+        view.setTranslateY(Math.rint(y-size*view.getViewport().getHeight()/view.getViewport().getWidth()/2));
+        view.setMouseTransparent(true);
+        nodes.add(view);
+        active.add(new Burst(view,strips.get(id),seconds));
+    }
+    void update(double dt) {
+        active.removeIf(b->{
+            b.age+=dt;
+            if(b.age>=b.lifetime) {remove(b);return true;}
+            int index=(int)(b.strip.frames.length*b.age/b.lifetime);
+            b.view.setViewport(b.strip.frames[index]);return false;
+        });
+    }
+}
