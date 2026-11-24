@@ -105,7 +105,13 @@ class WorkshopRulesTest {
         var awarded=new HashSet<WeaponMod>();
         for(int spin=1;spin<=300;spin++) {
             var earlier=machine.prizes();
-            machine.spin(w,1,()->{});
+            if(!machine.hasAvailablePart(w)) {
+                int lastSpin=machine.spins();
+                assertFalse(machine.spin(w,1,()->fail("charged after stock ran out")));
+                assertEquals(lastSpin,machine.spins());
+                break;
+            }
+            assertTrue(machine.spin(w,1,()->{}));
             var queue=machine.prizes();
             var fresh=queue.subList(earlier.size(),queue.size());
             assertEquals(machine.winningLines(),fresh.stream().map(SlotMachine.Prize::line).toList());
@@ -116,6 +122,31 @@ class WorkshopRulesTest {
         assertEquals(expected.size(),machine.prizes().size());
         assertEquals(expected,awarded);
         assertFalse(machine.hasAvailablePart(w));
+    }
+    @Test void everyVisibleTriplePaysOutEvenWithOlderUnclaimedRewards() {
+        assertEquals(List.of(2),SlotMachine.lines(new int[]{3,3,5,5,2,5,4,4,4}));
+        var markets=new ArrayList<>(Arrays.asList(Theme.values()));
+        markets.add(null); // The shared workshop in the reported screenshot.
+        for(var market:markets) for(int seed=0;seed<24;seed++) {
+            var weapons=new WeaponState();
+            var machine=new SlotMachine(market,false,seed);
+            for(int spin=1;spin<=240 && machine.hasAvailablePart(weapons);spin++) {
+                int start=machine.prizes().size();
+                assertTrue(machine.spin(weapons,1,()->{}));
+                var board=java.util.stream.IntStream.range(0,9).map(machine::cell).toArray();
+                var lines=SlotMachine.lines(board);
+                var queue=machine.prizes();
+                var fresh=queue.subList(start,queue.size());
+                assertEquals(lines,machine.winningLines(),"grid highlights must match all visible triples");
+                assertEquals(lines,fresh.stream().map(SlotMachine.Prize::line).toList());
+                assertEquals(queue.size(),queue.stream().map(SlotMachine.Prize::mod).distinct().count());
+                for(var prize:fresh) {
+                    assertEquals(spin,prize.spin());
+                    assertSame(machine.symbolTheme(board[SlotMachine.LINES[prize.line()][0]]),prize.mod().theme);
+                }
+            }
+            assertFalse(machine.hasAvailablePart(weapons),"remaining stock must be reachable");
+        }
     }
     @Test void actionModsAndPotionsSnapshotConditionalStatsAndCost() {
         for(var mod:List.of(POWER,INTERLOCK,MOBILE,LIGHT,LOW_ENERGY,ECONOMY)) {

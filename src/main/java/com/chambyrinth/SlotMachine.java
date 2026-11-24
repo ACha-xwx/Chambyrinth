@@ -54,7 +54,7 @@ final class SlotMachine {
         for(var prize:pending) queued.add(prize.mod());
         for(var mod:WeaponMod.values()) {
             if(mod.availableInDemo() && (theme==null || mod.theme==theme)
-                    && weapons.installed(mod.slot)!=mod && !queued.contains(mod)) return true;
+                    && !weapons.owns(mod) && !queued.contains(mod)) return true;
         }
         return false;
     }
@@ -71,39 +71,72 @@ final class SlotMachine {
         return List.copyOf(matches);
     }
     boolean spin(WeaponState weapons,int tickets,Runnable spend) {
+        if(!hasAvailablePart(weapons)) return false;
         if(freeMachine()) {
             if(exhausted()) return false;
         } else {
             if(tickets<1) return false;
             spend.run();
         }
-        for(int i=0;i<9;i++) cells[i]=symbol();
-        winningLines=lines(cells);
-        if(winningLines.isEmpty() && (guaranteed() || random.nextDouble() < (theme==null ? .50 : .60))) {
-            int[] l=LINES[random.nextInt(LINES.length)];
-            cells[l[1]]=cells[l[0]];
-            cells[l[2]]=cells[l[0]];
+        var pools = new EnumMap<WeaponMod.Theme,List<WeaponMod>>(WeaponMod.Theme.class);
+        var queued=EnumSet.noneOf(WeaponMod.class);
+        for(var prize:pending) queued.add(prize.mod());
+        for(var mod:WeaponMod.values()) {
+            if(mod.availableInDemo() && (theme==null || theme==mod.theme)
+                    && !weapons.owns(mod) && !queued.contains(mod)) {
+                pools.computeIfAbsent(mod.theme,ignored->new ArrayList<>()).add(mod);
+            }
+        }
+
+        // Preserve ordinary seeded boards while ensuring every displayed payline has stock.
+        boolean payable=false;
+        for(int attempt=0;attempt<64;attempt++) {
+            for(int i=0;i<cells.length;i++) cells[i]=symbol();
             winningLines=lines(cells);
+            if(allLinesCanPay(winningLines,pools)) { payable=true; break; }
+        }
+        if(!payable || winningLines.isEmpty() && (guaranteed() || random.nextDouble() < (theme==null ? .50 : .60))) {
+            var stockedThemes=pools.entrySet().stream().filter(entry->!entry.getValue().isEmpty())
+                    .map(Map.Entry::getKey).toList();
+            var target=stockedThemes.get(random.nextInt(stockedThemes.size()));
+            makeGuaranteedBoard(target,random.nextInt(LINES.length),pools);
         }
         spins++;
         if(winningLines.isEmpty()) return true;
-        var pools = new EnumMap<WeaponMod.Theme,List<WeaponMod>>(WeaponMod.Theme.class);
-        for (var mod : WeaponMod.values()) {
-            if (mod.availableInDemo() && weapons.installed(mod.slot) != mod)
-                pools.computeIfAbsent(mod.theme, ignored -> new ArrayList<>()).add(mod);
-        }
-        for (var prize : pending) pools.get(prize.mod.theme).remove(prize.mod);
-        var awardedLines = new ArrayList<Integer>();
         for(int line:winningLines) {
             var pool=pools.get(lineTheme(line));
-            if(pool==null || pool.isEmpty()) continue;
             var part=pool.remove(random.nextInt(pool.size()));
             pending.add(new Prize(spins,line,part));
-            awardedLines.add(line);
         }
-        winningLines=List.copyOf(awardedLines);
         everWon|=!winningLines.isEmpty();
         return true;
+    }
+    private boolean allLinesCanPay(List<Integer> lines,EnumMap<WeaponMod.Theme,List<WeaponMod>> pools) {
+        var needed=new EnumMap<WeaponMod.Theme,Integer>(WeaponMod.Theme.class);
+        for(int line:lines) needed.merge(lineTheme(line),1,Integer::sum);
+        return needed.entrySet().stream().allMatch(entry->pools.getOrDefault(entry.getKey(),List.of()).size()>=entry.getValue());
+    }
+    private int symbolFor(WeaponMod.Theme target) {
+        return theme==null?target.ordinal():random.nextInt(4);
+    }
+    private void makeGuaranteedBoard(WeaponMod.Theme target,int line,
+                                     EnumMap<WeaponMod.Theme,List<WeaponMod>> pools) {
+        int[] winning=LINES[line];
+        for(int attempt=0;attempt<20_000;attempt++) {
+            for(int i=0;i<cells.length;i++) {
+                if(i==winning[0] || i==winning[1] || i==winning[2]) continue;
+                int candidate=symbol();
+                if(symbolTheme(candidate)==target) candidate=theme==null
+                        ? (target.ordinal()+1+random.nextInt(WeaponMod.Theme.values().length-1))%WeaponMod.Theme.values().length
+                        : (candidate+1+random.nextInt(3))%4;
+                cells[i]=candidate;
+            }
+            int winningSymbol=symbolFor(target);
+            for(int i:winning) cells[i]=winningSymbol;
+            winningLines=lines(cells);
+            if(allLinesCanPay(winningLines,pools)) return;
+        }
+        throw new IllegalStateException("Could not construct a payable guaranteed board");
     }
     private WeaponMod.Theme lineTheme(int line) {
         return symbolTheme(cells[LINES[line][0]]);

@@ -174,6 +174,20 @@ class WeaponStateTest {
         assertEquals(240,w.energy());
     }
 
+    @Test void replacedPartsRemainOwnedAndCanBeReinstalledWithoutDuplicatingThem() {
+        var w=new WeaponState();
+        assertTrue(w.install(POWER));
+        assertTrue(w.install(CONSTANT));
+        assertSame(CONSTANT,w.installed(WeaponMod.Slot.ACTION));
+        assertTrue(w.reserveMods().contains(POWER));
+        assertFalse(w.owns(LIGHT));
+        assertTrue(w.installCompatible(POWER));
+        assertSame(POWER,w.installed(WeaponMod.Slot.ACTION));
+        assertFalse(w.reserveMods().contains(POWER));
+        assertTrue(w.reserveMods().contains(CONSTANT));
+        assertFalse(w.installCompatible(POWER));
+    }
+
     @Test void aSingleFrameCannotSkipAThinWallOrThePracticeBoundary() {
         var wall = new SolidBounds(10, -5, 2, 10);
         assertEquals(.1, wall.hit(0, 0, 100, 0), 1e-9);

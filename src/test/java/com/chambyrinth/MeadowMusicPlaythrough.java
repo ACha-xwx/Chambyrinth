@@ -32,7 +32,17 @@ public class MeadowMusicPlaythrough {
     }
 
     private static MediaPlayer transport() throws Exception {
-        return (MediaPlayer) field(field(app, "meadowMusic"), "player");
+        return (MediaPlayer) field(field(app, "meadowMusic"), "meadow");
+    }
+
+    private static MediaPlayer bossTransport() throws Exception {
+        return (MediaPlayer) field(field(app, "meadowMusic"), "boss");
+    }
+
+    private static void setBossMusic(boolean active) throws Exception {
+        var music = (MeadowMusic) field(app, "meadowMusic");
+        var settings = (SettingsStore) field(app, "settingsStore");
+        music.update(true, active, RunMode.PLAYING, settings.musicGainProperty());
     }
 
     private static void run() throws Exception {
@@ -58,23 +68,62 @@ public class MeadowMusicPlaythrough {
         await("MP3 decode/play: " + music.getError(), () -> music.getCurrentTime().toMillis() > 300);
         fx(() -> {
             check(music.getCycleCount() == MediaPlayer.INDEFINITE, "loop count");
-            check(Math.abs(music.getVolume() - FXGL.getSettings().getGlobalMusicVolume() * .1) < 1e-6, "music mix");
+            var settings = (SettingsStore) field(app, "settingsStore");
+            check(Math.abs(music.getVolume() - settings.musicGainProperty().get() * MeadowMusic.MEADOW_MIX_GAIN) < 1e-6,
+                    "music mix");
             press(KeyCode.TAB); press(KeyCode.TAB);
             check(transport() == music, "map restarted music");
-            esc(); return null;
+            setBossMusic(true);
+            return null;
         });
+        await("boss theme starts", () -> bossTransport() != null && bossTransport().getCurrentTime().toMillis() > 300);
+        double meadowPlayhead = fx(() -> {
+            check(music.getStatus() == MediaPlayer.Status.PAUSED, "meadow must pause under boss theme");
+            check(bossTransport().getCycleCount() == MediaPlayer.INDEFINITE, "boss theme must loop");
+            check(bossTransport().getMedia().getSource().contains("a-shape-that-wont-hold.mp3"), "wrong boss theme");
+            var settings = (SettingsStore) field(app, "settingsStore");
+            check(Math.abs(bossTransport().getVolume() - settings.musicGainProperty().get()
+                    * MeadowMusic.BOSS_MIX_GAIN) < 1e-6, "boss theme mix gain");
+            return music.getCurrentTime().toMillis();
+        });
+        fx(() -> { setBossMusic(false); return null; });
+        await("meadow resumes at preserved playhead", () -> music.getStatus() == MediaPlayer.Status.PLAYING
+                && music.getCurrentTime().toMillis() > meadowPlayhead + 150);
+        fx(() -> { esc(); return null; });
         await("pause", () -> music.getStatus() == MediaPlayer.Status.PAUSED);
         double pausedAt = fx(() -> music.getCurrentTime().toMillis());
         fx(() -> {
             button("设置");
-            var slider = (Slider) FXGL.getPrimaryStage().getScene().getRoot().lookup(".slider");
-            double initial = slider.getValue();
+            var root = FXGL.getPrimaryStage().getScene().getRoot();
+            var masterSlider = (Slider) root.lookup("#audio-master");
+            var musicSlider = (Slider) root.lookup("#audio-music");
+            var actionSlider = (Slider) root.lookup("#audio-actions");
+            var uiSlider = (Slider) root.lookup("#audio-ui");
+            var settings = (SettingsStore) field(app, "settingsStore");
+            double initialMaster = masterSlider.getValue();
+            double initialMusic = musicSlider.getValue();
+            double initialActions = actionSlider.getValue();
+            double initialUi = uiSlider.getValue();
             try {
-                slider.setValue(0);
+                masterSlider.setValue(0);
                 check(music.getVolume() == 0, "mute");
-                slider.setValue(1);
-                check(Math.abs(music.getVolume() - .1) < 1e-6, "full master still attenuates music");
-            } finally { slider.setValue(initial); }
+                masterSlider.setValue(1);
+                musicSlider.setValue(1);
+                check(Math.abs(music.getVolume() - .1) < 1e-6, "meadow mix gain");
+                check(Math.abs(FXGL.getSettings().getGlobalMusicVolume() - 1.0) < 1e-6,
+                        "master music slider value");
+                actionSlider.setValue(.4);
+                uiSlider.setValue(.3);
+                check(Math.abs(settings.soundGain(SettingsStore.SoundCategory.ACTION) - .16) < 1e-6,
+                        "action sound mix");
+                check(Math.abs(settings.soundGain(SettingsStore.SoundCategory.UI) - .09) < 1e-6,
+                        "interface sound mix");
+            } finally {
+                masterSlider.setValue(initialMaster);
+                musicSlider.setValue(initialMusic);
+                actionSlider.setValue(initialActions);
+                uiSlider.setValue(initialUi);
+            }
             esc(); button("继续游戏"); return null;
         });
         await("resume at playhead", () -> music.getCurrentTime().toMillis() > pausedAt + 150);

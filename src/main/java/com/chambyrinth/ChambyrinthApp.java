@@ -29,6 +29,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -114,6 +115,7 @@ public final class ChambyrinthApp extends GameApplication {
     private GrassBattle.World combatWorld;
     private BattleDoors battleDoors;
     private SlimeBattle boss;
+    private SlimeIntroduction bossIntroduction;
     private MeadowFx entranceButterfly, poisonPulse, slowDial;
     private Node bossHud;
     private boolean bossDefeated;
@@ -150,7 +152,6 @@ public final class ChambyrinthApp extends GameApplication {
     private final BorderlessWindow borderlessWindow = new BorderlessWindow();
     private double windowedX = Double.NaN, windowedY = Double.NaN;
     private double windowedWidth = WINDOW_WIDTH, windowedHeight = WINDOW_HEIGHT;
-    private double masterVolume;
     private int facingRow;
     private Label activeFloorLabel;
     private static String pixelFontFamily = "System";
@@ -170,7 +171,7 @@ public final class ChambyrinthApp extends GameApplication {
         settings.setManualResizeEnabled(true);
         settings.setScaleAffectedOnResize(true);
         settings.setTitle("转机 | Chambyrinth");
-        settings.setVersion("0.1 Demo");
+        settings.setVersion("1.2 Demo");
         settings.setIntroEnabled(false);
         settings.setMainMenuEnabled(false);
         settings.setGameMenuEnabled(false);
@@ -192,6 +193,7 @@ public final class ChambyrinthApp extends GameApplication {
             });
         }
         setVolume(settingsStore.volume());
+        GameSound.configure(settingsStore);
         try(var stream=getClass().getResourceAsStream("/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf")) {
             Font loaded=Font.loadFont(stream,12);
             if(loaded!=null) pixelFontFamily=loaded.getName();
@@ -225,7 +227,7 @@ public final class ChambyrinthApp extends GameApplication {
         }, KeyCode.SPACE);
         getInput().addAction(new UserAction("开火") {
             @Override protected void onActionBegin() {
-                if (mode == RunMode.PLAYING && player != null) {
+                if (mode == RunMode.PLAYING && player != null && bossIntroduction==null) {
                     triggerHeld = true;
                     fireWeapon();
                 }
@@ -234,7 +236,8 @@ public final class ChambyrinthApp extends GameApplication {
         }, javafx.scene.input.MouseButton.PRIMARY);
         getInput().addAction(new UserAction("反弹盾") {
             @Override protected void onActionBegin() {
-                if(mode==RunMode.PLAYING && player!=null && reflect.start(aimPoint().subtract(playerX,playerY-10),dash.active())) {
+                if(mode==RunMode.PLAYING && player!=null && bossIntroduction==null
+                        && reflect.start(aimPoint().subtract(playerX,playerY-10),dash.active())) {
                     GameSound.SHIELD.play();
                     shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
                     shieldView.setVisible(true);
@@ -244,7 +247,7 @@ public final class ChambyrinthApp extends GameApplication {
         bindWeapon("饮用药水",KeyCode.F,()->{
             var before=economy.carried();
             noticeText.setText(economy.drink(inBattle()));noticeTime=2;
-            if(before!=null && economy.carried()==null) play("potion.wav");
+            if(before!=null && economy.carried()==null) GameSound.POTION.play();
             refreshWeaponHud();updateCombatHud();
         });
         bindWeapon("手枪", KeyCode.DIGIT1, () -> equip(false));
@@ -318,7 +321,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void bindWeapon(String name, KeyCode key, Runnable action) {
         getInput().addAction(new UserAction(name) {
-            @Override protected void onActionBegin() { if (mode == RunMode.PLAYING) action.run(); }
+            @Override protected void onActionBegin() { if (mode == RunMode.PLAYING && bossIntroduction==null) action.run(); }
         }, key);
     }
 
@@ -334,8 +337,9 @@ public final class ChambyrinthApp extends GameApplication {
         triggerHeld = false;
         if (next != RunMode.PLAYING) shootingCamera.reset();
         mode = next;
+        if (bossIntroduction != null) bossIntroduction.setPaused(next != RunMode.PLAYING);
         if (depthOfField != null) depthOfField.setEnabled(next != RunMode.TITLE);
-        meadowMusic.update(gameMap != null, next, getSettings().globalMusicVolumeProperty());
+        meadowMusic.update(gameMap != null, bossMusicActive(), next, settingsStore.musicGainProperty());
         var cursor = switch (next) {
             case PLAYING -> equippedGun == null ? art.pointer : art.aim;
             case MAP -> art.inspect;
@@ -367,7 +371,12 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startDash() {
-        if (mode != RunMode.PLAYING || player == null || iceFreeze.active()) return;
+        if (mode != RunMode.PLAYING || player == null) return;
+        if (bossIntroduction != null) {
+            bossIntroduction.finish();
+            return;
+        }
+        if (iceFreeze.active()) return;
         double x = inputX(), y = inputY();
         if (!(moveWest || moveEast || moveNorth || moveSouth)) {
             Point2D mouse = aimPoint();
@@ -404,8 +413,9 @@ public final class ChambyrinthApp extends GameApplication {
         boolean dashing = dash.active();
         boolean frozen = dash.frozen() || iceFreeze.active();
         double burst = dash.advance(dt);
-        double x = frozen ? 0 : dashing ? dash.directionX() : inputX();
-        double y = frozen ? 0 : dashing ? dash.directionY() : inputY();
+        boolean introducingBoss=bossIntroduction!=null;
+        double x = frozen || introducingBoss ? 0 : dashing ? dash.directionX() : inputX();
+        double y = frozen || introducingBoss ? 0 : dashing ? dash.directionY() : inputY();
         double length = Math.hypot(x, y);
         double initialX = playerX, initialY = playerY;
         if (length > 0) {
@@ -437,7 +447,7 @@ public final class ChambyrinthApp extends GameApplication {
         weapons.advance(dt);
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
         shots.setOneHitKill(developer.oneHitKill);
-        shots.update(dt, closedDoor());
+        if(bossIntroduction==null) shots.update(dt, closedDoor());
         reflect.halfAngle=economy.shieldHalfAngle();
         shieldView.setVisible(reflect.active>0);
         shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
@@ -476,7 +486,7 @@ public final class ChambyrinthApp extends GameApplication {
             dashTrail.setVisible(false);playerSprite.setOpacity(1);
             return;
         }
-        if (triggerHeld) fireWeapon();
+        if (triggerHeld && bossIntroduction==null) fireWeapon();
         if (showingPractice != inPractice()) refreshWeaponHud();
         dashTrail.setVisible(dash.active());
         if (dash.active()) {
@@ -735,6 +745,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void startLevel(long seed) {
         GameSound.TELEPORT.play();
+        meadowMusic.beginGrass(true,mode,settingsStore.musicGainProperty());
         economy.enterFreshFloor(stageNumber);
         weapons.enterStage(stageNumber);
         vitals.shield=vitals.maxShield; vitals.clearPoison();
@@ -787,13 +798,13 @@ public final class ChambyrinthApp extends GameApplication {
             public ReflectShield reflector() { return reflect; }
             public void hurt(int damage) { if (!dash.immuneToDirectHit()) damagePlayer(damage); }
             public void reward(int coins,int energy) {
-                if(coins>0 || energy==12) play("pickup.wav");
+                if(coins>0 || energy==12) GameSound.PICKUP.play();
                 vitals.coins+=coins;
                 weapons.restore(energy);
                 refreshWeaponHud();
             }
             public void cleared(Point2D p) {
-                play("chest.wav");
+                GameSound.CHEST.play();
                 economy.clearBattle();
                 clearedRooms++;
                 shots.clearPellets();
@@ -806,6 +817,7 @@ public final class ChambyrinthApp extends GameApplication {
         battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving);
         battle=new GrassBattle(gameMap,solidBounds,shots,combatWorld,stageNumber,battleDoors);
         bossDefeated=false;
+        if(stageNumber==5) startBoss(gameMap.room(gameMap.exitId()));
         setFloorZoom();
         exploration.enter(currentRoomId);
         playerX = gameMap.room(currentRoomId).centerX() * TILE;
@@ -848,6 +860,11 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void removeWorldEntities() {
+        if(bossIntroduction!=null) {
+            bossIntroduction.cancel();
+            uiLayer.getChildren().remove(bossIntroduction.view());
+            bossIntroduction=null;
+        }
         treeOcclusion.clear();
         meadowLighting = null;
         practiceMeter = null;
@@ -1400,7 +1417,7 @@ public final class ChambyrinthApp extends GameApplication {
                 art.showOpenedChest(closest.sprite());
                 boolean first = openedChests.add(closest.sprite());
                 if(first) {
-                    play("chest.wav");chestsTaken++;
+                    GameSound.CHEST.play();chestsTaken++;
                     shots.effects.play("pickups/chest-open",closest.x(),closest.y()-18,72,4.6);
                 }
                 var kind=gameMap.room(currentRoomId).kind();
@@ -1501,21 +1518,45 @@ public final class ChambyrinthApp extends GameApplication {
                 +"\n"+weapons.loadoutText()+"\n"+economy.passiveText();
         showOverlay(won?"草坪通关":"本局结束",summary,List.of(button("重新开始",this::startNewGame,true),button("返回标题",this::showTitle,false)));
     }
-    private boolean inBattle() { return mimic!=null || battle!=null && battle.locked() || boss!=null && !boss.finished(); }
+    private boolean bossMusicActive() {
+        return bossIntroduction!=null || boss!=null && !bossDefeated && (boss.active() || boss.finished());
+    }
+    private boolean inBattle() {
+        return mimic!=null || battle!=null && battle.locked() || bossMusicActive();
+    }
 
     private void startBoss(RoomNode room) {
+        if(boss!=null) return;
         Point2D center=new Point2D(room.centerX()*16,room.centerY()*16);
-        economy.beginBattle();
-        battleDoors.close(room);
         boss=new SlimeBattle(center,shots,combatWorld,()->{
             if(vitals.health==0 || bossDefeated) return;
             bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;vitals.shield=vitals.maxShield;vitals.clearPoison();
             uiLayer.getChildren().remove(bossHud);
             placeRewardChest(center.add(48,32),"首领宝箱","草坪战利品");
             addFixture("传送门",center.getX(),center.getY(),"草坪出口","领取奖励并结束探险",Color.AQUAMARINE);
+            meadowMusic.silenceAfterBoss();
         });
         bossHud=boss.hud(pixelFontFamily);
-        bossHud.relocate((getAppWidth()-SlimeBattle.HUD_WIDTH)/2.0,56);uiLayer.getChildren().add(bossHud);
+        bossHud.relocate((getAppWidth()-SlimeBattle.HUD_WIDTH)/2.0,56);
+        uiLayer.getChildren().add(bossHud);
+    }
+
+    private void beginBossIntroduction(RoomNode room) {
+        if(boss==null || boss.active() || bossIntroduction!=null || bossDefeated) return;
+        battleDoors.close(room);
+        GameSound.GATE.play();
+        economy.beginBattle();
+        triggerHeld=false;
+        bossIntroduction=new SlimeIntroduction(pixelFontFamily,()->{
+            uiLayer.getChildren().remove(bossIntroduction.view());
+            bossIntroduction=null;
+            if(vitals.health>0 && !bossDefeated && boss!=null) boss.activate();
+            meadowMusic.update(gameMap!=null,bossMusicActive(),mode,settingsStore.musicGainProperty());
+        });
+        bossIntroduction.view().setPrefSize(getAppWidth(),getAppHeight());
+        uiLayer.getChildren().add(bossIntroduction.view());
+        bossIntroduction.play();
+        meadowMusic.update(gameMap!=null,true,mode,settingsStore.musicGainProperty());
     }
 
     private void checkRoomTransition() {
@@ -1528,10 +1569,10 @@ public final class ChambyrinthApp extends GameApplication {
             if (RoomEntryTrigger.entered(room, next, playerCenter)) {
                 currentRoomId = neighborId;
                 exploration.enter(neighborId);
-                if(stageNumber==5 && next.kind()==RoomKind.EXIT && !bossDefeated && boss==null) startBoss(next);
+                if(stageNumber==5 && next.kind()==RoomKind.EXIT && !bossDefeated) beginBossIntroduction(next);
                 if (battle!=null) {
                     battle.enter(neighborId,new Point2D(playerX,playerY));
-                    if(battle.locked()) {play("gate.wav");economy.beginBattle();}
+                    if(battle.locked()) {GameSound.GATE.play();economy.beginBattle();}
                 }
                 activeFloor = "1-"+stageNumber+"  ·  " + roomName(next.kind());
                 if (activeFloorLabel != null) activeFloorLabel.setText(activeFloor);
@@ -1669,7 +1710,8 @@ public final class ChambyrinthApp extends GameApplication {
         var feet = new Point2D(playerX, playerY);
         if (battle.locked()) {
             battle.completeRoom(feet);
-        } else if (boss != null && !boss.finished()) {
+        } else if (bossMusicActive()) {
+            if (bossIntroduction != null) bossIntroduction.finish();
             boss.completeRoom(feet);
         } else {
             if (mimic == null) {
@@ -1705,9 +1747,27 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void setVolume(double value) {
-        masterVolume = value;
+        settingsStore.setVolume(value);
         getSettings().setGlobalMusicVolume(value);
         getSettings().setGlobalSoundVolume(value);
+    }
+
+    private void addAudioSlider(VBox controls,String title,double initial,
+                                java.util.function.DoubleConsumer update,String id) {
+        Label name=label(title,15,"#d9e3cf",false);
+        Label amount=label("",14,"#bbd5c2",false);
+        javafx.scene.layout.Region spacer=new javafx.scene.layout.Region();
+        HBox.setHgrow(spacer,javafx.scene.layout.Priority.ALWAYS);
+        HBox caption=new HBox(name,spacer,amount);
+        Slider slider=new Slider(0,1,initial);
+        slider.setCursor(art.adjust);
+        slider.setBlockIncrement(.05);
+        slider.setAccessibleText(title);
+        slider.setId(id);
+        amount.textProperty().bind(javafx.beans.binding.Bindings.createStringBinding(
+                ()->Math.round(slider.getValue()*100)+"%",slider.valueProperty()));
+        slider.valueProperty().addListener((o,a,b)->update.accept(b.doubleValue()));
+        controls.getChildren().addAll(caption,slider);
     }
 
     private void closeSettings() {
@@ -1720,22 +1780,18 @@ public final class ChambyrinthApp extends GameApplication {
         settingsFromPause = fromPause;
         if (menuOverlay != null) uiLayer.getChildren().remove(menuOverlay);
         Label title = label("设置", 30, "#f2e9d0", true);
-        Label volumeText = label("主音量  " + Math.round(masterVolume * 100) + "%", 15, "#c9d3c4", false);
-        Slider volume = new Slider(0, 1, masterVolume);
-        volume.setCursor(art.adjust);
-        volume.setPrefWidth(340);
-        volume.valueProperty().addListener((obs, oldValue, newValue) -> {
-            setVolume(newValue.doubleValue());
-            settingsStore.setVolume(masterVolume);
-            volumeText.setText("主音量  " + Math.round(masterVolume * 100) + "%");
-        });
         fullscreenToggle = new CheckBox("无边框全屏");
         fullscreenToggle.setCursor(art.hand);
         fullscreenToggle.setFont(Font.font(pixelFontFamily, 16));
         fullscreenToggle.setSelected(fullscreen);
         fullscreenToggle.setTextFill(Color.web("#e8e7d5"));
         fullscreenToggle.selectedProperty().addListener((obs, oldValue, selected) -> applyWindowMode(selected));
-        VBox controls = new VBox(9, volumeText, volume, fullscreenToggle);
+        VBox controls = new VBox(9);
+        addAudioSlider(controls,"总音量",settingsStore.volume(),this::setVolume,"audio-master");
+        addAudioSlider(controls,"动作音效",settingsStore.actionVolume(),settingsStore::setActionVolume,"audio-actions");
+        addAudioSlider(controls,"界面音效",settingsStore.uiVolume(),settingsStore::setUiVolume,"audio-ui");
+        addAudioSlider(controls,"背景音乐",settingsStore.musicVolume(),settingsStore::setMusicVolume,"audio-music");
+        controls.getChildren().add(fullscreenToggle);
         for (var channel:VisualOptions.Channel.values()) {
             Label name=label(channel.label,15,"#d9e3cf",false);
             Label amount=label("",14,"#bbd5c2",false);
@@ -1752,8 +1808,15 @@ public final class ChambyrinthApp extends GameApplication {
             slider.valueProperty().addListener((o,a,b)->settingsStore.visuals().set(channel,b.doubleValue()));
             controls.getChildren().addAll(caption,slider);
         }
+        var scroll=new ScrollPane(controls);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setPrefViewportHeight(460);
+        scroll.setMaxHeight(460);
+        scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
         Button back = button("返回", this::closeSettings, true);
-        VBox panel = new VBox(24, title, controls, back);
+        VBox panel = new VBox(16, title, scroll, back);
         panel.setAlignment(Pos.CENTER_LEFT);
         panel.setPadding(new Insets(34));
         panel.setMinWidth(460);

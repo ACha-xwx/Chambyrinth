@@ -30,6 +30,19 @@ class RunEconomyTest {
         economy.drink(true);
         assertEquals(240,guns.energy());
         assertNull(economy.carried());
+        assertEquals(RunEconomy.Potion.LIFE,shop.leftAt(1));
+        assertTrue(economy.retrieveBottle(economy.shop(1,3),1));
+        assertNull(shop.leftAt(1));
+        assertEquals(RunEconomy.Potion.LIFE,economy.carried());
+        assertEquals(78,vitals.coins);
+        assertFalse(economy.retrieveBottle(shop,1));
+    }
+    @Test void buyingAModKeepsThePotionAlreadyInTheBelt() {
+        vitals.coins=100;
+        assertTrue(economy.purchase(economy.shop(1,3),0,false));
+        var shelf=new RunEconomy.Shop(List.of(new RunEconomy.Offer(null,WeaponMod.THIRD,24)));
+        assertTrue(economy.purchase(shelf,0,true));
+        assertEquals(RunEconomy.Potion.LIFE,economy.carried());
     }
     @Test void stockIsIndependentOfVisitOrder() {
         var mirror=new RunEconomy(134L,new PlayerVitals(),new WeaponState(),n->{});
@@ -47,12 +60,32 @@ class RunEconomyTest {
         assertEquals(RunEconomy.Potion.ENERGY,economy.carried());
         assertSame(chest,economy.chest(5,8,RunEconomy.ChestKind.BOSS));
         assertEquals(8,vitals.coins);
-        economy.takeBottle(chest);vitals.health=2;economy.drink(true);
+        guns.fire(false);economy.drink(true);
+        economy.chest(5,8,RunEconomy.ChestKind.BOSS);
+        assertEquals(RunEconomy.Potion.LIFE,chest.lastTaken);
+        vitals.health=2;economy.drink(true);
         assertEquals(4,vitals.health);
         assertNull(chest.waiting);assertNull(economy.carried());
         economy.chest(5,8,RunEconomy.ChestKind.BOSS);
         assertEquals(8,vitals.coins);
         assertNull(economy.carried());
+    }
+    @Test void replacingTheCarriedPotionLeavesItInTheChestForRevisit() {
+        vitals.coins=100;
+        economy.purchase(economy.shop(1,4),1,true);
+        var chest=economy.chest(5,9,RunEconomy.ChestKind.BOSS);
+        assertEquals(RunEconomy.Potion.ENERGY,economy.carried());
+        assertEquals(RunEconomy.Potion.LIFE,chest.waiting);
+        assertTrue(economy.exchangeBottle(chest));
+        assertEquals(RunEconomy.Potion.LIFE,economy.carried());
+        assertEquals(RunEconomy.Potion.ENERGY,chest.waiting);
+        assertSame(chest,economy.chest(5,9,RunEconomy.ChestKind.BOSS));
+        assertEquals(RunEconomy.Potion.ENERGY,chest.waiting);
+        var receipts=List.copyOf(chest.receipts);
+        for (int i=0;i<25;i++) assertTrue(economy.exchangeBottle(chest));
+        assertEquals(RunEconomy.Potion.ENERGY,economy.carried());
+        assertEquals(RunEconomy.Potion.LIFE,chest.waiting);
+        assertEquals(receipts,chest.receipts);
     }
     @Test void effectStartsWithBattleAndClearsOnlyOncePerRoom() {
         vitals.coins=100;

@@ -3,7 +3,7 @@ package com.chambyrinth;
 import javafx.geometry.Point2D;
 
 final class ReflectShield {
-    static final double DURATION=0.8, COOLDOWN=5.0;
+    static final double DURATION=1.4, COOLDOWN=5.0;
     Point2D direction = new Point2D(1,0);
     double active, cooldown, halfAngle=60;
     static final double RADIUS = 26;

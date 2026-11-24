@@ -1,0 +1,76 @@
+package com.chambyrinth;
+
+import com.almasb.fxgl.entity.Entity;
+import javafx.application.Platform;
+import javafx.geometry.Point2D;
+import javafx.scene.Node;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Field;
+import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SlimeBattleTest {
+    @BeforeAll static void startJavaFx() {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) { }
+    }
+
+    private static <T> T onFx(java.util.concurrent.Callable<T> action) throws Exception {
+        var task = new FutureTask<>(action);
+        Platform.runLater(task);
+        return task.get(10, TimeUnit.SECONDS);
+    }
+
+    private static SlimeEncounter model(SlimeBattle battle) throws Exception {
+        Field field=SlimeBattle.class.getDeclaredField("model");
+        field.setAccessible(true);
+        return (SlimeEncounter)field.get(battle);
+    }
+
+    private static final class World implements GrassBattle.World {
+        public Entity place(Node node,Point2D at,int depth) {
+            Entity entity=new Entity();
+            entity.setPosition(at);
+            return entity;
+        }
+        public void remove(Entity entity) { }
+        public void hurt(int damage) { fail("waiting boss must not hurt the player"); }
+        public ReflectShield reflector() { return new ReflectShield(); }
+        public void hazard(FloorHazard.Type type) { }
+        public void reward(int coins,int energy) { }
+        public void cleared(Point2D chest) { }
+    }
+
+    @Test void bossWaitsVisibleAndHarmlessUntilTheSameBodiesAreActivated() throws Exception {
+        onFx(() -> {
+            var shots=new ShotField(List.of());
+            var battle=new SlimeBattle(new Point2D(900,900),shots,new World(),()->{});
+            var model=model(battle);
+            assertFalse(battle.active());
+            assertEquals(3,model.bodies.size());
+            assertNotEquals(model.bodies.get(0).feet,model.bodies.get(1).feet);
+            assertNotEquals(model.bodies.get(1).feet,model.bodies.get(2).feet);
+            var before=model.bodies.stream().map(body->body.feet).toList();
+            battle.update(8,new Point2D(900,1000));
+            assertEquals(SlimeEncounter.Move.NONE,model.move);
+            assertTrue(model.bolts.isEmpty());
+            assertEquals(900,model.total());
+            assertEquals(before,model.bodies.stream().map(body->body.feet).toList());
+
+            Object body=model.bodies.getFirst();
+            shots.damageOwner(body,1);
+            assertEquals(900,model.total(),"waiting boss should not accept damage");
+            assertTrue(battle.activate());
+            assertFalse(battle.activate(),"activation must be one-shot");
+            assertTrue(battle.active());
+            shots.damageOwner(body,1);
+            assertEquals(899,model.total(),"activation should arm the existing target bodies");
+            battle.dispose();
+            return null;
+        });
+    }
+}

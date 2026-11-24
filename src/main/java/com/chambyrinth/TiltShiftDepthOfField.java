@@ -41,7 +41,7 @@ final class TiltShiftDepthOfField {
         this.options = options;
         Node gameRoot = scene.getContentRoot().getChildren().removeFirst();
         effectRoot = new Group(gameRoot);
-        effectRoot.setClip(viewportClip);
+        effectRoot.setClip(null);
         scene.getContentRoot().getChildren().addFirst(effectRoot);
         options.getProperty(VisualOptions.Channel.DEPTH_OF_FIELD)
                 .addListener((observable, oldValue, newValue) -> update());
@@ -63,17 +63,17 @@ final class TiltShiftDepthOfField {
     }
 
     void update() {
-        if (!enabled || options.get(VisualOptions.Channel.DEPTH_OF_FIELD) <= 0) {
+        int width = Math.max(1, (int) Math.ceil(viewport.getWidth()));
+        int height = Math.max(1, (int) Math.ceil(viewport.getHeight()));
+        if (!depthOfFieldActive(enabled, options.get(VisualOptions.Channel.DEPTH_OF_FIELD))) {
             refreshEffect();
             return;
         }
+        viewportClip.setWidth(width);
+        viewportClip.setHeight(height);
         refreshEffect();
 
-        int width = Math.max(1, (int) Math.ceil(viewport.getWidth()));
-        int height = Math.max(1, (int) Math.ceil(viewport.getHeight()));
         if (width != maskWidth || height != maskHeight) {
-            viewportClip.setWidth(width);
-            viewportClip.setHeight(height);
             resizeMask(width, height);
         }
 
@@ -85,8 +85,13 @@ final class TiltShiftDepthOfField {
         }
     }
 
+    static boolean depthOfFieldActive(boolean enabled, double strength) {
+        return enabled && strength > 0;
+    }
+
     private void refreshEffect() {
-        boolean visible = enabled && options.get(VisualOptions.Channel.DEPTH_OF_FIELD) > 0;
+        boolean visible = depthOfFieldActive(enabled, options.get(VisualOptions.Channel.DEPTH_OF_FIELD));
+        effectRoot.setClip(visible ? viewportClip : null);
         if (effectRoot.getEffect() != (visible ? composite : null))
             effectRoot.setEffect(visible ? composite : null);
     }

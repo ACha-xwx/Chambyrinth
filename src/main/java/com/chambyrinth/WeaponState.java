@@ -29,6 +29,7 @@ final class WeaponState {
     static final int CAPACITY = 240;
     private static final int QUARTERS_PER_ENERGY = 4;
     private final java.util.EnumMap<WeaponMod.Slot,WeaponMod> mods = new java.util.EnumMap<>(WeaponMod.Slot.class);
+    private final java.util.EnumSet<WeaponMod> reserve = java.util.EnumSet.noneOf(WeaponMod.class);
     private Profile equipped = Profile.PISTOL;
     private int energyQuarters = CAPACITY * QUARTERS_PER_ENERGY, baseCapacity = CAPACITY;
     private int paidShots, practiceShots;
@@ -44,6 +45,8 @@ final class WeaponState {
     }
     void setFastDraw(boolean enabled) { fastDraw=enabled; }
     WeaponMod installed(WeaponMod.Slot slot) { return mods.get(slot); }
+    boolean owns(WeaponMod mod) { return reserve.contains(mod) || installed(mod.slot)==mod; }
+    java.util.Set<WeaponMod> reserveMods() { return java.util.Set.copyOf(reserve); }
     Profile compatibleProfile(WeaponMod mod) {
         if(mod.supports(equipped)) return equipped;
         if(mod.supports(Profile.PISTOL)) return Profile.PISTOL;
@@ -62,6 +65,9 @@ final class WeaponState {
     }
     boolean install(WeaponMod mod) {
         if(!mod.supports(equipped) || installed(mod.slot)==mod) return false;
+        WeaponMod replaced=installed(mod.slot);
+        if(replaced!=null) reserve.add(replaced);
+        reserve.remove(mod);
         mods.put(mod.slot,mod);
         if(mod==WeaponMod.THIRD) { paidShots=0; practiceShots=0; }
         if(mod==WeaponMod.ALTERNATOR) { alternatingShots=0; alternatingPracticeShots=0; }

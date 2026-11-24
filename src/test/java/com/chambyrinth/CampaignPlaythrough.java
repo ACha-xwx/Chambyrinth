@@ -110,7 +110,28 @@ public final class CampaignPlaythrough {
         var battle=(GrassBattle)state("battle");
         var shots=(ShotField)state("shots");
         boolean active=battle.locked();
-        boolean boss=state("boss")!=null && !(boolean)state("bossDefeated");
+        var encounter=(SlimeBattle)state("boss");
+        var intro=(SlimeIntroduction)state("bossIntroduction");
+        if(intro!=null) {
+            check(!encounter.active() && !((BattleDoors)state("battleDoors")).bars.isEmpty(),"entrance must lock before AI starts");
+            var music=(MeadowMusic)state("meadowMusic");
+            check(field(music,"boss")!=null,"boss track missing at doorway");
+            awaitAnimation(600);
+            snapshot(capture("boss-introduction"));
+            var origin=feet();
+            move(KeyCode.W,5);
+            check(feet().equals(origin),"player moved during title");
+            var escape=app.getClass().getDeclaredMethod("handleEscape");
+            escape.setAccessible(true);
+            escape.invoke(app);
+            check(state("mode")==RunMode.PAUSED,"intro cannot pause");
+            awaitAnimation(3600);
+            check(state("bossIntroduction")==intro && !encounter.active(),"intro advanced during pause");
+            button("继续游戏");
+            press(KeyCode.SPACE);
+            check(state("bossIntroduction")==null && encounter.active(),"skip did not engage the waiting boss");
+        }
+        boolean boss=encounter!=null && encounter.active();
         if(!active && !boss) return;
         if(boss) snapshot(capture("boss"));
         if(REAL) {
@@ -126,6 +147,14 @@ public final class CampaignPlaythrough {
             }
             tick(1);
             if(!battle.locked() && (!boss || (boolean)state("bossDefeated"))) {
+                if (boss) {
+                    var music = (MeadowMusic)state("meadowMusic");
+                    check(field(music,"boss")==null && field(music,"meadow")==null,
+                            "defeated boss must leave the arena silent");
+                    music.update(true,false,RunMode.PLAYING,
+                            com.almasb.fxgl.dsl.FXGL.getSettings().globalMusicVolumeProperty());
+                    check(field(music,"meadow")==null,"meadow restarted before leaving the boss floor");
+                }
                 cleared++;
                 return;
             }
@@ -145,7 +174,8 @@ public final class CampaignPlaythrough {
                 var prev=feet();
                 var dir=c.x>prev.getX()+1?KeyCode.D:c.x<prev.getX()-1?KeyCode.A:c.y>prev.getY()?KeyCode.S:KeyCode.W;
                 move(dir,2);
-                if(((GrassBattle)state("battle")).locked() || state("boss")!=null && !(boolean)state("bossDefeated")) {
+                var encounter=(SlimeBattle)state("boss");
+                if(((GrassBattle)state("battle")).locked() || state("bossIntroduction")!=null || encounter!=null && encounter.active()) {
                     settleFight();rebuild=true;break;
                 }
                 if(feet().distance(c.x,c.y)>1) {
@@ -172,6 +202,12 @@ public final class CampaignPlaythrough {
     private static void visitFloor(int stage) throws Exception {
         var map=(GameMap)state("gameMap");
         int before=cleared;
+        if(stage==5) {
+            var encounter=(SlimeBattle)state("boss");
+            check(encounter!=null && !encounter.active() && !((javafx.scene.Node)state("bossHud")).isVisible(),"boss must be waiting");
+            press(KeyCode.Z);
+            check(!encounter.finished() && field(state("meadowMusic"),"boss")==null,"outside clear engaged or killed boss");
+        }
         for(int id:route(map,map.entranceId(),map.exitId())) {
             RoomNode room=map.room(id);
             go(room.centerX()*16,room.centerY()*16,48);
@@ -180,6 +216,7 @@ public final class CampaignPlaythrough {
         RoomNode exit=map.room(map.exitId());
         if(stage==5) {
             check((boolean)state("bossDefeated"),"boss did not unlock exit");
+            check(field(state("meadowMusic"),"boss")==null && field(state("meadowMusic"),"meadow")==null,"victory should leave boss arena silent");
             go(exit.centerX()*16+48,exit.centerY()*16+32,28);
             press(KeyCode.E);
             named("返回"::equals).fire();
@@ -200,6 +237,12 @@ public final class CampaignPlaythrough {
     private static void verifyCampaign() throws Exception {
         app=FXGL.getAppCast();
         button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);
+        if(Boolean.getBoolean("play.bossIntro")) {
+            esc();button("开发者选项");button("1-5");
+            visitFloor(5);
+            System.out.println("BOSS INTRO PASS: waiting, doorway, music, pause, resume, skip, victory, meadow");
+            return;
+        }
         if(Boolean.getBoolean("play.workshopLines")) {
             verifyLineAwards();
             return;
@@ -218,9 +261,8 @@ public final class CampaignPlaythrough {
     }
     private static void choosePrize(WeaponMod mod,String action) {
         var root=getPrimaryStage().getScene().getRoot();
-        var name=root.lookupAll(".label").stream().map(Label.class::cast)
-                .filter(l->l.getText().equals(mod.slot.name+"  "+mod.name)).findFirst().orElseThrow();
-        name.getParent().lookupAll(".button").stream().map(Button.class::cast)
+        root.lookupAll("#prize-"+mod.name()).stream().findFirst().orElseThrow().lookupAll(".button")
+                .stream().map(Button.class::cast)
                 .filter(b->action.equals(b.getText()) && !b.isDisabled()).findFirst().orElseThrow().fire();
     }
     /** Use seed 521 for three natural lines on the first spin. Two floor rewards fund the fourth later. */
@@ -234,16 +276,40 @@ public final class CampaignPlaythrough {
         check(three.size()==3 && ((int)state("tickets"))==2,"three-line draw");
         check(three.stream().map(SlotMachine.Prize::mod).distinct().count()==3,"duplicate prize cards");
         snapshot("workshop-three-lines");
+        var prizesTab=named(text->text.startsWith("中奖配件"));
+        named("我的配件"::equals).fire();
+        check(getPrimaryStage().getScene().getRoot().lookup("#equipped-SPLITTER")==null,
+                "unowned prize incorrectly listed as installed");
+        named(text->text.startsWith("中奖配件")).fire();
+        check(prizesTab.isVisible(),"prize tab disappeared after inventory view");
         var first=three.get(1).mod();
         var replacement=three.get(2).mod();
         check(first.slot==replacement.slot,"fixture must cover same-slot replacement");
         choosePrize(first,"安装");
+        check(weapons.installed(first.slot)==first,"initial prize installation");
+        named("我的配件"::equals).fire();
+        check(getPrimaryStage().getScene().getRoot().lookup("#equipped-"+first.name())!=null,
+                "installed mod missing from machine inventory");
+        snapshot("workshop-inventory-installed");
+        named(text->text.startsWith("中奖配件")).fire();
         var remaining=machine.prizes();
         esc();press(KeyCode.E);
         check(machine.prizes().equals(remaining) && remaining.size()==2,"pending awards on reopen");
         snapshot("workshop-reopened-lines");
-        choosePrize(replacement,"替换");choosePrize(three.getFirst().mod(),"放弃");
-        check(weapons.installed(first.slot)==replacement && machine.prizes().isEmpty(),"resolve lines");
+        choosePrize(replacement,"替换");
+        check(weapons.installed(first.slot)==replacement && weapons.reserveMods().contains(first),
+                "replacement must move old mod to reserve");
+        named("我的配件"::equals).fire();
+        check(getPrimaryStage().getScene().getRoot().lookup("#reserve-"+first.name())!=null,
+                "replaced mod missing from reserve inventory");
+        snapshot("workshop-inventory-reserve");
+        named("重新安装"::equals).fire();
+        check(weapons.installed(first.slot)==first && weapons.reserveMods().contains(replacement),
+                "reinstalling a stored mod must preserve the displaced mod");
+        snapshot("workshop-inventory-restored");
+        named(text->text.startsWith("中奖配件")).fire();
+        named("放弃"::equals).fire();
+        check(machine.prizes().isEmpty(),"resolve lines");
         esc();move(KeyCode.D,90);press(KeyCode.E);
         visitFloor(1);visitFloor(2);
         check((int)state("tickets")==4,"two floor-exit tickets");
@@ -259,6 +325,7 @@ public final class CampaignPlaythrough {
     }
     public static void main(String[] args) {
         PlaythroughPreferences.isolate();
+        if (Boolean.getBoolean("play.workshopLines")) System.setProperty("demo.seed","968");
         Thread run=new Thread(()->{
             try {
                 boolean ready=false;

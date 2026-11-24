@@ -89,6 +89,10 @@ class VisualOptionsTest {
             assertEquals(1,new SettingsStore(prefs).visuals().get(ch));
         }
         settings.set(VisualOptions.Channel.LIGHT,.32);
+        settings.set(VisualOptions.Channel.DEPTH_OF_FIELD,0);
+        assertEquals(0,new SettingsStore(prefs).visuals().get(VisualOptions.Channel.DEPTH_OF_FIELD));
+        assertFalse(TiltShiftDepthOfField.depthOfFieldActive(true,
+                new SettingsStore(prefs).visuals().get(VisualOptions.Channel.DEPTH_OF_FIELD)));
         assertEquals(.32,fixture.getChildren().getFirst().getOpacity());
         assertFalse(fixture.getChildren().getFirst().isFocusTraversable());
         settings.set(VisualOptions.Channel.FLASH,0);

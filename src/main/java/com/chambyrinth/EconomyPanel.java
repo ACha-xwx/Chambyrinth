@@ -85,6 +85,16 @@ final class EconomyPanel {
         for(int i=0;i<shelf.goods.size();i++) {
             int index=i;
             var item=shelf.goods.get(i);
+            var left=shelf.leftAt(index);
+            if(left!=null) {
+                var take=action(run.carried()==null?"取回药水":"交换随身药",()->{
+                    if(run.retrieveBottle(shelf,index)) {
+                        feedback.setText("已取回 "+left.title);changed.run();shopView(shelf,-1);
+                    }
+                },false);
+                grid.add(card(232,text("寄放 · 免费取回",15,MINT),potionRow(left,140),take),i%3,i/3);
+                continue;
+            }
             int picture=item.potion()!=null?item.potion().ordinal():item.ticket()?16:18;
             var top=new HBox(6,icon(picture,48),text(item.title(),18,INK));top.setAlignment(Pos.CENTER_LEFT);
             String info=item.potion()!=null?item.potion().description():item.ticket()?"用于工坊老虎机":item.mod().description;
@@ -101,7 +111,7 @@ final class EconomyPanel {
         root.getChildren().add(grid);
         if(selected>=0) {
             var item=shelf.goods.get(selected);
-            String message=item.mod()!=null?modReceipt(item.mod()):"现有 "+run.slotText()+"  →  新药 "+item.title();
+            String message=item.mod()!=null?modReceipt(item.mod()):"换入 "+item.title()+"，"+run.slotText()+" 留在柜台";
             var confirm=action("支付 "+item.price()+" 金币",()->finishPurchase(shelf,selected),true);
             root.getChildren().add(card(720,text(message,16,GOLD),new HBox(8,confirm,action("取消",()->shopView(shelf,-1),false))));
         }
@@ -118,15 +128,28 @@ final class EconomyPanel {
         if(bought) {GameSound.PURCHASE.play();changed.run();}
         shopView(shop,-1);
     }
+    private HBox potionRow(RunEconomy.Potion potion,double detailWidth) {
+        var bottle=icon(potion.ordinal(),48);
+        bottle.setAccessibleText(potion.title);
+        var row=new HBox(8,bottle,new VBox(3,text(potion.title,18,INK),copy(potion.description(),detailWidth)));
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
     private void chestView(RunEconomy.Chest chest) {
         heading(switch(chest.kind){case NORMAL->"补给宝箱";case ELITE->"精英宝箱";case BOSS->"草坪首领宝箱";},"随身药槽 · "+run.slotText());
         for(String receipt:chest.receipts) root.getChildren().add(text(receipt,18,MINT));
         if(chest.waiting!=null) {
-            var next=chest.waiting;
-            var row=new HBox(12,icon(next.ordinal(),48),new VBox(4,text(next.title,18,GOLD),copy(next.description(),330)));
-            root.getChildren().add(card(460,row,text("当前携带 · "+run.slotText(),16,MUTED),new HBox(8,
-                    action("替换随身药",()->{run.takeBottle(chest);changed.run();chestView(chest);},true),
-                    action("留在箱内",close,false))));
+            var comparison=new HBox(10,card(250,text("箱内药水",15,GOLD),potionRow(chest.waiting,156)));
+            if(run.carried()!=null)
+                comparison.getChildren().add(card(250,text("随身药槽",15,MUTED),potionRow(run.carried(),156)));
+            root.getChildren().addAll(comparison,new HBox(8,
+                    action(run.carried()==null?"收入药槽":"换入药槽并留下旧药",()->{
+                        if(run.exchangeBottle(chest)) {
+                            feedback.setText("已换入 "+chest.lastTaken.title);changed.run();chestView(chest);
+                        }
+                    },true),action("留在箱内",close,false)));
+        } else if(chest.lastTaken!=null) {
+            root.getChildren().add(card(460,text("已领取",15,MINT),potionRow(chest.lastTaken,310)));
         }
         if(chest.part!=null) {
             root.getChildren().add(card(460,text(modReceipt(chest.part),16,GOLD),copy(chest.part.description,400),new HBox(8,

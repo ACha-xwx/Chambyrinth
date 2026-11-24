@@ -322,7 +322,7 @@ class SlimeEncounterTest {
     @Test void shieldHasNoWindupAndKeepsDirectionThroughTheActiveWindow() {
         var shield=new ReflectShield();
         assertTrue(shield.start(new Point2D(1,0),false));
-        assertEquals(.8,shield.active,1e-8);
+        assertEquals(1.4,shield.active,1e-8);
         assertEquals(5,shield.cooldown,1e-8);
         assertEquals(.24,shield.contact(new Point2D(50,0),new Point2D(-100,0)),1e-8);
         assertTrue(shield.contact(new Point2D(40*Math.cos(Math.toRadians(50)),40*Math.sin(Math.toRadians(50))),

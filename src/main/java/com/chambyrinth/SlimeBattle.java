@@ -25,6 +25,9 @@ final class SlimeBattle {
             EMPTY=Color.web("#414c40"), HEAL=Color.web("#69ed98"), HP_SHADOW=Color.web("#a6374e"),
             HP_RED=Color.web("#e35459"), HP_LIGHT=Color.web("#ff967a"), WARD=Color.web("#bcdce5"),
             WARD_CHIP=Color.web("#d6f6ff"), HP_CHIP=Color.web("#fff5dd"), HEAL_GLINT=Color.web("#a4ffae");
+    private static final Point2D[] INTRO_STATIONS = {
+            new Point2D(-76, 20), new Point2D(0, -62), new Point2D(76, 20)
+    };
     private final SlimeEncounter model=new SlimeEncounter();
     private final SlimeSweepView sweepView=new SlimeSweepView();
     private final SlimeMeterMotion bar=new SlimeMeterMotion();
@@ -45,7 +48,7 @@ final class SlimeBattle {
     private final Label title=new Label(), value=new Label();
     private final Pane panel=new Pane(meter,title,value);
     private final SlimeEncounter.Events events;
-    private boolean disposed, rewarded;
+    private boolean engaged, disposed, rewarded;
     private final Group energyTrail = new Group();
     private Point2D trailStart=Point2D.ZERO;
     private double clock, energyRise, contactCooldown;
@@ -56,6 +59,12 @@ final class SlimeBattle {
 
     SlimeBattle(Point2D center,ShotField shots,GrassBattle.World world,Runnable onVictory) {
         this.center=center;this.shots=shots;this.world=world;this.victory=onVictory;
+        model.formation=SlimeEncounter.Formation.SPLIT;
+        for(int i=0;i<model.bodies.size();i++) {
+            var body=model.bodies.get(i);
+            body.stacked=false;
+            body.feet=body.from=body.landing=INTRO_STATIONS[i];
+        }
         model.onVitalsChanged(bar);
         events=new SlimeEncounter.Events() {
             public void hurt(int damage) { world.hurt(damage); }
@@ -83,8 +92,6 @@ final class SlimeBattle {
             sprites[i].getGraphicsContext2D().setImageSmoothing(false);
             actors[i]=world.place(new Group(sprites[i]),center.add(b.feet),20000);
             entities.add(actors[i]);
-            shots.trackHit(b,()->worldBox(b),(damage,direction,critical)->
-                    shots.oneHitKill() ? model.defeat() : model.damage(b,damage));
         }
         for(int i=0;i<6;i++) {
             var pixel=new javafx.scene.shape.Rectangle(i==0?7:4,i==0?7:4,i%2==0?CREAM:COLORS[0]);
@@ -97,7 +104,26 @@ final class SlimeBattle {
         title.relocate(13,4);value.setLayoutY(4);
         value.layoutXProperty().bind(value.widthProperty().negate().add(HUD_WIDTH-13));
         title.setTextFill(CREAM);value.setTextFill(Color.web("#f1e5c2"));
+        panel.setVisible(false);
+        ground.setVisible(false);
+        air.setVisible(false);
+        model.bodies.forEach(this::drawBody);
+    }
+    boolean active() { return engaged && !disposed && !finished(); }
+
+    /** Arms the bodies already standing in the arena when the player crosses its threshold. */
+    boolean activate() {
+        if (engaged || disposed) return false;
+        engaged = true;
+        for (var body : model.bodies) {
+            shots.trackHit(body, () -> worldBox(body), (damage, direction, critical) ->
+                    shots.oneHitKill() ? model.defeat() : model.damage(body, damage));
+        }
+        ground.setVisible(true);
+        air.setVisible(true);
+        panel.setVisible(true);
         render();
+        return true;
     }
     private Image sheet(int index,String action) {
         String id="Slime"+(index+1);
@@ -110,6 +136,7 @@ final class SlimeBattle {
     }
     boolean finished() { return model.formation==SlimeEncounter.Formation.CLEARED; }
     void completeRoom(Point2D player) {
+        if (!active()) return;
         victoryDelay=0;
         model.defeat();
         update(0, player);
@@ -121,6 +148,12 @@ final class SlimeBattle {
     }
     void update(double dt, Point2D playerFeet) {
         if(disposed || rewarded) return;
+        if (!engaged) {
+            int lastFrame = (int)(clock * 7);
+            clock += dt;
+            if ((int)(clock * 7) != lastFrame) model.bodies.forEach(this::drawBody);
+            return;
+        }
         bar.advance(dt);
         debris.advance(dt);
         int pulse=model.pulseCount;
@@ -133,7 +166,7 @@ final class SlimeBattle {
             events.hurt(1);
             contactCooldown=.72;
         }
-        if(model.pulseCount!=pulse) com.almasb.fxgl.dsl.FXGL.play("slime-pulse.wav");
+        if(model.pulseCount!=pulse) GameSound.BOSS_PULSE.play();
         if(energyRise==.72 && oldOrb!=null) {
             trailStart=panel.sceneToLocal(air.localToScene(oldOrb.add(HALF,HALF)));
         }
@@ -167,28 +200,9 @@ final class SlimeBattle {
             sweepView.draw(fx,model.sweepAxis,model.time-model.warning,model.warning);
         debris.draw(floor,fx);
         for(var b:model.bodies) {
-            int i=b.index;Canvas view=sprites[i];
             if(!b.alive()) {drawCorpse(b,false);continue;}
-            double scale=model.scale(b);
-            lastScale[i]=scale;
-            boolean attacking=(b==model.attacker || b==model.partner) && model.move!=SlimeEncounter.Move.NONE && model.time>=model.warning-.27;
-            Image image=sheets[i][attacking?1:0];
-            int columns=(int)image.getWidth()/64;
-            int col=attacking?Math.min(columns-1,(int)(Math.max(0,model.time-model.warning+.27)*12)):
-                    (int)(clock*7+i*2)%columns;
-            Point2D facing=b==model.partner && model.move==SlimeEncounter.Move.CROSS ? model.crossAim:model.aim;
-            int row=Math.abs(facing.getX())>Math.abs(facing.getY())?(facing.getX()<0?2:3):(facing.getY()<0?1:0);
-            facingRow[i]=row;
-            double squash=1+Math.sin(clock*8+i*1.1)*.025;
-            if(model.settling>0 && model.settling<.13) squash+=.15*Math.sin(Math.PI*model.settling/.13);
-            int width=(int)Math.round(scale*64*squash),height=(int)Math.round(scale*64/squash);
-            var pixels=view.getGraphicsContext2D();
-            pixels.clearRect(0,0,view.getWidth(),view.getHeight());
-            pixels.drawImage(image,col*64,row*64,64,64,0,0,width,height);
-            view.relocate(-Math.round(width*.5),-Math.round(height*42./64+b.lift));
-            actors[i].setPosition(center.add(Math.rint(b.feet.getX()),Math.rint(b.feet.getY())));
-            actors[i].setZIndex(20000+(int)Math.round(center.getY()+b.feet.getY())+(b.stacked?i*60:0));
-            view.setOpacity(b.flash>0?.62:1);
+            drawBody(b);
+            double scale=lastScale[b.index];
             if(b.lift>1 || model.settling>0) {
                 floor.setFill(Color.web("#1e322d",.38));
                 floor.fillOval(b.feet.getX()-8*scale,b.feet.getY()-2.5*scale,16*scale,4.5*scale);
@@ -240,6 +254,30 @@ final class SlimeBattle {
                 i++;
             }
         }
+    }
+    private void drawBody(SlimeEncounter.Body b) {
+        int i=b.index;Canvas view=sprites[i];
+        double scale=model.scale(b);
+        lastScale[i]=scale;
+        boolean attacking=(b==model.attacker || b==model.partner) && model.move!=SlimeEncounter.Move.NONE && model.time>=model.warning-.27;
+        Image image=sheets[i][attacking?1:0];
+        int columns=(int)image.getWidth()/64;
+        int col=attacking?Math.min(columns-1,(int)(Math.max(0,model.time-model.warning+.27)*12)):
+                (int)(clock*7+i*2)%columns;
+        Point2D facing=b==model.partner && model.move==SlimeEncounter.Move.CROSS ? model.crossAim:model.aim;
+        int row=!engaged?0:Math.abs(facing.getX())>Math.abs(facing.getY())
+                ?(facing.getX()<0?2:3):(facing.getY()<0?1:0);
+        facingRow[i]=row;
+        double squash=1+Math.sin(clock*8+i*1.1)*.025;
+        if(model.settling>0 && model.settling<.13) squash+=.15*Math.sin(Math.PI*model.settling/.13);
+        int width=(int)Math.round(scale*64*squash),height=(int)Math.round(scale*64/squash);
+        var pixels=view.getGraphicsContext2D();
+        pixels.clearRect(0,0,view.getWidth(),view.getHeight());
+        pixels.drawImage(image,col*64,row*64,64,64,0,0,width,height);
+        view.relocate(-Math.round(width*.5),-Math.round(height*42./64+b.lift));
+        actors[i].setPosition(center.add(Math.rint(b.feet.getX()),Math.rint(b.feet.getY())));
+        actors[i].setZIndex(20000+(int)Math.round(center.getY()+b.feet.getY())+(b.stacked?i*60:0));
+        view.setOpacity(b.flash>0?.62:1);
     }
     private void drawCorpse(SlimeEncounter.Body body,boolean finish) {
         int i=body.index;
@@ -448,7 +486,7 @@ final class SlimeBattle {
         }
     }
     private void renderMeter() {
-        String text="三色史莱姆   ·   "+switch(model.support) {
+        String text=SlimeIntroduction.NAME+"   ·   "+switch(model.support) {
             case MEND -> "凝胶再生"; case WARD -> "结晶护盾"; default -> model.specials.skill==null?model.title():model.specials.skill.title;
         };
         if(!phaseShown.equals(text)) {phaseShown=text;title.setText(text);}

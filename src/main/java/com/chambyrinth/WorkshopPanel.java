@@ -7,16 +7,15 @@ import javafx.geometry.Pos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.util.Duration;
 import java.util.List;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.function.IntSupplier;
-import static com.almasb.fxgl.dsl.FXGL.play;
 
 /** A physical machine keeps its result; this view only animates the reveal. */
 final class WorkshopPanel {
@@ -31,10 +30,12 @@ final class WorkshopPanel {
     private final Canvas reels=new Canvas(3*CELL+8,3*CELL+8);
     private final WorkshopPreview preview;
     private final VBox choices=new VBox(8);
+    private final ScrollPane rewardScroll=new ScrollPane(choices);
+    private final Button prizesTab, inventoryTab;
+    private boolean inventoryOpen;
     private final Label status,capacity,loadout,previewName,damage,receipt;
     private final Button spin,closeButton;
     private Timeline reveal;
-    private int page;
 
     static VBox create(SlotMachine machine,WeaponState weapons,IntSupplier tickets,Runnable spendTicket,
                        Runnable onChanged,Runnable close,String fontFamily) {
@@ -62,7 +63,18 @@ final class WorkshopPanel {
         var cabinet=new VBox(12,reels,spin,rem);cabinet.setAlignment(Pos.TOP_LEFT);
         status=label("",20,BRASS);
         loadout=label("",14,MUTED);loadout.setWrapText(true);
-        var right=new VBox(8,status,choices);
+        prizesTab=button("中奖配件",()->selectInventory(false),true);
+        inventoryTab=button("我的配件",()->selectInventory(true),false);
+        var tabs=new HBox(8,prizesTab,inventoryTab);
+        rewardScroll.setId("workshop-list");
+        choices.setMinWidth(0);
+        rewardScroll.setFitToWidth(true);
+        rewardScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        rewardScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        rewardScroll.setPrefViewportHeight(300);
+        rewardScroll.setMinViewportHeight(180);
+        rewardScroll.setStyle("-fx-background: #172626; -fx-background-color: transparent; -fx-border-color: #45594e;");
+        var right=new VBox(8,tabs,status,rewardScroll);
         right.setMinWidth(0);
         HBox.setHgrow(right,Priority.ALWAYS);
         var main=new HBox(24,cabinet,right);
@@ -72,7 +84,7 @@ final class WorkshopPanel {
         closeButton=button(machine.freeMachine()?"返回房间":"返回工坊",this.close,false);
         var footer=new HBox(12,receipt,gap(),closeButton);footer.setAlignment(Pos.CENTER_LEFT);
         root.getChildren().addAll(head,main,shotRow,footer);
-        GameUi.navigation(root);
+
         root.sceneProperty().addListener((o,old,next)->{ if(next==null && reveal!=null) reveal.stop(); });
         refresh();
     }
@@ -118,15 +130,17 @@ final class WorkshopPanel {
     }
     private void spin() {
         if(!machine.spin(weapons,tickets.getAsInt(),spend)) return;
-        play("workshop-feed.wav");receipt.setText("");
+        inventoryOpen=false; updateTabs(); rewardScroll.setVvalue(0);
+        inventoryTab.setDisable(true);
+        GameSound.WORKSHOP_FEED.play();receipt.setText("");
         changed.run();spin.setDisable(true);choices.setDisable(true);status.setText("转盘滚动中");capacity.setText(wallet());
         int[] tick={0};
         reveal=new Timeline(new KeyFrame(Duration.millis(52),event->{
             tick[0]++;
             draw(tick[0]/2,tick[0]);
-            if(tick[0]%6==0) play("reel-latch.wav");
+            if(tick[0]%6==0) GameSound.REEL_LATCH.play();
         }));
-        reveal.setCycleCount(19);reveal.setOnFinished(e->{page=0;refresh();focusReward();});reveal.play();
+        reveal.setCycleCount(19);reveal.setOnFinished(e->{refresh();focusReward();});reveal.play();
     }
     private String wallet() {
         return machine.freeMachine()?"免费次数  剩余 "+machine.freeSpinsLeft()+" / "+machine.freeSpinLimit():
@@ -139,55 +153,112 @@ final class WorkshopPanel {
         loadout.setText(weapons.loadoutText());
         spin.setDisable(machine.exhausted() || !machine.freeMachine() && tickets.getAsInt()<1
                 || !machine.hasAvailablePart(weapons));choices.setDisable(false);
+        inventoryTab.setDisable(false);
+        updateTabs();
+        renderList();
+    }
+
+    private void selectInventory(boolean open) {
+        inventoryOpen=open;
+        updateTabs();
+        renderList();
+        rewardScroll.setVvalue(0);
+    }
+    private void updateTabs() {
+        GameUi.button(prizesTab,!inventoryOpen);
+        GameUi.button(inventoryTab,inventoryOpen);
+        prizesTab.setText("中奖配件  "+machine.prizes().size());
+    }
+    private void renderList() {
+        choices.getChildren().clear();
+        if(inventoryOpen) {
+            status.setText("当前装配  ·  "+profileName(weapons.equipped()));
+            for(var slot:WeaponMod.Slot.values()) {
+                var mod=weapons.installed(slot);
+                if(mod==null) choices.getChildren().add(label(slot.name+"槽  ·  空",14,MUTED));
+                else choices.getChildren().add(ownedCard(mod,true));
+            }
+            var reserve=weapons.reserveMods();
+            if(!reserve.isEmpty()) {
+                choices.getChildren().add(label("已收纳  ·  "+reserve.size()+" 件",16,BRASS));
+                for(var mod:WeaponMod.values()) {
+                    if(reserve.contains(mod)) choices.getChildren().add(ownedCard(mod,false));
+                }
+            }
+            return;
+        }
         var offers=machine.prizes();
         String text=machine.spins()==0?"等待摇奖":machine.winningLines().isEmpty()?"本转未形成三连":
                 "本转 "+machine.winningLines().size()+" 条三连";
-        status.setText(text+(offers.isEmpty()?"":"    待领取 "+offers.size()+" 件"));choices.getChildren().clear();
+        status.setText(text+(offers.isEmpty()?"":"    待领取 "+offers.size()+" 件"));
         if(offers.isEmpty()) {
             String next=machine.exhausted()?"本机的免费次数已用完":!machine.hasAvailablePart(weapons)?"奖池配件已领完":
                     !machine.freeMachine() && tickets.getAsInt()<1?"改枪券不足":machine.guaranteed()?"下一转保底三连":
                     machine.spins()==0?"每连成一线，可领取一件对应主题的改件。":"暂无待领取改件";
             choices.getChildren().add(label(next,16,MUTED));
-            return;
         }
-        var byPart=new LinkedHashMap<WeaponMod,List<SlotMachine.Prize>>();
-        for(var prize:offers) byPart.computeIfAbsent(prize.mod(), ignored -> new ArrayList<>()).add(prize);
-        var cards=List.copyOf(byPart.values());
-        int pages=(cards.size()+2)/3;
-        page=Math.min(page,pages-1);
-        for(var claims:cards.subList(page*3,Math.min(cards.size(),page*3+3))) {
-            var prize=claims.getFirst();
-            var mod=prize.mod();
-            var previous=weapons.installed(mod.slot);
-            WeaponState.Profile required=weapons.compatibleProfile(mod);
-            boolean compatible=required==weapons.equipped();
-            String install=previous==mod?"已装备":!compatible?"切枪安装":
-                    previous==null?"安装":"替换";
-            var pick=button(install,()->{
-                if(machine.install(prize,weapons)) {play("mod-installed.wav");receipt.setText("已安装  "+mod.name);changed.run();refresh();focusReward();}
+        for(var prize:offers) choices.getChildren().add(prizeCard(prize));
+    }
+    private VBox prizeCard(SlotMachine.Prize prize) {
+        var mod=prize.mod();
+        var previous=weapons.installed(mod.slot);
+        var required=weapons.compatibleProfile(mod);
+        String action=required!=weapons.equipped()?"切枪安装":previous==null?"安装":"替换";
+        var pick=button(action,()->{
+            if(machine.install(prize,weapons)) installed(mod,previous);
+        },false);
+        pick.setId("install-"+mod.name());
+        pick.setDisable(weapons.installed(mod.slot)==mod);
+        var skip=button("放弃",()->{
+            machine.discard(prize);
+            receipt.setText("已放弃  "+mod.name);
+            refresh();focusReward();
+        },false);
+        var position=label(profileName(required)+" · "+mod.slot.name+"槽  ·  "+(previous==null?"空槽":"当前 "+previous.name),14,MUTED);
+        if(previous!=null) position.setTooltip(new Tooltip(previous.name+"\n"+previous.description+"\n替换后收入「我的配件」。"));
+        position.setWrapText(true);
+        var actions=new HBox(8,position,gap(),pick,skip);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        String origin="第 "+prize.spin()+" 转 · "+prize.lineName()+" · "+mod.theme.name+" · "+mod.quality.label;
+        var card=partCard(mod,origin);
+        card.setId("prize-"+mod.name());
+        card.getChildren().add(actions);
+        return card;
+    }
+    private VBox ownedCard(WeaponMod mod,boolean installed) {
+        var compatible=mod.weaponLabel().isEmpty()?"两枪通用":mod.weaponLabel();
+        var card=partCard(mod,mod.slot.name+"槽 · "+mod.quality.label+" · "+compatible);
+        card.setId((installed?"equipped-":"reserve-")+mod.name());
+        if(installed) {
+            card.getChildren().add(label(mod.supports(weapons.equipped())?"当前生效":"当前武器下休眠",14,MUTED));
+        } else {
+            var restore=button(mod.supports(weapons.equipped())?"重新安装":"切枪安装",()->{
+                var previous=weapons.installed(mod.slot);
+                if(weapons.installCompatible(mod)) installed(mod,previous);
             },false);
-            pick.setId("install-"+mod.name());
-            pick.setMinWidth(88);
-            pick.setDisable(previous==mod);
-            var skip=button("放弃",()->{machine.discard(prize);receipt.setText("已放弃  "+mod.name);refresh();focusReward();},false);
-            var source=label("第 "+prize.spin()+" 转  ·  "+prize.lineName()+"  ·  "+mod.theme.name+"  ·  "+mod.quality.label,14,MUTED);
-            source.setTextFill(Color.web(qualityColor(mod.quality)));
-            source.setWrapText(true);source.setMaxWidth(Double.MAX_VALUE);
-            var quantity=claims.size()>1 ? "  ×"+claims.size() : "";
-            var name=label(mod.name+quantity,18,PAPER);
-            name.setWrapText(true);name.setMinWidth(100);name.setMaxWidth(Double.MAX_VALUE);
-            var icon=new ImageView(ModArt.icon(mod));icon.setFitWidth(32);icon.setFitHeight(32);icon.setSmooth(false);
-            var row=new HBox(8,icon,name,gap(),source);row.setAlignment(Pos.CENTER_LEFT);
-            var body=label(mod.description,16,PAPER);body.setWrapText(true);body.setMaxWidth(Double.MAX_VALUE);
-            var position=label(profileName(required)+" · "+mod.slot.name+"槽    "+(previous==null?"空槽":"当前 "+previous.name),14,MUTED);
-            position.setWrapText(true);
-            var actions=new HBox(8,position,gap(),pick,skip);actions.setAlignment(Pos.CENTER_LEFT);
-            var card=new VBox(4,row,body,actions);card.setPadding(new Insets(8,12,8,12));
-            card.setId("prize-"+mod.name());
-            GameUi.card(card);
-            choices.getChildren().add(card);
+            var replacement=weapons.installed(mod.slot);
+            var row=new HBox(8,label(replacement==null?"空槽":"将收纳  "+replacement.name,14,MUTED),gap(),restore);
+            row.setAlignment(Pos.CENTER_LEFT);
+            card.getChildren().add(row);
         }
-        if(pages>1) choices.getChildren().add(button("奖励翻页   "+(page+1)+" / "+pages,()->{page=(page+1)%pages;refresh();focusReward();},false));
+        return card;
+    }
+    private VBox partCard(WeaponMod mod,String meta) {
+        var icon=new ImageView(ModArt.icon(mod));icon.setFitWidth(32);icon.setFitHeight(32);icon.setSmooth(false);
+        var info=label(meta,14,qualityColor(mod.quality));
+        info.setWrapText(true);
+        var head=new HBox(8,icon,label(mod.name,18,PAPER),gap(),info);
+        head.setAlignment(Pos.CENTER_LEFT);
+        var effect=label(mod.description,16,PAPER);effect.setWrapText(true);
+        var card=new VBox(4,head,effect);
+        card.setPadding(new Insets(8,12,8,12));
+        GameUi.card(card);
+        return card;
+    }
+    private void installed(WeaponMod mod,WeaponMod previous) {
+        GameSound.MOD_INSTALLED.play();
+        receipt.setText("已安装  "+mod.name+(previous==null?"":"    已收纳  "+previous.name));
+        changed.run();refresh();focusReward();
     }
     private static String profileName(WeaponState.Profile profile) {
         return profile==WeaponState.Profile.SHOTGUN?"霰弹枪":"手枪";

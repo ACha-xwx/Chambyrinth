@@ -5,3 +5,19 @@
 - 定向测试 27 项通过，覆盖 SlimeEncounterTest、SlimeSupportTest、SlamImpactTest、SlimeSweepTest 与新增 SlimeSpecialsTest。六个颜色绑定签名技能都只由幸存者施放，预警保持完整，命中形状、冻结与弹丸数均有断言。
 - 实窗种子 654188 分别保留青、蓝、橙史莱姆后截图扫射警示前、后半圆及扫射过程中。每色均通过，血条显示 300/900，巨型扫射的 1.10 秒预警与随机朝向覆盖得到确认。截图在 game-demo/target/slime-sweep-survivor-<0|1|2>-{warning|active}-{front|back}.png。自动实窗通过反射固定 retirement RNG 选颜色，游戏默认随机流保持独立。
 - 测试入口与运行日志位于 game-demo/target/SlimeSweepSmoke.java 和 boss-window-survivor-*.log；未触碰生产招式代码。
+
+
+### 2026-11-24 — 工坊库存、保留药水、Boss 入场与弹反盾
+
+- 工坊改成“中奖配件 / 我的配件”页签，奖励和库存都在滚动容器中。装配页显示当前枪械三个槽位、已安装改件与替换收纳件，收纳件可重新安装，替换时仍保留原件。
+- 修正老虎机可见连线与兑付奖品的对应关系。种子 968 实窗走完三条中奖、逐件安装、同槽替换、收纳件回装、放弃、重开、后续付费摇奖流程。
+- 宝箱对照显示携带药水和箱内药水的图标、名称及效果。交换后旧药留箱，重开箱子能取回；修复购买改件时误清药槽。药水实窗验证覆盖交换、重开、换回、饮用与空药槽自动拾取。
+- 第五层史莱姆预先待机于 Boss 房，进门后锁门、播放“失形之心”介绍并切换 Boss 音乐，介绍结束再激活战斗。实窗验证标题卡暂停/继续/跳过、击败 Boss 后 Meadow 音乐恢复。
+- 右键弹反盾有效时间从 0.8 秒延长到 1.4 秒，5 秒冷却不变，并更新状态测试。
+- Maven Wrapper 全量测试 267 项通过，零失败、零错误、零跳过。Windows 打包依赖构建成功，产物 `target/chambyrinth-1.0.0.jar`。三项实窗回归日志为 `target/workshop-current.log`、`target/potion-current.log`、`target/boss-intro-current.log`。
+
+### 2026-11-24 — 景深零值恢复与独立音量混音
+
+- 景深为 0 时不再给 FXGL 世界层挂自定义裁剪矩形，避免退出后重进因零尺寸/过期裁剪而只剩 HUD 的黑屏；重新开启景深时才按当前视口启用裁剪。
+- 设置页增加总音量、动作音效、界面音效、背景音乐四个可持久化滑杆；所有 GameSound 按分类与总音量混合，BGM 按总音量与独立 BGM 音量混合。老虎机/工坊操作音归入界面音效。
+- 新增景深禁用与设置持久化测试，全量 Maven 测试 155 项通过。Windows 单文件包 `Chambyrinth_V1.2.exe` 已构建，SHA-256 `BAD79DCFB4956454D54F8AA2A165C2A4DA1EBD92CE1FD2C6C6BFDD2A2E6D4CFF`。

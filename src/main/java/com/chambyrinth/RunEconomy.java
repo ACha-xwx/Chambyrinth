@@ -40,7 +40,7 @@ final class RunEconomy {
     static final class Chest {
         final ChestKind kind;
         final List<String> receipts = new ArrayList<>();
-        Potion waiting;
+        Potion waiting, lastTaken;
         WeaponMod part;
         int coins, tickets;
         boolean opened;
@@ -53,8 +53,10 @@ final class RunEconomy {
     static final class Shop {
         final List<Offer> goods;
         private final Set<Integer> sold = new HashSet<>();
+        private final Map<Integer,Potion> leftOnCounter = new HashMap<>();
         Shop(List<Offer> goods) { this.goods=List.copyOf(goods); }
         boolean sold(int index) { return sold.contains(index); }
+        Potion leftAt(int index) { return leftOnCounter.get(index); }
     }
     final PlayerVitals vitals;
     private final WeaponState weapons;
@@ -82,7 +84,7 @@ final class RunEconomy {
     }
     private WeaponMod randomPart(Random r) {
         var options=Arrays.stream(WeaponMod.values()).filter(p -> p.availableInDemo()
-                && weapons.installed(p.slot)!=p && weapons.compatibleProfile(p)!=null).toList();
+                && !weapons.owns(p) && weapons.compatibleProfile(p)!=null).toList();
         return options.isEmpty()?null:options.get(r.nextInt(options.size()));
     }
     Chest prepareChest(int stage,int id,ChestKind kind) {
@@ -115,7 +117,7 @@ final class RunEconomy {
                 chest.receipts.add("改枪券 +"+chest.tickets);
             }
         }
-        if(carried==null && chest.waiting!=null) takeBottle(chest);
+        if(carried==null) exchangeBottle(chest);
         return chest;
     }
     private Potion restorative() {
@@ -125,10 +127,16 @@ final class RunEconomy {
         vitals.coins+=n;
         c.receipts.add("金币 +"+n);
     }
-    void takeBottle(Chest c) {
-        if(c.waiting==null) return;
-        carried=c.waiting; c.waiting=null;
-        c.receipts.add("已收入药槽 · "+carried.title);
+    boolean exchangeBottle(Chest c) {
+        if(c.waiting==null) return false;
+        c.waiting=putInBelt(c.waiting);
+        c.lastTaken=carried;
+        return true;
+    }
+    private Potion putInBelt(Potion next) {
+        Potion previous=carried;
+        carried=next;
+        return previous;
     }
     void resolvePart(Chest c,boolean install) {
         if(c.part==null) return;
@@ -157,13 +165,24 @@ final class RunEconomy {
         if(index<0 || index>=shop.goods.size() || shop.sold(index)) return false;
         Offer offer=shop.goods.get(index);
         if(vitals.coins<offer.price || !confirmed && (offer.mod!=null || offer.potion!=null && carried!=null)) return false;
-        if(offer.mod!=null && (weapons.installed(offer.mod.slot)==offer.mod
+        if(offer.mod!=null && (weapons.owns(offer.mod)
                 || !offer.mod.availableInDemo() || weapons.compatibleProfile(offer.mod)==null)) return false;
+        if(offer.mod!=null && !weapons.installCompatible(offer.mod)) return false;
         vitals.coins-=offer.price;
         shop.sold.add(index);
         if(offer.ticket()) tickets.accept(1);
-        else if(offer.mod!=null && !weapons.installCompatible(offer.mod)) return false;
-        else carried=offer.potion;
+        else if(offer.potion!=null) {
+            Potion previous=putInBelt(offer.potion);
+            if(previous!=null) shop.leftOnCounter.put(index,previous);
+        }
+        return true;
+    }
+    boolean retrieveBottle(Shop shop,int index) {
+        Potion waiting=shop.leftAt(index);
+        if(waiting==null) return false;
+        Potion previous=putInBelt(waiting);
+        if(previous==null) shop.leftOnCounter.remove(index);
+        else shop.leftOnCounter.put(index,previous);
         return true;
     }
     WeaponMod replacedBy(WeaponMod part) { return weapons.installed(part.slot); }
