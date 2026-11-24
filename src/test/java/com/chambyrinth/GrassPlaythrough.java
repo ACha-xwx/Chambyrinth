@@ -47,6 +47,11 @@ public class GrassPlaythrough {
         try{javax.imageio.ImageIO.write(out,"png",new java.io.File("target/"+name+".png"));}catch(Exception ex){throw new RuntimeException(ex);}
     }
     static void tick(int n) { for(int i=0;i<n;i++) app.onUpdate(1./60); }
+    static void finishTransfer() throws Exception {
+        check(field(app,"mode")==RunMode.TRANSFER,"portal did not begin transfer");
+        tick(60);
+        check(field(app,"floorTransfer")==null,"portal animation did not finish");
+    }
     static void mouse(javafx.event.EventType<javafx.scene.input.MouseEvent> type,double x,double y) {
         var view=getGameScene().getViewport(); view.onUpdate(1./60);
         double mx=(x-view.getX())*view.getZoom(), my=(y-view.getY())*view.getZoom();
@@ -146,12 +151,12 @@ public class GrassPlaythrough {
         check(sprite.getViewport().getMinY()==192 && sprite.getScaleX()==1,
                 "upward idle looking right should keep the native head tilt");
         snapshot("upward-idle-right");
-        move(KeyCode.D,60);press(KeyCode.E);
+        move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         if (Boolean.getBoolean("play.range")) {
             verifyPracticeFeedback();
             return;
         }
-        move(KeyCode.D,90);press(KeyCode.E);
+        move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
         var battle=(GrassBattle)field(app,"battle");var map=(GameMap)field(app,"gameMap");
         check(battle!=null,"normal portal route");
         verifyFullMap(map);
@@ -192,7 +197,13 @@ public class GrassPlaythrough {
             playRoom(battle,active,vitals);
             return;
         }
+        int shieldAtLastWave=vitals.shield;
         for(int wave=1;wave<=total;wave++){
+            if(wave==total) {
+                vitals.update(.51,false);
+                check(vitals.hit(1),"damage before the final clear");
+                shieldAtLastWave=vitals.shield;
+            }
             var actors=(List<?>)field(active,"actors");
             for(Object a:List.copyOf(actors)) shots.damageOwner(field(a,"mob"),999);
             tick(1);
@@ -221,7 +232,8 @@ public class GrassPlaythrough {
                 }
             }
         }
-        check(!battle.locked() && vitals.shield==6,"clear unlock and restore");battle.enter(node.id(),javafx.geometry.Point2D.ZERO);check(!battle.locked(),"no respawn");
+        check(!battle.locked() && vitals.shield==shieldAtLastWave,"clear unlocks without restoring the shield");
+        battle.enter(node.id(),javafx.geometry.Point2D.ZERO);check(!battle.locked(),"no respawn");
         tick(16);
         check(gates.bars.isEmpty() && ((List<?>)field(gates,"courses")).isEmpty(),"clear lowers all wall courses");
         verifyLoadoutPanel();
@@ -396,7 +408,11 @@ public class GrassPlaythrough {
         var vitals=(PlayerVitals)field(app,"vitals");
         var dash=(DashState)field(app,"dash");
         var ice=(IceFreezeState)field(app,"iceFreeze");
+        var shots=(ShotField)field(app,"shots");
         world.hurt(1);
+        check(shots.layer.lookupAll("#player-damage").size()==1,"direct hit displays a number");
+        world.hurt(1);
+        check(shots.layer.lookupAll("#player-damage").size()==1,"invulnerable hits show no damage");
         world.freezePlayerFromSeed();
         var position=player().getPosition();
         press(KeyCode.SPACE);
@@ -409,6 +425,7 @@ public class GrassPlaythrough {
         world.hazard(FloorHazard.Type.SPORE);
         tick(61);
         check(ice.active() && vitals.shield==3,"poison during freeze");
+        check(shots.layer.lookupAll("#player-damage").size()==1,"poison tick displays a number");
         getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
         getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
         check(world.reflector().active>0,"right click starts parry");

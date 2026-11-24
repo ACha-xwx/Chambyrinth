@@ -59,9 +59,9 @@ public class MeadowMusicPlaythrough {
             check(transport() == null, "music on title");
             button("开始游戏");
             check(transport() == null, "music in house");
-            move(KeyCode.D,60); press(KeyCode.E);
+            move(KeyCode.D,60); press(KeyCode.E); finishTransfer();
             check(transport() == null, "music in workshop");
-            move(KeyCode.D,90); press(KeyCode.E);
+            move(KeyCode.D,90); press(KeyCode.E); finishTransfer();
             return transport();
         });
         check(music != null, "grass music missing");
@@ -95,6 +95,8 @@ public class MeadowMusicPlaythrough {
         fx(() -> {
             button("设置");
             var root = FXGL.getPrimaryStage().getScene().getRoot();
+            root.applyCss();
+            root.layout();
             var masterSlider = (Slider) root.lookup("#audio-master");
             var musicSlider = (Slider) root.lookup("#audio-music");
             var actionSlider = (Slider) root.lookup("#audio-actions");
@@ -142,7 +144,8 @@ public class MeadowMusicPlaythrough {
             advance.invoke(app); // 1-2 -> workshop
             check(transport() == null && music.getStatus() == MediaPlayer.Status.DISPOSED, "music leaked to workshop");
             move(KeyCode.D,90); press(KeyCode.E);
-            if (transport() == null) button("直接离开");
+            if (field(app,"mode")==RunMode.INTERACTION) button("直接离开");
+            finishTransfer();
             var restarted = transport();
             check(restarted != null && restarted != music, "return to meadow");
             esc(); button("返回标题"); button("确认返回标题");

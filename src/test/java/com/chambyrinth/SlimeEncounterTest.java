@@ -90,6 +90,49 @@ class SlimeEncounterTest {
         assertFalse(box.overlaps(new SolidBounds(player.getX()-10,player.getY()-18,20,18)));
     }
 
+    @Test void bothSweepHalvesBlockAllDamageButLeaveAnOpeningBetweenAttacks() {
+        var e=new SlimeEncounter(654184);
+        var r=new Recorder();
+        nextPhase(e,r);
+        nextPhase(e,r);
+        var survivor=live(e);
+        // Put the next hit one point away from the normal mid-attack stagger threshold.
+        survivor.lifetimeDamage=SlimeEncounter.PHASE_HEALTH*.5-1;
+        survivor.enraged=false;
+        for(int i=0;i<120 && e.move!=SlimeEncounter.Move.SWEEP;i++) e.update(1./60,PLAYER,r);
+        assertEquals(SlimeEncounter.Move.SWEEP,e.move);
+        assertTrue(e.hasSuperArmor(survivor),"first windup is protected");
+        e.shield=2;
+        assertEquals(0,e.damage(survivor,5));
+        assertEquals(2,e.shield);
+        assertEquals(300,e.total());
+        assertFalse(survivor.enraged);
+        assertEquals(0,survivor.shift);
+        while(e.time<e.warning) e.update(1./60,PLAYER,r);
+        assertEquals(0,e.damage(survivor,900),"lethal hit during the first beam");
+        while(e.move==SlimeEncounter.Move.SWEEP) e.update(1./60,PLAYER,r);
+        assertFalse(e.hasSuperArmor(survivor),"gap between the attacks is unprotected");
+        assertEquals(5,e.damage(survivor,5));
+        assertEquals(0,e.shield);
+        assertEquals(297,e.total());
+        assertTrue(survivor.enraged);
+        for(int i=0;i<60 && e.move!=SlimeEncounter.Move.SWEEP;i++) e.update(1./60,PLAYER,r);
+        assertEquals(SlimeEncounter.Move.SWEEP,e.move);
+        assertTrue(e.second);
+        assertTrue(e.hasSuperArmor(survivor));
+        assertEquals(0,e.damage(survivor,900),"lethal hit during the second warning");
+        while(e.time<e.warning) e.update(1./60,PLAYER,r);
+        assertTrue(e.hasSuperArmor(survivor),"moving beam is protected too");
+        assertEquals(0,e.damage(survivor,900),"lethal hit during the second beam");
+        assertEquals(297,e.total());
+        while(e.move==SlimeEncounter.Move.SWEEP) e.update(1./60,PLAYER,r);
+        assertFalse(e.hasSuperArmor(survivor));
+        assertEquals(297,e.damage(survivor,300));
+        e.update(1./60,PLAYER,r);
+        assertEquals(SlimeEncounter.Formation.CLEARED,e.formation);
+        assertFalse(e.hasSuperArmor(survivor));
+    }
+
     @Test void stackAndSplitOfferACompleteIndependentRound() {
         var e=new SlimeEncounter();var r=new Recorder();
         var seen=EnumSet.noneOf(SlimeEncounter.Move.class);

@@ -9,5 +9,6 @@ enum RunMode {
     LOADOUT,
     SETTINGS,
     INTERACTION,
+    TRANSFER,
     MAP
 }

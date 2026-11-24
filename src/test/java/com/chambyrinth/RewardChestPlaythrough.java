@@ -341,8 +341,8 @@ public class RewardChestPlaythrough {
                 .filter(javafx.scene.image.ImageView.class::isInstance)
                 .map(javafx.scene.image.ImageView.class::cast)
                 .filter(v->potion.title.equals(v.getAccessibleText())).findFirst().orElseThrow();
-        check(!shown.isSmooth() && shown.getViewport().getMinX()==potion.ordinal()*24
-                && shown.getFitWidth()==48,"potion atlas cell or scale");
+        check(!shown.isSmooth() && shown.getViewport().getMinX()==potion.icon*24
+                && shown.getFitWidth()==(potion.large()?48:24),"potion atlas cell or scale");
     }
     private static void verifyPotionExchange() throws Exception {
         app=FXGL.getAppCast();button("开始游戏");
@@ -355,29 +355,29 @@ public class RewardChestPlaythrough {
         economy.vitals.coins=20;
         check(economy.purchase(economy.shop(1,0),1,false),"start with energy potion");
         var chest=economy.prepareChest(1,room.id(),RunEconomy.ChestKind.NORMAL);
-        chest.waiting=RunEconomy.Potion.LIFE;
+        chest.waiting=RunEconomy.Potion.LIFE_LARGE;
         press(KeyCode.E);
-        requirePotionArt(RunEconomy.Potion.LIFE);requirePotionArt(RunEconomy.Potion.ENERGY);
+        requirePotionArt(RunEconomy.Potion.LIFE_LARGE);requirePotionArt(RunEconomy.Potion.ENERGY_SMALL);
         snapshot("chest-potions-compare");
         button("换入药槽并留下旧药");button("返回");
         press(KeyCode.E);
-        check(chest.waiting==RunEconomy.Potion.ENERGY && economy.carried()==RunEconomy.Potion.LIFE,"room lost its previous potion");
-        requirePotionArt(RunEconomy.Potion.ENERGY);
+        check(chest.waiting==RunEconomy.Potion.ENERGY_SMALL && economy.carried()==RunEconomy.Potion.LIFE_LARGE,"room lost its previous potion");
+        requirePotionArt(RunEconomy.Potion.ENERGY_SMALL);
         button("换入药槽并留下旧药");button("返回");
-        check(economy.carried()==RunEconomy.Potion.ENERGY,"failed to swap back");
+        check(economy.carried()==RunEconomy.Potion.ENERGY_SMALL,"failed to swap back");
         ((WeaponState)state("weapons")).fire(false);press(KeyCode.F);
         check(economy.carried()==null,"drink did not clear belt");
         press(KeyCode.E);
-        check(chest.waiting==null && economy.carried()==RunEconomy.Potion.LIFE,"auto pickup after revisit");
-        requirePotionArt(RunEconomy.Potion.LIFE);snapshot("chest-potions-collected");
+        check(chest.waiting==null && economy.carried()==RunEconomy.Potion.LIFE_LARGE,"auto pickup after revisit");
+        requirePotionArt(RunEconomy.Potion.LIFE_LARGE);snapshot("chest-potions-collected");
         System.out.println("POTION PASS: compare both sprites, exchange, reopen, swap back, drink, auto-collect with receipt sprite");
     }
     private static void run() throws Exception {
         if (Boolean.getBoolean("play.potionExchange")) { verifyPotionExchange(); return; }
         if (Boolean.getBoolean("play.enemyPassage")) { verifyEnemyPassage(); return; }
         if (Boolean.getBoolean("play.developerCommands")) { verifyDeveloperCommands(); return; }
-        app=FXGL.getAppCast();button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);
-        move(KeyCode.D,90);press(KeyCode.E);
+        app=FXGL.getAppCast();button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
+        move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
         long s=1;
         while(!scenarioReady() && s<30)call("startLevel",new Class<?>[]{long.class},s++);
         var mimicSite=position(fixture("id","拟态箱"));
@@ -398,6 +398,7 @@ public class RewardChestPlaythrough {
         verifyEliteFloor(5,1);
         var boss=map().room(map().exitId());
         enter(boss,center(boss).add(48,32));check(state("boss")!=null,"boss inactive");
+        if (state("bossIntroduction") != null) press(KeyCode.SPACE);
         for(int i=0;i<150 && !(boolean)state("bossDefeated");i++){killTargets();tick(1);}
         check((boolean)state("bossDefeated"),"boss alive");
         inspect("boss","首领宝箱",boss);

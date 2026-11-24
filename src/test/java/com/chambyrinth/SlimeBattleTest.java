@@ -73,4 +73,31 @@ class SlimeBattleTest {
             return null;
         });
     }
+
+    @Test void developerOneHitKillBypassesSweepImmunity() throws Exception {
+        onFx(() -> {
+            var shots=new ShotField(List.of());
+            var battle=new SlimeBattle(Point2D.ZERO,shots,new World(),()->{});
+            try {
+                battle.activate();
+                var model=model(battle);
+                var body=model.bodies.getFirst();
+                model.attacker=body;
+                model.move=SlimeEncounter.Move.SWEEP;
+                model.shield=12;
+
+                shots.damageOwner(body,50);
+                assertEquals(12,model.shield);
+                assertEquals(SlimeEncounter.MAX_TOTAL_HEALTH,model.total());
+
+                shots.setOneHitKill(true);
+                shots.damageOwner(body,50);
+                assertEquals(0,model.shield);
+                assertEquals(0,model.total());
+            } finally {
+                battle.dispose();
+            }
+            return null;
+        });
+    }
 }

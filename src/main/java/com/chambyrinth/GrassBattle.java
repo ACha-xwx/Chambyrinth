@@ -52,9 +52,9 @@ final class GrassBattle {
         double age;
         Remnant(Actor a){entity=a.entity;mob=a.mob;sprite=a.sprite;}
     }
-    private record CorpseTrap(FloorHazard hazard,Entity entity) {}
+    private record PlacedHazard(FloorHazard hazard,Entity entity) {}
     private final List<Remnant> remnants=new ArrayList<>();
-    private final List<CorpseTrap> corpseTraps=new ArrayList<>();
+    private final List<PlacedHazard> hazards=new ArrayList<>();
     private final List<Missile> missiles=new ArrayList<>();
     private final List<AxeMissile> axeMissiles=new ArrayList<>();
     private final List<Drop> drops=new ArrayList<>();
@@ -65,10 +65,8 @@ final class GrassBattle {
     private static final String SUMMON_FX = "spawn/summon-rise";
     private final List<Entity> marks=new ArrayList<>();
     private Room active;
-    private FloorHazard hazard;
-    private Entity hazardEntity;
 
-    record StageWaves(int twoWaveWeight, int threeWaveWeight, int minGroup, int maxGroup, int energy) {
+    record StageWaves(int twoWaveWeight, int threeWaveWeight, int minGroup, int maxGroup) {
         int rollBound(boolean allowFour) { return allowFour ? 100 : twoWaveWeight + threeWaveWeight; }
         int waves(int roll) {
             if (roll < twoWaveWeight) return 2;
@@ -79,12 +77,12 @@ final class GrassBattle {
         }
     }
     static final List<StageWaves> STAGES = List.of(
-            new StageWaves(80,18,6,6,6), new StageWaves(65,30,7,8,10),
-            new StageWaves(45,45,9,9,18), new StageWaves(30,50,10,11,24),
-            new StageWaves(20,50,12,12,30));
+            new StageWaves(80,18,6,6), new StageWaves(65,30,7,8),
+            new StageWaves(45,45,9,9), new StageWaves(30,50,10,11),
+            new StageWaves(20,50,12,12));
     static int eliteGroupSize(int stage) { return stage+1; }
     static int coins(boolean elite,double roll) { return (elite?2:0)+(roll<.18?2:0); }
-    static int energy(double roll) { return roll<.08?12:0; }
+    static int energy(double roll) { return roll<.50?4:0; }
     private static class Room {
         final ArenaGrid grid;
         final Random spawn,loot;
@@ -96,6 +94,7 @@ final class GrassBattle {
         int wave=1;
         double intermission=-1;
         List<Point2D> sites;
+        Point2D hazardSite;
         boolean cleared;
         Room(ArenaGrid grid,long seed,int limit,int stage) {
             this.stage=stage;
@@ -211,9 +210,8 @@ final class GrassBattle {
                 updateEmergence(a);
                 remnants.add(new Remnant(a));
                 if(a.mob.kind.leavesPoisonTrap()) {
-                    FloorHazard trap=new FloorHazard(FloorHazard.Type.SPORE,a.mob.feet);
-                    Entity trapEntity=world.place(trap.view,a.mob.feet.add(-28,-28),4);
-                    corpseTraps.add(new CorpseTrap(trap,trapEntity));
+                    FloorHazard cloud=new FloorHazard(FloorHazard.Type.SPORE,a.mob.feet,false);
+                    hazards.add(new PlacedHazard(cloud,world.place(cloud.view,a.mob.feet.add(-28,-28),4)));
                 }
                 int gold=coins(a.mob.elite,r.loot.nextDouble()), en=energy(r.loot.nextDouble());
                 if(gold>0 || en>0) drop(a.mob.feet,gold,en);
@@ -251,7 +249,6 @@ final class GrassBattle {
         room.actors.clear();
         clearSummonMarks();
         clearWaveShots();
-        world.reward(0, (room.total - room.wave + 1) * room.tuning.energy());
         finishRoom(room, player);
     }
 
@@ -267,13 +264,6 @@ final class GrassBattle {
         room.cleared = true;
         active = null;
         doors.open();
-        corpseTraps.forEach(trap -> world.remove(trap.entity));
-        corpseTraps.clear();
-        if (hazardEntity != null) {
-            world.remove(hazardEntity);
-            hazardEntity = null;
-            hazard = null;
-        }
         Point2D center = new Point2D(room.grid.room.centerX()*16, room.grid.room.centerY()*16);
         Point2D chest = room.grid.cells.stream().map(room.grid::point).filter(q -> q.distance(player)>36)
                 .min(Comparator.comparingDouble(q -> q.distance(center))).orElse(center);
@@ -294,8 +284,9 @@ final class GrassBattle {
                     .filter(q->q.distance(center)>34 && q.distance(center)<85 && r.sites.stream().noneMatch(s->s.distance(q)<32))
                     .findFirst().orElse(null);
             if(site!=null) {
-                hazard=new FloorHazard(type,site);
-                hazardEntity=world.place(hazard.view,site.add(-28,-28),2);
+                r.hazardSite=site;
+                var hazard=new FloorHazard(type,site);
+                hazards.add(new PlacedHazard(hazard,world.place(hazard.view,site.add(-28,-28),2)));
             }
         }
         doors.close(r.grid.room);
@@ -318,6 +309,12 @@ final class GrassBattle {
             remnant.entity.setZIndex(3);
             return true;
         });
+        hazards.removeIf(placed->{
+            if(placed.hazard.update(dt,p)) world.hazard(placed.hazard.type);
+            if(!placed.hazard.expired()) return false;
+            world.remove(placed.entity);
+            return true;
+        });
         Room r=active;
         if(r==null) return;
         if(r.intermission>=0) {
@@ -331,18 +328,13 @@ final class GrassBattle {
         }
         if(r.actors.isEmpty()) {
             clearWaveShots();
-            world.reward(0,r.tuning.energy());
             if(r.wave==r.total) {
                 finishRoom(r, p);
             } else {
                 r.wave++;r.intermission=0;int count=r.groupSize();
-                r.sites=r.grid.spawnPoints(r.spawn,p,count,hazard==null?null:hazard.at);
+                r.sites=r.grid.spawnPoints(r.spawn,p,count,r.hazardSite);
             }
             return;
-        }
-        if(hazard!=null && hazard.update(dt,p)) world.hazard(hazard.type);
-        for (CorpseTrap trap : corpseTraps) {
-            if (trap.hazard.update(dt,p)) world.hazard(trap.hazard.type);
         }
         for(Actor a:r.actors) {
             GrassEnemy mob=a.mob;

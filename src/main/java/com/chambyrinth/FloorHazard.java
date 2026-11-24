@@ -11,11 +11,17 @@ final class FloorHazard {
     final Point2D at;
     final Type type;
     final double wind, live;
-    private double elapsed=-1.5;
+    private final boolean repeating;
+    private double elapsed;
     private boolean spent;
     private final MeadowFx growth;
     FloorHazard(Type type,Point2D at) {
+        this(type,at,true);
+    }
+    FloorHazard(Type type,Point2D at,boolean repeating) {
         this.type=type;this.at=at;
+        this.repeating=repeating;
+        elapsed=repeating?-1.5:0;
         wind=switch(type){case SPIKE->.75;case FIRE->.8;case SPORE->.9;};
         live=type==Type.SPORE?1:.6;
         growth=switch(type) {
@@ -27,13 +33,15 @@ final class FloorHazard {
     }
     boolean update(double dt, Point2D player) {
         elapsed+=dt;
-        if(elapsed>wind+live) {elapsed=-1.8;spent=false;}
+        if(expired()) return false;
+        if(elapsed>=wind+live) {elapsed=-1.8;spent=false;}
         draw();
         double x=Math.abs(player.getX()-at.getX()), y=Math.abs(player.getY()-at.getY());
         boolean inside=switch(type){case SPIKE->x<12&&y<12;case FIRE->x<24&&y<8;case SPORE->Math.hypot(x,y)<19;};
         if(!spent && elapsed>=wind && inside) {spent=true;return true;}
         return false;
     }
+    boolean expired() { return !repeating && elapsed>=wind+live; }
     private void draw() {
         var g=view.getGraphicsContext2D();g.clearRect(0,0,56,56);
         String accent=switch(type){case SPIKE->"#f8c56f";case FIRE->"#ff9056";case SPORE->"#d3afec";};

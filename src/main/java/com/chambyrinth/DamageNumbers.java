@@ -12,11 +12,13 @@ import java.util.Random;
 /** Planar scatter plus a vertical ballistic arc, projected onto the pixel grid. */
 final class DamageNumbers {
     private static final int LIMIT = 96;
+    private static final Color OUTLINE=Color.web("#39272c"), CRITICAL=Color.web("#ff625a"),
+            SHIELD=Color.web("#8be7ff"), HEALTH=Color.web("#ff9a77");
     private static final int[] GLYPHS = {
         0b111_101_101_101_111, 0b010_110_010_010_111, 0b111_001_111_100_111,
         0b111_001_111_001_111, 0b101_101_111_001_001, 0b111_100_111_001_111,
         0b111_100_111_101_111, 0b111_001_010_010_010, 0b111_101_111_101_111,
-        0b111_101_111_001_111, 0b000_000_000_000_010
+        0b111_101_111_001_111, 0b000_000_000_000_010, 0b000_000_111_000_000
     };
     private final Group layer;
     private final Random motion = new Random();
@@ -35,9 +37,20 @@ final class DamageNumbers {
 
     void emit(Point2D origin, double amount, boolean critical) {
         if (amount <= 0) return;
+        emit(origin,format(amount),critical?CRITICAL:Color.WHITE,false);
+    }
+
+    void emitPlayer(Point2D origin,int shieldLost,int healthLost) {
+        int loss=shieldLost+healthLost;
+        if(loss<=0) return;
+        emit(origin,"-"+loss,healthLost>0?HEALTH:SHIELD,true);
+    }
+
+    private void emit(Point2D origin,String label,Color color,boolean player) {
         Number n = active.size() == LIMIT ? active.removeFirst() : spare.pollFirst();
         if (n == null) n = new Number();
         if (n.canvas.getParent()==null) layer.getChildren().add(n.canvas);
+        n.canvas.setId(player?"player-damage":null);
         n.canvas.setViewOrder(-2);
         angle += 2.399963 + motion.nextDouble(-.28,.28);
         double speed = motion.nextDouble(20,38);
@@ -48,7 +61,7 @@ final class DamageNumbers {
         n.x = origin.getX() + 5*Math.cos(angle);
         n.y = origin.getY() - 4 + 3*Math.sin(angle);
         n.age = 0;
-        n.draw(format(amount), critical);
+        n.draw(label,color);
         n.position();
         active.add(n);
     }
@@ -69,7 +82,7 @@ final class DamageNumbers {
     private static final class Number {
         final Canvas canvas = new Canvas();
         double age,life,x,y,vx,vy,lift;
-        void draw(String value, boolean crit) {
+        void draw(String value, Color tint) {
             int width = value.length()*4+1;
             canvas.setWidth(width);
             canvas.setHeight(7);
@@ -77,10 +90,11 @@ final class DamageNumbers {
             g.clearRect(0,0,width,7);
             // A single shared silhouette keeps adjoining digits and decimal points readable over light grass.
             for (int pass=0;pass<2;pass++) {
-                g.setFill(pass==0?Color.web("#39272c"):crit?Color.web("#ff625a"):Color.WHITE);
+                g.setFill(pass==0?OUTLINE:tint);
                 for(int i=0;i<value.length();i++) {
                     char c=value.charAt(i);
-                    int bits=GLYPHS[c=='.'?10:c-'0'];
+                    int glyph=switch(c){case '.'->10;case '-'->11;default->c-'0';};
+                    int bits=GLYPHS[glyph];
                     for(int bit=0;bit<15;bit++) if((bits & (1<<(14-bit)))!=0) {
                         int px=1+i*4+bit%3, py=1+bit/3;
                         if(pass==0) g.fillRect(px-1,py-1,3,3);

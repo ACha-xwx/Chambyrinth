@@ -75,6 +75,7 @@ public final class CampaignPlaythrough {
             check(!economy.passivePending(stage),"passive still pending");
             press(KeyCode.E);
         }
+        finishTransfer();
         check(state("gameMap")!=null,"workshop exit");
     }
 
@@ -208,15 +209,10 @@ public final class CampaignPlaythrough {
             press(KeyCode.Z);
             check(!encounter.finished() && field(state("meadowMusic"),"boss")==null,"outside clear engaged or killed boss");
         }
-        boolean pickedPart=false;
         for(int id:route(map,map.entranceId(),map.exitId())) {
             RoomNode room=map.room(id);
             go(room.centerX()*16,room.centerY()*16,48);
             check((int)state("currentRoomId")==id,"incorrect room after doorway");
-            if(Boolean.getBoolean("play.collectParts") && !pickedPart && (stage==1 || stage==4) && cleared>before) {
-                System.out.println("FIELD REWARD floor="+stage+" part="+claimFirstReward(stage).name());
-                pickedPart=true;
-            }
         }
         RoomNode exit=map.room(map.exitId());
         if(stage==5) {
@@ -235,36 +231,52 @@ public final class CampaignPlaythrough {
             snapshot("portal-overlap");
         }
         go(exit.centerX()*16,exit.centerY()*16,16);
+        int ticketsBefore = (int)state("tickets");
+        boolean captureTransfer = stage==1 && Boolean.getBoolean("play.captureTransfer");
+        var vitals = (PlayerVitals)state("vitals");
+        if (captureTransfer) {
+            vitals.shield = vitals.maxShield;
+            check(vitals.hit(1), "damage before transfer");
+        }
         press(KeyCode.E);named("确认传送"::equals).fire();
+        if (captureTransfer) {
+            tick(10);
+            check(state("gameMap")==map,"destination loaded before screen was covered");
+            snapshot("floor-transfer-departure");
+            tick(11);
+            check(state("gameMap")!=map,"destination failed to load behind screen");
+            check(state("mode")==RunMode.TRANSFER,"control returned behind transition");
+            snapshot("floor-transfer-destination");
+            tick(23);
+            snapshot("floor-transfer-arrival");
+        }
+        finishTransfer();
+        if (captureTransfer) check(vitals.shield==vitals.maxShield-1,"floor transfer restored shield");
+        check((int)state("tickets")==ticketsBefore+1,"exit reward was not granted exactly once");
         check(cleared>before,"route had no combat");
         System.out.println("CAMPAIGN FLOOR "+stage+" passed ("+(cleared-before)+" encounters, seed="+map.seed()+")");
     }
-    private static WeaponMod claimFirstReward(int stage) throws Exception {
+    private static void claimFirstReward(int stage) throws Exception {
         var fixtures=(List<?>)state("interactables");
         int roomId=(int)state("currentRoomId");
         var chest=fixtures.stream().filter(item->{
-            try {return field(item,"title").equals("改件补给箱");}
+            try {return field(item,"title").equals("清房宝箱");}
             catch(Exception ex) {throw new RuntimeException(ex);}
         }).findFirst().orElseThrow();
         go((int)(double)field(chest,"x"),(int)(double)field(chest,"y"),58);
         press(KeyCode.E);
         var run=(RunEconomy)state("economy");
         var loot=run.chest(stage,roomId,RunEconomy.ChestKind.NORMAL);
-        var part=loot.part;
-        check(part!=null,"missing guaranteed part");
-        if(stage==1) snapshot("first-room-existing-part");
-        named("确认安装"::equals).fire();
+        check(loot.part==null && loot.opened && loot.coins>=3,"ordinary room must award a supply chest");
+        snapshot("first-room-supply");
         named("返回"::equals).fire();
-        var guns=(WeaponState)state("weapons");
-        check(guns.installed(part.slot)==part,"starter part was not installed");
-        return part;
     }
 
     private static void verifyCampaign() throws Exception {
         app=FXGL.getAppCast();
-        button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);
+        button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         if(Boolean.getBoolean("play.firstReward")) {
-            move(KeyCode.D,90);press(KeyCode.E);
+            move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
             var map=(GameMap)state("gameMap");
             var start=map.room(map.entranceId());
             var next=map.room(map.adjacency().get(start.id()).getFirst());
@@ -274,8 +286,8 @@ public final class CampaignPlaythrough {
             for(int step=0;step<200 && !battle.locked();step++) move(direction,1);
             check(battle.locked(),"could not enter first fight");
             settleFight();
-            var part=claimFirstReward(1);
-            System.out.println("FIRST REWARD PASS stage=1-1 part="+part.name+" injected="+injected);
+            claimFirstReward(1);
+            System.out.println("FIRST REWARD PASS stage=1-1 normal supply chest, injected="+injected);
             return;
         }
         if(Boolean.getBoolean("play.bossIntro")) {
@@ -351,7 +363,7 @@ public final class CampaignPlaythrough {
         named(text->text.startsWith("中奖配件")).fire();
         named("放弃"::equals).fire();
         check(machine.prizes().isEmpty(),"resolve lines");
-        esc();move(KeyCode.D,90);press(KeyCode.E);
+        esc();move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
         visitFloor(1);visitFloor(2);
         check((int)state("tickets")==4,"two floor-exit tickets");
         move(KeyCode.D,17);press(KeyCode.E);

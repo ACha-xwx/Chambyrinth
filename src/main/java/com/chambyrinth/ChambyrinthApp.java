@@ -73,6 +73,9 @@ public final class ChambyrinthApp extends GameApplication {
     private final SettingsStore settingsStore = new SettingsStore();
     private TiltShiftDepthOfField depthOfField;
     private final Pane fpsLayer = new Pane();
+    private final Pane transferLayer = new Pane();
+    private FloorTransfer floorTransfer;
+    private RunMode arrivalMode;
     private final MeadowMusic meadowMusic = new MeadowMusic();
     private final DeveloperOptions developer = new DeveloperOptions();
     private final List<Entity> sceneEntities = new ArrayList<>();
@@ -172,7 +175,7 @@ public final class ChambyrinthApp extends GameApplication {
         settings.setManualResizeEnabled(true);
         settings.setScaleAffectedOnResize(true);
         settings.setTitle("转机 | Chambyrinth");
-        settings.setVersion("1.3 Demo");
+        settings.setVersion("1.4 Demo");
         settings.setIntroEnabled(false);
         settings.setMainMenuEnabled(false);
         settings.setGameMenuEnabled(false);
@@ -186,6 +189,8 @@ public final class ChambyrinthApp extends GameApplication {
         getGameScene().setBackgroundColor(Color.web("#162720"));
         getGameScene().addUINode(uiLayer);
         getGameScene().addUINode(fpsLayer);
+        getGameScene().addUINode(transferLayer);
+        transferLayer.setPickOnBounds(false);
         Stage stage=getPrimaryStage();
         if(stage!=null) {
             Platform.runLater(() -> {
@@ -390,6 +395,14 @@ public final class ChambyrinthApp extends GameApplication {
     @Override
     protected void onUpdate(double tpf) {
         updateFps(tpf);
+        if (floorTransfer != null) {
+            if (floorTransfer.advance(Math.min(tpf, .05))) {
+                transferLayer.getChildren().clear();
+                floorTransfer = null;
+                mode = arrivalMode;
+            }
+            return;
+        }
         if (mode==RunMode.DYING) {
             deathTime+=Math.min(tpf,.05);
             playerSprite.setViewport(new Rectangle2D(Math.min(6,(int)(deathTime*10))*64,facingRow*64,64,64));
@@ -449,9 +462,10 @@ public final class ChambyrinthApp extends GameApplication {
         reflect.halfAngle=economy.shieldHalfAngle();
         shieldView.setVisible(reflect.active>0);
         shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
-        int beforeHealth=vitals.health+vitals.shield;
-        int beforePlayerHealth=vitals.health;
+        int shieldBeforeTick=vitals.shield;
+        int healthBeforeTick=vitals.health;
         developer.updateVitals(vitals,dt,playerX != initialX || playerY != initialY);
+        reportPlayerDamage(shieldBeforeTick,healthBeforeTick);
         if (battleDoors != null) battleDoors.update(dt);
         if (battle != null) battle.update(dt, new Point2D(playerX,playerY));
         treeOcclusion.update(battle == null ? List.of() : battle.enemyFeet(),
@@ -469,8 +483,6 @@ public final class ChambyrinthApp extends GameApplication {
         noticeTime=Math.max(0,noticeTime-dt);
         noticeText.setVisible(noticeTime>0);
         updateCombatHud();
-        if(beforePlayerHealth>vitals.health) shots.effects.playHud("ui/heart-lost",42,34,48,1.5);
-        if(beforeHealth>vitals.health+vitals.shield) { injuryTime=.24; GameSound.PLAYER_HURT.play(); }
         if(injuryTime>0){
             injuryTime=Math.max(0,injuryTime-dt);
             playerSprite.setImage(hurtSheet);
@@ -576,7 +588,20 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void damagePlayer(int damage) {
+        int shieldBefore=vitals.shield;
+        int healthBefore=vitals.health;
         developer.applyDamage(vitals,damage);
+        reportPlayerDamage(shieldBefore,healthBefore);
+    }
+
+    private void reportPlayerDamage(int shieldBefore,int healthBefore) {
+        int shieldLost=Math.max(0,shieldBefore-vitals.shield);
+        int healthLost=Math.max(0,healthBefore-vitals.health);
+        if(shieldLost+healthLost==0) return;
+        shots.showPlayerDamage(new Point2D(playerX,playerY-30),shieldLost,healthLost);
+        if(healthLost>0) shots.effects.playHud("ui/heart-lost",42,34,48,1.5);
+        injuryTime=.24;
+        GameSound.PLAYER_HURT.play();
     }
 
     private void updatePose(boolean moving) {
@@ -743,11 +768,9 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startLevel(long seed) {
-        GameSound.TELEPORT.play();
         meadowMusic.beginGrass(true,mode,settingsStore.musicGainProperty());
         economy.enterFreshFloor(stageNumber);
         weapons.enterStage(stageNumber);
-        vitals.shield=vitals.maxShield; vitals.clearPoison();
         gameMap = new MapGenerator(stageNumber).generate(seed);
         themeMachines.clear();
         exploration = new ExplorationState(gameMap);
@@ -816,17 +839,13 @@ public final class ChambyrinthApp extends GameApplication {
                 economy.clearBattle();
                 clearedRooms++;
                 shots.clearPellets();
-                vitals.shield=vitals.maxShield; vitals.clearPoison();
-                var reward=economy.clearRoomChest(stageNumber,currentRoomId,gameMap.room(currentRoomId).kind()==RoomKind.ELITE?
+                economy.prepareChest(stageNumber,currentRoomId,gameMap.room(currentRoomId).kind()==RoomKind.ELITE?
                         RunEconomy.ChestKind.ELITE:RunEconomy.ChestKind.NORMAL);
-                placeRewardChest(p,reward.part!=null?"改件补给箱":"清房宝箱","战斗奖励");
-                if(reward.part!=null) {
-                    noticeText.setText("清房奖励 · "+reward.part.name+"  [E] 开箱装配");
-                    noticeTime=3;
-                }
+                placeRewardChest(p,"清房宝箱","战斗奖励");
             }
         };
         battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving);
+        for (RoomNode room : gameMap.rooms()) battleDoors.markEliteEntrances(room);
         battle=new GrassBattle(gameMap,solidBounds,shots,combatWorld,stageNumber,battleDoors);
         bossDefeated=false;
         if(stageNumber==5) startBoss(gameMap.room(gameMap.exitId()));
@@ -1441,16 +1460,16 @@ public final class ChambyrinthApp extends GameApplication {
                 panel(EconomyPanel.chest(economy,chest,this::refreshStats,this::closeInteraction,pixelFontFamily));
                 refreshStats();
             }
-            case "homeExit" -> { GameSound.TELEPORT.play(); showWorkshop(); }
+            case "homeExit" -> transferTo("独立改枪层", this::showWorkshop);
             case "workshopExit" -> {
                 if(economy.passivePending(stageNumber)){
                     setMode(RunMode.INTERACTION);
                     showOverlay("离开工坊","还有一项被动能力可以领取。",List.of(
                         button("选择能力",()->{closeInteraction();showPassives();},true),
-                        button("直接离开",()->startLevel(runSeed+stageNumber-1),false),
+                        button("直接离开", this::leaveWorkshop, false),
                         button("留下",this::closeInteraction,false)));
                     modalOverlay=menuOverlay;
-                } else startLevel(runSeed+stageNumber-1);
+                } else leaveWorkshop();
             }
             case "改枪老虎机","主题机" -> {
                 GameSound.INTERACT.play();
@@ -1471,9 +1490,9 @@ public final class ChambyrinthApp extends GameApplication {
             }
             case "传送门" -> {
                 setMode(RunMode.INTERACTION);
-                String next=stageNumber==5?"草坪结算":stageNumber%2==0?"独立改枪层":"草坪 1-"+(stageNumber+1);
+                String next=nextDestination();
                 showOverlay("出口传送门", "目的地 · "+next+"    通关奖励 1 张改枪券", List.of(
-                        button("确认传送", this::advanceStage, true),
+                        button("确认传送", () -> transferTo(next, this::advanceStage), true),
                         button("继续探索", this::closeInteraction, false)));
                 modalOverlay = menuOverlay;
             }
@@ -1515,6 +1534,32 @@ public final class ChambyrinthApp extends GameApplication {
         });
     }
 
+    private String nextDestination() {
+        return switch (stageNumber) {
+            case 5 -> "草坪结算";
+            case 2, 4 -> "独立改枪层";
+            default -> "草坪 1-" + (stageNumber + 1);
+        };
+    }
+
+    private void leaveWorkshop() {
+        transferTo("草坪 1-" + stageNumber, () -> startLevel(runSeed + stageNumber - 1));
+    }
+
+    private void transferTo(String destination, Runnable loadFloor) {
+        if (floorTransfer != null) return;
+        if (mode == RunMode.INTERACTION) uiLayer.getChildren().remove(modalOverlay);
+        setMode(RunMode.TRANSFER);
+        GameSound.TELEPORT.play();
+        floorTransfer = new FloorTransfer(getAppWidth(), getAppHeight(), pixelFontFamily, destination, () -> {
+            loadFloor.run();
+            arrivalMode = mode;
+            mode = RunMode.TRANSFER;
+        });
+        transferLayer.getChildren().add(floorTransfer.view);
+        floorTransfer.view.requestFocus();
+    }
+
     private void advanceStage() {
         tickets++;
         if(stageNumber==5) {
@@ -1522,7 +1567,7 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         stageNumber++;
-        if(stageNumber==3 || stageNumber==5) { GameSound.TELEPORT.play(); showWorkshop(); }
+        if(stageNumber==3 || stageNumber==5) showWorkshop();
         else startLevel(runSeed+stageNumber-1);
     }
 
@@ -1545,7 +1590,7 @@ public final class ChambyrinthApp extends GameApplication {
         Point2D center=new Point2D(room.centerX()*16,room.centerY()*16);
         boss=new SlimeBattle(center,shots,combatWorld,()->{
             if(vitals.health==0 || bossDefeated) return;
-            bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;vitals.shield=vitals.maxShield;vitals.clearPoison();
+            bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;
             uiLayer.getChildren().remove(bossHud);
             placeRewardChest(center.add(48,32),"首领宝箱","草坪战利品");
             addFixture("传送门",center.getX(),center.getY(),"草坪出口","领取奖励并结束探险",Color.AQUAMARINE);
@@ -1671,6 +1716,7 @@ public final class ChambyrinthApp extends GameApplication {
             final int destination = stage;
             floors.getChildren().add(button("1-" + stage, () -> {
                 stageNumber = destination;
+                GameSound.TELEPORT.play();
                 startLevel(runSeed + destination - 1);
             }, false));
         }
@@ -1868,7 +1914,11 @@ public final class ChambyrinthApp extends GameApplication {
         button.setPrefHeight(44);
         button.setMaxWidth(Double.MAX_VALUE);
         GameUi.button(button,primary);
-        button.setOnAction(event -> { GameSound.MENU.play(); action.run(); });
+        button.setOnAction(event -> {
+            if (mode == RunMode.TRANSFER) return;
+            GameSound.MENU.play();
+            action.run();
+        });
         return button;
     }
 

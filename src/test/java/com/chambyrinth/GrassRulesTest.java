@@ -43,8 +43,8 @@ class GrassRulesTest {
             assertEquals(3,k.hp(false)/WeaponState.Profile.PISTOL.damage);
             assertEquals(2*k.hp(false),k.hp(true)); assertEquals(2*k.damage(false),k.damage(true));
         }
-        assertEquals(2,GrassBattle.coins(false,.05)); assertEquals(12,GrassBattle.energy(.07));
-        assertEquals(2,GrassBattle.coins(true,.99)); assertEquals(0,GrassBattle.energy(.08));
+        assertEquals(2,GrassBattle.coins(false,.05)); assertEquals(4,GrassBattle.energy(.4999));
+        assertEquals(2,GrassBattle.coins(true,.99)); assertEquals(0,GrassBattle.energy(.50));
     }
     @Test void poisonTrapDealsOneDamageEachSecondForThreeSeconds() {
         var player=new PlayerVitals();

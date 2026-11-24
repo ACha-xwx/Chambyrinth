@@ -61,7 +61,9 @@ public final class UiDesignPlaythrough {
         method.setAccessible(true);method.invoke(app,args);
     }
     private static Parent visibleUi() throws Exception {
-        return (Parent)((Pane)state("uiLayer")).getChildren().getLast();
+        return ((Pane)state("uiLayer")).getChildren().reversed().stream()
+                .filter(Parent.class::isInstance).map(Parent.class::cast)
+                .filter(Node::isVisible).findFirst().orElseThrow();
     }
     private static Button actionMatching(Predicate<String> match) throws Exception {
         return visibleUi().lookupAll(".button").stream().map(Button.class::cast)
@@ -155,7 +157,7 @@ public final class UiDesignPlaythrough {
         sizeWindow();
         if(!SAMPLES)capture("title",true);
         click("开始游戏");
-        step(()->use("homeExit"));
+        step(()->{use("homeExit");finishTransfer();});
         step(()->use("改枪老虎机"));
         capture("workshop",true);
         for(int spin=0;spin<3;spin++){
@@ -172,7 +174,7 @@ public final class UiDesignPlaythrough {
         });
         capture("workshop-installed",true);
         step(GrassPlaythrough::esc);
-        step(()->use("workshopExit"));
+        step(()->{use("workshopExit");finishTransfer();});
         if(!SAMPLES){
             step(GrassPlaythrough::esc);
             capture("pause",true);
@@ -211,12 +213,17 @@ public final class UiDesignPlaythrough {
             call("startLevel",new Class<?>[]{long.class},seed);enter(RoomKind.SHOP);use("商店");
         });
         capture("shop",true);
+        click("枪械配件");
+        capture("shop-parts",true);
         step(()->{
             int coins=((PlayerVitals)state("vitals")).coins;
-            actionMatching(t->t.contains("金币")).fire();
-            if(((PlayerVitals)state("vitals")).coins==coins)actionMatching(t->t.contains("支付")).fire();
-            check(((PlayerVitals)state("vitals")).coins<coins,"shop transaction");
+            actionMatching("12 金币"::equals).fire();
+            check(((PlayerVitals)state("vitals")).coins==coins,"part payment before confirmation");
+            actionMatching("支付 12 金币"::equals).fire();
+            check(((PlayerVitals)state("vitals")).coins==coins-12,"stage 1-3 part price");
         });
+        click("药水");
+        step(()->check(actionMatching("6 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
         step(GrassPlaythrough::esc);
         step(()->call("result",new Class<?>[]{boolean.class},true));
         capture("result",true);

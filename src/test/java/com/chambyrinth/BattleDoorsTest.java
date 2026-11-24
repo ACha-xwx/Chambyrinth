@@ -1,0 +1,97 @@
+package com.chambyrinth;
+
+import com.almasb.fxgl.entity.Entity;
+import com.chambyrinth.map.DoorSide;
+import com.chambyrinth.map.RoomKind;
+import com.chambyrinth.map.RoomNode;
+import com.chambyrinth.map.RoomShape;
+import com.chambyrinth.map.RoomTemplate;
+import javafx.application.Platform;
+import javafx.geometry.Point2D;
+import javafx.scene.Group;
+import javafx.scene.Node;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.image.WritableImage;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class BattleDoorsTest {
+    private record Placement(Entity entity, Node visual, Point2D position, int depth) {}
+
+    private static final class World implements GrassBattle.World {
+        final List<Placement> layers = new ArrayList<>();
+
+        public Entity place(Node visual, Point2D position, int depth) {
+            var entity = new Entity();
+            layers.add(new Placement(entity, visual, position, depth));
+            return entity;
+        }
+        public void remove(Entity entity) { layers.removeIf(layer -> layer.entity() == entity); }
+        public void hurt(int damage) {}
+        public ReflectShield reflector() { return new ReflectShield(); }
+        public void hazard(FloorHazard.Type type) {}
+        public void reward(int coins, int energy) {}
+        public void cleared(Point2D chest) {}
+    }
+
+    @Test void eliteThresholdsAreVisibleAndWalkableBeforeRaisedWallsAppear() throws Exception {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) {}
+        var check = new FutureTask<Void>(() -> {
+            var template = new RoomTemplate("arena", RoomShape.RECTANGLE, 32, 24, List.of(),
+                    new RoomTemplate.Point(0, 0), List.of());
+            var connections = Map.of(DoorSide.NORTH, 1, DoorSide.SOUTH, 2, DoorSide.EAST, 3, DoorSide.WEST, 4);
+            var elite = new RoomNode(5, RoomKind.ELITE, 0, 0, template, connections);
+            var normal = new RoomNode(6, RoomKind.COMBAT, 0, 0, template, connections);
+            var world = new World();
+            var solids = new ArrayList<SolidBounds>();
+            var doors = new BattleDoors(solids, world, new WritableImage(48, 160));
+
+            doors.markEliteEntrances(normal);
+            assertTrue(world.layers.isEmpty());
+            doors.markEliteEntrances(elite);
+            assertTrue(solids.isEmpty());
+            assertEquals(4, world.layers.size());
+            for (var side : elite.doorSides()) {
+                var bounds = BattleDoors.footprint(elite, side);
+                var plate = world.layers.stream()
+                        .filter(layer -> bounds.contains(layer.position().getX(), layer.position().getY()))
+                        .findFirst().orElseThrow();
+                var width = plate.visual().getBoundsInLocal().getWidth();
+                var height = plate.visual().getBoundsInLocal().getHeight();
+                assertEquals(bounds.x() + bounds.width()/2, plate.position().getX() + width/2);
+                assertEquals(bounds.y() + bounds.height()/2, plate.position().getY() + height/2);
+                assertEquals(1, plate.depth());
+            }
+
+            doors.close(elite);
+            doors.update(.24);
+            assertEquals(4, solids.size());
+            double eliteBrightness = firstWallBrightness(world);
+            doors.open();
+            doors.update(.24);
+            assertTrue(solids.isEmpty());
+            assertEquals(4, world.layers.size());
+
+            doors.close(normal);
+            doors.update(.24);
+            assertTrue(firstWallBrightness(world) > eliteBrightness + .2,
+                    "the raised elite wall should read visibly darker");
+            return null;
+        });
+        Platform.runLater(check);
+        check.get(10, TimeUnit.SECONDS);
+    }
+
+    private static double firstWallBrightness(World world) {
+        var wall = (Group)world.layers.stream()
+                .filter(layer -> layer.visual() instanceof Group).findFirst().orElseThrow().visual();
+        var canvas = (Canvas)wall.getChildren().getFirst();
+        return canvas.snapshot(null, null).getPixelReader().getColor(8, 8).getBrightness();
+    }
+}

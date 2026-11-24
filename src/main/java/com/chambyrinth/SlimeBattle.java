@@ -207,6 +207,16 @@ final class SlimeBattle {
                 floor.setFill(Color.web("#1e322d",.38));
                 floor.fillOval(b.feet.getX()-8*scale,b.feet.getY()-2.5*scale,16*scale,4.5*scale);
             }
+            if(model.hasSuperArmor(b)) {
+                double edge=12*scale;
+                double x=Math.rint(b.feet.getX()), y=Math.rint(b.feet.getY()-6*scale);
+                fx.setFill(HOT);
+                fx.fillRect(x-edge-2,y,3,12);
+                fx.fillRect(x+edge-1,y,3,12);
+                fx.setFill(CREAM);
+                fx.fillRect(x-edge-2,y,7,2);
+                fx.fillRect(x+edge-5,y,7,2);
+            }
             if(b.enraged) {
                 Point2D p=b.feet.add(0,-model.box(b).height()-b.lift-5);
                 fx.setFill(b.shift>0?CREAM:HOT);

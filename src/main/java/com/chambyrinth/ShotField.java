@@ -42,6 +42,9 @@ final class ShotField {
     void showDamage(Point2D topOfBody, double amount, boolean critical) {
         numbers.emit(topOfBody, amount, critical);
     }
+    void showPlayerDamage(Point2D topOfBody,int shieldLost,int healthLost) {
+        numbers.emitPlayer(topOfBody,shieldLost,healthLost);
+    }
     private final Random decor=new Random(3086);
     void visuals(VisualOptions options,BiConsumer<Double, Double> shake) {
         this.visuals=options;

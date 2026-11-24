@@ -12,6 +12,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
+import java.util.EnumSet;
 
 /** HUD pop-ups use native-sized icon cells, enlarged by an integer factor. */
 final class EconomyPanel {
@@ -31,7 +32,9 @@ final class EconomyPanel {
         feedback.setWrapText(true);
     }
     static VBox shop(RunEconomy run,RunEconomy.Shop shop,Runnable changed,Runnable close,String font) {
-        var panel=new EconomyPanel(run,changed,close,font);panel.shopView(shop,-1);return panel.root;
+        var panel=new EconomyPanel(run,changed,close,font);
+        panel.shopView(shop,RunEconomy.OfferKind.POTION,-1);
+        return panel.root;
     }
     static VBox chest(RunEconomy run,RunEconomy.Chest chest,Runnable changed,Runnable close,String font) {
         var panel=new EconomyPanel(run,changed,close,font);panel.chestView(chest);return panel.root;
@@ -79,46 +82,69 @@ final class EconomyPanel {
         var spacer=new Region();HBox.setHgrow(spacer,Priority.ALWAYS);
         var row=new HBox(8,feedback,spacer,action("返回",close,false));row.setAlignment(Pos.CENTER_LEFT);root.getChildren().add(row);
     }
-    private void shopView(RunEconomy.Shop shelf,int selected) {
+    private RunEconomy.OfferKind category(RunEconomy.Shop shelf,int index) {
+        return shelf.leftAt(index)!=null ? RunEconomy.OfferKind.POTION : shelf.goods.get(index).kind();
+    }
+    private void shopView(RunEconomy.Shop shelf,RunEconomy.OfferKind category,int selected) {
         heading("草坪补给铺","金币 "+run.vitals.coins+"   ·   药槽 "+run.slotText());
+        root.setMinWidth(660);
+        var categories=EnumSet.noneOf(RunEconomy.OfferKind.class);
+        for(int i=0;i<shelf.goods.size();i++) categories.add(category(shelf,i));
+        var filters=new HBox(8);
+        for(var kind:categories) {
+            var filter=action(kind.title,()->shopView(shelf,kind,-1),kind==category);
+            filter.setAccessibleText(kind.title+(kind==category?"（当前分类）":""));
+            filters.getChildren().add(filter);
+        }
+        root.getChildren().add(filters);
+
         var grid=new GridPane();grid.setHgap(9);grid.setVgap(8);
+        int cell=0;
         for(int i=0;i<shelf.goods.size();i++) {
+            if(category(shelf,i)!=category) continue;
             int index=i;
+            int column=cell%2,row=cell/2;
+            cell++;
             var item=shelf.goods.get(i);
             var left=shelf.leftAt(index);
             if(left!=null) {
                 var take=action(run.carried()==null?"取回药水":"交换随身药",()->{
                     if(run.retrieveBottle(shelf,index)) {
-                        feedback.setText("已取回 "+left.title);changed.run();shopView(shelf,-1);
+                        feedback.setText("已取回 "+left.title);changed.run();shopView(shelf,category,-1);
                     }
                 },false);
-                grid.add(card(232,text("寄放 · 免费取回",15,MINT),potionRow(left,140),take),i%3,i/3);
+                grid.add(card(300,text("寄放 · 免费取回",15,MINT),potionRow(left,215),take),column,row);
                 continue;
             }
-            int picture=item.potion()!=null?item.potion().ordinal():item.ticket()?16:18;
-            var image=item.mod()==null?icon(picture,48):new ImageView(ModArt.icon(item.mod()));
-            image.setFitWidth(48);image.setFitHeight(48);image.setSmooth(false);
-            var top=new HBox(6,image,text(item.title(),18,INK));top.setAlignment(Pos.CENTER_LEFT);
+            var top=new HBox(8);
+            if(item.potion()!=null) top.getChildren().addAll(bottleIcon(item.potion()),text(item.title(),18,INK));
+            else {
+                var image=item.mod()==null?icon(16,48):new ImageView(ModArt.icon(item.mod()));
+                image.setFitWidth(48);image.setFitHeight(48);image.setSmooth(false);
+                top.getChildren().addAll(image,text(item.title(),18,INK));
+            }
+            top.setAlignment(Pos.CENTER_LEFT);
             String info=item.potion()!=null?item.potion().description():item.ticket()?"用于工坊老虎机":item.mod().slot.name+" · "+item.mod().description;
-            var body=copy(info,216);body.setMinHeight(38);
+            var body=copy(info,268);body.setMinHeight(38);
             boolean owned=item.mod()!=null && run.owns(item.mod());
             String label=shelf.sold(i)?"售罄":owned?"已拥有":item.price()+" 金币";
             Button buy=action(label,()->{
                 feedback.setText("");
-                if(item.mod()!=null || item.potion()!=null && run.carried()!=null) shopView(shelf,index);
+                if(item.mod()!=null || item.potion()!=null && run.carried()!=null) shopView(shelf,category,index);
                 else finishPurchase(shelf,index);
             },!shelf.sold(i));
             buy.setDisable(shelf.sold(i) || owned || run.vitals.coins<item.price());
-            grid.add(card(232,top,body,buy),i%3,i/3);
+            grid.add(card(300,top,body,buy),column,row);
         }
         root.getChildren().add(grid);
         if(selected>=0) {
             var item=shelf.goods.get(selected);
             String message=item.mod()!=null?modReceipt(item.mod()):"换入 "+item.title()+"，"+run.slotText()+" 留在柜台";
             var confirm=action("支付 "+item.price()+" 金币",()->finishPurchase(shelf,selected),true);
-            root.getChildren().add(card(720,text(message,16,GOLD),new HBox(8,confirm,action("取消",()->shopView(shelf,-1),false))));
+            root.getChildren().add(card(609,copy(message,575),new HBox(8,confirm,action("取消",()->shopView(shelf,category,-1),false))));
         }
         footer();
+        GameUi.focusFirst(root);
     }
     private String modReceipt(WeaponMod mod) {
         var old=run.replacedBy(mod);
@@ -129,12 +155,17 @@ final class EconomyPanel {
         boolean bought=run.purchase(shop,i,true);
         feedback.setText(bought?"已购入 "+item.title():"无法购买，请核对金币和现有配装");
         if(bought) {GameSound.PURCHASE.play();changed.run();}
-        shopView(shop,-1);
+        shopView(shop,category(shop,i),-1);
+    }
+    private StackPane bottleIcon(RunEconomy.Potion potion) {
+        var bottle=icon(potion.icon,potion.rooms>0 || potion.large()?48:24);
+        bottle.setAccessibleText(potion.title);
+        var cell=new StackPane(bottle);
+        cell.setMinSize(48,48);cell.setMaxSize(48,48);
+        return cell;
     }
     private HBox potionRow(RunEconomy.Potion potion,double detailWidth) {
-        var bottle=icon(potion.ordinal(),48);
-        bottle.setAccessibleText(potion.title);
-        var row=new HBox(8,bottle,new VBox(3,text(potion.title,18,INK),copy(potion.description(),detailWidth)));
+        var row=new HBox(8,bottleIcon(potion),new VBox(3,text(potion.title,18,INK),copy(potion.description(),detailWidth)));
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
     }

@@ -143,7 +143,7 @@ final class SlimeEncounter {
         bodies.forEach(b->{b.stacked=true;b.formationId=this;});
     }
     double damage(Body body,double amount) {
-        if(body==null || !body.alive() || phaseChanging || !(amount>0)) return 0;
+        if(body==null || !body.alive() || phaseChanging || hasSuperArmor(body) || !(amount>0)) return 0;
         double previousHp=total(), previousShield=shield;
         double absorbed=Math.min(shield,amount);
         shield-=absorbed;
@@ -166,6 +166,7 @@ final class SlimeEncounter {
         if(previousHp!=hp || absorbed>0) vitalListener.changed(previousHp,hp,previousShield,shield);
         return previousHp-hp+absorbed;
     }
+    boolean hasSuperArmor(Body body) { return move==Move.SWEEP && body==attacker; }
     double total() { return health; }
     double attackRate() { return 1+.55*(3-alive); }
 

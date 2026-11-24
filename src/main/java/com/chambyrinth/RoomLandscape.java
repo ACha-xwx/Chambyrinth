@@ -37,9 +37,20 @@ final class RoomLandscape {
     }
 
     static Canvas wallRun(Image masonry, boolean[][] wall, int row, int first, int end) {
+        return wallRun(masonry, wall, row, first, end, false);
+    }
+
+    static Canvas wallRun(Image masonry, boolean[][] wall, int row, int first, int end, boolean elite) {
         Canvas image = new Canvas((end - first) * TILE, TILE + WALL_RISE + 5);
         GraphicsContext g = image.getGraphicsContext2D();
         g.setImageSmoothing(false);
+        Color top = Color.web(elite ? "#514753" : "#a8a48a");
+        Color alternate = Color.web(elite ? "#493e4c" : "#9e9c84");
+        Color bevel = Color.web(elite ? "#877781" : "#d3caae");
+        Color seam = Color.web(elite ? "#332b39" : "#817e70");
+        Color faceShade = elite ? Color.web("#211827", .76) : Color.web("#342f34", .56);
+        Color faceSeam = Color.web(elite ? "#282331" : "#3c3937");
+        Color detail = Color.web(elite ? "#9e785f" : "#75845a");
         for (int col = first; col < end; col++) {
             int x = (col - first) * TILE;
             boolean exposed = row + 1 == wall.length || !wall[row + 1][col];
@@ -48,23 +59,23 @@ final class RoomLandscape {
                 g.fillRect(x, TILE + WALL_RISE, TILE, 4);
                 // A shaded course of masonry under an overhanging coping stone.
                 g.drawImage(masonry, 16 + 16 * (col & 1), 139, TILE, 15, x, TILE, TILE, WALL_RISE);
-                g.setFill(Color.web("#342f34", 0.56));
+                g.setFill(faceShade);
                 g.fillRect(x, TILE, TILE, WALL_RISE);
-                g.setFill(Color.web("#3c3937"));
+                g.setFill(faceSeam);
                 g.fillRect(x, TILE, TILE, 2);
                 g.fillRect(x, TILE + WALL_RISE - 1, TILE, 1);
                 g.fillRect(x + ((row & 1) * 7), TILE + 2, 1, WALL_RISE - 3);
             }
-            g.setFill(Color.web((col + row) % 3 == 0 ? "#9e9c84" : "#a8a48a"));
+            g.setFill((col + row) % 3 == 0 ? alternate : top);
             g.fillRect(x, 0, TILE, TILE);
-            g.setFill(Color.web("#d3caae"));
+            g.setFill(bevel);
             g.fillRect(x + 1, 1, TILE - 2, 1);
-            g.setFill(Color.web("#817e70"));
+            g.setFill(seam);
             g.fillRect(x, 1, 1, TILE - 1);
             g.fillRect(x + 1, TILE - 1, TILE - 1, 1);
             if (col == end - 1) g.fillRect(x + TILE - 2, 0, 2, TILE);
             if ((col * 3 + row) % 7 == 0) {
-                g.setFill(Color.web("#75845a"));
+                g.setFill(detail);
                 g.fillRect(x + 2, 3, 5, 2);
                 g.fillRect(x + 4, 5, 2, 2);
             }

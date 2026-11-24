@@ -91,6 +91,48 @@ class ImpactFeedbackTest {
         assertEquals("0.72",DamageNumbers.format(.71999));
     }
 
+    @Test void playerDamageUsesSignedNumbersAndSeparatesShieldAndHealth() throws Exception {
+        var test=new FutureTask<Void>(() -> {
+            var shots=new ShotField(List.of());
+            shots.showPlayerDamage(Point2D.ZERO,0,0);
+            assertTrue(shots.layer.getChildren().isEmpty());
+            shots.showPlayerDamage(Point2D.ZERO,2,0);
+            shots.showPlayerDamage(Point2D.ZERO,1,2);
+            Canvas shield=(Canvas)shots.layer.getChildren().getFirst();
+            Canvas health=(Canvas)shots.layer.getChildren().getLast();
+            assertEquals("player-damage",shield.getId());
+            assertEquals(9,shield.getWidth());
+            assertEquals(9,health.getWidth());
+            assertEquals(Color.web("#8be7ff"),shield.snapshot(null,null).getPixelReader().getColor(1,3));
+            assertEquals(Color.web("#ff9a77"),health.snapshot(null,null).getPixelReader().getColor(1,3));
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10,TimeUnit.SECONDS);
+    }
+
+    @Test void corpseSporeActivatesOnceAndExpiresWhileFixedTrapsKeepCycling() throws Exception {
+        var test=new FutureTask<Void>(() -> {
+            var spore=new FloorHazard(FloorHazard.Type.SPORE,Point2D.ZERO,false);
+            assertFalse(spore.update(.5,Point2D.ZERO));
+            assertTrue(spore.update(.5,Point2D.ZERO));
+            assertFalse(spore.update(.5,Point2D.ZERO));
+            assertFalse(spore.expired());
+            assertFalse(spore.update(.5,Point2D.ZERO));
+            assertTrue(spore.expired());
+            assertFalse(spore.update(4,Point2D.ZERO));
+
+            var trap=new FloorHazard(FloorHazard.Type.FIRE,Point2D.ZERO);
+            assertTrue(trap.update(2.4,Point2D.ZERO));
+            assertFalse(trap.update(.6,Point2D.ZERO));
+            assertFalse(trap.expired());
+            assertTrue(trap.update(2.7,Point2D.ZERO));
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10,TimeUnit.SECONDS);
+    }
+
     @Test void allSixEnemiesHaveVisibleGrayFinalFramesInEveryDirection() {
         var art=new EnemyArt();
         for(var kind:EnemyKind.values()) for(Point2D direction:List.of(
