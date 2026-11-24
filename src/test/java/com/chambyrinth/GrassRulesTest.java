@@ -7,6 +7,28 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GrassRulesTest {
+    @Test void axeSpinLoopsAtNativeScaleAroundOnePivot() {
+        var sprite=new ThrownAxeSprite();
+        var image=sprite.getImage();
+        assertEquals(320,image.getWidth());
+        assertEquals(20,image.getHeight());
+        for(int frame=0;frame<16;frame++) {
+            assertEquals(frame*20,sprite.getViewport().getMinX());
+            assertEquals(0,sprite.getBoundsInLocal().getCenterX());
+            assertEquals(0,sprite.getBoundsInLocal().getCenterY());
+            assertEquals(20,sprite.getBoundsInLocal().getWidth());
+            boolean gold=false, body=false;
+            for(int x=frame*20;x<(frame+1)*20;x++) for(int y=0;y<20;y++) {
+                int argb=image.getPixelReader().getArgb(x,y);
+                gold|=argb==0xffffdf85;
+                body|=argb==0xff4a3f2c;
+            }
+            assertTrue(gold && body);
+            sprite.advance(.5/16);
+        }
+        assertEquals(0,sprite.getViewport().getMinX());
+    }
+
     @Test void shieldAbsorbsOverflowAndRegeneratesOnlyAfterDelay() {
         var player=new PlayerVitals();
         assertTrue(player.hit(4)); assertEquals(2,player.shield); assertEquals(6,player.health);

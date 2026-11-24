@@ -15,6 +15,7 @@ final class GrassEnemy {
     Action action = Action.WAIT;
     double time, cooldown, arrival;
     private boolean rangedAttack;
+    private boolean freezingAttack;
     private boolean doubleSlash;
     private double sensor;
     private Point2D lastKnown, waypoint;
@@ -64,6 +65,7 @@ final class GrassEnemy {
             if (rangedAttack && kind.hasRangedAttack() && targetDelta.magnitude()<=kind.meleeAttackRange()
                     && grid.sight(feet,player)) {
                 rangedAttack=false;
+                freezingAttack=false;
                 facing=targetDelta.magnitude()>.001?targetDelta.normalize():facing;
                 change(Action.WINDUP);
                 return false;
@@ -97,6 +99,8 @@ final class GrassEnemy {
         if (inRange && cooldown<=0) {
             if (aim.magnitude()>.001) facing=aim.normalize();
             rangedAttack=kind.hasRangedAttack() && aim.magnitude()>kind.meleeAttackRange();
+            freezingAttack=rangedAttack && kind.freezesRangedAttack()
+                    && freezesOnRoll(attackRolls.nextDouble());
             doubleSlash=kind==EnemyKind.GUARD && attackRolls.nextBoolean();
             change(Action.WINDUP);
             return false;
@@ -139,6 +143,8 @@ final class GrassEnemy {
                 && grid.sight(feet,player);
     }
     boolean rangedAttack() { return rangedAttack; }
+    boolean freezesRangedAttack() { return freezingAttack; }
+    static boolean freezesOnRoll(double roll) { return roll < .30; }
     int row() {
         if (Math.abs(facing.getX())>Math.abs(facing.getY())) return facing.getX()<0 ? 2:3;
         return facing.getY()<0 ? 1:0;

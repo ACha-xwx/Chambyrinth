@@ -30,7 +30,7 @@ final class GrassBattle {
     }
     private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, Rectangle cue, Rectangle health) {}
     private record Missile(SeedBolt bolt, Entity entity, ImageView sprite) {}
-    private record AxeMissile(AxeFlight flight, GrassEnemy owner, Entity entity, ImageView sprite) {}
+    private record AxeMissile(AxeFlight flight, GrassEnemy owner, Entity entity, ThrownAxeSprite sprite) {}
     private static final class Drop {
         Point2D at;
         final Entity entity;
@@ -46,7 +46,6 @@ final class GrassBattle {
 
     private final EnemyArt art=new EnemyArt();
     private final Image hostileSeed=seedImage(false,false), frozenSeed=seedImage(false,true), returnedSeed=seedImage(true,false);
-    private final Image thrownAxe=axeImage();
     private final Map<Integer,Room> rooms=new HashMap<>();
     private static final class Remnant {
         final Entity entity; final GrassEnemy mob; final ImageView sprite;
@@ -416,7 +415,8 @@ final class GrassBattle {
     private boolean advanceAxe(AxeMissile missile,double dt,Point2D chest,Room room) {
         AxeFlight axe=missile.flight;
         boolean returningAtStart=axe.returning;
-        Point2D step=axe.step(dt,missile.owner.feet);
+        Point2D owner=missile.owner.feet;
+        Point2D step=axe.step(dt,owner);
         double wall=Double.POSITIVE_INFINITY;
         for(var bound:room.grid.walls)
             wall=Math.min(wall,bound.hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY()));
@@ -431,8 +431,12 @@ final class GrassBattle {
                 axe.position=axe.position.add(step.multiply(reflect));
                 axe.reflect(world.reflector().direction);
                 world.reflected(axe.position);
-                missile.entity.setPosition(axe.position);
-                return false;
+                step=axe.step(dt*(1-reflect),owner);
+                wall=Double.POSITIVE_INFINITY;
+                for(var bound:room.grid.walls)
+                    wall=Math.min(wall,bound.hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY()));
+                for(var gate:doors.bars)
+                    wall=Math.min(wall,gate.hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY()));
             }
         }
 
@@ -450,6 +454,7 @@ final class GrassBattle {
             world.hurt(axe.damage);
         }
 
+        missile.sprite.advance(dt);
         if(wall<=1) {
             axe.position=axe.position.add(step.multiply(wall));
             axe.returnToOwner();
@@ -465,7 +470,6 @@ final class GrassBattle {
             return true;
         }
         axe.position=axe.position.add(step);
-        missile.sprite.setRotate(missile.sprite.getRotate()+720*dt);
         missile.entity.setPosition(axe.position);
         missile.entity.setZIndex(39000+(int)axe.position.getY());
         return false;
@@ -474,9 +478,7 @@ final class GrassBattle {
     private void launchAxe(GrassEnemy owner) {
         Point2D start=owner.feet.add(0,-12).add(owner.facing.multiply(7));
         var flight=new AxeFlight(start,owner.facing,EnemyKind.RED_BUD.reach,owner.kind.damage(owner.elite));
-        var sprite=new ImageView(thrownAxe);
-        sprite.setSmooth(false);sprite.setFitWidth(28);sprite.setFitHeight(28);
-        sprite.setX(-14);sprite.setY(-14);
+        var sprite=new ThrownAxeSprite();
         var entity=world.place(sprite,start,39000+(int)start.getY());
         axeMissiles.add(new AxeMissile(flight,owner,entity,sprite));
     }
@@ -487,8 +489,8 @@ final class GrassBattle {
             double spread=Math.toRadians(9)*(i-(count-1)/2.0);
             double angle=Math.atan2(m.facing.getY(),m.facing.getX())+spread;
             Point2D direction=new Point2D(Math.cos(angle),Math.sin(angle));
-            var bolt=new SeedBolt(p,direction,m.kind.turnRate,m.kind.damage(m.elite),m.kind.freezesRangedAttack());
-            ImageView seed=new ImageView(m.kind.freezesRangedAttack()?frozenSeed:hostileSeed);
+            var bolt=new SeedBolt(p,direction,m.kind.turnRate,m.kind.damage(m.elite),m.freezesRangedAttack());
+            ImageView seed=new ImageView(bolt.freezes?frozenSeed:hostileSeed);
             seed.setSmooth(false);
             seed.setX(-5);seed.setY(-5);
             missiles.add(new Missile(bolt,world.place(seed,p,39000),seed));
@@ -503,59 +505,6 @@ final class GrassBattle {
         for(int y=0;y<11;y++) for(int x=0;x<11;x++) {
             int radius = Math.abs(x-5) + Math.abs(y-5);
             if(radius<=5) image.getPixelWriter().setArgb(x,y,radius==5 ? outline : radius<=2 ? glint : fill);
-        }
-        return image;
-    }
-
-    private static Image axeImage() {
-        var image=new WritableImage(24,24);
-        var pixels=image.getPixelWriter();
-        for(int i=0;i<13;i++) {
-            int centerX=9+i,centerY=9+i;
-            for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) {
-                int color=Math.abs(x)==2 || Math.abs(y)==2 ? 0xff43291f : 0xff996136;
-                if(x==-1 && y==-1) color=0xffd5a35d;
-                else if(x==0 && y==-1) color=0xffb77b42;
-                pixels.setArgb(centerX+x,centerY+y,color);
-            }
-        }
-        pixels.setArgb(21,22,0xff43291f);
-        pixels.setArgb(22,22,0xffd5a35d);
-        pixels.setArgb(22,21,0xff43291f);
-        String[] blade={
-                "........................",
-                "......#########.........",
-                "....###SSSSSSS##........",
-                "...##HHSSSSSSSS##.......",
-                "..##HHSSSSSSSSSS##......",
-                ".##HHSSSSSSSSSSS##......",
-                ".##HHSSSSSSSSSSS##......",
-                "..##HHSSSSSSSSSS##......",
-                "...##SSSSSSSSSS##.......",
-                "....###SSSSSS##.........",
-                "......#######...........",
-                "........................",
-                "........................",
-                "........................",
-                "........................",
-                "........................",
-                "........................",
-                "........................",
-                "........................",
-                "........................",
-                "........................",
-                "........................",
-                "........................",
-                "........................"
-        };
-        for(int y=0;y<blade.length;y++) for(int x=0;x<blade[y].length();x++) {
-            int color=switch(blade[y].charAt(x)) {
-                case '#' -> 0xff34464d;
-                case 'S' -> 0xffb9cbd0;
-                case 'H' -> 0xffe7f0e9;
-                default -> 0;
-            };
-            if(color!=0) pixels.setArgb(x,y,color);
         }
         return image;
     }

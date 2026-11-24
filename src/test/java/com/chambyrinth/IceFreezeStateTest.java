@@ -2,15 +2,30 @@ package com.chambyrinth;
 
 import javafx.geometry.Point2D;
 import org.junit.jupiter.api.Test;
+import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 class IceFreezeStateTest {
-    @Test void onlyBlueBudRangedSeedsCarryTheFreezeEffect() {
+    @Test void blueBudFreezeRollUsesAThirtyPercentChance() {
         assertTrue(EnemyKind.BLUE_BUD.freezesRangedAttack());
         assertFalse(EnemyKind.RED_BUD.freezesRangedAttack());
         assertFalse(EnemyKind.VIOLET_BUD.freezesRangedAttack());
-        assertTrue(new SeedBolt(Point2D.ZERO,new Point2D(1,0),1,1,
-                EnemyKind.BLUE_BUD.freezesRangedAttack()).freezes);
+        assertTrue(GrassEnemy.freezesOnRoll(0));
+        assertTrue(GrassEnemy.freezesOnRoll(.299999));
+        assertFalse(GrassEnemy.freezesOnRoll(.30));
+        assertFalse(GrassEnemy.freezesOnRoll(.999999));
+
+        var rolls=new Random(30_468);
+        int freezes=0;
+        for(int i=0;i<10_000;i++) if(GrassEnemy.freezesOnRoll(rolls.nextDouble())) freezes++;
+        assertEquals(3_000,freezes,120);
+    }
+
+    @Test void blueBudCanFireBothFreezingAndOrdinaryRangedSeeds() {
+        var freezing=new SeedBolt(Point2D.ZERO,new Point2D(1,0),1,1,true);
+        var ordinary=new SeedBolt(Point2D.ZERO,new Point2D(1,0),1,1,false);
+        assertTrue(freezing.freezes);
+        assertFalse(ordinary.freezes);
     }
 
     @Test void freezeLastsThreeSecondsWithoutRapidAlternatingInputs() {
