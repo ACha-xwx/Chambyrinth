@@ -31,10 +31,6 @@ final class PlayerVitals {
     }
 
     void update(double dt, boolean moving) {
-        update(dt, moving, false);
-    }
-
-    void update(double dt, boolean moving, boolean damageImmune) {
         while (poisonTicksLeft > 0) {
             // The three ticks are due at 2, 1 and 0 seconds remaining.
             double untilDue = Math.max(0, poison - (poisonTicksLeft - 1));
@@ -45,7 +41,7 @@ final class PlayerVitals {
             dt -= step;
             if (untilHit - step > 1e-9) return;
             invulnerable = 0;
-            if (!damageImmune) hit(1);
+            hit(1);
             if (--poisonTicksLeft == 0 || health == 0) clearPoison();
         }
         advanceTimers(dt, moving);
@@ -61,5 +57,10 @@ final class PlayerVitals {
         shield = Math.min(maxShield, shield + recovered);
         rechargeProgress = shield == maxShield ? 0 : Math.max(0, rechargeProgress - recovered);
     }
+    void shortenRechargeDelay(double seconds) {
+        regenDelay=seconds;
+        rechargeDelayLeft=Math.min(rechargeDelayLeft,seconds);
+    }
+
     boolean recentlyHit() { return invulnerable > 0; }
 }

@@ -6,12 +6,21 @@ final class ReflectShield {
     static final double DURATION=1.4, COOLDOWN=5.0;
     Point2D direction = new Point2D(1,0);
     double active, cooldown, halfAngle=60;
+    private boolean caughtProjectile;
     static final double RADIUS = 26;
     static double returnedDamage(double incoming) { return incoming * .5; }
     boolean start(Point2D aim, boolean dashing) {
         if (dashing || cooldown>0) return false;
         if (aim.magnitude()>.001) direction=aim.normalize();
         active=DURATION; cooldown=COOLDOWN;
+        caughtProjectile=false;
+        return true;
+    }
+
+    /** A volley can reflect in full but can recharge at most one shield pip per activation. */
+    boolean firstCatch() {
+        if(active<=0 || caughtProjectile) return false;
+        caughtProjectile=true;
         return true;
     }
     void advance(double dt) { active=Math.max(0,active-dt); cooldown=Math.max(0,cooldown-dt); }

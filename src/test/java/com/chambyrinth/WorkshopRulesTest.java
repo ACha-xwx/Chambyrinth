@@ -152,8 +152,9 @@ class WorkshopRulesTest {
         for(var mod:List.of(POWER,INTERLOCK,MOBILE,LIGHT,LOW_ENERGY,ECONOMY)) {
             WeaponState w=new WeaponState();w.select(WeaponState.Profile.SHOTGUN);w.advance(1);w.install(mod);
             var s=w.shoot(false,true,true,true,true);
-            assertEquals(mod==POWER || mod==INTERLOCK?1.35:1.2,s.power(),1e-8);
-            assertEquals(mod==ECONOMY?239:238,w.energy());
+            assertEquals(mod==POWER || mod==INTERLOCK?1.65:1.5,s.power(),1e-8);
+            assertEquals(239,w.energy());
+            assertEquals(mod==ECONOMY?"0.5":"1",w.shotCostText(true));
             w.advance(.44);
             assertEquals(mod==LIGHT || mod==MOBILE,w.fire(false)!=null);
         }

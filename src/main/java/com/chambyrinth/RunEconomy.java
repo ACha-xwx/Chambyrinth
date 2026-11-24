@@ -5,13 +5,13 @@ import java.util.function.IntConsumer;
 
 final class RunEconomy {
     enum Potion {
-        LIFE("生命药", "恢复 2 格生命", 0),
+        LIFE("生命药", "恢复 3 格生命并解毒", 0),
         ENERGY("能量药", "恢复 64 能量", 0),
-        POWER("强力药", "开火伤害 +20%", 2),
-        SAVING("节能药", "开火耗能 −25%", 3),
-        STRIDE("轻步药", "走路速度 +15%", 2),
-        DASH("疾闪药", "冲刺冷却 −25%", 3),
-        ARMOR("护甲药", "护盾回充等待缩至 2 秒", 2);
+        POWER("强力药", "开火伤害 +50%", 2),
+        SAVING("节能药", "开火耗能 −50%", 3),
+        STRIDE("轻步药", "走路速度 +30%", 2),
+        DASH("疾闪药", "冲刺冷却 −45%", 3),
+        ARMOR("护甲药", "饮下回 3 格盾，回充等待缩至 2 秒", 2);
         final String title, effect;
         final int rooms;
         Potion(String title, String effect, int rooms) {
@@ -65,10 +65,12 @@ final class RunEconomy {
     private final Map<RoomKey,Chest> chests = new HashMap<>();
     private final Map<RoomKey,Shop> shops = new HashMap<>();
     private final Map<Integer,List<Passive>> deals = new HashMap<>();
+    private final Set<Integer> floorsWithPartReward = new HashSet<>();
     private final Set<Integer> awarded = new HashSet<>();
     private final EnumSet<Passive> acquired = EnumSet.noneOf(Passive.class);
-    private Potion carried, effect;
-    private int roomsLeft;
+    private Potion carried;
+    private final EnumMap<Potion,Integer> doses=new EnumMap<>(Potion.class);
+    private String doseReadout="";
     private boolean fighting;
 
     RunEconomy(long seed,PlayerVitals vitals,WeaponState weapons,IntConsumer addTickets) {
@@ -96,17 +98,37 @@ final class RunEconomy {
             } else {
                 var rng=stream(key,0x731cdc12L);
                 boolean elite=kind==ChestKind.ELITE;
-                chest.coins=elite?4:0;
+                chest.coins=elite?4:3;
                 int roll=rng.nextInt(100);
-                if(roll<(elite?35:45)) chest.tickets=elite?2:1;
-                else if(roll<(elite?60:80)) chest.coins+=elite?12:6;
-                else if(roll<(elite?75:92)) chest.waiting=restorative();
+                if(roll<35) chest.tickets=elite?2:1;
+                else if(roll<60) chest.coins+=elite?12:6;
+                else if(roll<(elite?75:78)) chest.waiting=restorative();
                 else if(!elite || roll<90) chest.waiting=temporaries(rng).getFirst();
                 else chest.part=randomPart(rng);
             }
             return chest;
         });
     }
+    // Use the existing chest, parts and slots. Two guaranteed drops frame the existing workshop visits.
+    Chest clearRoomChest(int stage,int id,ChestKind kind) {
+        Chest chest=prepareChest(stage,id,kind);
+        if ((stage!=1 && stage!=4) || !floorsWithPartReward.add(stage)) return chest;
+        var trajectories=List.of(WeaponMod.RICOCHET,WeaponMod.PIERCE,WeaponMod.SPLITTER);
+        var impacts=List.of(WeaponMod.ARC_BURST,WeaponMod.COIL,WeaponMod.SHRAPNEL);
+        boolean wantsTrajectory=stage==1 && weapons.installed(WeaponMod.Slot.TRAJECTORY)==null;
+        var pool=new ArrayList<>(wantsTrajectory?trajectories:impacts);
+        pool.removeIf(weapons::owns);
+        if(pool.isEmpty()) {
+            pool.addAll(wantsTrajectory?impacts:trajectories);
+            pool.removeIf(weapons::owns);
+        }
+        if(!pool.isEmpty()) {
+            var rng=stream(new RoomKey(stage,0),0x2892bd1aL);
+            chest.part=pool.get(rng.nextInt(pool.size()));
+        }
+        return chest;
+    }
+
     Chest chest(int stage,int id,ChestKind kind) {
         Chest chest=prepareChest(stage,id,kind);
         if(!chest.opened) {
@@ -150,13 +172,14 @@ final class RunEconomy {
         return shops.computeIfAbsent(key,k -> {
             Random rng=stream(k,0xbbcb4aaaL);
             var types=temporaries(rng);
-            var goods=new ArrayList<>(List.of(new Offer(Potion.LIFE,null,12),new Offer(Potion.ENERGY,null,10),
-                    new Offer(types.get(0),null,16),new Offer(types.get(1),null,16)));
-            int rare=rng.nextInt(100);
-            if(rare<8) goods.add(new Offer(null,null,15));
-            else if(rare<12) {
-                var mod=randomPart(rng);
-                if(mod!=null) goods.add(new Offer(null,mod,24));
+            var goods=new ArrayList<>(List.of(new Offer(Potion.LIFE,null,6),new Offer(Potion.ENERGY,null,4),
+                    new Offer(types.get(0),null,6),new Offer(types.get(1),null,6)));
+            // Give each shelf a play-changing trajectory and a complementary on-hit choice.
+            for (var slot : List.of(WeaponMod.Slot.TRAJECTORY,WeaponMod.Slot.IMPACT)) {
+                var pool=Arrays.stream(WeaponMod.values()).filter(mod -> mod.slot==slot && mod.availableInDemo()
+                        && !weapons.owns(mod) && weapons.compatibleProfile(mod)!=null).toList();
+                if (pool.isEmpty()) goods.add(new Offer(null,null,6));
+                else goods.add(new Offer(null,pool.get(rng.nextInt(pool.size())),slot==WeaponMod.Slot.TRAJECTORY?10:8));
             }
             return new Shop(goods);
         });
@@ -185,34 +208,53 @@ final class RunEconomy {
         else shop.leftOnCounter.put(index,previous);
         return true;
     }
+    boolean owns(WeaponMod part) { return weapons.owns(part); }
     WeaponMod replacedBy(WeaponMod part) { return weapons.installed(part.slot); }
     Potion carried() { return carried; }
     String slotText() { return carried==null ? "空" : carried.title; }
-    String effectText() { return effect==null ? "" : effect.title+" · "+(fighting?"剩 "+roomsLeft+" 战":"下一战开始 · "+roomsLeft+" 战"); }
+    String effectText() { return doseReadout; }
+    private void refreshDoses() {
+        var text=new StringBuilder();
+        int count=0;
+        for(var entry:doses.entrySet()) {
+            if(count==0) text.append(fighting ? "生效中" : "下一战");
+            if(count==3) text.append('\n');
+            text.append("  ").append(entry.getKey().title).append('·').append(entry.getValue()).append("战");
+            count++;
+        }
+        doseReadout=text.toString();
+    }
     String passiveText() { return String.join(" · ",acquired.stream().map(p->p.title).toList()); }
-    String drink(boolean combat) {
+    String drink() {
         if(carried==null) return "药槽为空";
         var used=carried;
         if(used==Potion.LIFE) {
-            if(vitals.health==vitals.maxHealth) return "生命已满，药水保留";
-            vitals.health=Math.min(vitals.health+2,vitals.maxHealth);
+            if(vitals.health==vitals.maxHealth && vitals.poison<0) return "生命已满，药水保留";
+            vitals.health=Math.min(vitals.health+3,vitals.maxHealth);
+            vitals.clearPoison();
         } else if(used==Potion.ENERGY) {
             if(weapons.energy()==weapons.capacity()) return "能量已满，药水保留";
             weapons.restore(64);
         } else {
-            if(combat || fighting) return "请在安全时饮用";
-            if(effect!=null) return "当前药效尚未结束";
-            effect=used; roomsLeft=used.rooms;
+            doses.put(used,used.rooms);
+            refreshDoses();
+            if(used==Potion.ARMOR) {
+                vitals.shield=Math.min(vitals.shield+3,vitals.maxShield);
+                if(fighting) vitals.shortenRechargeDelay(2);
+            }
         }
         carried=null;
-        return used.rooms>0 ? used.title+"将在下一战生效" : "已饮用"+used.title;
+        if(used.rooms==0) return "已饮用"+used.title+" · "+used.effect;
+        return used.title+" · "+(fighting?"本场生效":"下一战生效")+" · "+used.effect;
     }
     void beginBattle() {
         fighting=true;
+        refreshDoses();
         vitals.regenDelay=active(Potion.ARMOR)?2:5;
     }
     void enterFreshFloor(int stage) {
         fighting = false;
+        refreshDoses();
         vitals.regenDelay = 5;
         chests.keySet().removeIf(key -> key.stage() == stage);
         shops.keySet().removeIf(key -> key.stage() == stage);
@@ -220,14 +262,16 @@ final class RunEconomy {
     void clearBattle() {
         if(!fighting) return;
         fighting=false;
-        if(effect!=null && --roomsLeft==0) effect=null;
+        doses.replaceAll((p,rooms)->rooms-1);
+        doses.values().removeIf(rooms -> rooms<=0);
+        refreshDoses();
         vitals.regenDelay=5;
     }
-    private boolean active(Potion p) { return fighting && effect==p; }
+    private boolean active(Potion p) { return fighting && doses.containsKey(p); }
     boolean power() { return active(Potion.POWER); }
     boolean saving() { return active(Potion.SAVING); }
-    double walkMultiplier() { return active(Potion.STRIDE)?1.15:1; }
-    double dashCooldownMultiplier() { return active(Potion.DASH)?.75:1; }
+    double walkMultiplier() { return active(Potion.STRIDE)?1.3:1; }
+    double dashCooldownMultiplier() { return active(Potion.DASH)?.55:1; }
     double dashDistanceMultiplier() { return acquired.contains(Passive.STRIDE)?1.3:1; }
     double shieldHalfAngle() { return acquired.contains(Passive.ARC)?85:60; }
     boolean trapImmune() { return acquired.contains(Passive.TRAP); }

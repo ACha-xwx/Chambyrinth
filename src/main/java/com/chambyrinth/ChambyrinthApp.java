@@ -59,7 +59,8 @@ public final class ChambyrinthApp extends GameApplication {
     private static final int TILE = 16;
     private static final double WORLD_ZOOM = 2.0;
     private static final double PLAYER_FRAME_SIZE = 96;
-    private static final double PLAYER_SPEED = 9 * TILE;
+    static final double PLAYER_SPEED = 11 * TILE;
+    private static final double RUN_FRAME_DISTANCE = 12;
     private static final double WINDOW_WIDTH = 1280;
     private static final double WINDOW_HEIGHT = 720;
     private long runSeed;
@@ -137,7 +138,7 @@ public final class ChambyrinthApp extends GameApplication {
     private double playerX;
     private double playerY;
     private int frame;
-    private double animationTime;
+    private double strideDistance;
     private boolean moveNorth;
     private boolean moveSouth;
     private boolean moveWest;
@@ -171,7 +172,7 @@ public final class ChambyrinthApp extends GameApplication {
         settings.setManualResizeEnabled(true);
         settings.setScaleAffectedOnResize(true);
         settings.setTitle("转机 | Chambyrinth");
-        settings.setVersion("1.2 Demo");
+        settings.setVersion("1.3 Demo");
         settings.setIntroEnabled(false);
         settings.setMainMenuEnabled(false);
         settings.setGameMenuEnabled(false);
@@ -246,7 +247,7 @@ public final class ChambyrinthApp extends GameApplication {
         }, javafx.scene.input.MouseButton.SECONDARY);
         bindWeapon("饮用药水",KeyCode.F,()->{
             var before=economy.carried();
-            noticeText.setText(economy.drink(inBattle()));noticeTime=2;
+            noticeText.setText(economy.drink());noticeTime=2;
             if(before!=null && economy.carried()==null) GameSound.POTION.play();
             refreshWeaponHud();updateCombatHud();
         });
@@ -408,7 +409,6 @@ public final class ChambyrinthApp extends GameApplication {
         if (indoorDoor != null) indoorDoor.update(dt, playerX, playerY);
         if (resident != null) resident.update(dt, (x, y) -> overlapsSolid(x, y)
                 || Math.abs(x - playerX) < 20 && Math.abs(y - playerY) < 18);
-        boolean iceImmune = iceFreeze.active();
         iceFreeze.advance(dt);
         boolean dashing = dash.active();
         boolean frozen = dash.frozen() || iceFreeze.active();
@@ -430,11 +430,9 @@ public final class ChambyrinthApp extends GameApplication {
             }
             if (dashing) frame = Math.min(7, (int) (dash.progress() * 8));
             else {
-                animationTime += dt;
-                if (animationTime >= 0.075) {
-                    animationTime -= 0.075;
-                    frame = (frame + 1) % 8;
-                }
+                strideDistance += Math.hypot(playerX - initialX, playerY - initialY);
+                frame = (frame + (int)(strideDistance / RUN_FRAME_DISTANCE)) % 8;
+                strideDistance %= RUN_FRAME_DISTANCE;
             }
             player.setZIndex(depth(playerY));
             checkRoomTransition();
@@ -443,7 +441,7 @@ public final class ChambyrinthApp extends GameApplication {
         shootingCamera.advance(dt);
         playerSprite.setEffect(frozen ? frostTint : null);
         poseClock+=dt;
-        updatePose(length > 0);
+        updatePose(dashing || playerX != initialX || playerY != initialY);
         weapons.advance(dt);
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
         shots.setOneHitKill(developer.oneHitKill);
@@ -453,7 +451,7 @@ public final class ChambyrinthApp extends GameApplication {
         shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
         int beforeHealth=vitals.health+vitals.shield;
         int beforePlayerHealth=vitals.health;
-        developer.updateVitals(vitals,dt,playerX != initialX || playerY != initialY,iceImmune);
+        developer.updateVitals(vitals,dt,playerX != initialX || playerY != initialY);
         if (battleDoors != null) battleDoors.update(dt);
         if (battle != null) battle.update(dt, new Point2D(playerX,playerY));
         treeOcclusion.update(battle == null ? List.of() : battle.enemyFeet(),
@@ -552,7 +550,8 @@ public final class ChambyrinthApp extends GameApplication {
         energyBar.setWidth(62.0 * weapons.energy() / weapons.capacity());
         showingPractice = inPractice();
         String suffix = showingPractice ? "  ·  免费试射"
-                : weapons.energy() < weapons.equipped().cost ? "  ·  低能量 / 应急弹" : "";
+                : !weapons.canAfford(economy.saving()) ? "  ·  应急弹"
+                : "  ·  每发 " + weapons.shotCostText(economy.saving()) + " 能量";
         Image gun = shotgunEquipped() ? art.shotgun : art.pistol;
         if (weaponHudIcon.getImage() != gun) {
             weaponHudIcon.setImage(gun);
@@ -577,7 +576,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void damagePlayer(int damage) {
-        if(!iceFreeze.active()) developer.applyDamage(vitals,damage);
+        developer.applyDamage(vitals,damage);
     }
 
     private void updatePose(boolean moving) {
@@ -773,6 +772,17 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void remove(Entity e) { sceneEntities.remove(e); e.removeFromWorld(); }
             public void sound(GameSound cue) { cue.play(); }
+            public void reflected(Point2D at) {
+                GameSound.REFLECT.play();
+                if (!reflect.firstCatch()) return;
+                if (settingsStore.visuals().get(VisualOptions.Channel.PARTICLES)>0) {
+                    shots.effects.play("impacts/parry",at.getX(),at.getY(),32,.28);
+                }
+                boolean recovered = vitals.health>0 && vitals.shield<vitals.maxShield;
+                if (recovered) vitals.shield++;
+                noticeText.setText(recovered ? "弹反成功  护盾 +1" : "弹反成功");
+                noticeTime=1.1;
+            }
             public void slamImpact() { shootingCamera.slam(settingsStore.visuals().get(VisualOptions.Channel.SHAKE)); }
             public void freeze(double duration) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || vitals.recentlyHit() || dash.frozen()) return;
@@ -781,8 +791,7 @@ public final class ChambyrinthApp extends GameApplication {
                 shots.effects.play("ice/frost-nova",playerX,playerY-10,40,.48);
             }
             public void freezePlayerFromSeed() {
-                if(developer.ignoreDamage || dash.immuneToDirectHit() || iceFreeze.active()) return;
-                iceFreeze.freeze();
+                if(developer.ignoreDamage || dash.immuneToDirectHit() || !iceFreeze.freeze()) return;
                 noticeText.setText("冰冻中  交替按 A / D 快速解冻");
                 noticeTime=3;
                 shots.effects.play("ice/frost-nova",playerX,playerY-10,40,.48);
@@ -798,7 +807,6 @@ public final class ChambyrinthApp extends GameApplication {
             public ReflectShield reflector() { return reflect; }
             public void hurt(int damage) { if (!dash.immuneToDirectHit()) damagePlayer(damage); }
             public void reward(int coins,int energy) {
-                if(coins>0 || energy==12) GameSound.PICKUP.play();
                 vitals.coins+=coins;
                 weapons.restore(energy);
                 refreshWeaponHud();
@@ -809,9 +817,13 @@ public final class ChambyrinthApp extends GameApplication {
                 clearedRooms++;
                 shots.clearPellets();
                 vitals.shield=vitals.maxShield; vitals.clearPoison();
-                economy.prepareChest(stageNumber,currentRoomId,gameMap.room(currentRoomId).kind()==RoomKind.ELITE?
+                var reward=economy.clearRoomChest(stageNumber,currentRoomId,gameMap.room(currentRoomId).kind()==RoomKind.ELITE?
                         RunEconomy.ChestKind.ELITE:RunEconomy.ChestKind.NORMAL);
-                placeRewardChest(p,"清房宝箱","战斗奖励");
+                placeRewardChest(p,reward.part!=null?"改件补给箱":"清房宝箱","战斗奖励");
+                if(reward.part!=null) {
+                    noticeText.setText("清房奖励 · "+reward.part.name+"  [E] 开箱装配");
+                    noticeTime=3;
+                }
             }
         };
         battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving);
@@ -1334,8 +1346,11 @@ public final class ChambyrinthApp extends GameApplication {
             coinsText.setText(vitals.coins+" 金币");lastCoins=vitals.coins;
         }
         ticketText.setText(tickets+" 改枪券");
-        beltText.setText("药槽  [F]   "+economy.slotText()+"   "+economy.effectText());
-        defenseText.setText(reflect.cooldown<=0?"反弹盾   就绪":"反弹盾   冷却 "+Math.ceil(reflect.cooldown*10)/10+" 秒");
+        beltText.setText("随身药  [F]  "+economy.slotText()
+                +(economy.effectText().isEmpty()?"":"\n"+economy.effectText()));
+        String shieldState = reflect.active>0 ? "展开中" : reflect.cooldown<=0 ? "挡弹回盾" :
+                "冷却 "+Math.ceil(reflect.cooldown*10)/10+" 秒";
+        defenseText.setText("反弹盾  [右键]  "+shieldState);
         String state=battle==null?"":battle.status();
         waveText.setVisible(!state.isEmpty());
         if (!waveText.getText().equals(state)) waveText.setText(state);
@@ -1466,7 +1481,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
-    private void refreshStats() {refreshWeaponHud();updateCombatHud();}
+    private void refreshStats() {equip(shotgunEquipped());updateCombatHud();}
     private void panel(VBox content) {
         setMode(RunMode.INTERACTION);
         modalOverlay=centeredOverlay(content);

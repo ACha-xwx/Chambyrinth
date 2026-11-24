@@ -116,7 +116,7 @@ final class SlimeEncounter {
     interface Events {
         void hurt(int damage);
         void energy();
-        default void reflected() {}
+        default void reflected(Point2D at) {}
         default void slamLanded(Point2D at) {}
         default void freezePlayer(double duration) {}
         default void specialFx(SlimeSpecials.Skill skill,Point2D at) {}
@@ -524,8 +524,8 @@ final class SlimeEncounter {
         double body=new SolidBounds(chest.getX()-8,chest.getY()-10,16,20)
                 .hit(from.getX(),from.getY(),step.getX(),step.getY());
         if(t<=1 && t<=body) {
-            events.reflected();
             Bolt echo=new Bolt(from.add(step.multiply(t)),shield.direction.multiply(300),true,2);
+            events.reflected(echo.at);
             echo.friendly=true;
             bolts.add(echo);contact=true;
         } else if(body<=1) {events.hurt(2);contact=true;}
@@ -570,8 +570,8 @@ final class SlimeEncounter {
                 var shield=events.reflector();
                 double contact=shield.contact(from.subtract(chest),step);
                 if(contact<=1 && contact<=body) {
-                    events.reflected();
                     b.at=from.add(step.multiply(contact));
+                    events.reflected(b.at);
                     b.friendly=true;b.velocity=shield.direction.multiply(300);
                     continue;
                 }

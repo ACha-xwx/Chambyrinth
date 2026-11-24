@@ -30,7 +30,8 @@ public class GrassPlaythrough {
     }
     static void move(KeyCode key, int steps) {
         getInput().mockKeyPress(key);
-        for (int i=0;i<steps;i++) {getInput().update(4./144); app.onUpdate(4./144);}
+        double fourPixelStep = 4.0 / ChambyrinthApp.PLAYER_SPEED;
+        for (int i=0;i<steps;i++) {getInput().update(fourPixelStep); app.onUpdate(fourPixelStep);}
         getInput().mockKeyRelease(key);
     }
     static void check(boolean ok,String msg) { if (!ok) throw new AssertionError(msg); }
@@ -114,6 +115,11 @@ public class GrassPlaythrough {
     }
     static void verify() throws Exception {
         app=FXGL.getAppCast();snapshot("title-campaign");button("开始游戏");
+        if(Boolean.getBoolean("play.defense")) {
+            verifyFreezeAndParry();
+            return;
+        }
+        verifyWalkSpeed();
         if(Boolean.getBoolean("play.loadout")) {
             verifyLoadoutPanel();
             return;
@@ -220,6 +226,24 @@ public class GrassPlaythrough {
         check(gates.bars.isEmpty() && ((List<?>)field(gates,"courses")).isEmpty(),"clear lowers all wall courses");
         verifyLoadoutPanel();
         System.out.println("GRASS PASS seed="+map.seed()+" waves="+total+" first attack, gated waves, pause, six spawn marks, cleared and revisit");
+    }
+
+    private static void verifyWalkSpeed() {
+        var start=player().getPosition();
+        for (var keys : List.of(List.of(KeyCode.D), List.of(KeyCode.D,KeyCode.S))) {
+            keys.forEach(getInput()::mockKeyPress);
+            tick(6);
+            keys.forEach(getInput()::mockKeyRelease);
+            var stop=player().getPosition();
+            check(Math.abs(stop.distance(start)-17.6)<.001,"176 px/s for both straight and diagonal movement");
+            tick(1);
+            check(stop.distance(player().getPosition())<.001,"immediate stop on release");
+            var reverse=keys.stream().map(key->key==KeyCode.D ? KeyCode.A : KeyCode.W).toList();
+            reverse.forEach(getInput()::mockKeyPress);
+            tick(6);
+            reverse.forEach(getInput()::mockKeyRelease);
+            check(start.distance(player().getPosition())<.001,"immediate reversal");
+        }
     }
 
     private static void verifyLoadoutPanel() throws Exception {
@@ -366,6 +390,40 @@ public class GrassPlaythrough {
         check(vitals.health>0 && !battle.locked(),"live clear hp="+vitals.health+" ticks="+ticks+" "+battle.status());
         System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health+" ticks="+ticks);
     }
+    private static void verifyFreezeAndParry() throws Exception {
+        esc(); button("开发者选项"); button("1-1");
+        var world=(GrassBattle.World)field(app,"combatWorld");
+        var vitals=(PlayerVitals)field(app,"vitals");
+        var dash=(DashState)field(app,"dash");
+        var ice=(IceFreezeState)field(app,"iceFreeze");
+        world.hurt(1);
+        world.freezePlayerFromSeed();
+        var position=player().getPosition();
+        press(KeyCode.SPACE);
+        getInput().mockKeyPress(KeyCode.W);
+        tick(40);
+        getInput().mockKeyRelease(KeyCode.W);
+        check(ice.active() && !dash.active() && player().getPosition().equals(position),"ice movement lock");
+        world.hurt(1);
+        check(vitals.shield==4,"subsequent attack during freeze");
+        world.hazard(FloorHazard.Type.SPORE);
+        tick(61);
+        check(ice.active() && vitals.shield==3,"poison during freeze");
+        getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
+        getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
+        check(world.reflector().active>0,"right click starts parry");
+        var contact=new javafx.geometry.Point2D((double)field(app,"playerX"),(double)field(app,"playerY")-10)
+                .add(world.reflector().direction.multiply(ReflectShield.RADIUS));
+        world.reflected(contact);
+        world.reflected(contact);
+        tick(1);
+        check(vitals.shield==4,"volley restores one shield");
+        check(((Label)field(app,"defenseText")).getText().contains("展开中"),"active shield HUD");
+        check(((Label)field(app,"noticeText")).getText().contains("护盾 +1"),"parry receipt");
+        snapshot("freeze-and-parry");
+        System.out.println("DEFENSE PASS: frozen movement and dash, enemy hit, poison, right-click shield and one return per volley.");
+    }
+
     public static void main(String[] args) {
         PlaythroughPreferences.isolate();
         Thread runner=new Thread(()->{

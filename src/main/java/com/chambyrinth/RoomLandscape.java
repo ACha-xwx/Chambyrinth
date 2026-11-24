@@ -144,6 +144,17 @@ final class RoomLandscape {
                 }
             }
         }
+        // Contact shadows stay under the feet, including when a canopy fades.
+        // Draw stepped pixel silhouettes on the floor once, in the same coordinates as collision.
+        for (var obstacle : obstacles) {
+            var bounds = MeadowLayout.collisionBounds(obstacle, 16);
+            int x = width / 2 + (int)Math.floor(bounds.x()) - 2;
+            int y = height / 2 + MeadowLayout.footY(obstacle) - 3;
+            int span = (int)Math.ceil(bounds.width()) + 4;
+            g.setFill(Color.web("#293b36", .62));
+            g.fillRect(x, y, span, 3);
+            g.fillRect(x + 2, y + 3, span - 4, 2);
+        }
         return floor;
     }
 

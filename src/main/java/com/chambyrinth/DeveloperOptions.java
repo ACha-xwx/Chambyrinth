@@ -17,12 +17,8 @@ final class DeveloperOptions {
     }
 
     void updateVitals(PlayerVitals vitals,double dt,boolean moving) {
-        updateVitals(vitals,dt,moving,false);
-    }
-
-    void updateVitals(PlayerVitals vitals,double dt,boolean moving,boolean damageImmune) {
         if(ignoreDamage) vitals.clearPoison();
-        vitals.update(dt,moving,damageImmune);
+        vitals.update(dt,moving);
         if(infiniteHealth) vitals.health=vitals.maxHealth;
     }
 }

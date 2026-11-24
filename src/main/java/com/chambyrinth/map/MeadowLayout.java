@@ -31,12 +31,16 @@ public record MeadowLayout(List<Plant> shrubs, List<Cluster> clusters) {
         var random = new Random(seed);
         List<RoomTemplate.Obstacle> placed = new ArrayList<>();
         int area = width * height;
-        addSolids(placed, shape, width, height, fixtures, RoomTemplate.ObstacleKind.ROCK,
-                area >= 400 && rocky ? 2 : 1, random);
-        addSolids(placed, shape, width, height, fixtures, RoomTemplate.ObstacleKind.STUMP,
-                area >= 600 ? 2 : 1, random);
-        addSolids(placed, shape, width, height, fixtures, RoomTemplate.ObstacleKind.TREE,
-                Math.clamp(area / 135, 2, 6), random);
+        // Safe rooms leave the fixtures in focus. Combat rooms have one low landmark
+        // (either a boulder or a stump) among the trees rather than both in every quadrant.
+        if (area < 300) {
+            addSolids(placed, shape, width, height, fixtures, RoomTemplate.ObstacleKind.TREE, 1, random);
+        } else {
+            var landmark = rocky ? RoomTemplate.ObstacleKind.ROCK : RoomTemplate.ObstacleKind.STUMP;
+            addSolids(placed, shape, width, height, fixtures, landmark, 1, random);
+            addSolids(placed, shape, width, height, fixtures, RoomTemplate.ObstacleKind.TREE,
+                    area >= 720 ? 3 : 2, random);
+        }
         return List.copyOf(placed);
     }
 
@@ -134,8 +138,10 @@ public record MeadowLayout(List<Plant> shrubs, List<Cluster> clusters) {
                 Math.max(Math.abs(y),Math.abs(y-height)))) return false;
         for (var o:t.obstacles()) {
             if (o.kind()==RoomTemplate.ObstacleKind.TREE && Math.hypot(x-footX(o),y-footY(o))<=32) return false;
-            if (x >= o.x()*16-4 && x <= (o.x()+o.width())*16+4
-                    && y >= o.y()*16-4 && y<=footY(o)+4) return false;
+            // Account for the whole grass/shrub sprite so foreground blades cannot
+            // cover a low obstacle's base, even when their roots are in the next tile.
+            if (x + half >= o.x()*16-4 && x - half <= (o.x()+o.width())*16+4
+                    && y >= o.y()*16-4 && y-height <= footY(o)+4) return false;
         }
         // Keep foreground foliage outside the entire upright sprite.
         return !overlapsPortal(t.interactions(), x, y, half, height);

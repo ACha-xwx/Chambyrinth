@@ -208,10 +208,15 @@ public final class CampaignPlaythrough {
             press(KeyCode.Z);
             check(!encounter.finished() && field(state("meadowMusic"),"boss")==null,"outside clear engaged or killed boss");
         }
+        boolean pickedPart=false;
         for(int id:route(map,map.entranceId(),map.exitId())) {
             RoomNode room=map.room(id);
             go(room.centerX()*16,room.centerY()*16,48);
             check((int)state("currentRoomId")==id,"incorrect room after doorway");
+            if(Boolean.getBoolean("play.collectParts") && !pickedPart && (stage==1 || stage==4) && cleared>before) {
+                System.out.println("FIELD REWARD floor="+stage+" part="+claimFirstReward(stage).name());
+                pickedPart=true;
+            }
         }
         RoomNode exit=map.room(map.exitId());
         if(stage==5) {
@@ -234,9 +239,45 @@ public final class CampaignPlaythrough {
         check(cleared>before,"route had no combat");
         System.out.println("CAMPAIGN FLOOR "+stage+" passed ("+(cleared-before)+" encounters, seed="+map.seed()+")");
     }
+    private static WeaponMod claimFirstReward(int stage) throws Exception {
+        var fixtures=(List<?>)state("interactables");
+        int roomId=(int)state("currentRoomId");
+        var chest=fixtures.stream().filter(item->{
+            try {return field(item,"title").equals("改件补给箱");}
+            catch(Exception ex) {throw new RuntimeException(ex);}
+        }).findFirst().orElseThrow();
+        go((int)(double)field(chest,"x"),(int)(double)field(chest,"y"),58);
+        press(KeyCode.E);
+        var run=(RunEconomy)state("economy");
+        var loot=run.chest(stage,roomId,RunEconomy.ChestKind.NORMAL);
+        var part=loot.part;
+        check(part!=null,"missing guaranteed part");
+        if(stage==1) snapshot("first-room-existing-part");
+        named("确认安装"::equals).fire();
+        named("返回"::equals).fire();
+        var guns=(WeaponState)state("weapons");
+        check(guns.installed(part.slot)==part,"starter part was not installed");
+        return part;
+    }
+
     private static void verifyCampaign() throws Exception {
         app=FXGL.getAppCast();
         button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);
+        if(Boolean.getBoolean("play.firstReward")) {
+            move(KeyCode.D,90);press(KeyCode.E);
+            var map=(GameMap)state("gameMap");
+            var start=map.room(map.entranceId());
+            var next=map.room(map.adjacency().get(start.id()).getFirst());
+            KeyCode direction=next.gridX()>start.gridX()?KeyCode.D:next.gridX()<start.gridX()?KeyCode.A:
+                    next.gridY()>start.gridY()?KeyCode.S:KeyCode.W;
+            var battle=(GrassBattle)state("battle");
+            for(int step=0;step<200 && !battle.locked();step++) move(direction,1);
+            check(battle.locked(),"could not enter first fight");
+            settleFight();
+            var part=claimFirstReward(1);
+            System.out.println("FIRST REWARD PASS stage=1-1 part="+part.name+" injected="+injected);
+            return;
+        }
         if(Boolean.getBoolean("play.bossIntro")) {
             esc();button("开发者选项");button("1-5");
             visitFloor(5);

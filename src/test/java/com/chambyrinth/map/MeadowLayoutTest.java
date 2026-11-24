@@ -63,7 +63,7 @@ class MeadowLayoutTest {
     }
 
     @Test
-    void rocksAndStumpsPrecedeTreesAndBossKeepsItsFightingSpace() {
+    void lowLandmarksVaryAndBossKeepsItsFightingSpace() {
         var map = new MapGenerator(5).generate(654184L);
         for (var room : map.rooms()) {
             var obstacles = room.template().obstacles();
@@ -84,12 +84,31 @@ class MeadowLayoutTest {
                     last = rank;
                 }
                 if (room.kind() == RoomKind.COMBAT) {
-                    assertTrue(obstacles.stream().anyMatch(o -> o.kind() == RoomTemplate.ObstacleKind.ROCK));
-                    assertTrue(obstacles.stream().anyMatch(o -> o.kind() == RoomTemplate.ObstacleKind.STUMP));
+                    assertEquals(1,obstacles.stream().filter(o -> o.kind() != RoomTemplate.ObstacleKind.TREE).count());
                     assertTrue(obstacles.stream().filter(o -> o.kind() == RoomTemplate.ObstacleKind.TREE).count() >= 2);
+                    assertTrue(obstacles.size() <= 4);
+                } else if (room.kind() != RoomKind.ELITE) {
+                    assertTrue(obstacles.size() <= 1);
                 }
             }
         }
+    }
+
+    @Test void foregroundGrassLeavesTheFootprintOfLowObstaclesVisible() {
+        var kinds = java.util.EnumSet.noneOf(RoomTemplate.ObstacleKind.class);
+        for (long seed = 654180; seed < 654200; seed++) {
+            for (var room : new MapGenerator().generate(seed).rooms()) {
+                var layout = MeadowLayout.grow(room, seed + room.id(), false);
+                for (var o : room.template().obstacles()) {
+                    if (o.kind() == RoomTemplate.ObstacleKind.TREE) continue;
+                    kinds.add(o.kind());
+                    for (var cluster : layout.clusters()) for (var p : cluster.plants())
+                        assertTrue(p.x()+9 < o.x()*16-4 || p.x()-9 > (o.x()+o.width())*16+4
+                                || p.y() < o.y()*16-4 || p.y()-16 > MeadowLayout.footY(o)+4);
+                }
+            }
+        }
+        assertEquals(java.util.EnumSet.of(RoomTemplate.ObstacleKind.ROCK,RoomTemplate.ObstacleKind.STUMP), kinds);
     }
 
     @Test

@@ -110,7 +110,7 @@ final class CampaignLiveCombat {
             if(x==0&&y==0)score-=22;
             for(var threat:missiles){
                 Point2D relative=threat.at.subtract(feet);
-                Point2D velocity=threat.velocity.subtract(dir.multiply(144));
+                Point2D velocity=threat.velocity.subtract(dir.multiply(ChambyrinthApp.PLAYER_SPEED));
                 double t=Math.clamp(-relative.dotProduct(velocity)/Math.max(1,velocity.dotProduct(velocity)),0,.28);
                 score-=Math.max(0,28-relative.add(velocity.multiply(t)).magnitude())*3;
             }

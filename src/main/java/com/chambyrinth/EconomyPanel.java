@@ -96,16 +96,19 @@ final class EconomyPanel {
                 continue;
             }
             int picture=item.potion()!=null?item.potion().ordinal():item.ticket()?16:18;
-            var top=new HBox(6,icon(picture,48),text(item.title(),18,INK));top.setAlignment(Pos.CENTER_LEFT);
-            String info=item.potion()!=null?item.potion().description():item.ticket()?"用于工坊老虎机":item.mod().description;
+            var image=item.mod()==null?icon(picture,48):new ImageView(ModArt.icon(item.mod()));
+            image.setFitWidth(48);image.setFitHeight(48);image.setSmooth(false);
+            var top=new HBox(6,image,text(item.title(),18,INK));top.setAlignment(Pos.CENTER_LEFT);
+            String info=item.potion()!=null?item.potion().description():item.ticket()?"用于工坊老虎机":item.mod().slot.name+" · "+item.mod().description;
             var body=copy(info,216);body.setMinHeight(38);
-            String label=shelf.sold(i)?"售罄":item.price()+" 金币";
+            boolean owned=item.mod()!=null && run.owns(item.mod());
+            String label=shelf.sold(i)?"售罄":owned?"已拥有":item.price()+" 金币";
             Button buy=action(label,()->{
                 feedback.setText("");
                 if(item.mod()!=null || item.potion()!=null && run.carried()!=null) shopView(shelf,index);
                 else finishPurchase(shelf,index);
             },!shelf.sold(i));
-            buy.setDisable(shelf.sold(i) || run.vitals.coins<item.price());
+            buy.setDisable(shelf.sold(i) || owned || run.vitals.coins<item.price());
             grid.add(card(232,top,body,buy),i%3,i/3);
         }
         root.getChildren().add(grid);
@@ -119,7 +122,7 @@ final class EconomyPanel {
     }
     private String modReceipt(WeaponMod mod) {
         var old=run.replacedBy(mod);
-        return mod.slot.name+"槽    "+(old==null?"空":old.name)+"  →  "+mod.name;
+        return (mod.weaponLabel().isEmpty()?"":mod.weaponLabel()+" · ")+mod.slot.name+"槽    "+(old==null?"空":old.name)+"  →  "+mod.name;
     }
     private void finishPurchase(RunEconomy.Shop shop,int i) {
         var item=shop.goods.get(i);
@@ -152,7 +155,11 @@ final class EconomyPanel {
             root.getChildren().add(card(460,text("已领取",15,MINT),potionRow(chest.lastTaken,310)));
         }
         if(chest.part!=null) {
-            root.getChildren().add(card(460,text(modReceipt(chest.part),16,GOLD),copy(chest.part.description,400),new HBox(8,
+            var partIcon=new ImageView(ModArt.icon(chest.part));
+            partIcon.setSmooth(false); partIcon.setFitWidth(32); partIcon.setFitHeight(32);
+            var partHeader=new HBox(8,partIcon,text(modReceipt(chest.part),16,GOLD));
+            partHeader.setAlignment(Pos.CENTER_LEFT);
+            root.getChildren().add(card(460,partHeader,copy(chest.part.description,400),new HBox(8,
                     action("确认安装",()->{run.resolvePart(chest,true);changed.run();chestView(chest);},true),
                     action("放弃改件",()->{run.resolvePart(chest,false);changed.run();chestView(chest);},false))));
         }

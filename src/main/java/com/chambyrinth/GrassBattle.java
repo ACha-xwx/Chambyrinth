@@ -18,6 +18,7 @@ final class GrassBattle {
         void remove(Entity e);
         void hurt(int damage);
         default void sound(GameSound cue) {}
+        default void reflected(Point2D at) {}
         default void slamImpact() {}
         default void freeze(double duration) {}
         default void freezePlayerFromSeed() {}
@@ -79,11 +80,11 @@ final class GrassBattle {
         }
     }
     static final List<StageWaves> STAGES = List.of(
-            new StageWaves(80,18,6,6,120), new StageWaves(65,30,7,8,140),
-            new StageWaves(45,45,9,9,156), new StageWaves(30,50,10,11,172),
-            new StageWaves(20,50,12,12,184));
+            new StageWaves(80,18,6,6,6), new StageWaves(65,30,7,8,10),
+            new StageWaves(45,45,9,9,18), new StageWaves(30,50,10,11,24),
+            new StageWaves(20,50,12,12,30));
     static int eliteGroupSize(int stage) { return stage+1; }
-    static int coins(boolean elite,double roll) { return (elite?2:0)+(roll<.06?2:0); }
+    static int coins(boolean elite,double roll) { return (elite?2:0)+(roll<.18?2:0); }
     static int energy(double roll) { return roll<.08?12:0; }
     private static class Room {
         final ArenaGrid grid;
@@ -309,6 +310,7 @@ final class GrassBattle {
             if(!step.collected()) return false;
             if(d.coins>0) shots.effects.play("pickups/coin-spin",d.at.getX(),d.at.getY()-8,32,1.65);
             if(d.energy>0) shots.effects.play("pickups/collect-burst",d.at.getX(),d.at.getY()-8,40,.78);
+            world.sound(GameSound.PICKUP);
             world.reward(d.coins,d.energy);world.remove(d.entity);return true;
         });
         remnants.removeIf(remnant->{
@@ -382,10 +384,9 @@ final class GrassBattle {
             if (!b.reflected && world.reflector().active>0) {
                 double t=world.reflector().contact(b.position.subtract(chest),step);
                 if (t<=1 && t<wall && t<=hit) {
-                    world.sound(GameSound.REFLECT);
                     b.reflected=true;
                     b.position=b.position.add(step.multiply(t));
-                    shots.effects.play("impacts/parry",b.position.getX(),b.position.getY(),24,.24);
+                    world.reflected(b.position);
                     m.entity.setPosition(b.position);
                     Point2D dir=world.reflector().direction;
                     b.angle=Math.atan2(dir.getY(),dir.getX());
@@ -427,10 +428,9 @@ final class GrassBattle {
         if(!axe.returning && !axe.reflected && world.reflector().active>0) {
             double reflect=world.reflector().contact(axe.position.subtract(chest),step);
             if(reflect<=1 && reflect<wall && reflect<=playerHit) {
-                world.sound(GameSound.REFLECT);
                 axe.position=axe.position.add(step.multiply(reflect));
                 axe.reflect(world.reflector().direction);
-                shots.effects.play("impacts/parry",axe.position.getX(),axe.position.getY(),24,.24);
+                world.reflected(axe.position);
                 missile.entity.setPosition(axe.position);
                 return false;
             }

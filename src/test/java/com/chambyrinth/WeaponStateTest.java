@@ -83,7 +83,7 @@ class WeaponStateTest {
         assertEquals(SHOTGUN, w.fire(true));
         assertEquals(1, w.energy());
         w.enterFirstLevel();
-        assertEquals(140, w.energy());
+        assertEquals(32, w.energy());
     }
 
     @Test void fractionalEnergyDiscountsAccumulateAcrossShots() {

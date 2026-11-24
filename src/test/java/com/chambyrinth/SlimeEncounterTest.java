@@ -9,8 +9,10 @@ class SlimeEncounterTest {
     private static final Point2D PLAYER = new Point2D(0,105);
     private static final class Recorder implements SlimeEncounter.Events {
         int energy, hurt;
+        final java.util.List<Point2D> deflections=new java.util.ArrayList<>();
         public void hurt(int amount) { hurt+=amount; }
         public void energy() { energy++; }
+        public void reflected(Point2D at) { deflections.add(at); }
         final ReflectShield shield=new ReflectShield();
         public ReflectShield reflector() {return shield;}
     }
@@ -336,5 +338,20 @@ class SlimeEncounterTest {
         shield.advance(.002);
         assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(8,0),Point2D.ZERO));
         assertFalse(shield.start(Point2D.ZERO,false));
+    }
+
+    @Test void anIncomingPairOfBossProjectilesReportsActualShieldIntersections() {
+        var boss=new SlimeEncounter(654184);
+        var recorder=new Recorder();
+        recorder.shield.start(new Point2D(1,0),false);
+        Point2D chest=PLAYER.add(0,-10);
+        for(int y:java.util.List.of(-5,5)) {
+            boss.bolts.add(new SlimeEncounter.Bolt(chest.add(30,y),new Point2D(-200,0),false,2));
+        }
+        boss.update(.05,PLAYER,recorder);
+        assertEquals(0,recorder.hurt);
+        assertEquals(2,recorder.deflections.size());
+        assertTrue(boss.bolts.stream().allMatch(b->b.friendly && b.velocity.getX()>0));
+        for(Point2D at:recorder.deflections) assertEquals(ReflectShield.RADIUS,at.distance(chest),1e-8);
     }
 }

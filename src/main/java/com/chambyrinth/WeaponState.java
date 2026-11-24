@@ -88,7 +88,7 @@ final class WeaponState {
     }
     void enterFirstLevel() { enterStage(1); }
     void enterStage(int stage) {
-        int reserve=new int[]{140,156,176,208,224}[stage-1];
+        int reserve=new int[]{32,40,48,56,72}[stage-1];
         energyQuarters=Math.max(energyQuarters,reserve*QUARTERS_PER_ENERGY);
     }
     void select(Profile next) {
@@ -103,8 +103,13 @@ final class WeaponState {
         quickShotWindow=Math.max(0,quickShotWindow-dt);
     }
     private int costQuarters(boolean savingPotion) {
-        int discount=(savingPotion?1:0)+(active(WeaponMod.Slot.ACTION)==WeaponMod.ECONOMY?1:0);
+        int discount=(savingPotion?2:0)+(active(WeaponMod.Slot.ACTION)==WeaponMod.ECONOMY?1:0);
         return equipped.cost*(QUARTERS_PER_ENERGY-discount);
+    }
+    String shotCostText(boolean savingPotion) {
+        int quarters=costQuarters(savingPotion);
+        return quarters%QUARTERS_PER_ENERGY==0 ? Integer.toString(quarters/QUARTERS_PER_ENERGY)
+                : Double.toString((double)quarters/QUARTERS_PER_ENERGY);
     }
     boolean canAfford(boolean savingPotion) {
         return energyQuarters>=costQuarters(savingPotion);
@@ -138,7 +143,7 @@ final class WeaponState {
             case CONSTANT -> 1.10;
             case null, default -> 1;
         };
-        double power=1+bonus+(powerPotion?.2:0);
+        double power=1+bonus+(powerPotion?.5:0);
         WeaponMod trajectory=active(WeaponMod.Slot.TRAJECTORY);
         double speedMultiplier=switch(trajectory) {
             case HEAVY -> .75;
