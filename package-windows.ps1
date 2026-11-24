@@ -55,18 +55,28 @@ try {
         --java-options '--enable-native-access=ALL-UNNAMED'
     if ($LASTEXITCODE -ne 0) { throw 'jpackage failed to build the application image.' }
 
-    $sevenZip = Join-Path ${env:ProgramFiles} '7-Zip\7z.exe'
     $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    if (-not (Test-Path -LiteralPath $sevenZip) -or -not (Test-Path -LiteralPath $csc)) {
-        throw '7-Zip and the Windows .NET Framework 4.x C# compiler are required for a single-file executable.'
+    if (-not (Test-Path -LiteralPath $csc)) {
+        throw 'The Windows .NET Framework 4.x C# compiler is required for a single-file executable.'
     }
     $archivePath = Join-Path $stage "$releaseName.zip"
     Push-Location $imageDir
     try {
-        & $sevenZip a -tzip -mx=5 -mmt=on -y $archivePath $name | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw '7-Zip failed to compress the application image.' }
-        & $sevenZip t $archivePath | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'The compressed application image failed its integrity check.' }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($imageDir, $archivePath,
+            [IO.Compression.CompressionLevel]::Optimal, $false)
+        $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
+        try {
+            $hasLauncher = $archive.Entries | Where-Object {
+                $_.FullName.Replace('\','/') -eq "$name/Chambyrinth.exe"
+            } | Select-Object -First 1
+            if ($archive.Entries.Count -eq 0 -or $null -eq $hasLauncher) {
+                $entryNames = ($archive.Entries | Select-Object -First 12 -ExpandProperty FullName) -join ', '
+                throw "The compressed application image is incomplete. Archive entries: $entryNames"
+            }
+        } finally {
+            $archive.Dispose()
+        }
     } finally {
         Pop-Location
     }
@@ -82,9 +92,9 @@ try {
     $archiveBytes = [IO.File]::ReadAllBytes($archivePath)
     $packageStream = [IO.File]::Open($partialExe, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
     try {
-        $packageStream.Write($stubBytes)
+        $packageStream.Write($stubBytes, 0, $stubBytes.Length)
         $archiveOffset = [long]$packageStream.Position
-        $packageStream.Write($archiveBytes)
+        $packageStream.Write($archiveBytes, 0, $archiveBytes.Length)
         $footer = [IO.BinaryWriter]::new($packageStream, [Text.Encoding]::ASCII, $true)
         $footer.Write($archiveOffset)
         $footer.Write([long]$archiveBytes.Length)

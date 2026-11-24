@@ -241,7 +241,7 @@ final class RunEconomy {
             case DRAW -> weapons.setFastDraw(true);
             case HEART -> { vitals.maxHealth++; vitals.health++; }
             case SHIELD -> { vitals.maxShield++; vitals.shield++; }
-            case ANTIDOTE -> vitals.poison=-1;
+            case ANTIDOTE -> vitals.clearPoison();
             default -> { }
         }
         return true;

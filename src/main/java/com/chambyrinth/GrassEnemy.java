@@ -1,15 +1,21 @@
 package com.chambyrinth;
 
 import javafx.geometry.Point2D;
+import java.util.random.RandomGenerator;
 
 final class GrassEnemy {
-    enum Action { WAIT, WALK, WINDUP, RECOVER }
+    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER }
+    static final double DOUBLE_SLASH_GAP = .18;
+    private static final double MELEE_RECOVERY = .13;
     final EnemyKind kind;
     final boolean elite;
+    private final RandomGenerator attackRolls;
     Point2D feet, facing = new Point2D(0,1);
     double hp;
     Action action = Action.WAIT;
     double time, cooldown, arrival;
+    private boolean rangedAttack;
+    private boolean doubleSlash;
     private double sensor;
     private Point2D lastKnown, waypoint;
     private boolean sees;
@@ -32,9 +38,13 @@ final class GrassEnemy {
     }
 
     GrassEnemy(EnemyKind kind, boolean elite, Point2D feet) {
+        this(kind,elite,feet,RandomGenerator.getDefault());
+    }
+    GrassEnemy(EnemyKind kind, boolean elite, Point2D feet, RandomGenerator attackRolls) {
         this.kind=kind;
         this.elite=elite;
         this.feet=feet;
+        this.attackRolls=attackRolls;
         hp=kind.hp(elite);
     }
     void wake(Point2D entry, double delay) {
@@ -50,31 +60,52 @@ final class GrassEnemy {
         time+=dt;
         cooldown-=dt;
         if (action==Action.WINDUP) {
-            if (time < kind.windup) return false;
+            Point2D targetDelta=player.subtract(feet);
+            if (rangedAttack && kind.hasRangedAttack() && targetDelta.magnitude()<=kind.meleeAttackRange()
+                    && grid.sight(feet,player)) {
+                rangedAttack=false;
+                facing=targetDelta.magnitude()>.001?targetDelta.normalize():facing;
+                change(Action.WINDUP);
+                return false;
+            }
+            if (time + 1e-9 < kind.attackWindup(rangedAttack)) return false;
+            if (doubleSlash) {
+                change(Action.BETWEEN_SLASHES);
+                return true;
+            }
             change(Action.RECOVER);
             cooldown=kind.recovery;
             return true;
         }
-        if (action==Action.RECOVER && time<(kind.ranged()?.28:.13)) return false;
+        if (action==Action.BETWEEN_SLASHES) {
+            if (time < DOUBLE_SLASH_GAP) return false;
+            change(Action.RECOVER);
+            cooldown=kind.recovery;
+            return true;
+        }
+        if (action==Action.RECOVER && time<(rangedAttack?.28:MELEE_RECOVERY)) return false;
         sensor-=dt;
         if (sensor<=0) {
-            sensor=kind.ranged()?.14:.08;
+            sensor=kind.hasRangedAttack()?.14:.08;
             sees=grid.sight(feet,player);
             if (sees) lastKnown=player;
             if(sees || waypoint==null || feet.distance(waypoint)<12 || !grid.sight(feet,waypoint))
                 waypoint=grid.waypoint(feet,lastKnown);
         }
         Point2D aim=lastKnown.subtract(feet);
-        boolean inRange=sees && aim.magnitude()<=kind.reach;
+        boolean inRange=sees && aim.magnitude()<=kind.attackRange();
         if (inRange && cooldown<=0) {
             if (aim.magnitude()>.001) facing=aim.normalize();
+            rangedAttack=kind.hasRangedAttack() && aim.magnitude()>kind.meleeAttackRange();
+            doubleSlash=kind==EnemyKind.GUARD && attackRolls.nextBoolean();
             change(Action.WINDUP);
             return false;
         }
         Point2D direction=sees && !kind.ranged()?aim:waypoint.subtract(feet);
         if (inRange) {
             direction=Point2D.ZERO;
-            if (kind.ranged() && aim.magnitude()<kind.reach*.55) direction=aim.multiply(-1);
+            if (kind.hasRangedAttack() && aim.magnitude()>kind.meleeAttackRange()
+                    && aim.magnitude()<kind.attackRange()*.55) direction=aim.multiply(-1);
         } else if (sees && aim.magnitude()<24) direction=aim;
         Point2D velocity=direction.normalize().add(separation.multiply(.7));
         Point2D step=velocity.normalize().multiply(Math.min(kind.speed*dt, Math.max(direction.magnitude(),separation.magnitude()*8)));
@@ -104,9 +135,10 @@ final class GrassEnemy {
     }
     boolean meleeConnects(ArenaGrid grid, Point2D player) {
         Point2D delta=player.subtract(feet);
-        return delta.magnitude()<=kind.reach+5 && (delta.magnitude()<6 || facing.dotProduct(delta.normalize())>.35)
+        return delta.magnitude()<=kind.meleeAttackRange() && (delta.magnitude()<6 || facing.dotProduct(delta.normalize())>.35)
                 && grid.sight(feet,player);
     }
+    boolean rangedAttack() { return rangedAttack; }
     int row() {
         if (Math.abs(facing.getX())>Math.abs(facing.getY())) return facing.getX()<0 ? 2:3;
         return facing.getY()<0 ? 1:0;

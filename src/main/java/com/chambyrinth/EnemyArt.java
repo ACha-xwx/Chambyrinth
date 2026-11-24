@@ -17,13 +17,19 @@ final class EnemyArt {
             case WALK -> { action="Walk"; column=(int)(mob.time*11)%6; }
             case WINDUP -> {
                 action="Attack";
-                int strike=mob.kind.ranged()?4:3;
-                column=Math.min(strike-1,(int)(mob.time/mob.kind.windup*strike));
+                int strike=mob.rangedAttack()?4:3;
+                column=Math.min(strike-1,(int)(mob.time/mob.kind.attackWindup(mob.rangedAttack())*strike));
+            }
+            case BETWEEN_SLASHES -> {
+                action="Attack";
+                // Follow through on the first cut, then raise the blade for the second.
+                int beat=Math.min(3,(int)(4*mob.time/GrassEnemy.DOUBLE_SLASH_GAP));
+                column=switch (beat) { case 0 -> 3; case 1 -> 4; case 2 -> 1; default -> 2; };
             }
             case RECOVER -> {
                 action="Attack";
-                int strike=mob.kind.ranged()?4:3, last=mob.kind.ranged()?6:7;
-                double recovery=mob.kind.ranged()?.28:.13;
+                int strike=mob.rangedAttack()?4:3, last=mob.rangedAttack()?6:7;
+                double recovery=mob.rangedAttack()?.28:.13;
                 column=Math.min(last,strike+(int)(mob.time/recovery*(last-strike+1)));
             }
             default -> { action="Idle"; column=(int)(mob.time*5)%4; }

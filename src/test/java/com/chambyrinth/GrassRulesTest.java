@@ -24,6 +24,57 @@ class GrassRulesTest {
         assertEquals(2,GrassBattle.coins(false,.05)); assertEquals(12,GrassBattle.energy(.07));
         assertEquals(2,GrassBattle.coins(true,.99)); assertEquals(0,GrassBattle.energy(.08));
     }
+    @Test void poisonTrapDealsOneDamageEachSecondForThreeSeconds() {
+        var player=new PlayerVitals();
+        assertTrue(player.applyPoison());
+        player.update(1,false);
+        assertEquals(5,player.shield);
+        assertEquals(2,player.poison,1e-9);
+        player.update(1,false);
+        assertEquals(4,player.shield);
+        assertEquals(1,player.poison,1e-9);
+        player.update(1,false);
+        assertEquals(3,player.shield);
+        assertEquals(-1,player.poison);
+    }
+    @Test void poisonDoesNotStackOrExtendWhenTheTrapIsTouchedAgain() {
+        var player=new PlayerVitals();
+        assertTrue(player.applyPoison());
+        player.update(.5,false);
+        assertFalse(player.applyPoison());
+        assertEquals(2.5,player.poison,1e-9);
+        player.update(.5,false);
+        assertEquals(5,player.shield);
+    }
+    @Test void poisonSettlesAllDueTicksAcrossDifferentFrameLengths() {
+        for (int frames : List.of(1, 60, 180)) {
+            var player=new PlayerVitals();
+            player.shield=1;
+            player.applyPoison();
+            for(int i=0;i<frames;i++) player.update(3.0/frames,false);
+            assertEquals(0,player.shield);
+            assertEquals(4,player.health);
+            assertTrue(player.applyPoison());
+        }
+    }
+    @Test void clearingPoisonCancelsATickDeferredByARecentHit() {
+        var player=new PlayerVitals();
+        player.applyPoison();
+        player.update(.9,false);
+        assertTrue(player.hit(1));
+        player.update(.2,false);
+        assertEquals(5,player.shield);
+        player.clearPoison();
+        player.update(3,false);
+        assertEquals(5,player.shield);
+    }
+    @Test void onlyTheVioletBudLeavesAPoisonTrap() {
+        assertTrue(EnemyKind.VIOLET_BUD.leavesPoisonTrap());
+        assertFalse(EnemyKind.RED_BUD.leavesPoisonTrap());
+        assertFalse(EnemyKind.BLUE_BUD.leavesPoisonTrap());
+        for(var kind:List.of(EnemyKind.SCOUT,EnemyKind.AXEMAN,EnemyKind.GUARD))
+            assertFalse(kind.leavesPoisonTrap());
+    }
     @Test void movingRechargesAtHalfRateAndStoppingKeepsPartialProgress() {
         var player = new PlayerVitals();
         player.hit(6);
@@ -163,7 +214,7 @@ class GrassRulesTest {
         var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
                 32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
         var arena=new ArenaGrid(room,List.of());
-        for(var kind:List.of(EnemyKind.SCOUT,EnemyKind.AXEMAN,EnemyKind.GUARD)) {
+        for(var kind:List.of(EnemyKind.SCOUT,EnemyKind.GUARD)) {
             var mob=new GrassEnemy(kind,false,new Point2D(-135,0));
             mob.wake(Point2D.ZERO,.12);
             int first=0, strikes=0;
@@ -175,6 +226,173 @@ class GrassRulesTest {
             assertTrue(first>0 && first<=86,kind+" first hit frame "+first);
             assertTrue(strikes>=3,kind+" actual strikes "+strikes);
         }
+    }
+
+    @Test void guardRollsOncePerAttackAndChecksEachSwingAtItsOriginalRange() {
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+        var guard=new GrassEnemy(EnemyKind.GUARD,false,Point2D.ZERO,new Random(43));
+        var expectedRolls=new Random(43);
+        var target=new Point2D(37,0);
+        guard.wake(target,0);
+        boolean sawSingle=false, sawDouble=false;
+        for (int attack=0;attack<100;attack++) {
+            boolean doubleSlash=expectedRolls.nextBoolean();
+            guard.update(guard.cooldown+.001,grid,target,Point2D.ZERO,List.of());
+            assertEquals(GrassEnemy.Action.WINDUP,guard.action);
+            assertFalse(guard.update(.24,grid,target,Point2D.ZERO,List.of()));
+            assertTrue(guard.update(.011,grid,target,Point2D.ZERO,List.of()));
+            assertTrue(guard.meleeConnects(grid,target));
+            if (doubleSlash) {
+                sawDouble=true;
+                assertEquals(GrassEnemy.Action.BETWEEN_SLASHES,guard.action);
+                var outside=new Point2D(43,0);
+                assertFalse(guard.update(.17,grid,outside,Point2D.ZERO,List.of()));
+                assertTrue(guard.update(.011,grid,outside,Point2D.ZERO,List.of()));
+                assertFalse(guard.meleeConnects(grid,outside));
+                assertTrue(guard.meleeConnects(grid,new Point2D(42,0)));
+            } else {
+                sawSingle=true;
+            }
+            assertEquals(GrassEnemy.Action.RECOVER,guard.action);
+            assertEquals(.44,guard.cooldown);
+            assertFalse(guard.update(.18,grid,target,Point2D.ZERO,List.of()));
+        }
+        assertTrue(sawSingle && sawDouble);
+    }
+
+    @Test void plantsUseTrackingShotsAtRangeAndMeleeAtOrcRange() {
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+        for(var kind:List.of(EnemyKind.RED_BUD,EnemyKind.BLUE_BUD,EnemyKind.VIOLET_BUD)) {
+            var ranged=new GrassEnemy(kind,false,Point2D.ZERO);
+            ranged.wake(new Point2D(100,0),0);
+            boolean shot=false;
+            for(int tick=0;tick<180 && !shot;tick++) shot=ranged.update(1./60,grid,new Point2D(100,0),Point2D.ZERO,List.of());
+            assertTrue(shot,kind+" should fire at a distant player");
+            assertTrue(ranged.rangedAttack());
+
+            var close=new GrassEnemy(kind,false,Point2D.ZERO);
+            close.wake(new Point2D(45,0),0);
+            boolean strike=false;
+            for(int tick=0;tick<180 && !strike;tick++) strike=close.update(1./60,grid,new Point2D(45,0),Point2D.ZERO,List.of());
+            assertTrue(strike,kind+" should strike a nearby player");
+            assertFalse(close.rangedAttack());
+            assertTrue(close.meleeConnects(grid,new Point2D(45,0)));
+        }
+    }
+
+    @Test void axemanKeepsItsMeleeAndThrowsARedBudRangeAxeOutsideMelee() {
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+        assertEquals(EnemyKind.RED_BUD.attackRange(),EnemyKind.AXEMAN.attackRange());
+        assertEquals(EnemyKind.RED_BUD.damage(false),EnemyKind.AXEMAN.damage(false));
+        assertEquals(EnemyKind.RED_BUD.damage(true),EnemyKind.AXEMAN.damage(true));
+
+        var distant=new GrassEnemy(EnemyKind.AXEMAN,false,Point2D.ZERO);
+        Point2D far=new Point2D(100,0);
+        distant.wake(far,0);
+        for(int tick=0;tick<60 && distant.action!=GrassEnemy.Action.WINDUP;tick++)
+            distant.update(1./60,grid,far,Point2D.ZERO,List.of());
+        assertEquals(GrassEnemy.Action.WINDUP,distant.action);
+        assertTrue(distant.rangedAttack());
+        assertEquals(.55,EnemyKind.AXEMAN.attackWindup(true),1e-9);
+        for(int tick=0;tick<32;tick++) assertFalse(distant.update(1./60,grid,far,Point2D.ZERO,List.of()));
+        assertTrue(distant.update(1./60,grid,far,Point2D.ZERO,List.of()));
+
+        var close=new GrassEnemy(EnemyKind.AXEMAN,false,Point2D.ZERO);
+        Point2D near=new Point2D(45,0);
+        close.wake(near,0);
+        for(int tick=0;tick<30 && close.action!=GrassEnemy.Action.WINDUP;tick++)
+            close.update(1./60,grid,near,Point2D.ZERO,List.of());
+        assertEquals(GrassEnemy.Action.WINDUP,close.action);
+        assertFalse(close.rangedAttack());
+        assertTrue(close.meleeConnects(grid,near));
+        assertEquals(EnemyKind.AXEMAN.windup,EnemyKind.AXEMAN.attackWindup(false),1e-9);
+    }
+
+    @Test void thrownAxeFliesToItsRangeThenReturnsToItsOwner() {
+        var axe=new AxeFlight(Point2D.ZERO,new Point2D(1,0),EnemyKind.RED_BUD.reach,1);
+        assertEquals(76,axe.step(.2,Point2D.ZERO).getX(),1e-9);
+        assertFalse(axe.returning);
+        assertEquals(82,axe.step(.3,Point2D.ZERO).getX(),1e-9);
+        assertTrue(axe.returning);
+        axe.position=new Point2D(158,0);
+        var returned=axe.step(.2,Point2D.ZERO);
+        assertEquals(-76,returned.getX(),1e-9);
+        axe.position=Point2D.ZERO;
+        assertTrue(axe.caughtBy(Point2D.ZERO));
+        assertEquals(EnemyKind.RED_BUD.damage(false),axe.damage);
+    }
+
+    @Test void eachPlantMeleeDealsDamageAfterItsSpecifiedWindup() {
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+        for(var kind:List.of(EnemyKind.RED_BUD,EnemyKind.BLUE_BUD,EnemyKind.VIOLET_BUD)) {
+            var plant=new GrassEnemy(kind,false,Point2D.ZERO,new Random(284_465));
+            Point2D close=new Point2D(45,0);
+            plant.wake(close,0);
+            for(int tick=0;tick<120 && plant.action!=GrassEnemy.Action.WINDUP;tick++)
+                plant.update(1./60,grid,close,Point2D.ZERO,List.of());
+            assertEquals(GrassEnemy.Action.WINDUP,plant.action);
+            assertFalse(plant.rangedAttack());
+            assertEquals(0,plant.time,1e-9);
+            double windup=kind.attackWindup(plant.rangedAttack());
+            assertEquals(kind==EnemyKind.RED_BUD?.35:.30,windup,1e-9);
+
+            boolean struck=false;
+            int frames=(int)Math.round(windup*60);
+            for(int tick=0;tick<frames-1;tick++) struck|=plant.update(1./60,grid,close,Point2D.ZERO,List.of());
+            assertFalse(struck,kind+" must finish the full melee windup");
+            assertTrue(plant.update(1./60,grid,close,Point2D.ZERO,List.of()),kind+" should strike at the specified windup");
+        }
+    }
+
+    @Test void plantRangedWindupConvertsToMeleeIfPlayerClosesBeforeRelease() {
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+        var plant=new GrassEnemy(EnemyKind.RED_BUD,false,Point2D.ZERO);
+        Point2D distant=new Point2D(100,0);
+        plant.wake(distant,0);
+        boolean beganWindup=false;
+        for(int tick=0;tick<180 && !beganWindup;tick++) {
+            plant.update(1./60,grid,distant,Point2D.ZERO,List.of());
+            beganWindup=plant.action==GrassEnemy.Action.WINDUP;
+        }
+        assertTrue(beganWindup);
+        assertTrue(plant.rangedAttack());
+
+        for(int tick=0;tick<18;tick++) plant.update(1./60,grid,distant,Point2D.ZERO,List.of());
+        assertTrue(plant.time>=.29);
+        Point2D close=new Point2D(45,0);
+        boolean struck=plant.update(1./60,grid,close,Point2D.ZERO,List.of());
+        assertFalse(struck);
+        assertFalse(plant.rangedAttack());
+        assertEquals(0,plant.time,1e-9,"closing into melee restarts the windup");
+
+        for(int tick=0;tick<20;tick++) struck|=plant.update(1./60,grid,close,Point2D.ZERO,List.of());
+        assertFalse(struck);
+        struck=plant.update(1./60,grid,close,Point2D.ZERO,List.of());
+        assertTrue(struck);
+        assertTrue(plant.meleeConnects(grid,close));
+    }
+
+    @Test void plantMeleeUsesTheSameReachAndFacingRuleAsTheLongestOrcMelee() {
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+        var plant=new GrassEnemy(EnemyKind.RED_BUD,false,Point2D.ZERO);
+        var axeman=new GrassEnemy(EnemyKind.AXEMAN,false,Point2D.ZERO);
+        plant.facing=axeman.facing=new Point2D(1,0);
+        assertEquals(axeman.meleeConnects(grid,new Point2D(45,0)),plant.meleeConnects(grid,new Point2D(45,0)));
+        assertEquals(axeman.meleeConnects(grid,new Point2D(46,0)),plant.meleeConnects(grid,new Point2D(46,0)));
+        assertEquals(axeman.meleeConnects(grid,new Point2D(46.1,0)),plant.meleeConnects(grid,new Point2D(46.1,0)));
+        assertEquals(axeman.meleeConnects(grid,new Point2D(20,30)),plant.meleeConnects(grid,new Point2D(20,30)));
     }
     @Test void enemiesAvoidEachOtherAndCanStrikeAnOverlappingPlayer() {
         var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,

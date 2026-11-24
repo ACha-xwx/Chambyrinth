@@ -19,6 +19,19 @@ enum EnemyKind {
         this.turnRate = Math.toRadians(turnRate);
     }
     boolean ranged() { return turnRate > 0; }
+    boolean hasRangedAttack() { return ranged() || this == AXEMAN; }
+    double attackRange() { return this == AXEMAN ? RED_BUD.reach : reach; }
+    double meleeAttackRange() { return (ranged() ? AXEMAN.reach : reach) + 5; }
+    double attackWindup(boolean rangedAttack) {
+        if (rangedAttack) return this == AXEMAN ? RED_BUD.windup : windup;
+        return switch (this) {
+            case RED_BUD -> .35;
+            case BLUE_BUD, VIOLET_BUD -> .30;
+            default -> windup;
+        };
+    }
+    boolean leavesPoisonTrap() { return this == VIOLET_BUD; }
+    boolean freezesRangedAttack() { return this == BLUE_BUD; }
     int volley() {
         return switch (this) { case RED_BUD -> 2; case BLUE_BUD -> 3; case VIOLET_BUD -> 4;
             default -> 0; };

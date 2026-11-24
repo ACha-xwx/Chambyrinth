@@ -3,6 +3,8 @@ package com.chambyrinth;
 final class PlayerVitals {
     int health = 6, shield = 6, maxHealth=6,maxShield=6,coins;
     double poison=-1,regenDelay=5;
+    static final int POISON_SECONDS = 3;
+    private int poisonTicksLeft;
     private double invulnerable, rechargeDelayLeft = 5, rechargeProgress;
 
     boolean hit(int amount) {
@@ -16,12 +18,41 @@ final class PlayerVitals {
         return true;
     }
 
+    boolean applyPoison() {
+        if(poisonTicksLeft>0) return false;
+        poison = POISON_SECONDS;
+        poisonTicksLeft=POISON_SECONDS;
+        return true;
+    }
+
+    void clearPoison() {
+        poison=-1;
+        poisonTicksLeft=0;
+    }
+
     void update(double dt, boolean moving) {
-        invulnerable = Math.max(0, invulnerable - dt);
-        if(poison>=0) {
-            poison=Math.max(0,poison-dt);
-            if(poison==0 && invulnerable<=0) {poison=-1;hit(1);return;}
+        update(dt, moving, false);
+    }
+
+    void update(double dt, boolean moving, boolean damageImmune) {
+        while (poisonTicksLeft > 0) {
+            // The three ticks are due at 2, 1 and 0 seconds remaining.
+            double untilDue = Math.max(0, poison - (poisonTicksLeft - 1));
+            double untilHit = Math.max(untilDue, invulnerable);
+            double step = Math.min(dt, untilHit);
+            advanceTimers(step, moving);
+            poison = Math.max(0, poison - step);
+            dt -= step;
+            if (untilHit - step > 1e-9) return;
+            invulnerable = 0;
+            if (!damageImmune) hit(1);
+            if (--poisonTicksLeft == 0 || health == 0) clearPoison();
         }
+        advanceTimers(dt, moving);
+    }
+
+    private void advanceTimers(double dt, boolean moving) {
+        invulnerable = Math.max(0, invulnerable - dt);
         double waiting = Math.min(dt, rechargeDelayLeft);
         rechargeDelayLeft -= waiting;
         if (health <= 0 || shield >= maxShield) { rechargeProgress = 0; return; }
