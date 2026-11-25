@@ -257,10 +257,17 @@ enum MeadowStudyLayout {
                 if (room.kind()!=RoomKind.COMBAT) continue;
                 long roomSeed = map.seed() ^ (id+1L)*0x9E3779B97F4A7C15L;
                 var random = new Random(roomSeed);
-                var previous = selected.get(parent.id());
-                boolean needsOpen = parent.id()==map.entranceId()
-                        || previous!=null && forRoom(previous)!=THRESHING_YARD;
-                var candidate = choose(room,side.opposite(),floor,needsOpen,appearances,random);
+                var entry = side.opposite();
+                Candidate candidate;
+                if (floor==1 && room.doors().containsValue(map.exitId())) {
+                    // The exit has one neighbour. Every route out of 1-1 visits this yard.
+                    candidate = new Candidate(THRESHING_YARD,new RoomTemplate.MeadowPlacement(entry,false,false,24,false));
+                } else {
+                    var previous = selected.get(parent.id());
+                    boolean followsTerrain = previous!=null && forRoom(previous)!=THRESHING_YARD;
+                    if (followsTerrain || random.nextInt(100)<25) continue;
+                    candidate = choose(room,entry,floor,appearances,random);
+                }
                 if (candidate==null) continue;
                 selected.put(id,candidate.layout().build(room,candidate.placement(),
                         new Random(Long.rotateLeft(roomSeed,23)).nextBoolean()));
@@ -271,14 +278,13 @@ enum MeadowStudyLayout {
         return new GameMap(map.seed(),rooms,map.entranceId(),map.exitId(),map.adjacency());
     }
 
-    private static Candidate choose(RoomNode room, DoorSide entry, int floor, boolean needsOpen,
+    private static Candidate choose(RoomNode room, DoorSide entry, int floor,
                                     Map<MeadowStudyLayout,Integer> appearances, Random random) {
-        // Give the generated grassland a weight alongside the matching authored rooms.
         Candidate chosen = null;
-        int total = needsOpen ? 4 : 0;
+        int total = 0;
         int fewest = Integer.MAX_VALUE;
         for (var layout : values()) {
-            if (floor<layout.firstFloor() || needsOpen != (layout==THRESHING_YARD)) continue;
+            if (layout==THRESHING_YARD || floor<layout.firstFloor()) continue;
             boolean quarterTurn = layout.hasBoat() && entry.dy()==0;
             var variants = new ArrayList<RoomTemplate.MeadowPlacement>();
             for (boolean mirrored : layout==DEPOT ? List.of(false,true) : List.of(false)) {
@@ -288,12 +294,10 @@ enum MeadowStudyLayout {
             }
             if (variants.isEmpty()) continue;
             int times = appearances.getOrDefault(layout,0);
-            if (!needsOpen) {
-                if (times>fewest) continue;
-                if (times<fewest) { fewest=times; total=0; }
-            }
+            if (times>fewest) continue;
+            if (times<fewest) { fewest=times; total=0; }
             // Ferries only fit straight two-door rooms. Favour them when such a room is available.
-            int weight = needsOpen ? (times==0 ? 7 : 2) : (layout.hasBoat() ? 2 : 1);
+            int weight = layout.hasBoat() ? 2 : 1;
             total += weight;
             if (random.nextInt(total)<weight) chosen = new Candidate(layout,variants.get(random.nextInt(variants.size())));
         }

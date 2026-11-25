@@ -27,6 +27,7 @@ class MeadowRoomSelectionTest {
         var seen = EnumSet.noneOf(MeadowStudyLayout.class);
         var formations = new HashSet<List<?>>();
         boolean sawBoatAndSpikes=false, sawOriginalLargeRoom=false;
+        var openingLayouts = new HashSet<String>();
         for (int seed=0; seed<1024; seed++) {
             var original = generator.generate(seed);
             var selected = MeadowStudyLayout.populate(original,floor);
@@ -67,13 +68,20 @@ class MeadowRoomSelectionTest {
                             .anyMatch(prop -> prop.kind()==MeadowStudyLayout.Kind.SPIKE));
             var first = selected.room(selected.adjacency().get(selected.entranceId()).getFirst());
             var opening = MeadowStudyLayout.forRoom(first);
-            assertTrue(opening==null || opening==MeadowStudyLayout.THRESHING_YARD);
+            openingLayouts.add(opening==null ? "grass" : opening.id);
+            var yards = selected.rooms().stream().filter(r -> MeadowStudyLayout.forRoom(r)==MeadowStudyLayout.THRESHING_YARD).toList();
+            assertEquals(floor==1 ? 1 : 0,yards.size());
+            assertEquals(floor==1 ? 1L : 0L,selected.rooms().stream().flatMap(r -> r.template().interactions().stream())
+                    .filter(fixture -> fixture.id().equals("harvest-mark")).count());
+            if (floor==1) assertTrue(yards.getFirst().doors().containsValue(selected.exitId()));
         }
         assertTrue(sawOriginalLargeRoom);
         assertEquals(floor>=3,sawBoatAndSpikes);
-        assertTrue(seen.containsAll(Set.of(MeadowStudyLayout.THRESHING_YARD,MeadowStudyLayout.DEPOT)));
+        assertTrue(openingLayouts.contains("grass") && openingLayouts.size()>=3);
+        assertTrue(seen.contains(MeadowStudyLayout.DEPOT));
+        assertEquals(floor==1,seen.contains(MeadowStudyLayout.THRESHING_YARD));
         assertEquals(floor>=2,seen.contains(MeadowStudyLayout.RUINS));
-        if (floor>=3) assertEquals(EnumSet.allOf(MeadowStudyLayout.class),seen);
+        if (floor>=3) assertEquals(EnumSet.complementOf(EnumSet.of(MeadowStudyLayout.THRESHING_YARD)),seen);
     }
 
     private static void verifyFormation(RoomNode room,MeadowStudyLayout layout,int floor) {
@@ -109,7 +117,7 @@ class MeadowRoomSelectionTest {
         assertTrue(sites.stream().allMatch(grid::walkable));
         int count = GrassBattle.STAGES.get(floor-1).groupSize(random);
         if (layout.hasBoat()) {
-            var kinds = GrassRoster.wave(floor,count,false,random);
+            var kinds = GrassRoster.wave(floor,count,random);
             List<Point2D> opening = grid.ferryOpening(random,kinds);
             assertEquals(count,opening.size(),layout.id+" "+placement);
             int entryBank = grid.crosswise ? -placement.entry().dx() : placement.entry().dy();

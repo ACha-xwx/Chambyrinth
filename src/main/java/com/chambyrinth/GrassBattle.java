@@ -173,10 +173,10 @@ final class GrassBattle {
     }
     private void spawnWave(Room r,Point2D player) {
         int bonusElite = !r.eliteRoom && r.spawn.nextDouble()<.03 ? r.spawn.nextInt(r.sites.size()) : -1;
-        boolean tutorial=r.wave==1 && r.grid.room.doors().containsValue(0);
         var layout = r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
         boolean preview = layout!=null && r.grid.room.template().meadow()==null;
-        List<EnemyKind> kinds=GrassRoster.wave(r.stage,r.sites.size(),tutorial || preview,r.spawn);
+        List<EnemyKind> kinds=preview ? GrassRoster.studyOpening(r.sites.size(),r.spawn)
+                : GrassRoster.wave(r.stage,r.sites.size(),r.spawn);
         if (layout!=null) r.sites = layout.opening(r.grid,kinds,r.sites,r.spawn,preview);
         for (int i=0;i<r.sites.size();i++) {
             EnemyKind kind=kinds.get(i);
