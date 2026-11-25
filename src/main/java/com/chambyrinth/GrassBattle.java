@@ -359,7 +359,8 @@ final class GrassBattle {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;
         active=r;
-        if(r.stage>=2 && r.spikeGroups.isEmpty() && (r.grid.room.id()==1 || r.grid.room.id()%3==0)) {
+        if(r.stage>=2 && r.spikeGroups.isEmpty() && !MeadowStudyLayout.isLargeGrassland(r.grid.room)
+                && (r.grid.room.id()==1 || r.grid.room.id()%3==0)) {
             var type=FloorHazard.Type.values()[r.grid.room.id()==1?Math.min(r.stage-2,2):r.spawn.nextInt(Math.min(r.stage-1,3))];
             var center=new Point2D(r.grid.room.centerX()*16,r.grid.room.centerY()*16);
             Point2D site=r.grid.cells.stream().map(r.grid::point)

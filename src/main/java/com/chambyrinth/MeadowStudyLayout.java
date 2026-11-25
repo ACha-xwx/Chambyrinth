@@ -225,11 +225,8 @@ enum MeadowStudyLayout {
         };
     }
 
-    boolean usesTrapOrBoatSlot() {
-        return switch (this) {
-            case CHANNEL_MEADOW, SHUTTLE_YARD, SPIKE_GATE, SPIKE_COURT, SPIKE_PASSAGE, TWIN_GATES, BLAST_GAP -> true;
-            default -> false;
-        };
+    static boolean isLargeGrassland(RoomNode room) {
+        return room.kind()==RoomKind.COMBAT && room.template().widthTiles()>=30 && forRoom(room)==null;
     }
 
     private record Candidate(MeadowStudyLayout layout, RoomTemplate.MeadowPlacement placement) { }
@@ -250,7 +247,6 @@ enum MeadowStudyLayout {
         var order = new ArrayDeque<Integer>();
         order.add(map.entranceId());
         visited.add(map.entranceId());
-        boolean usedTrapOrBoat = false;
         while (!order.isEmpty()) {
             var parent = map.room(order.remove());
             for (var side : DoorSide.values()) {
@@ -264,12 +260,11 @@ enum MeadowStudyLayout {
                 var previous = selected.get(parent.id());
                 boolean needsOpen = parent.id()==map.entranceId()
                         || previous!=null && forRoom(previous)!=THRESHING_YARD;
-                var candidate = choose(room,side.opposite(),floor,needsOpen,usedTrapOrBoat,appearances,random);
+                var candidate = choose(room,side.opposite(),floor,needsOpen,appearances,random);
                 if (candidate==null) continue;
                 selected.put(id,candidate.layout().build(room,candidate.placement(),
                         new Random(Long.rotateLeft(roomSeed,23)).nextBoolean()));
                 appearances.merge(candidate.layout(),1,Integer::sum);
-                usedTrapOrBoat |= candidate.layout().usesTrapOrBoatSlot();
             }
         }
         var rooms = map.rooms().stream().map(room -> selected.getOrDefault(room.id(),room)).toList();
@@ -277,14 +272,13 @@ enum MeadowStudyLayout {
     }
 
     private static Candidate choose(RoomNode room, DoorSide entry, int floor, boolean needsOpen,
-                                    boolean usedTrapOrBoat, Map<MeadowStudyLayout,Integer> appearances, Random random) {
+                                    Map<MeadowStudyLayout,Integer> appearances, Random random) {
         // Give the generated grassland a weight alongside the matching authored rooms.
         Candidate chosen = null;
         int total = needsOpen ? 4 : 0;
         int fewest = Integer.MAX_VALUE;
         for (var layout : values()) {
-            if (floor<layout.firstFloor() || needsOpen != (layout==THRESHING_YARD)
-                    || usedTrapOrBoat && layout.usesTrapOrBoatSlot()) continue;
+            if (floor<layout.firstFloor() || needsOpen != (layout==THRESHING_YARD)) continue;
             boolean quarterTurn = layout.hasBoat() && entry.dy()==0;
             var variants = new ArrayList<RoomTemplate.MeadowPlacement>();
             for (boolean mirrored : layout==DEPOT ? List.of(false,true) : List.of(false)) {
@@ -298,7 +292,8 @@ enum MeadowStudyLayout {
                 if (times>fewest) continue;
                 if (times<fewest) { fewest=times; total=0; }
             }
-            int weight = needsOpen ? (times==0 ? 7 : 2) : (layout.usesTrapOrBoatSlot() ? 2 : 5);
+            // Ferries only fit straight two-door rooms. Favour them when such a room is available.
+            int weight = needsOpen ? (times==0 ? 7 : 2) : (layout.hasBoat() ? 2 : 1);
             total += weight;
             if (random.nextInt(total)<weight) chosen = new Candidate(layout,variants.get(random.nextInt(variants.size())));
         }
