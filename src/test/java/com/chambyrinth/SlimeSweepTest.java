@@ -48,9 +48,44 @@ class SlimeSweepTest {
     private static final class Hits implements SlimeEncounter.Events {
         final ReflectShield shield=new ReflectShield();
         int damage;
+        Point2D parriedAt;
         public void hurt(int hp) { damage+=hp; }
         public void energy() {}
+        public void reflected(Point2D at, ReflectShield.ContactResult result) { parriedAt=at; }
         public ReflectShield reflector() { return shield; }
+    }
+
+    @Test void sweepCanBeParriedAtTheShieldArcBeforeReachingThePlayer() {
+        for (boolean raisedLate : new boolean[]{false,true}) {
+            var boss=new SlimeEncounter(1831);
+            var hits=new Hits();
+            for (int defeated=0;defeated<2;defeated++) {
+                boss.damage(SlimeEncounterTest.live(boss),999);
+                for (int frame=0;frame<90;frame++) boss.update(1./60,Point2D.ZERO,hits);
+            }
+            for (int frame=0;frame<400 && boss.move!=SlimeEncounter.Move.SWEEP;frame++)
+                boss.update(1./60,Point2D.ZERO,hits);
+            assertEquals(SlimeEncounter.Move.SWEEP,boss.move);
+            Point2D feet=boss.sweepAxis.multiply(158);
+            Point2D chest=feet.add(0,-10);
+            double arcPosition=chest.dotProduct(boss.sweepAxis)-ReflectShield.RADIUS;
+            double arcTime=boss.warning+arcPosition / SlimeEncounter.sweepPosition(SlimeEncounter.SWEEP_DURATION)
+                    * SlimeEncounter.SWEEP_DURATION;
+            double raiseTime=arcTime+(raisedLate ? .02 : -.02);
+            double dt=1./120;
+            while (boss.time<raiseTime) boss.update(dt,feet,hits);
+            assertTrue(hits.shield.start(boss.sweepAxis.multiply(-1),false));
+            while (boss.move==SlimeEncounter.Move.SWEEP) {
+                boss.update(dt,feet,hits);
+                hits.shield.advance(dt);
+            }
+            assertEquals(raisedLate ? 2 : 0,hits.damage);
+            if (raisedLate) assertNull(hits.parriedAt);
+            else {
+                assertNotNull(hits.parriedAt);
+                assertEquals(ReflectShield.RADIUS,chest.distance(hits.parriedAt),1e-8);
+            }
+        }
     }
 
     @Test void onlyTheAdvancingBeamCanHurtAfterTheEntireWindup() {

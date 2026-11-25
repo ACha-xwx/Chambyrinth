@@ -71,16 +71,24 @@ class IceFreezeStateTest {
         assertTrue(ice.freeze());
     }
 
-    @Test void aVolleyCanRechargeOnlyOncePerShieldActivation() {
-        var shield = new ReflectShield();
-        assertFalse(shield.firstCatch());
+    @Test void energyShieldSpendsTheSharedPoolAndLowersWhenTheLastBlockDrainsIt() {
+        var weapons = new WeaponState();
+        assertTrue(weapons.spendEnergy(weapons.capacity() - 10));
+        var shield = new ReflectShield(weapons);
         assertTrue(shield.start(new Point2D(1,0),false));
-        assertTrue(shield.firstCatch());
-        assertFalse(shield.firstCatch());
-        shield.advance(ReflectShield.COOLDOWN);
-        assertFalse(shield.firstCatch());
+        shield.advance(.25);
+        assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(0,true).type());
+        assertEquals(5,weapons.energy());
+        assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(0,true).type());
+        assertEquals(0,weapons.energy());
+        assertFalse(shield.raised());
+        assertFalse(shield.start(new Point2D(-1,0),false));
+        weapons.restore(1);
+        assertFalse(shield.raised());
         assertTrue(shield.start(new Point2D(-1,0),false));
-        assertTrue(shield.firstCatch());
+        shield.advance(.25);
+        assertEquals(ReflectShield.Interception.MISS,shield.intercept(0,true).type());
+        assertEquals(1,weapons.energy());
     }
 
     @Test void poisonAndEnemyHitsRespectOrdinaryInvulnerabilityDuringFreeze() {

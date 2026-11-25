@@ -156,7 +156,7 @@ final class CampaignLiveCombat {
         steer(feet,actors,target,missiles);
         // Press the normal secondary action when an incoming volley is about to arrive.
         var shield=(ReflectShield)field(game,"reflect");
-        if(shield.cooldown<=0) {
+        if(guns.energy()>0 && !shield.raised() && !shield.overheated()) {
             var chest=feet.add(0,-10);
             var incoming=missiles.stream().filter(m->{
                 Point2D delta=chest.subtract(m.at);
@@ -167,7 +167,6 @@ final class CampaignLiveCombat {
                 var p=incoming.get().at;
                 mouse(MouseEvent.MOUSE_MOVED,p.getX(),p.getY());
                 getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
-                getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
             }
         }
     }
@@ -176,7 +175,10 @@ final class CampaignLiveCombat {
         String id="stage="+stage+" room="+grid.room.id()+" "+grid.room.kind();
         try{
             while((slime==null?grass.locked():!(boolean)field(game,"bossDefeated"))&&vitals.health>0&&tickNo<18000){
-                if(tickNo%5==0)decide();
+                if(tickNo%5==0) {
+                    getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
+                    decide();
+                }
                 tick(1);tickNo++;
                 minimumShield=Math.min(minimumShield,vitals.shield);
             }
@@ -187,6 +189,10 @@ final class CampaignLiveCombat {
                 throw new AssertionError("LIVE STOP "+status+" feet="+feet()+" targets="+targets());
             }
             System.out.println("LIVE CLEAR "+status);
-        } finally {keys(0,0);if(firing)release(0,0);}
+        } finally {
+            getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
+            keys(0,0);
+            if(firing)release(0,0);
+        }
     }
 }

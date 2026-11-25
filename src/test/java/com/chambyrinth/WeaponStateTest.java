@@ -93,7 +93,7 @@ class WeaponStateTest {
             assertEquals(PISTOL,pistol.fire(true));
             pistol.advance(PISTOL.interval);
             assertEquals(PISTOL,pistol.fire(false));
-            assertEquals(i==2 ? 240 : 239-i,pistol.energy());
+            assertEquals(i==2 ? 239 : 239-i,pistol.energy());
             pistol.advance(PISTOL.interval);
         }
 
@@ -105,7 +105,7 @@ class WeaponStateTest {
             assertEquals(SHOTGUN,shotgun.fire(false));
             shotgun.advance(SHOTGUN.interval);
         }
-        assertEquals(239,shotgun.energy());
+        assertEquals(236,shotgun.energy());
     }
 
     @Test void weaponRestrictedPartsStayDormantAndCannotBeInstalledOnTheWrongGun() {

@@ -116,7 +116,7 @@ final class SlimeEncounter {
     interface Events {
         void hurt(int damage);
         void energy();
-        default void reflected(Point2D at) {}
+        default void reflected(Point2D at, ReflectShield.ContactResult result) {}
         default void slamLanded(Point2D at) {}
         default void freezePlayer(double duration) {}
         default void specialFx(SlimeSpecials.Skill skill,Point2D at) {}
@@ -312,7 +312,7 @@ final class SlimeEncounter {
             if(recovery<=0 && (second || (!specials.begin(this,player) && !attemptSupport()))) begin(player);
         } else {
             time+=dt;
-            act(player,events);
+            act(dt,player,events);
         }
         updateBolts(dt,player,events);
     }
@@ -425,7 +425,7 @@ final class SlimeEncounter {
         Point2D normal=rotate(dir,90);
         for(int i=-2;i<=2;i++) shoot(source.feet.add(normal.multiply(i*10)),dir,200,i==0);
     }
-    private void act(Point2D player,Events events) {
+    private void act(double dt,Point2D player,Events events) {
         if(time<warning) return;
         double elapsed=time-warning;
         if (!volley) {
@@ -498,11 +498,9 @@ final class SlimeEncounter {
             }
             case SWEEP -> {
                 double front=sweepPosition(elapsed);
-                Point2D normal=rotate(sweepAxis,90);
-                double playerFront=player.dotProduct(sweepAxis);
                 if(!contact && inSweepArea(player.getX(),player.getY(),sweepAxis)
-                        && front>sweepFront && playerFront>=sweepFront-11 && playerFront<=front+11)
-                    sweepContact(player,events,normal,sweepFront,front);
+                        && front>sweepFront)
+                    sweepContact(dt,player,events,sweepFront,front);
                 sweepFront=front;
                 if(elapsed>=SWEEP_DURATION+.15) finishMove(player);
             }
@@ -516,20 +514,28 @@ final class SlimeEncounter {
     static double sweepPosition(double elapsed) {
         return EDGE*Math.clamp(elapsed/SWEEP_DURATION,0,1);
     }
-    private void sweepContact(Point2D player,Events events,Point2D normal,double before,double after) {
+    private void sweepContact(double dt,Point2D player,Events events,double before,double after) {
         Point2D chest=player.add(0,-10);
-        Point2D from=sweepAxis.multiply(before).add(normal.multiply(chest.dotProduct(normal)));
+        double chestFront=chest.dotProduct(sweepAxis);
+        if (chestFront < before-ReflectShield.RADIUS || chestFront > after+ReflectShield.RADIUS) return;
+        Point2D fromCenter=sweepAxis.multiply(before-chestFront);
+        Point2D from=chest.add(fromCenter);
         Point2D step=sweepAxis.multiply(after-before);
         var shield=events.reflector();
-        double t=shield.contact(from.subtract(chest),step);
+        double t=shield.contact(fromCenter,step);
         double body=new SolidBounds(chest.getX()-8,chest.getY()-10,16,20)
                 .hit(from.getX(),from.getY(),step.getX(),step.getY());
         if(t<=1 && t<=body) {
-            Bolt echo=new Bolt(from.add(step.multiply(t)),shield.direction.multiply(300),true,2);
-            events.reflected(echo.at);
-            echo.friendly=true;
-            bolts.add(echo);contact=true;
-        } else if(body<=1) {events.hurt(2);contact=true;}
+            var result = shield.intercept(dt*t,false);
+            if (result.reflected()) {
+                Bolt echo=new Bolt(from.add(step.multiply(t)),shield.direction.multiply(300),true,2);
+                events.reflected(echo.at,result);
+                echo.friendly=true;
+                bolts.add(echo);contact=true;
+                return;
+            }
+        }
+        if(body<=1) {events.hurt(2);contact=true;}
     }
     private void finishMove(Point2D player) {
         Move done=move;
@@ -571,10 +577,17 @@ final class SlimeEncounter {
                 var shield=events.reflector();
                 double contact=shield.contact(from.subtract(chest),step);
                 if(contact<=1 && contact<=body) {
-                    b.at=from.add(step.multiply(contact));
-                    events.reflected(b.at);
-                    b.friendly=true;b.velocity=shield.direction.multiply(300);
-                    continue;
+                    var result = shield.intercept(dt*contact,true);
+                    if (result.type() == ReflectShield.Interception.ABSORBED) {
+                        it.remove();
+                        continue;
+                    }
+                    if (result.reflected()) {
+                        b.at=from.add(step.multiply(contact));
+                        events.reflected(b.at,result);
+                        b.friendly=true;b.velocity=shield.direction.multiply(300);
+                        continue;
+                    }
                 }
                 if(body<=1) {
                     if(b.freezes) events.freezePlayer(.55);

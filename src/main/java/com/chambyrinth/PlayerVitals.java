@@ -7,6 +7,7 @@ final class PlayerVitals {
     private int poisonTicksLeft;
     private double invulnerable, rechargeDelayLeft = 5, rechargeProgress;
     private final WeaponState weapons;
+    private boolean lastStandAvailable;
 
     PlayerVitals() { this(null); }
     PlayerVitals(WeaponState weapons) { this.weapons=weapons; }
@@ -18,12 +19,23 @@ final class PlayerVitals {
         clampShield();
         int absorbed = Math.min(amount, shield);
         shield -= absorbed;
-        health = Math.max(0, health - amount + absorbed);
-        invulnerable = .5;
+        int remainingHealth=Math.max(0,health-amount+absorbed);
+        if(remainingHealth==0 && lastStandAvailable) {
+            health=1;
+            lastStandAvailable=false;
+            invulnerable=2;
+            clearPoison();
+        } else {
+            health=remainingHealth;
+            invulnerable=.5;
+        }
         rechargeDelayLeft = regenDelay;
         rechargeProgress = 0;
         return true;
     }
+
+    void enableLastStand() { lastStandAvailable=true; }
+    boolean lastStandAvailable() { return lastStandAvailable; }
 
     boolean applyPoison() {
         if(poisonTicksLeft>0) return false;
@@ -49,7 +61,7 @@ final class PlayerVitals {
             if (untilHit - step > 1e-9) return;
             invulnerable = 0;
             hit(1);
-            if (--poisonTicksLeft == 0 || health == 0) clearPoison();
+            if(poisonTicksLeft>0 && (--poisonTicksLeft == 0 || health == 0)) clearPoison();
         }
         advanceTimers(dt, moving);
     }
