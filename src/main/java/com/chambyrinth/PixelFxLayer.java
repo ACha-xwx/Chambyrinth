@@ -5,6 +5,9 @@ import javafx.scene.Group;
 import javafx.scene.layout.Pane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.effect.DropShadow;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -33,9 +36,16 @@ final class PixelFxLayer {
             this.view=view;this.strip=strip;this.lifetime=lifetime;
         }
     }
+    private static final class RingBurst {
+        final Circle view;
+        final double lifetime;
+        double age;
+        RingBurst(Circle view,double lifetime) { this.view=view;this.lifetime=lifetime; }
+    }
     private final Group layer;
     private final Pane ui;
     private final ArrayList<Burst> active=new ArrayList<>();
+    private final ArrayList<RingBurst> rings=new ArrayList<>();
     PixelFxLayer(Group layer) { this(layer,null); }
     PixelFxLayer(Group layer,Pane ui) { this.layer=layer;this.ui=ui; }
 
@@ -71,6 +81,20 @@ final class PixelFxLayer {
     void playHud(String id,double x,double y,double size,double seconds) {
         playOn(ui==null?layer.getChildren():ui.getChildren(),id,x,y,size,seconds,0);
     }
+    void playRing(double x,double y,double radius,double seconds) {
+        var ring=new Circle(radius);
+        ring.setFill(Color.color(.12,.64,1,.16));
+        ring.setStroke(Color.color(.42,.88,1,.96));
+        ring.setStrokeWidth(4);
+        ring.setEffect(new DropShadow(14,Color.color(.12,.68,1,.9)));
+        ring.setMouseTransparent(true);
+        ring.setTranslateX(Math.rint(x));
+        ring.setTranslateY(Math.rint(y));
+        ring.setScaleX(.90);
+        ring.setScaleY(.90);
+        layer.getChildren().add(ring);
+        rings.add(new RingBurst(ring,seconds));
+    }
     void collectCoins(double walletX,double walletY) {
         var strip=strip("ui/coin-collect");
         if(active.stream().anyMatch(b->b.strip==strip)) return;
@@ -99,6 +123,17 @@ final class PixelFxLayer {
             if(b.age>=b.lifetime) {remove(b);return true;}
             int index=(int)(b.strip.frames.length*b.age/b.lifetime);
             b.view.setViewport(b.strip.frames[index]);return false;
+        });
+        rings.removeIf(ring->{
+            ring.age+=dt;
+            double progress=Math.clamp(ring.age/ring.lifetime,0,1);
+            double scale=.90+.20*progress;
+            ring.view.setScaleX(scale);
+            ring.view.setScaleY(scale);
+            ring.view.setOpacity(1-progress);
+            if(progress<1) return false;
+            layer.getChildren().remove(ring.view);
+            return true;
         });
     }
 }

@@ -103,6 +103,7 @@ public final class ChambyrinthApp extends GameApplication {
     private final CameraRecoil shootingCamera = new CameraRecoil();
     private DashState dash = new DashState();
     private final IceFreezeState iceFreeze = new IceFreezeState();
+    private final PlayerBindingState vineBinding = new PlayerBindingState();
     private final ImageView dashTrail = new ImageView();
     private WeaponState weapons = new WeaponState();
     private ShotField shots;
@@ -251,6 +252,7 @@ public final class ChambyrinthApp extends GameApplication {
         getInput().addAction(new UserAction("反弹盾") {
             @Override protected void onActionBegin() {
                 if(mode==RunMode.PLAYING && player!=null && bossIntroduction==null
+                        && !vineBinding.active()
                         && reflect.start(aimPoint().subtract(playerX,playerY-10),dash.active())) {
                     GameSound.SHIELD.play();
                     updateShieldView();
@@ -272,7 +274,7 @@ public final class ChambyrinthApp extends GameApplication {
         bindWeapon("切换武器", KeyCode.Q, () -> equip(!shotgunEquipped()));
         bindWeapon("开发者清房", KeyCode.Z, this::completeCurrentRoom);
         getInput().addAction(new UserAction("Interact") {
-            @Override protected void onActionBegin() { if (mode == RunMode.PLAYING) tryInteract(); }
+            @Override protected void onActionBegin() { if (mode == RunMode.PLAYING && !vineBinding.active()) tryInteract(); }
         }, KeyCode.E);
         getInput().addAction(new UserAction("Toggle map") {
             @Override protected void onActionBegin() { if (mode == RunMode.PLAYING || mode == RunMode.MAP) toggleMap(); }
@@ -338,7 +340,9 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void bindWeapon(String name, KeyCode key, Runnable action) {
         getInput().addAction(new UserAction(name) {
-            @Override protected void onActionBegin() { if (mode == RunMode.PLAYING && bossIntroduction==null) action.run(); }
+            @Override protected void onActionBegin() {
+                if (mode == RunMode.PLAYING && bossIntroduction==null && !vineBinding.active()) action.run();
+            }
         }, key);
     }
 
@@ -396,7 +400,7 @@ public final class ChambyrinthApp extends GameApplication {
             bossIntroduction.finish();
             return;
         }
-        if (iceFreeze.active()) return;
+        if (iceFreeze.active() || vineBinding.active()) return;
         double x = inputX(), y = inputY();
         if (!(moveWest || moveEast || moveNorth || moveSouth)) {
             Point2D mouse = aimPoint();
@@ -439,12 +443,14 @@ public final class ChambyrinthApp extends GameApplication {
         if (resident != null) resident.update(dt, (x, y) -> overlapsSolid(x, y)
                 || Math.abs(x - playerX) < 20 && Math.abs(y - playerY) < 18);
         iceFreeze.advance(dt);
+        vineBinding.advance(dt);
         boolean dashing = dash.active();
         boolean frozen = dash.frozen() || iceFreeze.active();
+        boolean bound = vineBinding.active();
         double burst = dash.advance(dt);
         boolean introducingBoss=bossIntroduction!=null;
-        double x = frozen || introducingBoss ? 0 : dashing ? dash.directionX() : inputX();
-        double y = frozen || introducingBoss ? 0 : dashing ? dash.directionY() : inputY();
+        double x = frozen || bound || introducingBoss ? 0 : dashing ? dash.directionX() : inputX();
+        double y = frozen || bound || introducingBoss ? 0 : dashing ? dash.directionY() : inputY();
         double length = Math.hypot(x, y);
         double initialX = playerX, initialY = playerY;
         if (length > 0) {
@@ -469,7 +475,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         equippedGun.recover(dt);
         shootingCamera.advance(dt);
-        playerSprite.setEffect(frozen ? frostTint : null);
+        playerSprite.setEffect(bound ? vineBindTint : frozen ? frostTint : null);
         poseClock+=dt;
         updatePose(dashing || playerX != initialX || playerY != initialY);
         weapons.advance(dt);
@@ -499,7 +505,7 @@ public final class ChambyrinthApp extends GameApplication {
         if(entranceButterfly!=null && currentRoomId==gameMap.entranceId())
             entranceButterfly.sample(poseClock/3.2);
         poisonPulse.view.setVisible(vitals.poison>=0);
-        if(vitals.poison>=0) poisonPulse.sample((PlayerVitals.POISON_SECONDS-vitals.poison)/1.6);
+        if(vitals.poison>=0) poisonPulse.sample((vitals.poisonDuration-vitals.poison)/1.6);
         boolean inGoo=boss!=null && boss.walkMultiplier(new Point2D(playerX,playerY))<1;
         slowDial.view.setVisible(inGoo);
         if(inGoo) slowDial.sample(poseClock/2.4);
@@ -570,7 +576,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void fireWeapon() {
-        if (iceFreeze.active()) return;
+        if (iceFreeze.active() || vineBinding.active()) return;
         boolean practice = inPractice();
         vitals.clampShield();
         boolean moving=dash.active() || !dash.frozen() && (inputX()!=0 || inputY()!=0);
@@ -581,7 +587,8 @@ public final class ChambyrinthApp extends GameApplication {
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
         (wide ? GameSound.SHOTGUN : GameSound.PISTOL).play();
         // Aim also updates on the press, including clicks between two render frames.
-        updatePose(!dash.frozen() && !iceFreeze.active() && (dash.active() || inputX() != 0 || inputY() != 0));
+        updatePose(!dash.frozen() && !iceFreeze.active() && !vineBinding.active()
+                && (dash.active() || inputX() != 0 || inputY() != 0));
         Point2D muzzle = equippedGun.muzzleInFrame().add(player.getX(), player.getY());
         Point2D toCursor = aimPoint().subtract(muzzle);
         double angle = equippedGun.angleRadians();
@@ -724,6 +731,7 @@ public final class ChambyrinthApp extends GameApplication {
         vitals = new PlayerVitals(weapons);
         reflect = new ReflectShield(weapons);
         iceFreeze.clear();
+        vineBinding.clear();
         runSeed=Long.getLong("demo.seed",java.util.concurrent.ThreadLocalRandom.current().nextLong());
         injuryTime=deathTime=poseClock=0;
         stageNumber=1; clearedRooms=0; chestsTaken=0;
@@ -859,6 +867,19 @@ public final class ChambyrinthApp extends GameApplication {
                 noticeText.setText("冰冻中  交替按 A / D 快速解冻");
                 noticeTime=3;
                 shots.effects.play("ice/frost-nova",playerX,playerY-10,40,.48);
+            }
+            public void poisonPlayer(double duration) {
+                poisonPlayer(duration,1);
+            }
+            public void poisonPlayer(double duration,double damageMultiplier) {
+                if(developer.ignoreDamage || dash.immuneToDirectHit() || economy.poisonImmune()) return;
+                vitals.applyPoison((int)Math.round(duration),damageMultiplier);
+            }
+            public void bindPlayer(double duration) {
+                if(developer.ignoreDamage || dash.immuneToDirectHit() || !vineBinding.bind(duration)) return;
+                noticeText.setText("藤蔓缠绕  无法行动");
+                noticeTime=duration;
+                shots.effects.play("nature/earth-spike",playerX,playerY-5,40,.42);
             }
             public double particleStrength() { return settingsStore.visuals().get(VisualOptions.Channel.PARTICLES); }
             public void hazard(FloorHazard.Type type) {
@@ -1221,11 +1242,13 @@ public final class ChambyrinthApp extends GameApplication {
 
     private final List<Fixture> interactables = new ArrayList<>();
     private final javafx.scene.effect.ColorAdjust frostTint=new javafx.scene.effect.ColorAdjust(.40,-.4,.3,.1);
+    private final javafx.scene.effect.ColorAdjust vineBindTint=new javafx.scene.effect.ColorAdjust(.28,.45,-.12,.05);
 
     private void attachPlayer() {
         upIdleLead = 0;
         dash = new DashState();
         iceFreeze.clear();
+        vineBinding.clear();
         dashTrail.setVisible(false);
         dashTrail.setFitWidth(PLAYER_FRAME_SIZE);
         dashTrail.setFitHeight(PLAYER_FRAME_SIZE);
