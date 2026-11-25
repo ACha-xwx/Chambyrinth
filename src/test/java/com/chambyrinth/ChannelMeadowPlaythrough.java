@@ -98,7 +98,8 @@ final class ChannelMeadowPlaythrough extends GrassPlaythrough {
             if ("清房宝箱".equals(field(fixture,"title"))) chest = fixture;
         }
         check(chest!=null,"channel reward chest exists");
-        CampaignPlaythrough.go(((Double)field(chest,"x")).intValue(),((Double)field(chest,"y")).intValue(),40);
+        // Within 48 pixels the reward chest takes priority over the dock interaction.
+        CampaignPlaythrough.go(((Double)field(chest,"x")).intValue(),((Double)field(chest,"y")).intValue(),47);
         press(KeyCode.E);
         check((int)field(app,"chestsTaken")==1,"channel reward chest opens");
         button("返回");

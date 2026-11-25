@@ -97,12 +97,17 @@ final class CampaignLiveCombat {
                 &&grid.walkable(pos.add(0,5)) && grid.walkable(pos.add(0,-5));
     }
     private void steer(Point2D feet,List<Target> actors,Target target,List<Threat> missiles) {
-        if (canal && actors.size()==1
-                && (feet.getY()-center.getY())*(target.feet().getY()-center.getY())<0) {
+        if (canal && actors.size()==1 && grid.bankPosition(feet)*grid.bankPosition(target.feet())<0) {
             // A lone enemy across the water calls for approaching the shoreline to gain range.
-            double across = target.feet().getX()-feet.getX(), shore = feet.getY()-center.getY();
-            keys(Math.abs(across)>9 ? (int)Math.signum(across) : 0,
-                    Math.abs(shore)>MeadowFerry.WATER_HALF+13 ? (int)-Math.signum(shore) : 0);
+            double along = grid.crosswise ? feet.getY()-center.getY() : feet.getX()-center.getX();
+            double targetAlong = grid.crosswise ? target.feet().getY()-center.getY() : target.feet().getX()-center.getX();
+            double shore = grid.bankPosition(feet);
+            // If shoreline fire stalls, walk to the shuttle route and board as the deck passes.
+            boolean cross = stale>48 && MeadowStudyLayout.forRoom(grid.room)==MeadowStudyLayout.SHUTTLE_YARD;
+            double delta = (cross ? 0 : targetAlong)-along;
+            int alongKey = Math.abs(delta)>9 ? (int)Math.signum(delta) : 0;
+            int acrossKey = Math.abs(shore)>MeadowFerry.WATER_HALF+13 || cross && alongKey==0 ? (int)-Math.signum(shore) : 0;
+            keys(grid.crosswise ? -acrossKey : alongKey,grid.crosswise ? alongKey : acrossKey);
             return;
         }
         int dx=0,dy=0;double best=-Double.MAX_VALUE;

@@ -71,7 +71,7 @@ public class RewardChestPlaythrough {
         app=FXGL.getAppCast();
         button("开始游戏");
         long seed = 0;
-        while (MeadowStudyLayout.populate(new com.chambyrinth.map.MapGenerator(1).generate(seed),1).rooms()
+        while (MeadowStudyLayout.campaign(seed,1).rooms()
                 .stream().noneMatch(r -> r.template().obstacles().stream().anyMatch(o -> o.kind()==RoomTemplate.ObstacleKind.STUMP))) seed++;
         call("startLevel",new Class<?>[]{long.class},seed);
         var room=map().rooms().stream().filter(r->r.doors().containsKey(DoorSide.SOUTH)).findFirst().orElseThrow();

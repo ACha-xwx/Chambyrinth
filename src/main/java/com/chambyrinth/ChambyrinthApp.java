@@ -4,7 +4,6 @@ import cover.TitleCover;
 import com.chambyrinth.map.DoorSide;
 import com.chambyrinth.map.ExplorationState;
 import com.chambyrinth.map.GameMap;
-import com.chambyrinth.map.MapGenerator;
 import com.chambyrinth.map.MeadowLayout;
 import com.chambyrinth.map.RoomKind;
 import com.chambyrinth.map.RoomNode;
@@ -865,9 +864,9 @@ public final class ChambyrinthApp extends GameApplication {
         meadowMusic.beginGrass(true,mode,settingsStore.musicGainProperty());
         economy.enterFreshFloor(stageNumber);
         weapons.enterStage(stageNumber);
-        gameMap = new MapGenerator(stageNumber).generate(seed);
         boolean preview = ROOM_STUDY && stageNumber==1;
-        gameMap = preview ? MeadowStudyLayout.apply(gameMap) : MeadowStudyLayout.populate(gameMap,stageNumber);
+        gameMap = preview ? MeadowStudyLayout.apply(MeadowStudyLayout.baseMap(seed,stageNumber))
+                : MeadowStudyLayout.campaign(seed,stageNumber);
         themeMachines.clear();
         exploration = new ExplorationState(gameMap);
         currentRoomId = gameMap.entranceId();

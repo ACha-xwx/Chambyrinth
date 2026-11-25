@@ -209,7 +209,7 @@ public final class UiDesignPlaythrough {
             var vitals=(PlayerVitals)state("vitals");
             vitals.coins=100;
             long seed=100;
-            while(new com.chambyrinth.map.MapGenerator(3).generate(seed).rooms().stream().noneMatch(r->r.kind()==RoomKind.SHOP))seed++;
+            while(MeadowStudyLayout.baseMap(seed,3).rooms().stream().noneMatch(r->r.kind()==RoomKind.SHOP))seed++;
             call("startLevel",new Class<?>[]{long.class},seed);enter(RoomKind.SHOP);use("商店");
         });
         capture("shop",true);

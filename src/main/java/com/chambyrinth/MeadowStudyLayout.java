@@ -231,18 +231,45 @@ enum MeadowStudyLayout {
 
     private record Candidate(MeadowStudyLayout layout, RoomTemplate.MeadowPlacement placement) { }
 
-    static GameMap populate(GameMap map, int floor) {
+    private static MeadowStudyLayout feature(long seed,int floor) {
+        return switch (floor) {
+            case 3 -> ROTOR_YARD;
+            case 4 -> new Random(seed * 0x9E3779B97F4A7C15L).nextBoolean() ? CHANNEL_MEADOW : SHUTTLE_YARD;
+            default -> null;
+        };
+    }
+
+    private boolean fitsFeature(RoomNode room) {
+        return room.kind()==RoomKind.COMBAT && (fitsDoors(room.doorSides(),false,false)
+                || hasBoat() && fitsDoors(room.doorSides(),true,false));
+    }
+
+    static GameMap baseMap(long seed,int floor) {
+        var generator = new MapGenerator(floor);
+        var featured = feature(seed,floor);
+        return featured==null ? generator.generate(seed) : generator.generate(seed,featured::fitsFeature);
+    }
+
+    static GameMap campaign(long seed, int floor) {
         var appearances = new EnumMap<MeadowStudyLayout,Integer>(MeadowStudyLayout.class);
         // Recreate earlier draws from the run seed so a floor jump and a normal playthrough agree.
         for (int earlier=1; earlier<floor; earlier++) {
-            var previous = new MapGenerator(earlier).generate(map.seed()-floor+earlier);
+            var previous = baseMap(seed-floor+earlier,earlier);
             selectFloor(previous,earlier,appearances);
         }
-        return selectFloor(map,floor,appearances);
+        return selectFloor(baseMap(seed,floor),floor,appearances);
     }
 
     private static GameMap selectFloor(GameMap map,int floor,Map<MeadowStudyLayout,Integer> appearances) {
         var selected = new HashMap<Integer,RoomNode>();
+        var featured = feature(map.seed(),floor);
+        var onFloor = EnumSet.noneOf(MeadowStudyLayout.class);
+        int featureId = -1;
+        if (featured!=null) {
+            var slots = map.rooms().stream().filter(featured::fitsFeature).filter(map::mustPass).toList();
+            featureId = slots.get(new Random(~map.seed()*0x9E3779B97F4A7C15L).nextInt(slots.size())).id();
+            onFloor.add(featured);
+        }
         var visited = new HashSet<Integer>();
         var order = new ArrayDeque<Integer>();
         order.add(map.entranceId());
@@ -262,38 +289,56 @@ enum MeadowStudyLayout {
                 if (floor==1 && room.doors().containsValue(map.exitId())) {
                     // The exit has one neighbour. Every route out of 1-1 visits this yard.
                     candidate = new Candidate(THRESHING_YARD,new RoomTemplate.MeadowPlacement(entry,false,false,24,false));
+                } else if (id==featureId) {
+                    candidate = new Candidate(featured,featured.placements(room,entry,random).getFirst());
                 } else {
                     var previous = selected.get(parent.id());
                     boolean followsTerrain = previous!=null && forRoom(previous)!=THRESHING_YARD;
-                    if (followsTerrain || random.nextInt(100)<25) continue;
-                    candidate = choose(room,entry,floor,appearances,random);
+                    // Give a large, open arena more weight after terrain, with room for consecutive distinct layouts.
+                    int grassChance = followsTerrain && isLargeGrassland(room) ? 30 : followsTerrain ? 16 : 6;
+                    if (random.nextInt(100)<grassChance) continue;
+                    var neighbours = EnumSet.noneOf(MeadowStudyLayout.class);
+                    for (int next : room.doors().values()) {
+                        if (selected.containsKey(next)) neighbours.add(forRoom(selected.get(next)));
+                        if (next==featureId) neighbours.add(featured);
+                    }
+                    candidate = choose(room,entry,floor,appearances,neighbours,onFloor,random);
                 }
                 if (candidate==null) continue;
                 selected.put(id,candidate.layout().build(room,candidate.placement(),
                         new Random(Long.rotateLeft(roomSeed,23)).nextBoolean()));
                 appearances.merge(candidate.layout(),1,Integer::sum);
+                onFloor.add(candidate.layout());
             }
         }
         var rooms = map.rooms().stream().map(room -> selected.getOrDefault(room.id(),room)).toList();
         return new GameMap(map.seed(),rooms,map.entranceId(),map.exitId(),map.adjacency());
     }
 
+    private List<RoomTemplate.MeadowPlacement> placements(RoomNode room,DoorSide entry,Random random) {
+        boolean turn = hasBoat() && entry.dy()==0;
+        var variants = new ArrayList<RoomTemplate.MeadowPlacement>();
+        for (boolean mirrored : this==DEPOT ? List.of(false,true) : List.of(false)) {
+            if (!fitsDoors(room.doorSides(),turn,mirrored)) continue;
+            int dockX = this==CHANNEL_MEADOW && random.nextBoolean() ? 0 : 24;
+            variants.add(new RoomTemplate.MeadowPlacement(entry,turn,mirrored,dockX,false));
+        }
+        return variants;
+    }
+
     private static Candidate choose(RoomNode room, DoorSide entry, int floor,
-                                    Map<MeadowStudyLayout,Integer> appearances, Random random) {
+                                    Map<MeadowStudyLayout,Integer> appearances, Set<MeadowStudyLayout> neighbours,
+                                    Set<MeadowStudyLayout> onFloor, Random random) {
         Candidate chosen = null;
         int total = 0;
         int fewest = Integer.MAX_VALUE;
         for (var layout : values()) {
-            if (layout==THRESHING_YARD || floor<layout.firstFloor()) continue;
-            boolean quarterTurn = layout.hasBoat() && entry.dy()==0;
-            var variants = new ArrayList<RoomTemplate.MeadowPlacement>();
-            for (boolean mirrored : layout==DEPOT ? List.of(false,true) : List.of(false)) {
-                if (!layout.fitsDoors(room.doorSides(),quarterTurn,mirrored)) continue;
-                int dockX = layout==CHANNEL_MEADOW && random.nextBoolean() ? 0 : 24;
-                variants.add(new RoomTemplate.MeadowPlacement(entry,quarterTurn,mirrored,dockX,false));
-            }
+            if (layout==THRESHING_YARD || floor<layout.firstFloor() || neighbours.contains(layout)) continue;
+            var variants = layout.placements(room,entry,random);
             if (variants.isEmpty()) continue;
             int times = appearances.getOrDefault(layout,0);
+            if (onFloor.contains(layout)) times += 2;
+            if (layout.hasBoat() && (onFloor.contains(CHANNEL_MEADOW) || onFloor.contains(SHUTTLE_YARD))) times++;
             if (times>fewest) continue;
             if (times<fewest) { fewest=times; total=0; }
             // Ferries only fit straight two-door rooms. Favour them when such a room is available.

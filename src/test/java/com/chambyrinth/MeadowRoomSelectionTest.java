@@ -1,7 +1,6 @@
 package com.chambyrinth;
 
 import com.chambyrinth.map.DoorSide;
-import com.chambyrinth.map.MapGenerator;
 import com.chambyrinth.map.MapValidator;
 import com.chambyrinth.map.MeadowLayout;
 import com.chambyrinth.map.RoomKind;
@@ -23,20 +22,24 @@ class MeadowRoomSelectionTest {
     @ParameterizedTest
     @ValueSource(ints={1,2,3,4,5})
     void selectingHandcraftedRoomsKeepsTheGeneratedFloorConnected(int floor) {
-        var generator = new MapGenerator(floor);
         var seen = EnumSet.noneOf(MeadowStudyLayout.class);
         var formations = new HashSet<List<?>>();
         boolean sawBoatAndSpikes=false, sawOriginalLargeRoom=false;
         var openingLayouts = new HashSet<String>();
         for (int seed=0; seed<1024; seed++) {
-            var original = generator.generate(seed);
-            var selected = MeadowStudyLayout.populate(original,floor);
-            assertEquals(selected,MeadowStudyLayout.populate(original,floor),"same seed and map must give the same rooms");
+            var original = MeadowStudyLayout.baseMap(seed,floor);
+            var selected = MeadowStudyLayout.campaign(seed,floor);
+            assertEquals(selected,MeadowStudyLayout.campaign(seed,floor),"same seed must give the same rooms");
             assertEquals(original.adjacency(),selected.adjacency());
             assertEquals(original.entranceId(),selected.entranceId());
             assertEquals(original.exitId(),selected.exitId());
             assertEquals(original.rooms().size(),selected.rooms().size());
             assertTrue(MapValidator.validate(selected).isEmpty(),() -> "seed "+selected.seed()+": "+MapValidator.validate(selected));
+            if (floor==3 || floor==4) {
+                assertTrue(selected.rooms().stream().filter(selected::mustPass).map(MeadowStudyLayout::forRoom)
+                        .anyMatch(layout -> floor==3 ? layout==MeadowStudyLayout.ROTOR_YARD : layout!=null && layout.hasBoat()),
+                        "missing featured encounter on a mandatory route for seed "+seed);
+            }
 
             for (var room : selected.rooms()) {
                 var before = original.room(room.id());
