@@ -4,13 +4,67 @@ import javafx.geometry.Rectangle2D;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
+import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
 final class EnemyArt {
     private final Map<String,Image> sheets=new HashMap<>();
     private final Map<Image,Image> gilded=new HashMap<>();
+    private final Map<Image,Image> hats=new HashMap<>();
+    private final Map<Image,Image> flowers=new HashMap<>();
+    private final Map<Image,Image> halfStamens=new HashMap<>();
+    private Image supportMarker;
+    ImageView createSprite(GrassEnemy mob) {
+        // Plant4 and Plant5 fill about 60 rows, matching Orc5's 38 rows at 1.5x.
+        double scale = mob.vineElite || mob.supportElite ? (38 * 1.5 / 60) : (mob.elite ? 1.5 : 1);
+        int feetRow = mob.vineElite || mob.supportElite ? 62 : 44;
+        var view = new ImageView();
+        view.setSmooth(false);
+        view.setFitWidth(64 * scale);
+        view.setFitHeight(64 * scale);
+        view.setX(-32 * scale);
+        view.setY(-feetRow * scale);
+        draw(view, mob);
+        return view;
+    }
+
+    ImageView createSupportMarker(GrassEnemy mob,ImageView sprite) {
+        if(supportMarker==null) {
+            String path="/art/enemies/Plant5/Overlay/plant5_buff_marker.png";
+            supportMarker=new Image(getClass().getResource(path).toExternalForm());
+        }
+        var view=new ImageView(supportMarker);
+        view.setSmooth(false);
+        view.setFitWidth(30);
+        view.setFitHeight(7.5);
+        view.setX(-15);
+        double scale=sprite.getFitHeight()/64;
+        double sourceTop=mob.supportElite || mob.vineElite || mob.kind.ranged() ? 1 : 5;
+        view.setY(sprite.getY()+sourceTop*scale-view.getFitHeight()-4);
+        view.setVisible(false);
+        return view;
+    }
+
     void draw(ImageView view, GrassEnemy mob) {
+        if (mob.vineElite) {
+            drawVine(view,mob);
+            return;
+        }
+        if (mob.supportElite) {
+            drawSupport(view,mob);
+            return;
+        }
+        if (mob.thunderElite) {
+            drawThunder(view,mob);
+            return;
+        }
+        if (mob.elite) {
+            drawElite(view,mob);
+            return;
+        }
+        view.setRotate(0);
         String action;
         int column;
         switch (mob.action) {
@@ -18,7 +72,7 @@ final class EnemyArt {
             case WINDUP -> {
                 action="Attack";
                 int strike=mob.rangedAttack()?4:3;
-                column=Math.min(strike-1,(int)(mob.time/mob.kind.attackWindup(mob.rangedAttack())*strike));
+                column=Math.min(strike-1,(int)(mob.time/mob.attackWindup(mob.rangedAttack())*strike));
             }
             case BETWEEN_SLASHES -> {
                 action="Attack";
@@ -37,6 +91,41 @@ final class EnemyArt {
         frame(view,mob,action,column);
     }
     boolean death(ImageView view,GrassEnemy mob,double age) {
+        if(mob.vineElite) {
+            double progress=Math.clamp(age/.58,0,1);
+            buriedVineFrame(view,mob,progress);
+            if(progress<1) return false;
+            view.setEffect(CORPSE_TINT);
+            view.setOpacity(.78);
+            view.setCache(true);
+            return true;
+        }
+        if(mob.supportElite) {
+            double progress=Math.clamp(age/.58,0,1);
+            buriedSupportFrame(view,mob,progress);
+            if(progress<1) return false;
+            view.setEffect(CORPSE_TINT);
+            view.setOpacity(.78);
+            view.setCache(true);
+            return true;
+        }
+        if (mob.thunderElite) {
+            double progress=Math.clamp(age/.5,0,1);
+            buriedThunderFrame(view,mob,progress);
+            if(progress<1) return false;
+            view.setEffect(CORPSE_TINT);
+            view.setOpacity(.78);
+            view.setCache(true);
+            return true;
+        }
+        if (mob.elite) {
+            frame(view,mob,"Death",(int)(age*14));
+            if ((int)(age*14)<7) return false;
+            view.setEffect(CORPSE_TINT);
+            view.setOpacity(.78);
+            view.setCache(true);
+            return true;
+        }
         frame(view,mob,"Death",(int)(age*14));
         if ((int)(age*14)<(int)view.getImage().getWidth()/64-1) return false;
         // Tint only after the last source frame has landed; this sprite remains on the ground.
@@ -45,18 +134,256 @@ final class EnemyArt {
         view.setCache(true);
         return true;
     }
+    private void drawElite(ImageView view,GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int column;
+        switch (mob.action) {
+            case WALK -> { action="Walk"; column=(int)(mob.time*11)%6; }
+            case WINDUP -> {
+                action="Attack";
+                column=Math.min(3,(int)(mob.time/mob.attackWindup(mob.rangedAttack())*4));
+            }
+            case BETWEEN_SLASHES -> {
+                action="Attack";
+                column=switch (Math.min(3,(int)(4*mob.time/GrassEnemy.DOUBLE_SLASH_GAP))) {
+                    case 0 -> 3; case 1 -> 4; case 2 -> 1; default -> 2;
+                };
+            }
+            case RECOVER -> {
+                action="Attack";
+                double recovery=mob.rangedAttack()?.28:.13;
+                column=Math.min(7,4+(int)(mob.time/recovery*4));
+            }
+            default -> { action="Idle"; column=(int)(mob.time*5)%4; }
+        }
+        frame(view,mob,action,column);
+    }
+    private void drawThunder(ImageView view,GrassEnemy mob) {
+        String action;
+        int column;
+        switch (mob.action) {
+            case WALK -> { action="walk"; column=(int)(mob.time*8)%6; }
+            case WINDUP -> {
+                action="cast_ring";
+                column=Math.min(7,(int)(mob.time/mob.attackWindup(mob.rangedAttack())*8));
+            }
+            case RECOVER -> { action="attack"; column=4+(int)(mob.time/.32*4); }
+            default -> { action="idle"; column=(int)(mob.time*5)%4; }
+        }
+        thunderFrame(view,mob,action,column);
+    }
+    private void drawVine(ImageView view,GrassEnemy mob) {
+        String action;
+        int column;
+        switch(mob.action) {
+            case WALK -> {action="walk";column=(int)(mob.time*8)%6;}
+            case WINDUP -> {
+                action=mob.rangedAttack()?"attack":"bind";
+                column=Math.min(7,(int)(mob.time/mob.attackWindup(mob.rangedAttack())*8));
+            }
+            case RECOVER -> {
+                action=mob.rangedAttack()?"attack":"bind";
+                column=Math.min(7,4+(int)(mob.time/.32*4));
+            }
+            default -> {action="idle";column=(int)(mob.time*5)%4;}
+        }
+        vineFrame(view,mob,action,column);
+    }
+    private void drawSupport(ImageView view,GrassEnemy mob) {
+        String action;
+        int column;
+        if(mob.isSupportingAllies()) {
+            action="buff";
+            column=(int)(mob.time*12)%8;
+        } else if(mob.action==GrassEnemy.Action.WALK) {
+            action="walk";
+            column=(int)(mob.time*8)%6;
+        } else {
+            action="idle";
+            column=(int)(mob.time*5)%4;
+        }
+        frameSupport(view,mob,action,column);
+    }
     private static final javafx.scene.effect.ColorAdjust CORPSE_TINT =
             new javafx.scene.effect.ColorAdjust(0,-1,-.13,-.08);
 
     private void frame(ImageView view,GrassEnemy mob,String action,int column) {
-        String stem=mob.kind.sheet;
-        String file=stem+"_"+(mob.kind.ranged()?action:action.toLowerCase(java.util.Locale.ROOT))+"_with_shadow.png";
-        String folder=mob.kind.ranged()?stem:"Orc"+stem.charAt(3);
+        String stem=mob.elite?"orc4":mob.kind.sheet;
+        String file=stem+"_"+(mob.elite || mob.kind.ranged()?action:action.toLowerCase(java.util.Locale.ROOT))+"_with_shadow.png";
+        String folder=mob.elite?"Orc4":mob.kind.ranged()?stem:"Orc"+stem.charAt(3);
         String path="/art/enemies/"+folder+"/With_shadow/"+file;
         Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
         view.setImage(mob.elite ? gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline) : sheet);
         column=Math.min(column,(int)view.getImage().getWidth()/64-1);
         view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
+
+    private void thunderFrame(ImageView view,GrassEnemy mob,String action,int column) {
+        String path="/art/enemies/Orc5/With_shadow/orc5_"+action+"_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setRotate(0);
+        column=Math.min(column,(int)view.getImage().getWidth()/64-1);
+        view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
+
+    private void buriedThunderFrame(ImageView view,GrassEnemy mob,double progress) {
+        String path="/art/enemies/Orc5/With_shadow/orc5_idle_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        double visibleHeight=64-40*progress;
+        if(progress>=1) view.setImage(hats.computeIfAbsent(sheet,EnemyArt::magicHatOnly));
+        else view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        double scale=view.getFitWidth()/64;
+        view.setViewport(new Rectangle2D(0,64*mob.row(),64,progress>=1?24:visibleHeight));
+        view.setFitWidth(64*scale);
+        view.setFitHeight(visibleHeight*scale);
+        view.setX(-32*scale);
+        view.setY(-44*scale);
+        view.setTranslateY(30*progress);
+        view.setRotate(0);
+    }
+
+    private void vineFrame(ImageView view,GrassEnemy mob,String action,int column) {
+        String path="/art/enemies/Plant4/With_shadow/plant4_"+action+"_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setRotate(0);
+        column=Math.min(column,(int)view.getImage().getWidth()/64-1);
+        view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
+
+    private void frameSupport(ImageView view,GrassEnemy mob,String action,int column) {
+        String path="/art/enemies/Plant5/With_shadow/plant5_"+action+"_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setRotate(0);
+        column=Math.min(column,(int)view.getImage().getWidth()/64-1);
+        view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
+
+    private void buriedSupportFrame(ImageView view,GrassEnemy mob,double progress) {
+        String path="/art/enemies/Plant5/With_shadow/plant5_idle_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        int row=mob.row();
+        int[] coreY={15,5,20,27};
+        int[] coreHeight={7,10,7,7};
+        double visibleHeight=62-(62-coreHeight[row])*progress;
+        double sourceY=coreY[row]*progress;
+        view.setImage(progress>=1
+                ? halfStamens.computeIfAbsent(sheet,EnemyArt::halfStamenOnly)
+                : gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setViewport(new Rectangle2D(0,64*row+sourceY,64,visibleHeight));
+        double scale=view.getFitWidth()/64;
+        view.setFitWidth(64*scale);
+        view.setFitHeight(visibleHeight*scale);
+        view.setX(-32*scale);
+        view.setY(-visibleHeight*scale);
+        view.setRotate(0);
+    }
+
+    private static Image halfStamenOnly(Image sheet) {
+        var result=new WritableImage((int)sheet.getWidth(),(int)sheet.getHeight());
+        var source=sheet.getPixelReader();
+        var output=result.getPixelWriter();
+        int[] coreX={23,27,18,30};
+        int[] coreWidth={18,11,15,17};
+        int[] coreY={15,5,20,27};
+        int[] coreHeight={7,10,7,7};
+        for(int row=0;row<4;row++) {
+            for(int y=coreY[row];y<coreY[row]+coreHeight[row];y++) {
+                for(int x=coreX[row];x<coreX[row]+coreWidth[row];x++) {
+                    int argb=source.getArgb(x,64*row+y);
+                    if((argb>>>24)<192) continue;
+                    int red=(argb>>>16)&255, green=(argb>>>8)&255, blue=argb&255;
+                    boolean stamen=row==1 || green>=red*.45 && blue>=red*.25;
+                    if(stamen) output.setArgb(x,64*row+y,argb);
+                }
+            }
+        }
+        return eliteOutline(result);
+    }
+
+    private void buriedVineFrame(ImageView view,GrassEnemy mob,double progress) {
+        String path="/art/enemies/Plant4/With_shadow/plant4_idle_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        int row=mob.row();
+        int flowerHeight=new int[]{27,24,27,26}[row];
+        double visibleHeight=64-(64-flowerHeight)*progress;
+        view.setImage(progress>=1
+                ? flowers.computeIfAbsent(sheet,EnemyArt::flowerHeadsOnly)
+                : gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setViewport(new Rectangle2D(0,64*row,64,visibleHeight));
+        double scale=view.getFitWidth()/64;
+        view.setFitWidth(64*scale);
+        view.setFitHeight(visibleHeight*scale);
+        view.setX(-32*scale);
+        view.setY((-62+64-visibleHeight)*scale);
+        view.setRotate(0);
+    }
+
+    private static Image flowerHeadsOnly(Image sheet) {
+        var petals=new WritableImage(64,(int)sheet.getHeight());
+        var source=sheet.getPixelReader();
+        var output=petals.getPixelWriter();
+        int[] flowerHeights={27,24,27,26};
+        for(int row=0;row<4;row++) {
+            boolean[] eligible=new boolean[64*flowerHeights[row]];
+            boolean[] visited=new boolean[eligible.length];
+            for(int y=0;y<flowerHeights[row];y++) for(int x=0;x<64;x++) {
+                int argb=source.getArgb(x,64*row+y);
+                int red=(argb>>>16)&255, green=(argb>>>8)&255, blue=argb&255;
+                eligible[y*64+x]=(argb>>>24)>=192 && !(green>red*1.04 && green>blue*1.05);
+            }
+            int[] largest=new int[eligible.length];
+            int largestSize=0;
+            var pending=new ArrayDeque<Integer>();
+            for(int index=0;index<eligible.length;index++) {
+                if(!eligible[index] || visited[index]) continue;
+                int[] component=new int[eligible.length];
+                int size=0;
+                visited[index]=true;
+                pending.add(index);
+                while(!pending.isEmpty()) {
+                    int current=pending.removeFirst();
+                    component[size++]=current;
+                    int x=current%64, y=current/64;
+                    for(int dy=-1;dy<=1;dy++) for(int dx=-1;dx<=1;dx++) {
+                        int nextX=x+dx, nextY=y+dy;
+                        if(nextX<0 || nextX>=64 || nextY<0 || nextY>=flowerHeights[row]) continue;
+                        int next=nextY*64+nextX;
+                        if(eligible[next] && !visited[next]) {
+                            visited[next]=true;
+                            pending.addLast(next);
+                        }
+                    }
+                }
+                if(size>largestSize) {
+                    largestSize=size;
+                    largest=Arrays.copyOf(component,size);
+                }
+            }
+            for(int i=0;i<largestSize;i++) {
+                int index=largest[i];
+                int argb=source.getArgb(index%64,64*row+index/64);
+                output.setArgb(index%64,64*row+index/64,argb);
+            }
+        }
+        return eliteOutline(petals);
+    }
+
+    private static Image magicHatOnly(Image sheet) {
+        int width=(int)sheet.getWidth(), height=(int)sheet.getHeight();
+        var source=sheet.getPixelReader();
+        var hat=new WritableImage(source,width,height);
+        var pixels=hat.getPixelWriter();
+        for(int y=0;y<height;y++) for(int x=0;x<width;x++) {
+            int argb=source.getArgb(x,y);
+            int red=(argb>>>16)&255, green=(argb>>>8)&255, blue=argb&255;
+            if(y%64>=24 || (argb>>>24)==0 || blue<=red || blue<=green)
+                pixels.setArgb(x,y,0);
+        }
+        return eliteOutline(hat);
     }
 
     /** Outline opaque body pixels only. Translucent ground shadows keep their source colors. */

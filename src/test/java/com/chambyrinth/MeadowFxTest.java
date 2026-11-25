@@ -3,6 +3,7 @@ package com.chambyrinth;
 import javafx.scene.Group;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -45,6 +46,21 @@ class MeadowFxTest {
         for(int i=0;i<16;i++)strip.update(1./16);
         assertNotNull(sprite.getViewport());
         strip.update(.1);
+        assertTrue(roots.getChildren().isEmpty());
+    }
+
+    @Test void electricStormRingExpandsAndFadesOutCleanly() {
+        var roots=new Group();
+        var effects=new PixelFxLayer(roots);
+        effects.playRing(24,29,42,.4);
+        var ring=(Circle)roots.getChildren().getFirst();
+        assertEquals(42,ring.getRadius());
+        assertEquals(4,ring.getStrokeWidth());
+        assertTrue(ring.getEffect() instanceof javafx.scene.effect.DropShadow);
+        effects.update(.2);
+        assertEquals(.5,ring.getOpacity(),1e-9);
+        assertTrue(ring.getScaleX()>0.9);
+        effects.update(.21);
         assertTrue(roots.getChildren().isEmpty());
     }
 }
