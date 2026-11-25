@@ -2,6 +2,7 @@ package com.chambyrinth;
 
 import com.almasb.fxgl.entity.Entity;
 import com.chambyrinth.map.RoomNode;
+import com.chambyrinth.map.RoomTemplate;
 import com.chambyrinth.MeadowStudyLayout.Kind;
 import com.chambyrinth.MeadowStudyLayout.Prop;
 import javafx.geometry.Point2D;
@@ -54,6 +55,7 @@ final class MeadowStudyRoom {
     private final GrassBattle.World world;
     private final Point2D origin;
     private final int roomId;
+    private final RoomTemplate.MeadowPlacement placement;
     private Point2D poisonAt;
     private Entity flourCloud;
     private double flourTime;
@@ -65,12 +67,22 @@ final class MeadowStudyRoom {
         this.shots=shots;
         this.world=world;
         this.roomId=room.id();
+        this.placement=room.template().meadow();
         this.origin=new Point2D(room.centerX()*16,room.centerY()*16);
-        world.place(image(layout.floor), origin.add(-layout.width*8,-layout.height*8), 2);
+        String floor = layout==MeadowStudyLayout.CHANNEL_MEADOW && placement!=null && placement.dockX()==0
+                ? "channel-floor-centered" : layout.floor;
+        if (layout==MeadowStudyLayout.SHUTTLE_YARD && placement!=null && placement.alternateProps())
+            floor = "shuttle-floor-short";
+        var ground = image(floor);
+        if (placement!=null) {
+            if (placement.quarterTurn()) ground.setRotate(90);
+            if (placement.mirrored()) ground.setScaleX(-1);
+        }
+        world.place(ground, origin.add(-layout.width*8,-layout.height*8), 2);
         mushrooms = layout==MeadowStudyLayout.MUSHROOM_GARDEN
                 ? new MushroomChain(roomId,origin,layout.props,shots,world) : null;
         for (Prop prop : layout.props) {
-            if (prop.kind()!=Kind.SPIKE && prop.kind()!=Kind.MUSHROOM) place(prop);
+            if (prop.kind()!=Kind.SPIKE && prop.kind()!=Kind.MUSHROOM) place(prop,origin.add(layout.propPosition(placement,prop)));
         }
     }
 
@@ -80,8 +92,7 @@ final class MeadowStudyRoom {
         return view;
     }
 
-    private void place(Prop prop) {
-        Point2D at=origin.add(prop.x(),prop.y());
+    private void place(Prop prop, Point2D at) {
         if (prop.kind()==Kind.BLADE) {
             var rotor=new Rotor(at,image("blade"));
             rotors.add(rotor);

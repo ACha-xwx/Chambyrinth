@@ -173,19 +173,13 @@ final class GrassBattle {
     private void spawnWave(Room r,Point2D player) {
         int bonusElite = !r.eliteRoom && r.spawn.nextDouble()<.03 ? r.spawn.nextInt(r.sites.size()) : -1;
         boolean tutorial=r.wave==1 && r.grid.room.doors().containsValue(0);
-        // The authored opening positions are sized for the six enemies on the first floor.
-        var layout = r.stage==1 && r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
-        List<EnemyKind> kinds=GrassRoster.wave(r.stage,r.sites.size(),tutorial || layout!=null,r.spawn);
-        if (layout!=null) r.sites = new ArrayList<>(r.sites);
-        int scout=0;
+        var layout = r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
+        boolean preview = layout!=null && r.grid.room.template().meadow()==null;
+        List<EnemyKind> kinds=GrassRoster.wave(r.stage,r.sites.size(),tutorial || preview,r.spawn);
+        if (layout!=null) r.sites = layout.opening(r.grid,kinds,r.sites,r.spawn,preview);
         for (int i=0;i<r.sites.size();i++) {
             EnemyKind kind=kinds.get(i);
             Point2D site=r.sites.get(i);
-            if (layout!=null) {
-                site=layout.firstWaveSite(r.grid.room,kind,scout);
-                if (!kind.ranged()) scout++;
-                r.sites.set(i,site);
-            }
             GrassEnemy m=new GrassEnemy(kind,r.eliteRoom || i==bonusElite,site,r.attackRolls);
             double scale=m.elite?1.25:1;
             var sprite=new ImageView();sprite.setSmooth(false);

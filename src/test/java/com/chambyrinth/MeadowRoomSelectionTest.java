@@ -3,12 +3,18 @@ package com.chambyrinth;
 import com.chambyrinth.map.DoorSide;
 import com.chambyrinth.map.MapGenerator;
 import com.chambyrinth.map.MapValidator;
+import com.chambyrinth.map.MeadowLayout;
 import com.chambyrinth.map.RoomKind;
+import com.chambyrinth.map.RoomNode;
+import javafx.geometry.Point2D;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.EnumSet;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,17 +25,17 @@ class MeadowRoomSelectionTest {
     void selectingHandcraftedRoomsKeepsTheGeneratedFloorConnected(int floor) {
         var generator = new MapGenerator(floor);
         var seen = EnumSet.noneOf(MeadowStudyLayout.class);
+        var formations = new HashSet<List<?>>();
         for (int seed=0; seed<1024; seed++) {
             var original = generator.generate(seed);
-            var selected = MeadowStudyLayout.populate(original);
-            assertEquals(selected,MeadowStudyLayout.populate(original),"same seed and map must give the same rooms");
+            var selected = MeadowStudyLayout.populate(original,floor);
+            assertEquals(selected,MeadowStudyLayout.populate(original,floor),"same seed and map must give the same rooms");
             assertEquals(original.adjacency(),selected.adjacency());
             assertEquals(original.entranceId(),selected.entranceId());
             assertEquals(original.exitId(),selected.exitId());
             assertEquals(original.rooms().size(),selected.rooms().size());
             assertTrue(MapValidator.validate(selected).isEmpty(),() -> "seed "+selected.seed()+": "+MapValidator.validate(selected));
 
-            var used = new HashSet<MeadowStudyLayout>();
             for (var room : selected.rooms()) {
                 var before = original.room(room.id());
                 assertEquals(before.gridX(),room.gridX());
@@ -41,15 +47,56 @@ class MeadowRoomSelectionTest {
                     continue;
                 }
                 assertEquals(RoomKind.COMBAT,room.kind());
-                assertTrue(used.add(layout));
-                assertTrue(room.doorSides().contains(layout.previewEntry));
-                if (layout.hasBoat()) assertEquals(Set.of(DoorSide.NORTH,DoorSide.SOUTH),room.doorSides());
+                assertTrue(room.doorSides().contains(room.template().meadow().entry()));
+                if (layout.hasBoat()) {
+                    assertTrue(floor>=3);
+                    assertEquals(room.template().meadow().quarterTurn() ? Set.of(DoorSide.WEST,DoorSide.EAST)
+                            : Set.of(DoorSide.NORTH,DoorSide.SOUTH),room.doorSides());
+                }
+                var placement=room.template().meadow();
+                if (formations.add(List.of(layout,room.doorSides(),placement))) verifyFormation(room,layout,floor);
                 seen.add(layout);
             }
-            assertTrue(!used.isEmpty() && used.size()<=2,"handcrafted room count for seed "+seed);
-            assertTrue(selected.rooms().stream().anyMatch(room -> room.kind()==RoomKind.COMBAT
-                    && MeadowStudyLayout.forRoom(room)==null));
+            assertTrue(selected.rooms().stream().map(MeadowStudyLayout::forRoom)
+                    .filter(layout -> layout!=null && layout.isAdvanced()).count()<=1);
+            var first = selected.room(selected.adjacency().get(selected.entranceId()).getFirst());
+            var opening = MeadowStudyLayout.forRoom(first);
+            assertTrue(opening==null || opening==MeadowStudyLayout.THRESHING_YARD);
         }
-        assertEquals(EnumSet.allOf(MeadowStudyLayout.class),seen);
+        assertTrue(seen.containsAll(Set.of(MeadowStudyLayout.THRESHING_YARD,MeadowStudyLayout.DEPOT)));
+        assertEquals(floor>=2,seen.contains(MeadowStudyLayout.RUINS));
+        if (floor>=3) assertEquals(EnumSet.allOf(MeadowStudyLayout.class),seen);
+    }
+
+    private static void verifyFormation(RoomNode room,MeadowStudyLayout layout,int floor) {
+        var center = new Point2D(room.centerX()*16,room.centerY()*16);
+        var walls = new ArrayList<SolidBounds>();
+        var placement = room.template().meadow();
+        for (var obstacle : room.template().obstacles()) {
+            var bound = MeadowLayout.collisionBounds(obstacle,16);
+            walls.add(new SolidBounds(center.getX()+bound.x(),center.getY()+bound.y(),bound.width(),bound.height()));
+        }
+        for (var prop : layout.props) {
+            switch (prop.kind()) {
+                case SPIKE, BLADE, MUSHROOM -> { }
+                default -> walls.addAll(MeadowStudyRoom.propFootprint(prop.kind(),
+                        center.add(layout.propPosition(placement,prop)),24));
+            }
+        }
+        var grid = new ArenaGrid(room,walls);
+        var random = new Random(room.id());
+        var sites = grid.spawnPoints(random,null,12);
+        assertEquals(12,sites.size());
+        assertTrue(sites.stream().allMatch(grid::walkable));
+        int count = GrassBattle.STAGES.get(floor-1).groupSize(random);
+        if (layout.hasBoat()) {
+            var kinds = GrassRoster.wave(floor,count,false,random);
+            List<Point2D> opening = grid.ferryOpening(random,kinds);
+            assertEquals(count,opening.size(),layout.id+" "+placement);
+            int entryBank = grid.crosswise ? -placement.entry().dx() : placement.entry().dy();
+            for (int i=0;i<opening.size();i++) {
+                assertEquals(kinds.get(i).ranged(), grid.bankPosition(opening.get(i))*entryBank<0);
+            }
+        }
     }
 }

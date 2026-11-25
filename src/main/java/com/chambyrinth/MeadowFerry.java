@@ -3,8 +3,6 @@ package com.chambyrinth;
 import com.almasb.fxgl.entity.Entity;
 import com.chambyrinth.map.RoomNode;
 import javafx.geometry.Point2D;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 
 /** One crossing per room. Rider input follows the deck's displacement. */
 final class MeadowFerry {
@@ -18,46 +16,61 @@ final class MeadowFerry {
     private static final double SHUTTLE_SPEED = 52;
 
     private final double x, riverX, riverY;
+    private final boolean quarterTurn;
     private final boolean automatic;
+    private final int shuttleWest, shuttleEast;
     private final Entity hull;
     private double offset = -DOCK_Y;
     private int destination = -DOCK_Y;
     private boolean passenger;
-    private double shuttleX = SHUTTLE_WEST;
+    private double shuttleX;
     private double shuttleTravel;
 
     MeadowFerry(RoomNode room, MeadowStudyLayout layout, GrassBattle.World world) {
         riverX = room.centerX()*16;
-        x = riverX + 24;
         riverY = room.centerY()*16;
+        var placement = room.template().meadow();
+        quarterTurn = placement!=null && placement.quarterTurn();
+        x = placement==null ? 24 : placement.dockX();
         automatic = layout==MeadowStudyLayout.SHUTTLE_YARD;
-        hull = automatic ? placeBoat(world,"shuttle",riverX+shuttleX,riverY)
-                : placeBoat(world,"ferry",x,riverY+offset);
+        boolean shortRoute = automatic && placement!=null && placement.alternateProps();
+        shuttleWest = shortRoute ? -72 : SHUTTLE_WEST;
+        shuttleEast = shortRoute ? 42 : SHUTTLE_EAST;
+        shuttleX = shuttleWest;
+        var view = MeadowStudyRoom.image(automatic ? "shuttle" : "ferry");
+        if (quarterTurn) view.setRotate(90);
+        Point2D at = worldVector(automatic ? shuttleX : x,automatic ? 0 : offset).add(riverX,riverY);
+        hull = world.place(view,at.subtract(view.getImage().getWidth()/2,view.getImage().getHeight()/2),14900);
     }
 
-    private static Entity placeBoat(GrassBattle.World world, String name, double x, double y) {
-        var image = new Image(MeadowFerry.class.getResource("/art/room-study/"+name+".png").toExternalForm());
-        var view = new ImageView(image);
-        view.setSmooth(false);
-        return world.place(view, new Point2D(x-image.getWidth()/2,y-image.getHeight()/2),14900);
+    Point2D worldVector(double along,double across) {
+        return quarterTurn ? new Point2D(-across,along) : new Point2D(along,across);
+    }
+
+    Point2D local(double px,double py) {
+        return quarterTurn ? new Point2D(py-riverY,riverX-px) : new Point2D(px-riverX,py-riverY);
     }
 
     private boolean sailing() { return offset != destination; }
 
     private boolean fitsDeck(double px, double py) {
         return Math.abs(px-x)+PLAYER_HALF<=DECK_HALF_WIDTH
-                && Math.abs(py-riverY-offset)+PLAYER_HALF<=DECK_HALF_LENGTH;
+                && Math.abs(py-offset)+PLAYER_HALF<=DECK_HALF_LENGTH;
     }
 
     boolean onDeck(double px, double py) {
-        if (automatic) return onShuttle(px,py);
-        return (passenger || !sailing()) && fitsDeck(px,py);
+        Point2D at = local(px,py);
+        if (automatic) return onShuttle(at.getX(),at.getY());
+        return (passenger || !sailing()) && fitsDeck(at.getX(),at.getY());
     }
 
     boolean blocks(double px, double py) {
+        Point2D at = local(px,py);
+        px = at.getX();
+        py = at.getY();
         if (passenger) return !fitsDeck(px,py);
-        double north = Math.max(py-riverY-PLAYER_HALF,-WATER_HALF);
-        double south = Math.min(py-riverY+PLAYER_HALF,WATER_HALF);
+        double north = Math.max(py-PLAYER_HALF,-WATER_HALF);
+        double south = Math.min(py+PLAYER_HALF,WATER_HALF);
         if (north>=south) return false;
         if (automatic) return !fitsShuttle(px);
         return sailing() || Math.abs(px-x)+PLAYER_HALF>DECK_HALF_WIDTH
@@ -65,23 +78,24 @@ final class MeadowFerry {
     }
 
     private boolean fitsShuttle(double px) {
-        return Math.abs(px-riverX-shuttleX)+PLAYER_HALF<=SHUTTLE_HALF_WIDTH+1e-6;
+        return Math.abs(px-shuttleX)+PLAYER_HALF<=SHUTTLE_HALF_WIDTH+1e-6;
     }
 
     private boolean onShuttle(double px, double py) {
-        return fitsShuttle(px) && Math.abs(py-riverY)<WATER_HALF+PLAYER_HALF;
+        return fitsShuttle(px) && Math.abs(py)<WATER_HALF+PLAYER_HALF;
     }
 
     Point2D advance(double dt, double px, double py) {
-        if (!automatic) return new Point2D(0,advanceFerry(dt));
-        boolean ridingShuttle = onShuttle(px,py);
-        double distance = SHUTTLE_EAST-SHUTTLE_WEST;
+        if (!automatic) return worldVector(0,advanceFerry(dt));
+        Point2D at = local(px,py);
+        boolean ridingShuttle = onShuttle(at.getX(),at.getY());
+        double distance = shuttleEast-shuttleWest;
         shuttleTravel = (shuttleTravel+SHUTTLE_SPEED*dt)%(2*distance);
-        double next = SHUTTLE_WEST+Math.min(shuttleTravel,2*distance-shuttleTravel);
+        double next = shuttleWest+Math.min(shuttleTravel,2*distance-shuttleTravel);
         double slide = next-shuttleX;
         shuttleX = next;
-        hull.translateX(slide);
-        return new Point2D(ridingShuttle ? slide : 0,0);
+        hull.translate(worldVector(slide,0));
+        return worldVector(ridingShuttle ? slide : 0,0);
     }
 
     private double advanceFerry(double dt) {
@@ -91,24 +105,27 @@ final class MeadowFerry {
         offset = Math.abs(remaining)<=SPEED*dt ? destination : offset+Math.copySign(SPEED*dt,remaining);
         double step = offset-previous;
         double carry = passenger ? step : 0;
-        hull.translateY(step);
+        hull.translate(worldVector(0,step));
         if (!sailing()) passenger = false;
         return carry;
     }
 
     private int callingDock(double px, double py) {
         if (Math.abs(px-x)>62) return 0;
-        double shore = py-riverY;
+        double shore = py;
         if (Math.abs(shore)<WATER_HALF+PLAYER_HALF || Math.abs(shore)>94) return 0;
         return shore<0 ? -DOCK_Y : DOCK_Y;
     }
 
     String hint(double px, double py) {
+        Point2D at = local(px,py);
+        px = at.getX();
+        py = at.getY();
         if (automatic) {
             if (onShuttle(px,py)) return "横移船 · 可走动、射击";
-            double along = px-riverX;
-            if (along<SHUTTLE_WEST-SHUTTLE_HALF_WIDTH || along>SHUTTLE_EAST+SHUTTLE_HALF_WIDTH
-                    || Math.abs(py-riverY)>=74) return "";
+            double along = px;
+            if (along<shuttleWest-SHUTTLE_HALF_WIDTH || along>shuttleEast+SHUTTLE_HALF_WIDTH
+                    || Math.abs(py)>=74) return "";
             return fitsShuttle(px) ? "沿甲板直接上船" : "横移船经过时可登船";
         }
         if (passenger) return "渡船航行中 · 可走动、射击";
@@ -121,6 +138,9 @@ final class MeadowFerry {
 
     boolean interact(double px, double py) {
         if (automatic) return false;
+        Point2D at = local(px,py);
+        px = at.getX();
+        py = at.getY();
         if (sailing()) return passenger || callingDock(px,py)==destination;
         if (fitsDeck(px,py)) {
             passenger = true;

@@ -9,15 +9,15 @@ import com.chambyrinth.map.RoomTemplate;
 import javafx.geometry.Point2D;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
+import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.HashSet;
 
 import static com.chambyrinth.MeadowStudyLayout.Kind.*;
 import static com.chambyrinth.map.RoomTemplate.ObstacleKind.TREE;
@@ -153,6 +153,12 @@ enum MeadowStudyLayout {
         return this==CHANNEL_MEADOW || this==SHUTTLE_YARD;
     }
 
+    Point2D propPosition(RoomTemplate.MeadowPlacement placement,Prop prop) {
+        int y = prop.y();
+        if (this==DEPOT && prop.kind()==FIRE && placement!=null && placement.alternateProps()) y-=12;
+        return transform(placement,prop.x(),y);
+    }
+
     private static RoomTemplate.Obstacle tree(int x, int y) {
         return new RoomTemplate.Obstacle(x,y,1,1,TREE);
     }
@@ -183,40 +189,124 @@ enum MeadowStudyLayout {
         return List.copyOf(props);
     }
 
-    Point2D firstWaveSite(RoomNode room, EnemyKind kind, int scout) {
-        var center = new Point2D(room.centerX()*16, room.centerY()*16);
-        return center.add(kind.ranged() ? ranged : scouts.get(scout));
+    List<Point2D> opening(ArenaGrid grid,List<EnemyKind> kinds,List<Point2D> sites,Random random,boolean preview) {
+        var placement = grid.room.template().meadow();
+        var center = new Point2D(grid.room.centerX()*16,grid.room.centerY()*16);
+        if (!preview && hasBoat()) {
+            var banks = grid.ferryOpening(random,kinds);
+            if (!banks.isEmpty()) return banks;
+        }
+        var remaining = new ArrayList<>(sites);
+        var result = new ArrayList<Point2D>();
+        int scout = 0;
+        for (var kind : kinds) {
+            var marker = kind.ranged() ? ranged : scouts.get(scout++ % scouts.size());
+            var preferred = center.add(transform(placement,marker.getX(),marker.getY()));
+            if (preview) {
+                result.add(preferred);
+            } else {
+                remaining.sort(Comparator.comparingDouble(preferred::distance));
+                result.add(remaining.remove(random.nextInt(Math.min(2,remaining.size()))));
+            }
+        }
+        return result;
     }
 
-    static GameMap populate(GameMap map) {
-        var random = new Random(map.seed() ^ 0x4D4541444F57L);
-        var slots = new ArrayList<>(map.rooms().stream()
-                .filter(room -> room.kind()==RoomKind.COMBAT).toList());
-        Collections.shuffle(slots,random);
+    private int firstFloor() {
+        return switch (this) {
+            case THRESHING_YARD, DEPOT, FLOUR_YARD -> 1;
+            case RUINS, CHARCOAL_YARD, MUSHROOM_GARDEN, CROSS_WALL_COURT, CRATE_LANES -> 2;
+            default -> 3;
+        };
+    }
+
+    boolean isAdvanced() { return firstFloor()==3; }
+
+    private record Candidate(MeadowStudyLayout layout, RoomTemplate.MeadowPlacement placement) { }
+
+    static GameMap populate(GameMap map, int floor) {
         var selected = new HashMap<Integer,RoomNode>();
-        var used = EnumSet.noneOf(MeadowStudyLayout.class);
-        for (var room : slots) {
-            var candidates = Arrays.stream(values())
-                    .filter(layout -> !used.contains(layout) && layout.fitsDoors(room.doorSides()))
-                    .toList();
-            if (candidates.isEmpty()) continue;
-            var layout = candidates.get(random.nextInt(candidates.size()));
-            var fixtures = layout==THRESHING_YARD ? harvestFixtures() : List.<RoomTemplate.InteractionPoint>of();
-            var template = new RoomTemplate(layout.id,RoomShape.RECTANGLE,layout.width,layout.height,
-                    layout.scenery,new RoomTemplate.Point(0,layout.hasBoat() ? -64 : 0),fixtures);
-            selected.put(room.id(), new RoomNode(room.id(),room.kind(),room.gridX(),room.gridY(),template,room.doors()));
-            used.add(layout);
-            // The original open battle rooms continue to share the first floor.
-            if (selected.size()==2) break;
+        var appearances = new EnumMap<MeadowStudyLayout,Integer>(MeadowStudyLayout.class);
+        var visited = new HashSet<Integer>();
+        var order = new ArrayDeque<Integer>();
+        order.add(map.entranceId());
+        visited.add(map.entranceId());
+        boolean usedAdvanced = false;
+        while (!order.isEmpty()) {
+            var parent = map.room(order.remove());
+            for (var side : DoorSide.values()) {
+                var id = parent.doors().get(side);
+                if (id==null || !visited.add(id)) continue;
+                order.add(id);
+                var room = map.room(id);
+                if (room.kind()!=RoomKind.COMBAT) continue;
+                long roomSeed = map.seed() ^ (id+1L)*0x9E3779B97F4A7C15L;
+                var random = new Random(roomSeed);
+                var previous = selected.get(parent.id());
+                boolean needsOpen = parent.id()==map.entranceId()
+                        || previous!=null && forRoom(previous)!=THRESHING_YARD;
+                var candidate = choose(room,side.opposite(),floor,needsOpen,usedAdvanced,appearances,random);
+                if (candidate==null) continue;
+                selected.put(id,candidate.layout().build(room,candidate.placement(),
+                        new Random(Long.rotateLeft(roomSeed,23)).nextBoolean()));
+                appearances.merge(candidate.layout(),1,Integer::sum);
+                usedAdvanced |= candidate.layout().isAdvanced();
+            }
         }
         var rooms = map.rooms().stream().map(room -> selected.getOrDefault(room.id(),room)).toList();
         return new GameMap(map.seed(),rooms,map.entranceId(),map.exitId(),map.adjacency());
     }
 
-    private boolean fitsDoors(Set<DoorSide> doors) {
-        if (hasBoat()) return doors.equals(Set.of(DoorSide.NORTH,DoorSide.SOUTH));
-        if (!doors.contains(previewEntry)) return false;
-        for (var door : doors) {
+    private static Candidate choose(RoomNode room, DoorSide entry, int floor, boolean needsOpen,
+                                    boolean usedAdvanced, Map<MeadowStudyLayout,Integer> appearances, Random random) {
+        // Give the generated grassland a weight alongside the matching authored rooms.
+        Candidate chosen = null;
+        int total = needsOpen ? 4 : 6;
+        for (var layout : values()) {
+            if (floor<layout.firstFloor() || needsOpen && layout!=THRESHING_YARD
+                    || usedAdvanced && layout.isAdvanced()) continue;
+            boolean quarterTurn = layout.hasBoat() && entry.dy()==0;
+            var variants = new ArrayList<RoomTemplate.MeadowPlacement>();
+            for (boolean mirrored : layout==DEPOT ? List.of(false,true) : List.of(false)) {
+                if (!layout.fitsDoors(room.doorSides(),quarterTurn,mirrored)) continue;
+                int dockX = layout==CHANNEL_MEADOW && random.nextBoolean() ? 0 : 24;
+                variants.add(new RoomTemplate.MeadowPlacement(entry,quarterTurn,mirrored,dockX,false));
+            }
+            if (variants.isEmpty()) continue;
+            int weight = layout.isAdvanced() || appearances.containsKey(layout) ? 1 : (needsOpen ? 7 : 4);
+            total += weight;
+            if (random.nextInt(total)<weight) chosen = new Candidate(layout,variants.get(random.nextInt(variants.size())));
+        }
+        return chosen;
+    }
+
+    private RoomNode build(RoomNode room, RoomTemplate.MeadowPlacement placement,boolean alternate) {
+        boolean turn = placement.quarterTurn();
+        var fixtures = this==THRESHING_YARD ? harvestFixtures() : List.<RoomTemplate.InteractionPoint>of();
+        var obstacles = scenery.stream().map(o -> turn
+                ? new RoomTemplate.Obstacle(-o.y()-o.height(),o.x(),o.height(),o.width(),o.kind())
+                : placement.mirrored() ? new RoomTemplate.Obstacle(-o.x()-o.width(),o.y(),o.width(),o.height(),o.kind()) : o)
+                .toList();
+        var spawn = transform(placement,0,hasBoat() ? -64 : 0);
+        var roomPlacement = new RoomTemplate.MeadowPlacement(placement.entry(),turn,placement.mirrored(),
+                placement.dockX(),alternate && (this==DEPOT || this==SHUTTLE_YARD));
+        var template = new RoomTemplate(id,RoomShape.RECTANGLE,turn ? height : width,turn ? width : height,
+                obstacles,new RoomTemplate.Point(spawn.getX(),spawn.getY()),fixtures,roomPlacement);
+        return new RoomNode(room.id(),room.kind(),room.gridX(),room.gridY(),template,room.doors());
+    }
+
+    static Point2D transform(RoomTemplate.MeadowPlacement placement,double x,double y) {
+        if (placement==null) return new Point2D(x,y);
+        if (placement.quarterTurn()) return new Point2D(-y,x);
+        return new Point2D(placement.mirrored() ? -x : x,y);
+    }
+
+    private boolean fitsDoors(Set<DoorSide> doors,boolean quarterTurn,boolean mirrored) {
+        if (hasBoat()) return doors.equals(quarterTurn ? Set.of(DoorSide.WEST,DoorSide.EAST)
+                : Set.of(DoorSide.NORTH,DoorSide.SOUTH));
+        var localDoors = doors.stream().map(door -> mirrored && door.dy()==0 ? door.opposite() : door).toList();
+        if (this!=THRESHING_YARD && !localDoors.contains(previewEntry)) return false;
+        for (var door : localDoors) {
             int extent = (door.dx()!=0 ? width : height)*8;
             if (props.stream().anyMatch(prop -> {
                 int along = prop.x()*door.dx()+prop.y()*door.dy();
