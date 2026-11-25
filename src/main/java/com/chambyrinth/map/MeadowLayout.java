@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/** Foot positions are native pixels relative to the room centre. Solids use template tile bounds. */
+/** Foot positions are native pixels relative to the room centre. */
 public record MeadowLayout(List<Plant> shrubs, List<Cluster> clusters) {
     // Native world pixels, measured from the centre of the portal's base.
     public static final int PORTAL_WIDTH = 34, PORTAL_HEIGHT = 64;
@@ -23,7 +23,13 @@ public record MeadowLayout(List<Plant> shrubs, List<Cluster> clusters) {
             return new Bounds(x + horizontalInset, y + topInset, width - horizontalInset * 2,
                     height - topInset);
         }
-        return new Bounds(x, y, width, height);
+        double scale = tileSize / 16;
+        double footX = x + width / 2, footY = y + height;
+        // Match the opaque root cluster at the bottom of each upright sprite.
+        if (obstacle.kind() == RoomTemplate.ObstacleKind.STUMP) {
+            return new Bounds(footX - 3 * scale, footY - 8 * scale, 8 * scale, 5 * scale);
+        }
+        return new Bounds(footX - 7 * scale, footY - 11 * scale, 14 * scale, 8 * scale);
     }
 
     static List<RoomTemplate.Obstacle> solids(RoomShape shape, int width, int height,
@@ -90,6 +96,7 @@ public record MeadowLayout(List<Plant> shrubs, List<Cluster> clusters) {
     }
 
     public static MeadowLayout grow(RoomNode room, long seed, boolean bossArena) {
+        if (room.kind() == RoomKind.SHOP) return new MeadowLayout(List.of(), List.of());
         var rng = new Random(seed);
         var t = room.template();
         int w = t.widthTiles(), h = t.heightTiles(), area = w*h;

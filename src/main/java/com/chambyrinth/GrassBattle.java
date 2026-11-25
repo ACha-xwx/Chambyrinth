@@ -48,6 +48,7 @@ final class GrassBattle {
 
     private final World world;
     private final ShotField shots;
+    private final List<SolidBounds> solids;
 
     private final EnemyArt art=new EnemyArt();
     private final Image hostileSeed=seedImage(false,false), frozenSeed=seedImage(false,true), returnedSeed=seedImage(true,false);
@@ -89,11 +90,46 @@ final class GrassBattle {
     static int eliteGroupSize(int stage) { return stage+1; }
     static int coins(boolean elite,double roll) { return (elite?2:0)+(roll<.18?2:0); }
     static int energy(double roll) { return roll<.50?4:0; }
+
+    private static final class SpikeGroup {
+        final List<FloorHazard> spikes;
+        final Set<GrassEnemy> victims = new HashSet<>();
+        final double delay;
+        boolean playerHit;
+        long cycle;
+
+        SpikeGroup(List<ArenaGrid.SpikeSite> sites,int group) {
+            spikes = sites.stream().map(site -> new FloorHazard(FloorHazard.Type.SPIKE,site.at())).toList();
+            var spike = spikes.getFirst();
+            delay = group*(FloorHazard.REST+spike.wind+spike.live)/2;
+        }
+
+        void advance(double time) {
+            var spike = spikes.getFirst();
+            double period = FloorHazard.REST+spike.wind+spike.live;
+            double clock = time+FloorHazard.REST-FloorHazard.INITIAL_REST-delay;
+            long currentCycle = clock<0 ? 0 : (long)(clock/period);
+            if (currentCycle!=cycle) {
+                cycle=currentCycle;
+                clearHits();
+            }
+            double phase = clock-currentCycle*period-FloorHazard.REST;
+            for (var tile : spikes) tile.showPhase(phase);
+        }
+
+        void clearHits() {
+            playerHit=false;
+            victims.clear();
+        }
+    }
+
     private static class Room {
-        final ArenaGrid grid;
+        ArenaGrid grid;
         final Random spawn,loot;
         final Random attackRolls;
         final List<Actor> actors=new ArrayList<>();
+        final List<SpikeGroup> spikeGroups;
+        double spikeTime;
         final int total,stage;
         final StageWaves tuning;
         final boolean eliteRoom;
@@ -105,6 +141,9 @@ final class GrassBattle {
         Room(ArenaGrid grid,long seed,int limit,int stage) {
             this.stage=stage;
             this.grid=grid;
+            var groups = new TreeMap<Integer,List<ArenaGrid.SpikeSite>>();
+            for (var site : grid.spikeSites) groups.computeIfAbsent(site.group(),key -> new ArrayList<>()).add(site);
+            spikeGroups = groups.entrySet().stream().map(group -> new SpikeGroup(group.getValue(),group.getKey())).toList();
             spawn=new Random(seed);
             loot=new Random(~seed);
             attackRolls=new Random(seed ^ 0x4f1bbcdc6762c1a9L);
@@ -119,6 +158,7 @@ final class GrassBattle {
 
     GrassBattle(GameMap map,List<SolidBounds> solids,ShotField shots,World world,int stage,BattleDoors doors) {
         this.world=world;this.shots=shots;
+        this.solids=solids;
         this.doors=doors;
         Set<Integer> longRooms=new HashSet<>();
         for (var node:map.rooms()) if (node.kind()==RoomKind.COMBAT || node.kind()==RoomKind.ELITE) {
@@ -126,6 +166,9 @@ final class GrassBattle {
             Room room=new Room(new ArenaGrid(node,solids),map.seed()^((node.id()+1L)*0x9e3779b97f4a7c15L),limit,stage);
             if (room.total==4) longRooms.add(node.id());
             rooms.put(node.id(),room);
+            for (var group : room.spikeGroups) {
+                for (var spike : group.spikes) world.place(spike.view,spike.at.add(-28,-28),4);
+            }
             room.sites=room.grid.spawnPoints(room.spawn,null,room.groupSize());
             spawnWave(room,null);
         }
@@ -135,8 +178,11 @@ final class GrassBattle {
     }
     private void spawnWave(Room r,Point2D player) {
         GrassEnemy.EliteType[] eliteTypes=eliteTypes(r);
-        boolean tutorial=r.wave==1 && r.grid.room.doors().containsValue(0);
-        List<EnemyKind> kinds=GrassRoster.wave(r.stage,r.sites.size(),tutorial,r.spawn);
+        var layout = r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
+        boolean preview = layout!=null && r.grid.room.template().meadow()==null;
+        List<EnemyKind> kinds=preview ? GrassRoster.studyOpening(r.sites.size(),r.spawn)
+                : GrassRoster.wave(r.stage,r.sites.size(),r.spawn);
+        if (layout!=null) r.sites = layout.opening(r.grid,kinds,r.sites,r.spawn,preview);
         for (int i=0;i<r.sites.size();i++) {
             GrassEnemy m=new GrassEnemy(kinds.get(i),eliteTypes[i],r.sites.get(i),r.attackRolls);
             var sprite=art.createSprite(m);
@@ -286,6 +332,38 @@ final class GrassBattle {
         icon.setX(x);icon.setY(-16);
         return icon;
     }
+    void refreshRoomWalls(int id, List<SolidBounds> solids) {
+        Room room = rooms.get(id);
+        var dust = room.grid.flourClouds;
+        room.grid = new ArenaGrid(room.grid.room, solids);
+        room.grid.flourClouds.addAll(dust);
+    }
+    void flourScreen(int roomId,Point2D center,boolean active) {
+        var clouds = rooms.get(roomId).grid.flourClouds;
+        if (active) clouds.add(center); else clouds.remove(center);
+    }
+    void dropEnergy(Point2D point) { drop(point, 0, 12); }
+
+    boolean fightingIn(int roomId) { return active!=null && active.grid.room.id()==roomId; }
+
+    void bladeStrike(Point2D center,double strength,Map<GrassEnemy,Double> damageReadyAt,double time) {
+        for (Actor actor : List.copyOf(active.actors)) {
+            var mob = actor.mob;
+            Point2D delta = mob.feet.subtract(center);
+            if (mob.arrival>0 || delta.magnitude()>MeadowStudyRoom.BLADE_RADIUS
+                    || !active.grid.sight(center,mob.feet)) continue;
+            if (delta.equals(Point2D.ZERO)) delta=mob.facing.multiply(-1);
+            mob.pushFromBlade(delta,strength);
+            if (damageReadyAt.putIfAbsent(mob,time+.60)==null) shots.damageOwner(mob,3);
+        }
+    }
+    void damageNearby(int roomId, Point2D center, double radius, double amount) {
+        if (active == null || active.grid.room.id()!=roomId) return;
+        for (Actor actor : List.copyOf(active.actors)) {
+            if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet))
+                shots.damageOwner(actor.mob, amount);
+        }
+    }
     boolean locked() { return active!=null; }
     List<Point2D> enemyFeet() {
         return rooms.values().stream().flatMap(room -> room.actors.stream())
@@ -330,7 +408,8 @@ final class GrassBattle {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;
         active=r;
-        if(r.stage>=2 && (r.grid.room.id()==1 || r.grid.room.id()%3==0)) {
+        if(r.stage>=2 && r.spikeGroups.isEmpty() && !MeadowStudyLayout.isLargeGrassland(r.grid.room)
+                && (r.grid.room.id()==1 || r.grid.room.id()%3==0)) {
             var type=FloorHazard.Type.values()[r.grid.room.id()==1?Math.min(r.stage-2,2):r.spawn.nextInt(Math.min(r.stage-1,3))];
             var center=new Point2D(r.grid.room.centerX()*16,r.grid.room.centerY()*16);
             Point2D site=r.grid.cells.stream().map(r.grid::point)
@@ -345,7 +424,7 @@ final class GrassBattle {
         doors.close(r.grid.room);
         for(var actor:r.actors) wake(actor,r,p);
     }
-    void update(double dt,Point2D p) {
+    void update(double dt,Point2D p,int currentRoomId) {
         drops.removeIf(d->{
             var step=PickupMagnet.advance(d.at,p,dt,d.attracted);
             d.at=step.position();d.attracted=step.attracted();
@@ -368,6 +447,8 @@ final class GrassBattle {
             world.remove(placed.entity);
             return true;
         });
+        Room playerRoom = rooms.get(currentRoomId);
+        if (playerRoom != null && !playerRoom.spikeGroups.isEmpty()) updateSpikes(playerRoom,dt,p);
         Room r=active;
         if(r==null) return;
         if(r.intermission>=0) {
@@ -419,6 +500,7 @@ final class GrassBattle {
                     shots.effects.play("melee/sword-slash",blade.getX(),blade.getY(),30,.22,angle);
                 }
                 if(mob.meleeConnects(r.grid,p)) world.hurt(mob.attackDamage());
+                else breakCrate(r,firstBarrier(r,mob.feet,mob.facing.multiply(mob.meleeAttackRange())));
             }
             art.draw(a.sprite,mob);
             a.buffMarker.setVisible(mob.isSupportBuffed());
@@ -432,9 +514,8 @@ final class GrassBattle {
         missiles.removeIf(m->{
             SeedBolt b=m.bolt;
             Point2D step=b.step(dt,chest,!b.reflected && r.grid.sight(b.position,chest));
-            double wall=Double.POSITIVE_INFINITY;
-            for(var bound:r.grid.walls) wall=Math.min(wall,bound.hit(b.position.getX(),b.position.getY(),step.getX(),step.getY()));
-            for(var gate:doors.bars) wall=Math.min(wall,gate.hit(b.position.getX(),b.position.getY(),step.getX(),step.getY()));
+            var barrier=firstBarrier(r,b.position,step);
+            double wall=barrier.fraction();
             double hit=new SolidBounds(chest.getX()-8,chest.getY()-10,16,20).hit(b.position.getX(),b.position.getY(),step.getX(),step.getY());
             if (!b.reflected) {
                 var shield = world.reflector();
@@ -470,10 +551,60 @@ final class GrassBattle {
                 world.hurt(b.damage);
                 if(b.freezes) world.freezePlayerFromSeed();
             }
+            if(wall<=1 && wall<=hit) breakCrate(r,barrier);
             if(hit<=1 || wall<=1 || b.life<=0){world.remove(m.entity);return true;}
             b.position=b.position.add(step);m.entity.setPosition(b.position);return false;
         });
         axeMissiles.removeIf(m->advanceAxe(m,dt,chest,r));
+    }
+
+    private void updateSpikes(Room room,double dt,Point2D player) {
+        room.spikeTime+=dt;
+        for (var group : room.spikeGroups) {
+            if (room.spikeGroups.size()>1) {
+                group.advance(room.spikeTime);
+            } else {
+                boolean nextCycle=false;
+                for (var spike : group.spikes) nextCycle |= spike.advance(dt);
+                if (nextCycle) group.clearHits();
+            }
+            if (!group.spikes.getFirst().active()) continue;
+            if (!group.playerHit && group.spikes.stream().anyMatch(spike -> spike.hits(player))) {
+                group.playerHit=true;
+                world.hazard(FloorHazard.Type.SPIKE);
+            }
+            if (room != active) continue;
+            for (var actor : List.copyOf(room.actors)) {
+                if (actor.mob.arrival<=0 && group.spikes.stream().anyMatch(spike -> spike.hits(actor.mob.feet))
+                        && group.victims.add(actor.mob)) shots.damageOwner(actor.mob,4);
+            }
+        }
+    }
+
+    private record Barrier(SolidBounds bounds, double fraction) {}
+
+    private Barrier firstBarrier(Room room,Point2D from,Point2D step) {
+        SolidBounds closest=null;
+        double fraction=Double.POSITIVE_INFINITY;
+        for (var bounds : room.grid.walls) {
+            double hit=bounds.hit(from.getX(),from.getY(),step.getX(),step.getY());
+            if (hit<fraction) {
+                closest=bounds;
+                fraction=hit;
+            }
+        }
+        for (var gate : doors.bars) {
+            double hit=gate.hit(from.getX(),from.getY(),step.getX(),step.getY());
+            if (hit<=fraction && hit<=1) {
+                closest=gate;
+                fraction=hit;
+            }
+        }
+        return new Barrier(closest,fraction);
+    }
+
+    private void breakCrate(Room room,Barrier barrier) {
+        if (shots.breakEnemyHitCrate(barrier.bounds())) refreshRoomWalls(room.grid.room.id(),solids);
     }
 
     private void thunderStrike(GrassEnemy mob,Point2D player) {
@@ -512,11 +643,8 @@ final class GrassBattle {
         boolean returningAtStart=axe.returning;
         Point2D owner=missile.owner.feet;
         Point2D step=axe.step(dt,owner,chest);
-        double wall=Double.POSITIVE_INFINITY;
-        for(var bound:room.grid.walls)
-            wall=Math.min(wall,bound.hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY()));
-        for(var gate:doors.bars)
-            wall=Math.min(wall,gate.hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY()));
+        var barrier=firstBarrier(room,axe.position,step);
+        double wall=barrier.fraction();
         double playerHit=new SolidBounds(chest.getX()-8,chest.getY()-10,16,20)
                 .hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY());
 
@@ -534,11 +662,8 @@ final class GrassBattle {
                     axe.reflect(shield.direction);
                     world.reflected(axe.position,result);
                     step=axe.step(dt*(1-contact),owner,chest);
-                    wall=Double.POSITIVE_INFINITY;
-                    for(var bound:room.grid.walls)
-                        wall=Math.min(wall,bound.hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY()));
-                    for(var gate:doors.bars)
-                        wall=Math.min(wall,gate.hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY()));
+                    barrier=firstBarrier(room,axe.position,step);
+                    wall=barrier.fraction();
                 }
             }
         }
@@ -559,6 +684,7 @@ final class GrassBattle {
 
         missile.sprite.advance(dt);
         if(wall<=1) {
+            breakCrate(room,barrier);
             axe.position=axe.position.add(step.multiply(wall));
             axe.returnToOwner();
             if(returningAtStart) {

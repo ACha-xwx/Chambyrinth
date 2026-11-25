@@ -47,6 +47,16 @@ final class GrassEnemy {
         }
     }
 
+    private double stumble;
+
+    void pushFromBlade(Point2D direction, double strength) {
+        if (direction.magnitude() == 0) return;
+        recoil = direction.normalize().multiply(strength * (elite ? .65 : 1));
+        // Regain footing after a blade strike before winding up the next attack.
+        stumble = elite ? .24 : .52;
+        change(Action.RECOVER);
+    }
+
     void pushFromHit(Point2D direction, boolean critical) {
         if (direction.magnitude()==0) return;
         double impulse=(critical?78:56)*(elite?.65:1);
@@ -136,6 +146,10 @@ final class GrassEnemy {
         if(supportElite) return false;
         applyRecoil(dt,grid,others);
         if(arrival>0) {arrival=Math.max(0,arrival-dt);return false;}
+        if (stumble>0) {
+            stumble=Math.max(0,stumble-dt);
+            return false;
+        }
         double combatDt=dt*attackSpeedMultiplier();
         time+=action==Action.WINDUP || action==Action.BETWEEN_SLASHES || action==Action.RECOVER
                 ? combatDt : dt;
@@ -148,6 +162,11 @@ final class GrassEnemy {
                 freezingAttack=false;
                 facing=targetDelta.magnitude()>.001?targetDelta.normalize():facing;
                 change(Action.WINDUP);
+                return false;
+            }
+            if (rangedAttack && grid.flourBlocksAim(feet,player)) {
+                change(Action.WAIT);
+                sensor=0;
                 return false;
             }
             if (time + 1e-9 < attackWindup(rangedAttack)) return false;
@@ -178,7 +197,8 @@ final class GrassEnemy {
         sensor-=dt;
         if (sensor<=0) {
             sensor=hasRangedAttack()?.14:.08;
-            sees=grid.sight(feet,player);
+            sees=grid.sight(feet,player) && !(hasRangedAttack() && grid.flourBlocksAim(feet,player)
+                    && feet.distance(player)>meleeAttackRange());
             if (sees) lastKnown=player;
             if(sees || waypoint==null || feet.distance(waypoint)<12 || !grid.sight(feet,waypoint))
                 waypoint=grid.waypoint(feet,lastKnown);

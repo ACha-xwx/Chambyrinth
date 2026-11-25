@@ -12,12 +12,27 @@ final class ArenaGrid {
     final int width, height, left, top;
     final List<SolidBounds> walls;
     final List<Integer> cells = new ArrayList<>();
+    final List<SpikeSite> spikeSites;
+    record SpikeSite(Point2D at,int group) {}
     private final boolean[] open;
+    private final boolean ferryRoom;
+    final boolean crosswise;
+    private final int centerX, centerY;
     private int goal = -1;
     private final int[] distance;
 
     ArenaGrid(RoomNode room, List<SolidBounds> solids) {
         this.room = room;
+        var layout = MeadowStudyLayout.forRoom(room);
+        ferryRoom = layout!=null && layout.hasBoat();
+        var placement = room.template().meadow();
+        crosswise = ferryRoom && placement!=null && placement.quarterTurn();
+        centerX = room.centerX()*16;
+        centerY = room.centerY()*16;
+        spikeSites = layout==null ? List.of() : layout.props.stream()
+                .filter(prop -> prop.kind()==MeadowStudyLayout.Kind.SPIKE)
+                .map(prop -> new SpikeSite(new Point2D(room.centerX()*16+prop.x(),centerY+prop.y()),prop.spikeGroup()))
+                .toList();
         width = room.template().widthTiles();
         height = room.template().heightTiles();
         left = room.centerX()*16 - width*8;
@@ -27,9 +42,10 @@ final class ArenaGrid {
         open = new boolean[width*height];
         distance = new int[open.length];
         for (int i=0; i<open.length; i++) open[i] = walkable(point(i));
-        seek(new Point2D(room.centerX()*16, room.centerY()*16));
+        // Both banks have valid spawns and rewards. The ferry itself is reserved for the player.
+        if (!ferryRoom) seek(new Point2D(room.centerX()*16, centerY));
         for (int i=0; i<open.length; i++) {
-            open[i] = distance[i] >= 0;
+            if (!ferryRoom) open[i] = distance[i] >= 0;
             if (open[i]) cells.add(i);
         }
     }
@@ -37,9 +53,23 @@ final class ArenaGrid {
     boolean walkable(Point2D p) {
         double x=p.getX(), y=p.getY(), cx=room.centerX()*16, cy=room.centerY()*16;
         if (Math.abs(x-cx)>width*8-8 || Math.abs(y-cy)>height*8-8) return false;
+        if (ferryRoom && Math.abs(bankPosition(p))<MeadowFerry.WATER_HALF+7) return false;
         if (room.template().shape()==RoomShape.CIRCLE && p.distance(cx,cy)>width*8-10) return false;
         for (var b:walls) if (x+7>b.x() && x-7<b.x()+b.width() && y+7>b.y() && y-7<b.y()+b.height()) return false;
         return true;
+    }
+    double bankPosition(Point2D p) {
+        return crosswise ? centerX-p.getX() : p.getY()-centerY;
+    }
+    final List<Point2D> flourClouds = new ArrayList<>();
+    boolean flourBlocksAim(Point2D from,Point2D to) {
+        Point2D delta=to.subtract(from);
+        double lengthSquared=delta.dotProduct(delta);
+        for (var dust : flourClouds) {
+            double along=lengthSquared==0 ? 0 : Math.clamp(dust.subtract(from).dotProduct(delta)/lengthSquared,0,1);
+            if (from.add(delta.multiply(along)).distance(dust)<=MeadowStudyRoom.FLOUR_RADIUS) return true;
+        }
+        return false;
     }
     boolean sight(Point2D a, Point2D b) {
         for (var wall:walls) if (wall.hit(a.getX(),a.getY(),b.getX()-a.getX(),b.getY()-a.getY())<=1) return false;
@@ -103,10 +133,23 @@ final class ArenaGrid {
         return spawnPoints(random,player,count,null);
     }
     List<Point2D> spawnPoints(Random random, Point2D player, int count, Point2D hazard) {
+        var result = spawnPoints(random,player,count,hazard,0);
+        if (result.size()==count) return result;
+        if (player!=null) {
+            // Dense layouts may run out of distant cells near the player. Keep doors and traps excluded.
+            result = spawnPoints(random,null,count,hazard,0);
+            if (result.size()==count) return result;
+        }
+        throw new IllegalStateException("Insufficient safe spawn cells in "+room.template().id());
+    }
+
+    private List<Point2D> spawnPoints(Random random, Point2D player, int count, Point2D hazard,int bank) {
+        if (count==0) return List.of();
         List<Integer> options=new ArrayList<>(cells);
         options.removeIf(id -> {
             Point2D p = point(id);
-            return nearDoor(p) || hazard != null && p.distance(hazard) < 32;
+            return bank!=0 && bankPosition(p)*bank<=0 || nearDoor(p) || hazard != null && p.distance(hazard) < 32
+                    || spikeSites.stream().anyMatch(site -> site.at().distance(p)<24);
         });
         Collections.shuffle(options,random);
         List<Point2D> selected=new ArrayList<>();
@@ -127,14 +170,39 @@ final class ArenaGrid {
                 if (selected.size()==count) return selected;
             }
         }
-        throw new IllegalStateException("Insufficient safe spawn cells in "+room.template().id());
+        return List.of();
+    }
+
+    List<Point2D> ferryOpening(Random random,List<EnemyKind> kinds) {
+        var entry = room.template().meadow().entry();
+        int near = crosswise ? -entry.dx() : entry.dy();
+        int farCount = Math.max(1,(int)kinds.stream().filter(EnemyKind::ranged).count());
+        var farSites = spawnPoints(random,null,farCount,null,-near);
+        var nearSites = spawnPoints(random,null,kinds.size()-farCount,null,near);
+        if (farSites.size()+nearSites.size()!=kinds.size()) return List.of();
+        var result = new ArrayList<Point2D>();
+        var far = farSites.iterator();
+        var close = nearSites.iterator();
+        for (var kind : kinds) {
+            result.add((far.hasNext() && (kind.ranged() || !close.hasNext()) ? far : close).next());
+        }
+        return result;
     }
 
     Point2D rewardSite(Point2D preferred, Point2D player) {
         // Leave standing room around the chest, including near doors and cover.
         Point2D center = new Point2D(room.centerX()*16,room.centerY()*16);
+        double bank = Math.signum(bankPosition(player));
+        var garden = MeadowStudyLayout.MUSHROOM_GARDEN;
+        var mushrooms = MeadowStudyLayout.forRoom(room)==garden ? garden.props.stream()
+                .filter(prop -> prop.kind()==MeadowStudyLayout.Kind.MUSHROOM)
+                .map(prop -> center.add(garden.propPosition(room.template().meadow(),prop))).toList()
+                : List.<Point2D>of();
         return cells.stream().map(this::point)
                 .filter(p -> p.distance(player) >= 46 && !nearDoor(p))
+                .filter(p -> mushrooms.stream().noneMatch(cap -> p.distance(cap)<MushroomChain.RADIUS+24))
+                .filter(p -> spikeSites.stream().noneMatch(site -> site.at().distance(p)<26))
+                .filter(p -> !ferryRoom || bank==0 || Math.signum(bankPosition(p))==bank)
                 .filter(p -> room.kind()!=com.chambyrinth.map.RoomKind.EXIT || p.distance(center)>=40)
                 .filter(p -> walkable(p.add(-24,-20)) && walkable(p.add(24,20))
                         && walkable(p.add(24,-20)) && walkable(p.add(-24,20)))
@@ -143,8 +211,8 @@ final class ArenaGrid {
     }
 
     static SolidBounds chestFootprint(double x,double y) {
-        // Bottom 28 x 12 pixels of the chest's 36 px sprite, anchored six pixels below its feet.
-        return new SolidBounds(x-14,y-10,28,12);
+        // Ground contact under both chest frames, inside the edge of the cast shadow.
+        return new SolidBounds(x-11,y-8,22,8);
     }
 
     private boolean nearDoor(Point2D p) {

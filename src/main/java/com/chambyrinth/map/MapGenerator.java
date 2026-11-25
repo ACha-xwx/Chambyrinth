@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 
 public final class MapGenerator {
 
@@ -17,14 +18,23 @@ public final class MapGenerator {
     public MapGenerator() { this(1); }
     public MapGenerator(int stage) { this.stage=stage; }
     public GameMap generate(long seed) {
-        for (int attempt = 0; attempt < 12; attempt++) {
+        return generate(seed, null);
+    }
+
+    /** A featured encounter needs a compatible combat room on every route to the exit. */
+    public GameMap generate(long seed, Predicate<RoomNode> featuredRoom) {
+        int attempts = featuredRoom==null ? 12 : 96;
+        for (int attempt = 0; attempt < attempts; attempt++) {
             GameMap candidate = create(seed + attempt * 7919L);
-            if (candidate != null && MapValidator.validate(candidate).isEmpty()) {
+            if (candidate != null && MapValidator.validate(candidate).isEmpty()
+                    && (featuredRoom==null || candidate.rooms().stream().filter(featuredRoom).anyMatch(candidate::mustPass))) {
                 return new GameMap(seed, candidate.rooms(), candidate.entranceId(), candidate.exitId(), candidate.adjacency());
             }
         }
-        GameMap backup = fallback(seed);
+        GameMap backup = fallback(seed,featuredRoom!=null);
         if (!MapValidator.validate(backup).isEmpty()) throw new IllegalStateException("Invalid fallback layout");
+        if (featuredRoom!=null && backup.rooms().stream().filter(featuredRoom).noneMatch(backup::mustPass))
+            throw new IllegalStateException("No mandatory room fits the featured encounter");
         return backup;
     }
 
@@ -106,7 +116,15 @@ public final class MapGenerator {
         return new GameMap(seed, rooms, 0, exitId, adjacency);
     }
 
-    private GameMap fallback(long seed) {
+    private GameMap fallback(long seed,boolean featured) {
+        if (featured) {
+            // The approach has both an east-west and a north-south straight before the exit.
+            var special = new Random(seed).nextDouble()<.65 ? RoomKind.SHOP : RoomKind.ELITE;
+            return buildMap(seed,List.of(new RoomSpec(RoomKind.ENTRANCE,0,0),new RoomSpec(RoomKind.COMBAT,1,0),
+                    new RoomSpec(RoomKind.COMBAT,2,0),new RoomSpec(RoomKind.COMBAT,2,1),new RoomSpec(RoomKind.COMBAT,2,2),
+                    new RoomSpec(RoomKind.COMBAT,1,2),new RoomSpec(RoomKind.EXIT,3,2),new RoomSpec(RoomKind.CHEST,2,-1),
+                    new RoomSpec(special,0,2)),new Random(seed));
+        }
         List<RoomSpec> specs = List.of(
                 new RoomSpec(RoomKind.ENTRANCE, 0, 0), new RoomSpec(RoomKind.COMBAT, 1, 0),
                 new RoomSpec(RoomKind.COMBAT, 1, 1), new RoomSpec(RoomKind.COMBAT, 2, 1),
@@ -130,12 +148,12 @@ public final class MapGenerator {
         boolean rocky = kind == RoomKind.COMBAT && random.nextBoolean();
         List<RoomTemplate.InteractionPoint> interactions = switch (kind) {
             case CHEST -> List.of(new RoomTemplate.InteractionPoint("chest", "普通宝箱", new RoomTemplate.Point(48, -32)));
-            case SHOP -> List.of(new RoomTemplate.InteractionPoint("shop", "草坪商店", new RoomTemplate.Point(60, -30)));
+            case SHOP -> List.of(new RoomTemplate.InteractionPoint("shop", "草坪商店", new RoomTemplate.Point(60, -18)));
             case ELITE -> List.of(new RoomTemplate.InteractionPoint("elite", "精英房", new RoomTemplate.Point(68, -18)));
             case EXIT -> List.of(new RoomTemplate.InteractionPoint("portal", "通往下一演示地图", new RoomTemplate.Point(0, 0)));
             default -> List.of();
         };
-        var obstacles = boss ? List.<RoomTemplate.Obstacle>of()
+        var obstacles = boss || kind == RoomKind.SHOP ? List.<RoomTemplate.Obstacle>of()
                 : MeadowLayout.solids(shape,width,height,interactions,rocky,meadowSeed);
         return new RoomTemplate("room-%02d-%s-%d".formatted(id, shape.name().toLowerCase(), width),
                 shape, width, height, obstacles, new RoomTemplate.Point(0, 0), interactions);

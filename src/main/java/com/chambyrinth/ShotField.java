@@ -55,6 +55,25 @@ final class ShotField {
         this.shake=shake;
     }
     private final List<SolidBounds> walls;
+    private final Map<SolidBounds,Runnable> reactiveWalls = new HashMap<>();
+    void onWallHit(SolidBounds wall, Runnable action) { reactiveWalls.put(wall, action); }
+    private final Set<SolidBounds> ordinaryCrates = new HashSet<>();
+    void onCrateHit(SolidBounds wall, Runnable action) {
+        onWallHit(wall, action);
+        ordinaryCrates.add(wall);
+    }
+    boolean breakEnemyHitCrate(SolidBounds wall) {
+        if (!ordinaryCrates.contains(wall)) return false;
+        reactiveWalls.get(wall).run();
+        return true;
+    }
+    void forgetWall(SolidBounds wall) {
+        ordinaryCrates.remove(wall);
+        reactiveWalls.remove(wall);
+    }
+    private final Map<SolidBounds,Runnable> shootablePlates = new LinkedHashMap<>();
+    void onPlateHit(SolidBounds plate, Runnable action) { shootablePlates.put(plate, action); }
+    void forgetPlate(SolidBounds plate) { shootablePlates.remove(plate); }
     private final List<Target> targets=new ArrayList<>();
     private final List<Pellet> pellets=new ArrayList<>();
     private final List<Pellet> spawned=new ArrayList<>();
@@ -300,7 +319,7 @@ final class ShotField {
         pellets.add(pellet);
     }
 
-    private record Contact(double fraction,Target target,SolidBounds wall) {}
+    private record Contact(double fraction,Target target,SolidBounds wall, Runnable wallAction) {}
     private static SolidBounds padded(SolidBounds b,double r) {
         return r==0?b:new SolidBounds(b.x()-r,b.y()-r,b.width()+2*r,b.height()+2*r);
     }
@@ -308,6 +327,7 @@ final class ShotField {
         double x=from.getX(),y=from.getY(),dx=delta.getX(),dy=delta.getY();
         double nearest=practice?RANGE.exit(x,y,dx,dy):Double.POSITIVE_INFINITY;
         SolidBounds surface=null;
+        Runnable wallAction=null;
         if(door!=null) {
             SolidBounds b=padded(door,r);
             double t=b.hit(x,y,dx,dy);
@@ -317,7 +337,11 @@ final class ShotField {
             double t=wall.x()-r>Math.max(x,x+dx) || wall.x()+wall.width()+r<Math.min(x,x+dx)
                     || wall.y()-r>Math.max(y,y+dy) || wall.y()+wall.height()+r<Math.min(y,y+dy)
                     ? Double.POSITIVE_INFINITY : padded(wall,r).hit(x,y,dx,dy);
-            if(t<nearest) { nearest=t; surface=padded(wall,r); }
+            if(t<nearest) { nearest=t; surface=padded(wall,r); wallAction=reactiveWalls.get(wall); }
+        }
+        for (var plate : shootablePlates.entrySet()) {
+            double t = padded(plate.getKey(),r).hit(x,y,dx,dy);
+            if (t < nearest) { nearest=t; surface=null; wallAction=plate.getValue(); }
         }
         Target hit=null;
         for(Target target:targets) {
@@ -325,7 +349,7 @@ final class ShotField {
             double t=padded(target.box.get(),r).hit(x,y,dx,dy);
             if(t<nearest) { nearest=t; hit=target; surface=null; }
         }
-        return new Contact(nearest,hit,surface);
+        return new Contact(nearest,hit,surface,hit==null?wallAction:null);
     }
     private boolean visible(Point2D a,Point2D b,SolidBounds door) {
         double dx=b.getX()-a.getX(),dy=b.getY()-a.getY();
@@ -483,6 +507,7 @@ final class ShotField {
             if(spec.trajectory()!=WeaponMod.SUPER_PIERCE) p.damage*=.50;
             return true;
         }
+        if (hit.wallAction != null) hit.wallAction.run();
         spark(p.point,wallSpark,p.direction);
         if(hit.wall==null || p.bounces>=p.bounceLimit()) return false;
         p.struck.clear();

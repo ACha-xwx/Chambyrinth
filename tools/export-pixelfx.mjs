@@ -94,4 +94,8 @@ for (const id of ids) {
     index.push(id+'='+[w,h,cols,frames.length,...meta.origin,fps].join(','));
     console.log(id,w+'x'+h,frames.length+' frames');
 }
+// These crate effects are hand-authored for the game.
+index.splice(1, 0, 'fire/crate-burst=128,96,6,27,64,48,30');
+index.splice(index.findIndex(entry => entry.startsWith('nature/acid-splash='))+1, 0,
+    'nature/crate-acid-pool=88,88,8,65,44,44,20');
 writeFileSync(new URL('atlas.properties',root),index.join('\n')+'\n');

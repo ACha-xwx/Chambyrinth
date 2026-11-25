@@ -36,6 +36,12 @@ class MeadowLayoutTest {
                 var layout = MeadowLayout.grow(room, seed + room.id(), false);
                 var template = room.template();
                 assertEquals(layout, MeadowLayout.grow(room, seed + room.id(), false));
+                if (room.kind() == RoomKind.SHOP) {
+                    assertTrue(template.obstacles().isEmpty());
+                    assertTrue(layout.shrubs().isEmpty());
+                    assertTrue(layout.clusters().isEmpty());
+                    continue;
+                }
                 assertFalse(layout.clusters().isEmpty());
                 for (var cluster : layout.clusters()) {
                     assertTrue(cluster.plants().size() >= 8 && cluster.plants().size() <= 16);

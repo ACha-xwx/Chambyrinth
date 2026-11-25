@@ -39,8 +39,4 @@ final class IndoorDoor {
     SolidBounds closedBounds() {
         return progress < 2 ? new SolidBounds(centerX - SIZE / 2, y - 2, SIZE, 4) : null;
     }
-
-    boolean blocks(double feetX, double feetY) {
-        return progress < 2 && Math.abs(feetX - centerX) < SIZE / 2 + 12 && Math.abs(feetY - y) < 14;
-    }
 }
