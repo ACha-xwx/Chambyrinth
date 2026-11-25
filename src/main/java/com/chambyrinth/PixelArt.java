@@ -37,6 +37,7 @@ final class PixelArt {
     private final Image slime = load("slime/Slime1_Idle_with_shadow.png");
     private final Image masonry = load("home/walls_floor.png");
     private final Image furniture = load("home/Interior.png");
+    private final Image vendingMachine = load("meadow/vending-machine.png");
     final Image grass = load("home/ground_grass_details.png");
     final Image paving = load("workshop/Walls_interior.png");
     private final Image forge = load("workshop/Forge.png");
@@ -219,7 +220,8 @@ final class PixelArt {
             case "orc" -> crop(orc, 8, 10, 42, 40, 42, 40);
             case "slime" -> crop(slime, 20, 16, 28, 30, 48, 52);
             case "bed" -> crop(furniture, 50, 0, 24, 39, 36, 58);
-            case "shelf", "商店" -> crop(furniture, 164, 80, 26, 45, 39, 67);
+            case "shelf" -> crop(furniture, 164, 80, 26, 45, 39, 67);
+            case "商店" -> crop(vendingMachine, 0, 0, 52, 64, 52, 64);
             case "table" -> crop(furniture, 8, 145, 65, 56, 78, 67);
             case "精英房" -> crop(furniture, 0, 144, 74, 56, 56, 42);
             case "试射靶" -> crop(tools, 114, 262, 60, 44, 60, 44);

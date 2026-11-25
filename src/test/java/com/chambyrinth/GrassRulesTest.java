@@ -7,6 +7,16 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GrassRulesTest {
+    @Test void millstoneClearsDiagonalFeetAndStopsDirectApproaches() {
+        var stone = MeadowStudyRoom.propFootprint(MeadowStudyLayout.Kind.STONE, Point2D.ZERO, 42);
+        assertTrue(stone.stream().noneMatch(ChambyrinthApp.playerFootprint(-23,-12)::overlaps));
+        assertTrue(stone.stream().noneMatch(ChambyrinthApp.playerFootprint(23,-12)::overlaps));
+        assertTrue(stone.stream().noneMatch(ChambyrinthApp.playerFootprint(23,15)::overlaps));
+        assertTrue(stone.stream().anyMatch(ChambyrinthApp.playerFootprint(-23,3)::overlaps));
+        assertTrue(stone.stream().anyMatch(ChambyrinthApp.playerFootprint(0,19)::overlaps));
+        assertTrue(stone.stream().anyMatch(ChambyrinthApp.playerFootprint(0,-11)::overlaps));
+    }
+
     @Test void axeSpinLoopsAtNativeScaleAroundOnePivot() {
         var sprite=new ThrownAxeSprite();
         var image=sprite.getImage();

@@ -63,8 +63,62 @@ public class RewardChestPlaythrough {
         check(!battle.locked(),"ordinary room stayed locked");
     }
     private static boolean clearAt(Point2D at,List<SolidBounds> walls) {
-        var box=new SolidBounds(at.getX()-12,at.getY()-12,24,24);
+        var box=ChambyrinthApp.playerFootprint(at.getX(),at.getY());
         return walls.stream().noneMatch(box::overlaps);
+    }
+
+    private static void verifyGroundClearance() throws Exception {
+        app=FXGL.getAppCast();
+        button("开始游戏");
+        call("startLevel",new Class<?>[]{long.class},654184L);
+        var room=map().rooms().stream().filter(r->r.doors().containsKey(DoorSide.SOUTH)).findFirst().orElseThrow();
+        var threshold=center(room).add(0,8*room.template().heightTiles());
+        set("currentRoomId",room.id());
+        teleport(threshold.add(15,-12));
+        move(KeyCode.S,8);
+        check(feet().getY()>threshold.getY()+16,"visible south passage snagged on the rail end");
+        move(KeyCode.D,8);
+        check(feet().getX()<=threshold.getX()+17,"bridge rail let the player walk off the deck");
+        snapshot("footprint-bridge");
+
+        var stumpRoom=map().rooms().stream().filter(r->r.template().obstacles().stream()
+                .anyMatch(o->o.kind()==RoomTemplate.ObstacleKind.STUMP)).findFirst().orElseThrow();
+        var stump=stumpRoom.template().obstacles().stream().filter(o->o.kind()==RoomTemplate.ObstacleKind.STUMP)
+                .findFirst().orElseThrow();
+        var root=center(stumpRoom).add(MeadowLayout.footX(stump),MeadowLayout.footY(stump));
+        set("currentRoomId",stumpRoom.id());
+        teleport(root.add(-24,-20));
+        move(KeyCode.D,12);
+        check(feet().getX()>root.getX()+20,"stump blocked a walk behind its root");
+        teleport(root.add(0,12));
+        move(KeyCode.W,8);
+        check(feet().getY()>root.getY()-3,"player walked through the stump root");
+        snapshot("footprint-stump");
+
+        var tree=stumpRoom.template().obstacles().stream().filter(o->o.kind()==RoomTemplate.ObstacleKind.TREE)
+                .findFirst().orElseThrow();
+        var trunk=center(stumpRoom).add(MeadowLayout.footX(tree),MeadowLayout.footY(tree));
+        teleport(trunk.add(-24,-20));
+        move(KeyCode.D,12);
+        check(feet().getX()>trunk.getX()+20,"tree canopy blocked the player's feet");
+        teleport(trunk.add(0,12));
+        move(KeyCode.W,8);
+        check(feet().getY()>=trunk.getY()-1,"player walked through the trunk");
+
+        Point2D site=center(room);
+        call("addFixture",new Class<?>[]{String.class,double.class,double.class,String.class,String.class,javafx.scene.paint.Color.class},
+                "宝箱",site.getX(),site.getY(),"碰撞测试宝箱","",javafx.scene.paint.Color.GOLD);
+        set("currentRoomId",room.id());
+        teleport(site.add(-24,9));
+        move(KeyCode.D,12);
+        check(feet().getX()>site.getX()+20,"chest shadow blocked the player's feet");
+        teleport(site.add(0,16));
+        move(KeyCode.W,8);
+        check(feet().getY()>=site.getY(),"player walked through the chest base");
+        snapshot("footprint-chest");
+        press(KeyCode.E);
+        check((int)state("chestsTaken")==1,"chest interaction failed beside the smaller base");
+        System.out.println("FOOTPRINT PASS: bridge sill and rail, tree and stump roots, chest base and interaction");
     }
     private static final Map<KeyCode,Point2D> DELTA=Map.of(KeyCode.W,new Point2D(0,-4),KeyCode.S,new Point2D(0,4),
             KeyCode.A,new Point2D(-4,0),KeyCode.D,new Point2D(4,0));
@@ -98,7 +152,7 @@ public class RewardChestPlaythrough {
         check(clearAt(start,all),"player starts inside wall or chest");
         check(new ArenaGrid(room,all.stream().filter(w->!w.equals(bounds)).toList()).walkable(site),"chest outside floor");
         check(site.distance(start)>=46,"chest too near overlapping player");
-        var box=new SolidBounds(start.getX()-12,start.getY()-12,24,24);
+        var box=ChambyrinthApp.playerFootprint(start.getX(),start.getY());
         check(!bounds.overlaps(box),"player inside loot");
         var otherFixtures=new ArrayList<Point2D>();
         for(var other:fixtures()) if(other != f) otherFixtures.add(position(other));
@@ -373,6 +427,7 @@ public class RewardChestPlaythrough {
         System.out.println("POTION PASS: compare both sprites, exchange, reopen, swap back, drink, auto-collect with receipt sprite");
     }
     private static void run() throws Exception {
+        if (Boolean.getBoolean("play.footprints")) { verifyGroundClearance(); return; }
         if (Boolean.getBoolean("play.potionExchange")) { verifyPotionExchange(); return; }
         if (Boolean.getBoolean("play.enemyPassage")) { verifyEnemyPassage(); return; }
         if (Boolean.getBoolean("play.developerCommands")) { verifyDeveloperCommands(); return; }

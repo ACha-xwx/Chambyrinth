@@ -203,8 +203,8 @@ final class ArenaGrid {
     }
 
     static SolidBounds chestFootprint(double x,double y) {
-        // Bottom 28 x 12 pixels of the chest's 36 px sprite, anchored six pixels below its feet.
-        return new SolidBounds(x-14,y-10,28,12);
+        // Ground contact under both chest frames, inside the edge of the cast shadow.
+        return new SolidBounds(x-11,y-8,22,8);
     }
 
     private boolean nearDoor(Point2D p) {

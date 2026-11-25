@@ -60,6 +60,8 @@ public final class ChambyrinthApp extends GameApplication {
     private static final int TILE = 16;
     private static final double WORLD_ZOOM = 2.0;
     private static final double PLAYER_FRAME_SIZE = 96;
+    private static final int PLAYER_FOOT_WIDTH = 14, PLAYER_FOOT_HEIGHT = 8;
+    private static final int PLAYER_FOOT_TOP = -2;
     static final double PLAYER_SPEED = 11 * TILE;
     private static final double RUN_FRAME_DISTANCE = 12;
     private static final double WINDOW_WIDTH = 1280;
@@ -369,7 +371,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (next != RunMode.PLAYING) shootingCamera.reset();
         mode = next;
         if (bossIntroduction != null) bossIntroduction.setPaused(next != RunMode.PLAYING);
-        if (depthOfField != null) depthOfField.setEnabled(next != RunMode.TITLE);
+        updateDepthOfField();
         meadowMusic.update(gameMap != null, bossMusicActive(), next, settingsStore.musicGainProperty());
         var cursor = switch (next) {
             case PLAYING -> equippedGun == null ? art.pointer : art.aim;
@@ -378,6 +380,11 @@ public final class ChambyrinthApp extends GameApplication {
         };
         uiLayer.setCursor(cursor);
         getGameScene().getRoot().setCursor(cursor);
+    }
+
+    private void updateDepthOfField() {
+        boolean inShop = gameMap != null && currentRoomId >= 0 && gameMap.room(currentRoomId).kind() == RoomKind.SHOP;
+        if (depthOfField != null) depthOfField.setEnabled(mode != RunMode.TITLE && !inShop);
     }
 
     private void bindMovement(String name, KeyCode key, Runnable start, Runnable stop) {
@@ -632,10 +639,6 @@ public final class ChambyrinthApp extends GameApplication {
         if (overlapsSolid(playerX + dx, playerY + dy)) return false;
         if (resident != null && resident.blocks(playerX + dx, playerY + dy)) return false;
         player.translate(dx, dy);
-        if (touchesSolid()) {
-            player.translate(-dx, -dy);
-            return false;
-        }
         playerX += dx;
         playerY += dy;
         return true;
@@ -707,11 +710,6 @@ public final class ChambyrinthApp extends GameApplication {
         URL resource = getClass().getResource(path);
         if (resource == null) throw new IllegalStateException("Missing player sprite " + path);
         return new Image(resource.toExternalForm(), false);
-    }
-
-    private boolean touchesSolid() {
-        return getGameWorld().getCollidingEntities(player).stream()
-                .anyMatch(entity -> entity.getType() == EntityType.SOLID);
     }
 
     private void showTitle() {
@@ -1190,6 +1188,10 @@ public final class ChambyrinthApp extends GameApplication {
         caption.setStyle("-fx-background-color: rgba(24,26,25,.85); -fx-padding: 1 3;");
         double width = object.getFitWidth();
         caption.setTranslateY(object.getFitHeight() + 1);
+        if (id.equals("商店")) {
+            caption.setText("[E] " + title);
+            caption.translateYProperty().bind(caption.heightProperty().negate().subtract(2));
+        }
         caption.translateXProperty().bind(caption.widthProperty().multiply(-0.5).add(width / 2));
         Group fixture = new Group(object);
         if(id.equals("主题机") || workshop && id.equals("改枪老虎机"))
@@ -1208,6 +1210,9 @@ public final class ChambyrinthApp extends GameApplication {
             SolidBounds plinth = ArenaGrid.chestFootprint(x,y);
             addSolidShape(plinth.x(),plinth.y(),plinth.width(),plinth.height(),Color.TRANSPARENT);
             entity.setZIndex(depth(top + 32));
+        } else if (id.equals("商店")) {
+            addSolidShape(x - 22, top + 51, 44, 9, Color.TRANSPARENT);
+            entity.setZIndex(depth(top + 60));
         } else if (id.equals("改枪老虎机") || id.equals("主题机")) {
             // The forge's brick plinth occupies the bottom 22 px of its sprite.
             addSolidShape(x - 20, top + 54, 40, 22, Color.TRANSPARENT);
@@ -1312,7 +1317,9 @@ public final class ChambyrinthApp extends GameApplication {
         shieldView.setViewOrder(-2);
         player = entityBuilder().zIndex(depth(playerY)).at(playerX - PLAYER_FRAME_SIZE / 2, playerY - PLAYER_FRAME_SIZE * 0.625).type(EntityType.PLAYER)
                 .view(view)
-                .bbox(new HitBox(new Point2D(PLAYER_FRAME_SIZE / 2 - 12, PLAYER_FRAME_SIZE * 0.625 - 12), BoundingShape.box(24, 24)))
+                .bbox(new HitBox(new Point2D(PLAYER_FRAME_SIZE / 2 - PLAYER_FOOT_WIDTH / 2.0,
+                        PLAYER_FRAME_SIZE * 0.625 + PLAYER_FOOT_TOP),
+                        BoundingShape.box(PLAYER_FOOT_WIDTH, PLAYER_FOOT_HEIGHT)))
                 .with(new CollidableComponent(true)).buildAndAttach();
         sceneEntities.add(player);
         updatePose(false);
@@ -1330,12 +1337,15 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private boolean overlapsSolid(double centerX, double centerY) {
-        if (indoorDoor != null && indoorDoor.blocks(centerX, centerY)) return true;
-        double halfWidth = 12;
-        double halfHeight = 12;
-        return solidBounds.stream().anyMatch(bounds ->
-                centerX + halfWidth > bounds.x() && centerX - halfWidth < bounds.x() + bounds.width()
-                        && centerY + halfHeight > bounds.y() && centerY - halfHeight < bounds.y() + bounds.height());
+        SolidBounds feet = playerFootprint(centerX, centerY);
+        SolidBounds door = closedDoor();
+        return door != null && feet.overlaps(door) || solidBounds.stream().anyMatch(feet::overlaps);
+    }
+
+    static SolidBounds playerFootprint(double x, double y) {
+        // The sprite's foot anchor is near the top of its contact patch.
+        return new SolidBounds(x - PLAYER_FOOT_WIDTH / 2.0, y + PLAYER_FOOT_TOP,
+                PLAYER_FOOT_WIDTH, PLAYER_FOOT_HEIGHT);
     }
 
     private Entity addWorldNode(Node node, EntityType type, double x, double y, boolean useBounds) {
@@ -1726,13 +1736,14 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void checkRoomTransition() {
         if (gameMap == null || currentRoomId < 0) return;
-        // playerX/Y are the collider center, while the 96px sprite is offset around it.
+        // playerX/Y locate the feet while the 96 px sprite extends above them.
         Point2D playerCenter = new Point2D(playerX, playerY);
         for (int neighborId : gameMap.adjacency().get(currentRoomId)) {
             RoomNode room = gameMap.room(currentRoomId);
             RoomNode next = gameMap.room(neighborId);
             if (RoomEntryTrigger.entered(room, next, playerCenter)) {
                 currentRoomId = neighborId;
+                updateDepthOfField();
                 exploration.enter(neighborId);
                 if(stageNumber==5 && next.kind()==RoomKind.EXIT && !bossDefeated) beginBossIntroduction(next);
                 if (battle!=null) {

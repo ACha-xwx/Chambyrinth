@@ -130,12 +130,12 @@ public final class MapGenerator {
         boolean rocky = kind == RoomKind.COMBAT && random.nextBoolean();
         List<RoomTemplate.InteractionPoint> interactions = switch (kind) {
             case CHEST -> List.of(new RoomTemplate.InteractionPoint("chest", "普通宝箱", new RoomTemplate.Point(48, -32)));
-            case SHOP -> List.of(new RoomTemplate.InteractionPoint("shop", "草坪商店", new RoomTemplate.Point(60, -30)));
+            case SHOP -> List.of(new RoomTemplate.InteractionPoint("shop", "草坪商店", new RoomTemplate.Point(60, -18)));
             case ELITE -> List.of(new RoomTemplate.InteractionPoint("elite", "精英房", new RoomTemplate.Point(68, -18)));
             case EXIT -> List.of(new RoomTemplate.InteractionPoint("portal", "通往下一演示地图", new RoomTemplate.Point(0, 0)));
             default -> List.of();
         };
-        var obstacles = boss ? List.<RoomTemplate.Obstacle>of()
+        var obstacles = boss || kind == RoomKind.SHOP ? List.<RoomTemplate.Obstacle>of()
                 : MeadowLayout.solids(shape,width,height,interactions,rocky,meadowSeed);
         return new RoomTemplate("room-%02d-%s-%d".formatted(id, shape.name().toLowerCase(), width),
                 shape, width, height, obstacles, new RoomTemplate.Point(0, 0), interactions);
