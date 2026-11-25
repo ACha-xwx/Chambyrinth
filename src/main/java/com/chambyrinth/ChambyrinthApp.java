@@ -279,23 +279,23 @@ public final class ChambyrinthApp extends GameApplication {
         bindWeapon("霰弹枪", KeyCode.DIGIT2, () -> equip(true));
         bindWeapon("切换武器", KeyCode.Q, () -> equip(!shotgunEquipped()));
         if (ROOM_STUDY) {
-            bindWeapon("重试当前样板", KeyCode.R, this::startNewGame);
-            bindWeapon("试玩旧哨口", KeyCode.F1, () -> restartStudy(MeadowStudyLayout.SPIKE_GATE));
-            bindWeapon("试玩环刺庭", KeyCode.DIGIT3, () -> restartStudy(MeadowStudyLayout.SPIKE_COURT));
-            bindWeapon("试玩折径廊", KeyCode.DIGIT4, () -> restartStudy(MeadowStudyLayout.SPIKE_PASSAGE));
-            bindWeapon("试玩双闸径", KeyCode.DIGIT5, () -> restartStudy(MeadowStudyLayout.TWIN_GATES));
-            bindWeapon("试玩窑墙豁口", KeyCode.DIGIT6, () -> restartStudy(MeadowStudyLayout.BLAST_GAP));
-            bindWeapon("试玩五轴场", KeyCode.DIGIT7, () -> restartStudy(MeadowStudyLayout.ROTOR_YARD));
-            bindWeapon("试玩十字垣庭", KeyCode.DIGIT8, () -> restartStudy(MeadowStudyLayout.CROSS_WALL_COURT));
-            bindWeapon("试玩箱阵货场", KeyCode.DIGIT9, () -> restartStudy(MeadowStudyLayout.CRATE_LANES));
-            bindWeapon("试玩林下菌圃", KeyCode.F2, () -> restartStudy(MeadowStudyLayout.MUSHROOM_GARDEN));
-            bindWeapon("试玩窑前堆场", KeyCode.F4, () -> restartStudy(MeadowStudyLayout.CHARCOAL_YARD));
-            bindWeapon("试玩运粮场", KeyCode.F6, () -> restartStudy(MeadowStudyLayout.DEPOT));
-            bindWeapon("试玩晒粉场", KeyCode.F7, () -> restartStudy(MeadowStudyLayout.FLOUR_YARD));
-            bindWeapon("试玩断垣庭", KeyCode.F8, () -> restartStudy(MeadowStudyLayout.RUINS));
-            bindWeapon("试玩晒谷坪", KeyCode.F9, () -> restartStudy(MeadowStudyLayout.THRESHING_YARD));
-            bindWeapon("试玩渠口草场", KeyCode.F10, () -> restartStudy(MeadowStudyLayout.CHANNEL_MEADOW));
-            bindWeapon("试玩浅渠货场", KeyCode.F12, () -> restartStudy(MeadowStudyLayout.SHUTTLE_YARD));
+            bindPlayAction("重试当前样板", KeyCode.R, this::startNewGame);
+            bindPlayAction("试玩旧哨口", KeyCode.F1, () -> restartStudy(MeadowStudyLayout.SPIKE_GATE));
+            bindPlayAction("试玩环刺庭", KeyCode.DIGIT3, () -> restartStudy(MeadowStudyLayout.SPIKE_COURT));
+            bindPlayAction("试玩折径廊", KeyCode.DIGIT4, () -> restartStudy(MeadowStudyLayout.SPIKE_PASSAGE));
+            bindPlayAction("试玩双闸径", KeyCode.DIGIT5, () -> restartStudy(MeadowStudyLayout.TWIN_GATES));
+            bindPlayAction("试玩窑墙豁口", KeyCode.DIGIT6, () -> restartStudy(MeadowStudyLayout.BLAST_GAP));
+            bindPlayAction("试玩五轴场", KeyCode.DIGIT7, () -> restartStudy(MeadowStudyLayout.ROTOR_YARD));
+            bindPlayAction("试玩十字垣庭", KeyCode.DIGIT8, () -> restartStudy(MeadowStudyLayout.CROSS_WALL_COURT));
+            bindPlayAction("试玩箱阵货场", KeyCode.DIGIT9, () -> restartStudy(MeadowStudyLayout.CRATE_LANES));
+            bindPlayAction("试玩林下菌圃", KeyCode.F2, () -> restartStudy(MeadowStudyLayout.MUSHROOM_GARDEN));
+            bindPlayAction("试玩窑前堆场", KeyCode.F4, () -> restartStudy(MeadowStudyLayout.CHARCOAL_YARD));
+            bindPlayAction("试玩运粮场", KeyCode.F6, () -> restartStudy(MeadowStudyLayout.DEPOT));
+            bindPlayAction("试玩晒粉场", KeyCode.F7, () -> restartStudy(MeadowStudyLayout.FLOUR_YARD));
+            bindPlayAction("试玩断垣庭", KeyCode.F8, () -> restartStudy(MeadowStudyLayout.RUINS));
+            bindPlayAction("试玩晒谷坪", KeyCode.F9, () -> restartStudy(MeadowStudyLayout.THRESHING_YARD));
+            bindPlayAction("试玩渠口草场", KeyCode.F10, () -> restartStudy(MeadowStudyLayout.CHANNEL_MEADOW));
+            bindPlayAction("试玩浅渠货场", KeyCode.F12, () -> restartStudy(MeadowStudyLayout.SHUTTLE_YARD));
         }
         bindWeapon("开发者清房", KeyCode.Z, this::completeCurrentRoom);
         getInput().addAction(new UserAction("Interact") {
@@ -364,9 +364,15 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void bindWeapon(String name, KeyCode key, Runnable action) {
+        bindPlayAction(name,key,() -> {
+            if (!vineBinding.active()) action.run();
+        });
+    }
+
+    private void bindPlayAction(String name, KeyCode key, Runnable action) {
         getInput().addAction(new UserAction(name) {
             @Override protected void onActionBegin() {
-                if (mode == RunMode.PLAYING && bossIntroduction==null && !vineBinding.active()) action.run();
+                if (mode == RunMode.PLAYING && bossIntroduction==null) action.run();
             }
         }, key);
     }
