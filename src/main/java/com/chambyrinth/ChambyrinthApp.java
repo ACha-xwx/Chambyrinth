@@ -82,7 +82,7 @@ public final class ChambyrinthApp extends GameApplication {
     private final Pane transferLayer = new Pane();
     private FloorTransfer floorTransfer;
     private RunMode arrivalMode;
-    private final MeadowMusic meadowMusic = new MeadowMusic();
+    private final GameMusic music = new GameMusic();
     private final DeveloperOptions developer = new DeveloperOptions();
     private final List<Entity> sceneEntities = new ArrayList<>();
     private RoomResident resident;
@@ -210,6 +210,7 @@ public final class ChambyrinthApp extends GameApplication {
         if(stage!=null) {
             Platform.runLater(() -> {
                 stage.setFullScreenExitKeyCombination(KeyCombination.NO_MATCH);
+                BorderlessWindow.bindFxglClientSize(stage.getScene());
                 applyWindowMode(fullscreen);
             });
         }
@@ -394,7 +395,7 @@ public final class ChambyrinthApp extends GameApplication {
         mode = next;
         if (bossIntroduction != null) bossIntroduction.setPaused(next != RunMode.PLAYING);
         updateDepthOfField();
-        meadowMusic.update(gameMap != null, bossMusicActive(), next, settingsStore.musicGainProperty());
+        updateMusic();
         var cursor = switch (next) {
             case PLAYING -> equippedGun == null ? art.pointer : art.aim;
             case MAP -> art.inspect;
@@ -407,6 +408,11 @@ public final class ChambyrinthApp extends GameApplication {
     private void updateDepthOfField() {
         boolean inShop = gameMap != null && currentRoomId >= 0 && gameMap.room(currentRoomId).kind() == RoomKind.SHOP;
         if (depthOfField != null) depthOfField.setEnabled(mode != RunMode.TITLE && !inShop);
+    }
+
+    private void updateMusic() {
+        boolean onTitle = mode == RunMode.TITLE || (mode == RunMode.SETTINGS && !settingsFromPause);
+        music.update(onTitle, gameMap != null, bossMusicActive(), mode, settingsStore.musicGainProperty());
     }
 
     private void bindMovement(String name, KeyCode key, Runnable start, Runnable stop) {
@@ -780,6 +786,11 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startNewGame() {
+        if (ROOM_STUDY) loadNewRun();
+        else transferTo("角色之家", this::loadNewRun);
+    }
+
+    private void loadNewRun() {
         weapons = new WeaponState();
         vitals = new PlayerVitals(weapons);
         reflect = new ReflectShield(weapons);
@@ -867,7 +878,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startLevel(long seed) {
-        meadowMusic.beginGrass(true,mode,settingsStore.musicGainProperty());
+        music.beginGrass(mode, settingsStore.musicGainProperty());
         economy.enterFreshFloor(stageNumber);
         weapons.enterStage(stageNumber);
         boolean preview = ROOM_STUDY && stageNumber==1;
@@ -1169,6 +1180,7 @@ public final class ChambyrinthApp extends GameApplication {
                 case "shop" -> "查看商品与价格。";
                 default -> point.label();
             };
+            String title = point.label();
             if (stageNumber==5 && room.kind()==RoomKind.EXIT || room.kind()==RoomKind.ELITE) continue;
             if(room.kind()==RoomKind.CHEST){
                 Random outcome=new Random(gameMap.seed()^((long)room.id()*280049));
@@ -1179,9 +1191,13 @@ public final class ChambyrinthApp extends GameApplication {
                     addFixture("主题机",x,y,slot.title(),"主题改件",Color.AQUAMARINE);
                     continue;
                 }
-                if(roll>=75) fixtureId="拟态箱";
+                if(roll>=88) {
+                    fixtureId="拟态箱";
+                    title="拟态宝箱";
+                    description="靠近并按 E，揭开伪装。";
+                }
             }
-            addFixture(fixtureId, x, y, point.label(), description, room.kind() == RoomKind.CHEST
+            addFixture(fixtureId, x, y, title, description, room.kind() == RoomKind.CHEST
                     ? Color.web("#dcaf5d") : room.kind() == RoomKind.ELITE ? Color.web("#df7758") : Color.web("#87c9a0"));
         }
     }
@@ -1223,7 +1239,7 @@ public final class ChambyrinthApp extends GameApplication {
             addSolidShape(x, y + 56, length, 8, rail);
         } else {
             addSolidShape(x, y, 8, length, rail);
-            addSolidShape(x + 56, y, 8, length, rail);
+            addSolidShape(x + 48, y, 16, length, rail);
         }
     }
 
@@ -1266,10 +1282,12 @@ public final class ChambyrinthApp extends GameApplication {
             WorkshopPanel.circuit(fixture,width,object.getFitHeight(),weapons);
         settingsStore.visuals().lightFixture(fixture,id,width,object.getFitHeight());
         double top = y - object.getFitHeight() + (portal ? 0 : 6);
+        Entity captionEntity = null;
         if (!id.equals("试射靶")) {
             // Keep the label legible when the world-space foliage canopy passes
             // over the fixture sprite.
-            addWorldNode(caption, null, x - width / 2, top, false).setZIndex(39000);
+            captionEntity = addWorldNode(caption, null, x - width / 2, top, false);
+            captionEntity.setZIndex(39000);
         }
         Entity entity = addWorldNode(fixture, EntityType.INTERACTABLE, x - width / 2, top, false);
         if (portal) {
@@ -1313,7 +1331,7 @@ public final class ChambyrinthApp extends GameApplication {
             addSolidShape(x-width/2+3,top+4,width-6,object.getFitHeight()-5,Color.TRANSPARENT);
             entity.setZIndex(depth(y));
         }
-        interactables.add(new Fixture(id, x, y, title, description, object,entity));
+        interactables.add(new Fixture(id, x, y, title, description, object,entity,captionEntity));
     }
 
     private void addFurnishing(String id, double x, double y) {
@@ -1716,6 +1734,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void startMimic(Fixture fixture) {
         interactables.remove(fixture);combatWorld.remove(fixture.entity());
+        if (fixture.captionEntity() != null) combatWorld.remove(fixture.captionEntity());
         // Detach the chest's static plinth before the first hop.
         var box=ArenaGrid.chestFootprint(fixture.x(),fixture.y());
         solidBounds.remove(box);
@@ -1791,7 +1810,7 @@ public final class ChambyrinthApp extends GameApplication {
             uiLayer.getChildren().remove(bossHud);
             placeRewardChest(center.add(48,32),"首领宝箱","草坪战利品");
             addFixture("传送门",center.getX(),center.getY(),"草坪出口","领取奖励并结束探险",Color.AQUAMARINE);
-            meadowMusic.silenceAfterBoss();
+            music.silenceAfterBoss();
         });
         bossHud=boss.hud(pixelFontFamily);
         bossHud.relocate((getAppWidth()-SlimeBattle.HUD_WIDTH)/2.0,56);
@@ -1810,12 +1829,12 @@ public final class ChambyrinthApp extends GameApplication {
             uiLayer.getChildren().remove(bossIntroduction.view());
             bossIntroduction=null;
             if(vitals.health>0 && !bossDefeated && boss!=null) boss.activate();
-            meadowMusic.update(gameMap!=null,bossMusicActive(),mode,settingsStore.musicGainProperty());
+            updateMusic();
         });
         bossIntroduction.view().setPrefSize(getAppWidth(),getAppHeight());
         uiLayer.getChildren().add(bossIntroduction.view());
         bossIntroduction.play();
-        meadowMusic.update(gameMap!=null,true,mode,settingsStore.musicGainProperty());
+        updateMusic();
     }
 
     private void checkRoomTransition() {
@@ -2066,8 +2085,8 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void showSettings(boolean fromPause) {
-        setMode(RunMode.SETTINGS);
         settingsFromPause = fromPause;
+        setMode(RunMode.SETTINGS);
         if (menuOverlay != null) uiLayer.getChildren().remove(menuOverlay);
         Label title = label("设置", 30, "#f2e9d0", true);
         fullscreenToggle = new CheckBox("无边框全屏");
@@ -2193,11 +2212,12 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     @Override
-    protected void onExit() { meadowMusic.close(); }
+    protected void onExit() { music.close(); }
 
     private void exitGame() { getGameController().exit(); }
 
     public static void main(String[] args) { launch(args); }
 
-    private record Fixture(String id, double x, double y, String title, String description, ImageView sprite, Entity entity) { }
+    private record Fixture(String id, double x, double y, String title, String description,
+                           ImageView sprite, Entity entity, Entity captionEntity) { }
 }

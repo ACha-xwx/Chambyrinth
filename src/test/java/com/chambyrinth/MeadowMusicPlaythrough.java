@@ -32,17 +32,21 @@ public class MeadowMusicPlaythrough {
     }
 
     private static MediaPlayer transport() throws Exception {
-        return (MediaPlayer) field(field(app, "meadowMusic"), "meadow");
+        return (MediaPlayer) field(field(app, "music"), "meadow");
     }
 
     private static MediaPlayer bossTransport() throws Exception {
-        return (MediaPlayer) field(field(app, "meadowMusic"), "boss");
+        return (MediaPlayer) field(field(app, "music"), "boss");
+    }
+
+    private static MediaPlayer titleTransport() throws Exception {
+        return (MediaPlayer) field(field(app, "music"), "title");
     }
 
     private static void setBossMusic(boolean active) throws Exception {
-        var music = (MeadowMusic) field(app, "meadowMusic");
+        var music = (GameMusic) field(app, "music");
         var settings = (SettingsStore) field(app, "settingsStore");
-        music.update(true, active, RunMode.PLAYING, settings.musicGainProperty());
+        music.update(false, true, active, RunMode.PLAYING, settings.musicGainProperty());
     }
 
     private static void run() throws Exception {
@@ -54,11 +58,55 @@ public class MeadowMusicPlaythrough {
                 .filter(w -> w.getScene() != null)
                 .flatMap(w -> w.getScene().getRoot().lookupAll(".button").stream())
                         .map(Button.class::cast).anyMatch(b -> b.getText().equals("开始游戏")));
-        var music = fx(() -> {
+        var title = fx(() -> {
             app = FXGL.getAppCast();
-            check(transport() == null, "music on title");
+            check(transport() == null, "meadow music on title");
+            var delay = (javafx.animation.PauseTransition) field(field(app, "music"), "titleDelay");
+            check(delay != null && delay.getDuration().equals(Duration.seconds(1)), "initial title BGM delay");
+            return titleTransport();
+        });
+        check(title != null, "title music missing");
+        Thread.sleep(250);
+        check(fx(() -> title.getStatus() != MediaPlayer.Status.PLAYING && title.getCurrentTime().equals(Duration.ZERO)),
+                "title theme played during the startup delay");
+        await("title MP3 decode/play", () -> title.getCurrentTime().toMillis() > 300);
+        fx(() -> {
+            check(title.getMedia().getSource().endsWith("CH4M.bered.mp3"), "wrong title track");
+            check(title.getCycleCount() == MediaPlayer.INDEFINITE, "title theme must loop");
+            button("设置");
+            check(titleTransport() == title, "opening title settings restarted the track");
+            var root = FXGL.getPrimaryStage().getScene().getRoot();
+            root.applyCss();
+            root.layout();
+            var musicSlider = (Slider) root.lookup("#audio-music");
+            double originalVolume = musicSlider.getValue();
+            musicSlider.setValue(0);
+            check(title.getVolume() == 0, "BGM slider did not mute title track");
+            musicSlider.setValue(originalVolume);
+            var settings = (SettingsStore) field(app, "settingsStore");
+            check(Math.abs(title.getVolume() - settings.musicGainProperty().get() * GameMusic.TITLE_MIX_GAIN) < 1e-6,
+                    "title theme mix gain");
+            esc();
+            check(titleTransport() == title, "returning from title settings restarted the track");
+            title.seek(title.getMedia().getDuration().subtract(Duration.seconds(1)));
+            return null;
+        });
+        await("title loop at end of recording", () -> title.getCurrentCount() > 0 && title.getCurrentTime().toSeconds() < 3);
+        var music = fx(() -> {
             button("开始游戏");
-            check(transport() == null, "music in house");
+            var transfer = (FloorTransfer) field(app, "floorTransfer");
+            check(field(app, "mode") == RunMode.TRANSFER && transfer != null && transfer.view.getScene() != null,
+                    "start button did not show the floor transfer");
+            tick(10);
+            check(field(app, "player") == null, "home loaded before the transfer closed");
+            check(transfer.view.snapshot(null, null).getPixelReader().getColor(0, 0).getGreen() < .12,
+                    "transfer did not draw its closing bands");
+            finishTransfer();
+            check(field(app, "mode") == RunMode.PLAYING && field(app, "activeFloor").equals("654184 角色之家"),
+                    "opening transfer did not arrive at the house");
+            check(titleTransport() == null && title.getStatus() == MediaPlayer.Status.DISPOSED,
+                    "title music leaked into the house");
+            check(transport() == null, "meadow music in house");
             move(KeyCode.D,60); press(KeyCode.E); finishTransfer();
             check(transport() == null, "music in workshop");
             move(KeyCode.D,90); press(KeyCode.E); finishTransfer();
@@ -69,7 +117,7 @@ public class MeadowMusicPlaythrough {
         fx(() -> {
             check(music.getCycleCount() == MediaPlayer.INDEFINITE, "loop count");
             var settings = (SettingsStore) field(app, "settingsStore");
-            check(Math.abs(music.getVolume() - settings.musicGainProperty().get() * MeadowMusic.MEADOW_MIX_GAIN) < 1e-6,
+            check(Math.abs(music.getVolume() - settings.musicGainProperty().get() * GameMusic.MEADOW_MIX_GAIN) < 1e-6,
                     "music mix");
             press(KeyCode.TAB); press(KeyCode.TAB);
             check(transport() == music, "map restarted music");
@@ -83,7 +131,7 @@ public class MeadowMusicPlaythrough {
             check(bossTransport().getMedia().getSource().contains("a-shape-that-wont-hold.mp3"), "wrong boss theme");
             var settings = (SettingsStore) field(app, "settingsStore");
             check(Math.abs(bossTransport().getVolume() - settings.musicGainProperty().get()
-                    * MeadowMusic.BOSS_MIX_GAIN) < 1e-6, "boss theme mix gain");
+                    * GameMusic.BOSS_MIX_GAIN) < 1e-6, "boss theme mix gain");
             return music.getCurrentTime().toMillis();
         });
         fx(() -> { setBossMusic(false); return null; });
@@ -150,9 +198,11 @@ public class MeadowMusicPlaythrough {
             check(restarted != null && restarted != music, "return to meadow");
             esc(); button("返回标题"); button("确认返回标题");
             check(transport() == null && restarted.getStatus() == MediaPlayer.Status.DISPOSED, "music leaked to title");
-            System.out.println("MEADOW PASS: native MP3 playback, map and stage continuity, pause/resume, mute, end-of-track repeat, workshop and title disposal");
+            check(titleTransport() != null && titleTransport() != title, "title music did not restart on return");
             return null;
         });
+        await("title theme plays again after returning", () -> titleTransport().getCurrentTime().toMillis() > 300);
+        System.out.println("MUSIC PASS: title loop, settings and start transfer, meadow continuity, boss theme, and return to title");
     }
 
     public static void main(String[] args) {

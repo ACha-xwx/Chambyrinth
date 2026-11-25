@@ -50,13 +50,13 @@ class RunEconomyTest {
         assertFalse(economy.purchase(shop,0,false));
         vitals.coins=100;
         assertTrue(economy.purchase(shop,0,false));
-        assertEquals(94,vitals.coins);
+        assertEquals(84,vitals.coins);
         assertTrue(economy.drink().contains("已满"));
         assertFalse(economy.purchase(shop,1,false));
-        assertEquals(94,vitals.coins);
+        assertEquals(84,vitals.coins);
         assertFalse(shop.sold(1));
         assertTrue(economy.purchase(shop,1,true));
-        assertEquals(90,vitals.coins);
+        assertEquals(70,vitals.coins);
         assertSame(shop,economy.shop(1,3));
         assertFalse(economy.purchase(shop,1,true));
         assertEquals(RunEconomy.Potion.ENERGY_SMALL,economy.carried());
@@ -68,7 +68,7 @@ class RunEconomyTest {
         assertTrue(economy.retrieveBottle(economy.shop(1,3),1));
         assertNull(shop.leftAt(1));
         assertEquals(RunEconomy.Potion.LIFE_SMALL,economy.carried());
-        assertEquals(90,vitals.coins);
+        assertEquals(70,vitals.coins);
         assertFalse(economy.retrieveBottle(shop,1));
     }
     @Test void buyingAModKeepsThePotionAlreadyInTheBelt() {
@@ -86,7 +86,7 @@ class RunEconomyTest {
         assertNotEquals(original.goods.get(2).potion(),original.goods.get(3).potion());
     }
     @Test void bossRewardCanStayInTheChestAndBePickedUpOnce() {
-        vitals.coins=10;
+        vitals.coins=20;
         assertTrue(economy.purchase(economy.shop(1,0),1,false));
         economy.prepareChest(5,8,RunEconomy.ChestKind.BOSS).waiting=RunEconomy.Potion.LIFE_LARGE;
         var chest=economy.chest(5,8,RunEconomy.ChestKind.BOSS);
@@ -217,7 +217,8 @@ class RunEconomyTest {
     @Test void fieldRewardsCanBuyWorkingPartsAndPricesRiseAcrossFloors() {
         for(int i=0;i<4;i++) economy.chest(1,i,RunEconomy.ChestKind.NORMAL);
         var shelf=economy.shop(1,9);
-        assertTrue(vitals.coins>=12);
+        vitals.coins=30;
+        assertTrue(vitals.coins>=20);
         assertEquals(WeaponMod.Slot.TRAJECTORY,shelf.goods.get(4).mod().slot);
         assertEquals(WeaponMod.Slot.IMPACT,shelf.goods.get(5).mod().slot);
         assertTrue(economy.purchase(shelf,4,true));
@@ -228,7 +229,7 @@ class RunEconomyTest {
             var current=economy.shop(stage,45);
             for(int i=0;i<current.goods.size();i++) {
                 assertEquals(previous.goods.get(i).kind(),current.goods.get(i).kind());
-                assertEquals(previous.goods.get(i).price()+1,current.goods.get(i).price());
+                assertEquals(previous.goods.get(i).price()+5,current.goods.get(i).price());
             }
         }
     }

@@ -184,18 +184,21 @@ final class RunEconomy {
         return shops.computeIfAbsent(key,k -> {
             Random rng=stream(k,0xbbcb4aaaL);
             var types=temporaries(rng);
-            int markup=Math.max(0,stage-1);
-            var goods=new ArrayList<>(List.of(new Offer(Potion.LIFE_SMALL,null,6+markup),new Offer(Potion.ENERGY_SMALL,null,4+markup),
-                    new Offer(types.get(0),null,6+markup),new Offer(types.get(1),null,6+markup)));
+            var goods=new ArrayList<>(List.of(new Offer(Potion.LIFE_SMALL,null,shopPrice(6,stage)),new Offer(Potion.ENERGY_SMALL,null,shopPrice(4,stage)),
+                    new Offer(types.get(0),null,shopPrice(6,stage)),new Offer(types.get(1),null,shopPrice(6,stage))));
             // Give each shelf a play-changing trajectory and a complementary on-hit choice.
             for (var slot : List.of(WeaponMod.Slot.TRAJECTORY,WeaponMod.Slot.IMPACT)) {
                 var pool=Arrays.stream(WeaponMod.values()).filter(mod -> mod.slot==slot && mod.availableInDemo()
                         && !weapons.owns(mod) && weapons.compatibleProfile(mod)!=null).toList();
-                if (pool.isEmpty()) goods.add(new Offer(null,null,6+markup));
-                else goods.add(new Offer(null,pool.get(rng.nextInt(pool.size())),(slot==WeaponMod.Slot.TRAJECTORY?10:8)+markup));
+                if (pool.isEmpty()) goods.add(new Offer(null,null,shopPrice(6,stage)));
+                else goods.add(new Offer(null,pool.get(rng.nextInt(pool.size())),shopPrice(slot==WeaponMod.Slot.TRAJECTORY?10:8,stage)));
             }
             return new Shop(goods);
         });
+    }
+
+    private static int shopPrice(int basePrice,int stage) {
+        return (int)Math.round(basePrice + 5.0 * (1 + stage));
     }
     boolean purchase(Shop shop,int index,boolean confirmed) {
         if(index<0 || index>=shop.goods.size() || shop.sold(index)) return false;

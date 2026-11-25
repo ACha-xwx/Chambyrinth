@@ -62,6 +62,21 @@ public final class BorderlessWindowPlaythrough {
             check(Math.abs(stage.getY() - screenBounds.getMinY()) < 1, "fullscreen y");
             check(Math.abs(stage.getWidth() - screenBounds.getWidth()) < 1, "fullscreen width");
             check(Math.abs(stage.getHeight() - screenBounds.getHeight()) < 1, "fullscreen height");
+            var scene = stage.getScene();
+            check(Math.abs(scene.getWidth() - screenBounds.getWidth()) < 1
+                            && Math.abs(scene.getHeight() - screenBounds.getHeight()) < 1,
+                    "fullscreen client area " + scene.getWidth() + "x" + scene.getHeight()
+                            + " does not fill " + screenBounds);
+            var cover = scene.getRoot().lookup(".cover-action").getParent();
+            var rendered = cover.localToScene(cover.getLayoutBounds());
+            double scale = Math.min(scene.getWidth() / 1280, scene.getHeight() / 720);
+            check(Math.abs(rendered.getWidth() - 1280 * scale) < 1
+                            && Math.abs(rendered.getHeight() - 720 * scale) < 1,
+                    "fullscreen cover " + rendered + " inside "
+                            + scene.getWidth() + "x" + scene.getHeight());
+            check(Math.abs(rendered.getCenterX() - scene.getWidth() / 2) < 1
+                            && Math.abs(rendered.getCenterY() - scene.getHeight() / 2) < 1,
+                    "fullscreen cover is off center: " + rendered);
             check(!nativeWindow.hasCaptionAndResizeBorder(), "borderless window still has title/caption border");
             check(new SettingsStore().fullscreen(), "fullscreen preference was not persisted");
             return null;

@@ -26,7 +26,7 @@ final class MeadowStudyRoom {
     private static final int POISON_RADIUS = 38;
     private static final int POISON_DAMAGE = 2;
     private static final double POISON_SECONDS = 3.2;
-    private static final String POISON_EFFECT = "nature/crate-acid-pool";
+    private static final String POISON_EFFECT = FloorHazard.POISON_EFFECT;
 
     private record Broken(Kind kind,Point2D at) {}
     private static final class Rotor {

@@ -48,9 +48,9 @@ public class GrassPlaythrough {
     }
     static void tick(int n) { for(int i=0;i<n;i++) app.onUpdate(1./60); }
     static void finishTransfer() throws Exception {
-        check(field(app,"mode")==RunMode.TRANSFER,"portal did not begin transfer");
+        check(field(app,"mode")==RunMode.TRANSFER,"transfer did not begin");
         tick(60);
-        check(field(app,"floorTransfer")==null,"portal animation did not finish");
+        check(field(app,"floorTransfer")==null,"transfer animation did not finish");
     }
     static void mouse(javafx.event.EventType<javafx.scene.input.MouseEvent> type,double x,double y) {
         var view=getGameScene().getViewport(); view.onUpdate(1./60);
@@ -123,7 +123,7 @@ public class GrassPlaythrough {
             MeadowRoomPlaythrough.verify();
             return;
         }
-        app=FXGL.getAppCast();snapshot("title-campaign");button("开始游戏");
+        app=FXGL.getAppCast();snapshot("title-campaign");button("开始游戏");finishTransfer();
         if(Boolean.getBoolean("play.defense")) {
             verifyFreezeAndParry();
             return;

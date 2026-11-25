@@ -130,17 +130,17 @@ final class WorkshopPanel {
     }
     private void spin() {
         if(!machine.spin(weapons,tickets.getAsInt(),spend)) return;
-        inventoryOpen=false; updateTabs(); rewardScroll.setVvalue(0);
+        inventoryOpen=false; rewardScroll.setVvalue(0);
         inventoryTab.setDisable(true);
         GameSound.WORKSHOP_FEED.play();receipt.setText("");
-        changed.run();spin.setDisable(true);choices.setDisable(true);status.setText("转盘滚动中");capacity.setText(wallet());
+        spin.setDisable(true);choices.setDisable(true);status.setText("转盘滚动中");capacity.setText(wallet());
         int[] tick={0};
         reveal=new Timeline(new KeyFrame(Duration.millis(52),event->{
             tick[0]++;
             draw(tick[0]/2,tick[0]);
             if(tick[0]%6==0) GameSound.REEL_LATCH.play();
         }));
-        reveal.setCycleCount(19);reveal.setOnFinished(e->{refresh();focusReward();});reveal.play();
+        reveal.setCycleCount(19);reveal.setOnFinished(e->{changed.run();refresh();focusReward();});reveal.play();
     }
     private String wallet() {
         return machine.freeMachine()?"免费次数  剩余 "+machine.freeSpinsLeft()+" / "+machine.freeSpinLimit():

@@ -147,8 +147,8 @@ public final class MapGenerator {
         int height = circle ? width : combat ? (width == 32 ? 24 : 18) : 12;
         boolean rocky = kind == RoomKind.COMBAT && random.nextBoolean();
         List<RoomTemplate.InteractionPoint> interactions = switch (kind) {
-            case CHEST -> List.of(new RoomTemplate.InteractionPoint("chest", "普通宝箱", new RoomTemplate.Point(48, -32)));
-            case SHOP -> List.of(new RoomTemplate.InteractionPoint("shop", "草坪商店", new RoomTemplate.Point(60, -18)));
+            case CHEST -> List.of(new RoomTemplate.InteractionPoint("chest", "普通宝箱", new RoomTemplate.Point(0, 0)));
+            case SHOP -> List.of(new RoomTemplate.InteractionPoint("shop", "草坪商店", new RoomTemplate.Point(0, 0)));
             case ELITE -> List.of(new RoomTemplate.InteractionPoint("elite", "精英房", new RoomTemplate.Point(68, -18)));
             case EXIT -> List.of(new RoomTemplate.InteractionPoint("portal", "通往下一演示地图", new RoomTemplate.Point(0, 0)));
             default -> List.of();

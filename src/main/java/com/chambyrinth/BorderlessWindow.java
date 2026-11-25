@@ -1,8 +1,12 @@
 package com.chambyrinth;
 
+import com.almasb.fxgl.app.MainWindow;
+import com.almasb.fxgl.dsl.FXGL;
 import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.WinDef;
 import com.sun.jna.Pointer;
+import javafx.beans.property.DoubleProperty;
+import javafx.scene.Scene;
 import javafx.stage.Stage;
 
 import java.lang.reflect.Field;
@@ -26,6 +30,22 @@ final class BorderlessWindow {
     private long decoratedStyle;
     private long decoratedExtendedStyle;
     private boolean captured;
+
+    static void bindFxglClientSize(Scene scene) {
+        // FXGL 25 caches the decorated frame insets and only ignores them in JavaFX fullscreen.
+        // The Scene already reports the client area for both native window styles.
+        MainWindow window = FXGL.getWindowService().getWindow$fxgl();
+        try {
+            Method width = MainWindow.class.getDeclaredMethod("getScaledWidth");
+            Method height = MainWindow.class.getDeclaredMethod("getScaledHeight");
+            width.setAccessible(true);
+            height.setAccessible(true);
+            ((DoubleProperty) width.invoke(window)).bind(scene.widthProperty());
+            ((DoubleProperty) height.invoke(window)).bind(scene.heightProperty());
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Cannot bind FXGL 25 to the window client area", exception);
+        }
+    }
 
     void setBorderless(Stage stage, boolean borderless) {
         if (!windows) return;

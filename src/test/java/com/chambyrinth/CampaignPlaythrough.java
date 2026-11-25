@@ -116,7 +116,7 @@ public final class CampaignPlaythrough {
         var intro=(SlimeIntroduction)state("bossIntroduction");
         if(intro!=null) {
             check(!encounter.active() && !((BattleDoors)state("battleDoors")).bars.isEmpty(),"entrance must lock before AI starts");
-            var music=(MeadowMusic)state("meadowMusic");
+            var music=(GameMusic)state("music");
             check(field(music,"boss")!=null,"boss track missing at doorway");
             awaitAnimation(600);
             snapshot(capture("boss-introduction"));
@@ -150,10 +150,10 @@ public final class CampaignPlaythrough {
             tick(1);
             if(!battle.locked() && (!boss || (boolean)state("bossDefeated"))) {
                 if (boss) {
-                    var music = (MeadowMusic)state("meadowMusic");
+                    var music = (GameMusic)state("music");
                     check(field(music,"boss")==null && field(music,"meadow")==null,
                             "defeated boss must leave the arena silent");
-                    music.update(true,false,RunMode.PLAYING,
+                    music.update(false,true,false,RunMode.PLAYING,
                             com.almasb.fxgl.dsl.FXGL.getSettings().globalMusicVolumeProperty());
                     check(field(music,"meadow")==null,"meadow restarted before leaving the boss floor");
                 }
@@ -215,7 +215,7 @@ public final class CampaignPlaythrough {
             var encounter=(SlimeBattle)state("boss");
             check(encounter!=null && !encounter.active() && !((javafx.scene.Node)state("bossHud")).isVisible(),"boss must be waiting");
             press(KeyCode.Z);
-            check(!encounter.finished() && field(state("meadowMusic"),"boss")==null,"outside clear engaged or killed boss");
+            check(!encounter.finished() && field(state("music"),"boss")==null,"outside clear engaged or killed boss");
         }
         for(int id:route(map,map.entranceId(),map.exitId())) {
             RoomNode room=map.room(id);
@@ -254,7 +254,7 @@ public final class CampaignPlaythrough {
         RoomNode exit=map.room(map.exitId());
         if(stage==5) {
             check((boolean)state("bossDefeated"),"boss did not unlock exit");
-            check(field(state("meadowMusic"),"boss")==null && field(state("meadowMusic"),"meadow")==null,"victory should leave boss arena silent");
+            check(field(state("music"),"boss")==null && field(state("music"),"meadow")==null,"victory should leave boss arena silent");
             go(exit.centerX()*16+48,exit.centerY()*16+32,28);
             press(KeyCode.E);
             named("返回"::equals).fire();
@@ -324,7 +324,7 @@ public final class CampaignPlaythrough {
 
     private static void verifyCampaign() throws Exception {
         app=FXGL.getAppCast();
-        button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
+        button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         String expectedRoom = System.getProperty("play.firstAuthoredRoom");
         if(Boolean.getBoolean("play.firstReward") || expectedRoom!=null) {
             move(KeyCode.D,90);press(KeyCode.E);finishTransfer();

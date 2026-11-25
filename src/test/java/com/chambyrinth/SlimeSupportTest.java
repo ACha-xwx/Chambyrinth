@@ -119,8 +119,8 @@ class SlimeSupportTest {
             assertEquals(ceiling,boss.total()+boss.shield);
             assertFalse(retired.alive());
             assertEquals(0,boss.damage(retired,10));
-            assertEquals(.5,boss.damage(survivor,ReflectShield.returnedDamage(1)));
-            assertEquals(ceiling-.5,boss.total()+boss.shield);
+            assertEquals(1,boss.damage(survivor,ReflectShield.returnedDamage(1)));
+            assertEquals(ceiling-1,boss.total()+boss.shield);
         }
     }
 }

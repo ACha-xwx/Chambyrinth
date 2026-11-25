@@ -34,7 +34,7 @@ final class ReflectShield {
     ReflectShield() { this(new WeaponState()); }
     ReflectShield(WeaponState weapons) { this.weapons = weapons; }
 
-    static double returnedDamage(double incoming) { return incoming * .5; }
+    static double returnedDamage(double incoming) { return incoming; }
 
     void enterRoom(int stage, int roomId) { room = new RunEconomy.RoomKey(stage, roomId); }
 

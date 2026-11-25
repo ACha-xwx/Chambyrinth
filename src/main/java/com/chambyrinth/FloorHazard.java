@@ -6,6 +6,7 @@ import javafx.scene.paint.Color;
 
 /** A single telegraphed emitter confined to one legal patch of ground. */
 final class FloorHazard {
+    static final String POISON_EFFECT = "nature/crate-acid-pool";
     static final double INITIAL_REST = 1.5, REST = 1.8;
     enum Type { SPIKE, FIRE, SPORE }
     final Canvas view=new Canvas(56,56);
@@ -27,7 +28,7 @@ final class FloorHazard {
         live=type==Type.SPORE?1:.6;
         growth=switch(type) {
             case SPIKE -> new MeadowFx("nature/earth-spike",32);
-            case SPORE -> new MeadowFx("nature/spore-burst",32);
+            case SPORE -> new MeadowFx(POISON_EFFECT,32);
             case FIRE -> null;
         };
         draw();
@@ -81,7 +82,7 @@ final class FloorHazard {
             growth.sample(Math.clamp(phase,0,.999));
             var frame=growth.view.getViewport();
             g.setImageSmoothing(false);
-            var strip=PixelFxLayer.strip(type==Type.SPORE?"nature/spore-burst":"nature/earth-spike");
+            var strip=PixelFxLayer.strip(type==Type.SPORE?POISON_EFFECT:"nature/earth-spike");
             double scale=type==Type.SPORE?.28:.22;
             g.drawImage(strip.image(),frame.getMinX(),frame.getMinY(),frame.getWidth(),frame.getHeight(),
                     28-strip.originX()*scale,28-strip.originY()*scale,frame.getWidth()*scale,frame.getHeight()*scale);

@@ -156,7 +156,7 @@ public final class UiDesignPlaythrough {
         app=fx(FXGL::getAppCast);
         sizeWindow();
         if(!SAMPLES)capture("title",true);
-        click("开始游戏");
+        step(()->{actionMatching("开始游戏"::equals).fire();finishTransfer();});
         step(()->{use("homeExit");finishTransfer();});
         step(()->use("改枪老虎机"));
         capture("workshop",true);

@@ -265,7 +265,7 @@ class SlimeEncounterTest {
         }
     }
 
-    @Test void allIncomingBossBoltsReflectFromFirstShieldContactForHalfDamage() {
+    @Test void allIncomingBossBoltsReflectFromFirstShieldContactForFullDamage() {
         var e=new SlimeEncounter();var r=new Recorder();
         Point2D feet=new Point2D(110,10);
         r.shield.start(new Point2D(-1,0),false);
@@ -275,7 +275,7 @@ class SlimeEncounterTest {
         assertEquals(6,e.bolts.stream().filter(b->b.friendly).count());
         assertEquals(84,e.bolts.getFirst().at.getX(),1e-8);
         advance(e,r,16,feet);
-        assertEquals(896.5,e.total(),1e-8);
+        assertEquals(893,e.total(),1e-8);
         assertEquals(0,r.hurt);
     }
 

@@ -258,7 +258,7 @@ public class RewardChestPlaythrough {
     }
     private static void verifyDeveloperCommands() throws Exception {
         app=FXGL.getAppCast();
-        button("开始游戏");
+        button("开始游戏");finishTransfer();
         var vitals = (PlayerVitals)state("vitals");
         vitals.hit(4);
         tick(300);
@@ -335,7 +335,7 @@ public class RewardChestPlaythrough {
 
     private static void verifyEnemyPassage() throws Exception {
         app=FXGL.getAppCast();
-        button("开始游戏");
+        button("开始游戏");finishTransfer();
         call("startLevel",new Class<?>[]{long.class},654184L);
         RoomNode normal=map().rooms().stream().filter(r->r.kind()==RoomKind.COMBAT).findFirst().orElseThrow();
         enter(normal,center(normal));
@@ -402,7 +402,7 @@ public class RewardChestPlaythrough {
                 && shown.getFitWidth()==(potion.large()?48:24),"potion atlas cell or scale");
     }
     private static void verifyPotionExchange() throws Exception {
-        app=FXGL.getAppCast();button("开始游戏");
+        app=FXGL.getAppCast();button("开始游戏");finishTransfer();
         call("startLevel",new Class<?>[]{long.class},654184L);
         var room=map().rooms().stream().filter(r->r.kind()==RoomKind.COMBAT).findFirst().orElseThrow();
         enter(room,center(room));
@@ -434,7 +434,7 @@ public class RewardChestPlaythrough {
         if (Boolean.getBoolean("play.potionExchange")) { verifyPotionExchange(); return; }
         if (Boolean.getBoolean("play.enemyPassage")) { verifyEnemyPassage(); return; }
         if (Boolean.getBoolean("play.developerCommands")) { verifyDeveloperCommands(); return; }
-        app=FXGL.getAppCast();button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
+        app=FXGL.getAppCast();button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
         long s=1;
         while(!scenarioReady() && s<30)call("startLevel",new Class<?>[]{long.class},s++);
