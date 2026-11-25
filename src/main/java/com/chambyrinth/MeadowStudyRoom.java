@@ -57,8 +57,13 @@ final class MeadowStudyRoom {
     private final int roomId;
     private final RoomTemplate.MeadowPlacement placement;
     private Point2D poisonAt;
-    private Entity flourCloud;
-    private double flourTime;
+    private static final class Dust {
+        final Entity view;
+        final Point2D at;
+        double time = 3.0;
+        Dust(Entity view, Point2D at) { this.view=view; this.at=at; }
+    }
+    private final List<Dust> dustClouds = new ArrayList<>();
     private ImageView acidPool;
     private double poisonTime, poisonTick;
 
@@ -184,13 +189,14 @@ final class MeadowStudyRoom {
         }
         for (var rotor : rotors) updateRotor(rotor,dt,battle);
         if (mushrooms!=null) mushrooms.update(dt,player,battle,walls);
-        if (flourCloud!=null) {
-            flourTime-=dt;
-            flourCloud.getViewComponent().setOpacity(Math.min(1,Math.max(0,flourTime/.45)));
-            if (flourTime<=0) {
-                world.remove(flourCloud);
-                flourCloud=null;
-                battle.flourScreen(roomId,null);
+        for (var it = dustClouds.iterator(); it.hasNext();) {
+            var dust = it.next();
+            dust.time-=dt;
+            dust.view.getViewComponent().setOpacity(Math.clamp(dust.time/.45,0,1));
+            if (dust.time<=0) {
+                world.remove(dust.view);
+                battle.flourScreen(roomId,dust.at,false);
+                it.remove();
             }
         }
         if (acidPool!=null) {
@@ -228,9 +234,9 @@ final class MeadowStudyRoom {
     }
 
     private void spillFlour(Point2D at,GrassBattle battle) {
-        flourCloud=world.place(image("flour-dust"),at.add(-52,-52),24000+(int)at.getY());
-        flourTime=3.0;
-        battle.flourScreen(roomId,at);
+        var cloud=world.place(image("flour-dust"),at.add(-52,-52),24000+(int)at.getY());
+        dustClouds.add(new Dust(cloud,at));
+        battle.flourScreen(roomId,at,true);
         world.place(image("flour-spill"),at.add(-18,-11),4);
     }
 

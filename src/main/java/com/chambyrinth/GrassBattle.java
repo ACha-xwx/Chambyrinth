@@ -285,11 +285,14 @@ final class GrassBattle {
     }
     void refreshRoomWalls(int id, List<SolidBounds> solids) {
         Room room = rooms.get(id);
-        Point2D dust = room.grid.flourAt;
+        var dust = room.grid.flourClouds;
         room.grid = new ArenaGrid(room.grid.room, solids);
-        room.grid.flourAt = dust;
+        room.grid.flourClouds.addAll(dust);
     }
-    void flourScreen(int roomId,Point2D center) { rooms.get(roomId).grid.flourAt=center; }
+    void flourScreen(int roomId,Point2D center,boolean active) {
+        var clouds = rooms.get(roomId).grid.flourClouds;
+        if (active) clouds.add(center); else clouds.remove(center);
+    }
     void dropEnergy(Point2D point) { drop(point, 0, 12); }
 
     boolean fightingIn(int roomId) { return active!=null && active.grid.room.id()==roomId; }

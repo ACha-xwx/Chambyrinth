@@ -70,7 +70,10 @@ public class RewardChestPlaythrough {
     private static void verifyGroundClearance() throws Exception {
         app=FXGL.getAppCast();
         button("开始游戏");
-        call("startLevel",new Class<?>[]{long.class},654184L);
+        long seed = 0;
+        while (MeadowStudyLayout.populate(new com.chambyrinth.map.MapGenerator(1).generate(seed),1).rooms()
+                .stream().noneMatch(r -> r.template().obstacles().stream().anyMatch(o -> o.kind()==RoomTemplate.ObstacleKind.STUMP))) seed++;
+        call("startLevel",new Class<?>[]{long.class},seed);
         var room=map().rooms().stream().filter(r->r.doors().containsKey(DoorSide.SOUTH)).findFirst().orElseThrow();
         var threshold=center(room).add(0,8*room.template().heightTiles());
         set("currentRoomId",room.id());

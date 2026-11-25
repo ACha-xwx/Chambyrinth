@@ -61,13 +61,15 @@ final class ArenaGrid {
     double bankPosition(Point2D p) {
         return crosswise ? centerX-p.getX() : p.getY()-centerY;
     }
-    Point2D flourAt;
+    final List<Point2D> flourClouds = new ArrayList<>();
     boolean flourBlocksAim(Point2D from,Point2D to) {
-        if (flourAt==null) return false;
         Point2D delta=to.subtract(from);
         double lengthSquared=delta.dotProduct(delta);
-        double along=lengthSquared==0?0:Math.clamp(flourAt.subtract(from).dotProduct(delta)/lengthSquared,0,1);
-        return from.add(delta.multiply(along)).distance(flourAt)<=MeadowStudyRoom.FLOUR_RADIUS;
+        for (var dust : flourClouds) {
+            double along=lengthSquared==0 ? 0 : Math.clamp(dust.subtract(from).dotProduct(delta)/lengthSquared,0,1);
+            if (from.add(delta.multiply(along)).distance(dust)<=MeadowStudyRoom.FLOUR_RADIUS) return true;
+        }
+        return false;
     }
     boolean sight(Point2D a, Point2D b) {
         for (var wall:walls) if (wall.hit(a.getX(),a.getY(),b.getX()-a.getX(),b.getY()-a.getY())<=1) return false;

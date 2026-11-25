@@ -47,6 +47,8 @@ class MeadowRoomSelectionTest {
                     continue;
                 }
                 assertEquals(RoomKind.COMBAT,room.kind());
+                for (int neighbor : room.doors().values())
+                    assertNotEquals(layout,MeadowStudyLayout.forRoom(selected.room(neighbor)));
                 assertTrue(room.doorSides().contains(room.template().meadow().entry()));
                 if (layout.hasBoat()) {
                     assertTrue(floor>=3);
@@ -81,6 +83,17 @@ class MeadowRoomSelectionTest {
                 case SPIKE, BLADE, MUSHROOM -> { }
                 default -> walls.addAll(MeadowStudyRoom.propFootprint(prop.kind(),
                         center.add(layout.propPosition(placement,prop)),24));
+            }
+        }
+        for (var door : room.doorSides()) {
+            int x = room.template().widthTiles()*8*door.dx();
+            int y = room.template().heightTiles()*8*door.dy();
+            for (int inside=-16; inside<=48; inside+=2) {
+                for (int across : List.of(-12,0,12)) {
+                    var at = center.add(x-inside*door.dx()+across*door.dy(),y-inside*door.dy()+across*door.dx());
+                    var feet = ChambyrinthApp.playerFootprint(at.getX(),at.getY());
+                    assertTrue(walls.stream().noneMatch(feet::overlaps),layout.title+" "+placement+" "+door+" "+inside);
+                }
             }
         }
         var grid = new ArenaGrid(room,walls);

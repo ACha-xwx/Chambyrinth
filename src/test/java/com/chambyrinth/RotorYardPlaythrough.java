@@ -68,8 +68,12 @@ final class RotorYardPlaythrough extends GrassPlaythrough {
         shot(next,arm);
         check((speed(next)>0)==arm,"aiming down the east lane can start the next rotor");
         move(KeyCode.W,31);
-        tick(14);
-        int nextHits = hits(next).size();
+        int nextHits = 0;
+        // Track impacts throughout the pursuers' approach; each victim leaves the cooldown map again.
+        for (int i=0; i<30; i++) {
+            tick(1);
+            nextHits = Math.max(nextHits,hits(next).size());
+        }
         if (arm) snapshot("rotor-yard-second-hit");
         check((double)field(app,"playerY")<center().getY()-40,"the east lane reaches the far half");
         return new Replay(firstHits,nextHits);

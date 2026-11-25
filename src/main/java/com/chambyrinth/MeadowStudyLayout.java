@@ -2,6 +2,7 @@ package com.chambyrinth;
 
 import com.chambyrinth.map.DoorSide;
 import com.chambyrinth.map.GameMap;
+import com.chambyrinth.map.MapGenerator;
 import com.chambyrinth.map.RoomNode;
 import com.chambyrinth.map.RoomKind;
 import com.chambyrinth.map.RoomShape;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +35,7 @@ enum MeadowStudyLayout {
                     new Point2D(-118,-21), new Point2D(-102,39), new Point2D(-47,51))),
     FLOUR_YARD(3, "meadow-flour-yard", "晒粉场", "flour-floor", 20, 16, DoorSide.SOUTH,
             List.of(tree(-8,-6), tree(7,-6)),
-            List.of(new Prop(STONE,-62,4), new Prop(STONE,62,4), new Prop(FLOUR,25,43)),
+            List.of(new Prop(STONE,-62,4), new Prop(STONE,62,4), new Prop(FLOUR,25,43), new Prop(FLOUR,-29,-38)),
             new Point2D(0,-58), List.of(new Point2D(-44,-73), new Point2D(47,-64),
                     new Point2D(-103,-43), new Point2D(-100,36), new Point2D(100,28))),
     RUINS(4, "meadow-broken-walls", "断垣庭", "ruins-floor", 22, 18, DoorSide.NORTH,
@@ -49,12 +51,12 @@ enum MeadowStudyLayout {
                     new Point2D(-102,18), new Point2D(33,97), new Point2D(-42,86))),
     CHANNEL_MEADOW(9, "meadow-channel-bank", "渠口草场", "channel-floor", 24, 18, DoorSide.NORTH,
             List.of(tree(-10,-5), tree(8,6)),
-            List.of(new Prop(CRATE,-153,89), new Prop(CRATE,-125,89)),
+            List.of(new Prop(FLOUR,-11,64)),
             new Point2D(74,110), List.of(new Point2D(-122,-91), new Point2D(-92,-57),
                     new Point2D(-55,61), new Point2D(107,70), new Point2D(7,72))),
     SHUTTLE_YARD(10, "meadow-shuttle-yard", "浅渠货场", "shuttle-floor", 24, 18, DoorSide.NORTH,
             List.of(tree(8,-4), tree(-10,6)),
-            List.of(new Prop(CRATE,124,94), new Prop(CRATE,152,94)),
+            List.of(new Prop(CRATE,-137,73), new Prop(CRATE,-112,80), new Prop(CRATE,-87,85)),
             new Point2D(49,88), List.of(new Point2D(62,-90), new Point2D(105,-55),
                     new Point2D(-78,66), new Point2D(-23,99), new Point2D(116,53))),
     CHARCOAL_YARD(11, "meadow-charcoal-yard", "窑前堆场", "charcoal-floor", 22, 16, DoorSide.SOUTH,
@@ -156,7 +158,10 @@ enum MeadowStudyLayout {
     Point2D propPosition(RoomTemplate.MeadowPlacement placement,Prop prop) {
         int y = prop.y();
         if (this==DEPOT && prop.kind()==FIRE && placement!=null && placement.alternateProps()) y-=12;
-        return transform(placement,prop.x(),y);
+        int x = prop.x();
+        if (this==CHANNEL_MEADOW && placement!=null) x += placement.dockX()-24;
+        if (this==SHUTTLE_YARD && placement!=null && placement.alternateProps()) x += 32;
+        return transform(placement,x,y);
     }
 
     private static RoomTemplate.Obstacle tree(int x, int y) {
@@ -184,7 +189,7 @@ enum MeadowStudyLayout {
             props.add(new Prop(CRATE,x,36));
         }
         for (int x : List.of(-104,-78,78,104)) {
-            for (int y : List.of(-90,-64,64,90)) props.add(new Prop(CRATE,x,y));
+            for (int y : List.of(-90,-64,64,90)) props.add(new Prop(x==104 && y==64 ? POISON : CRATE,x,y));
         }
         return List.copyOf(props);
     }
@@ -225,8 +230,17 @@ enum MeadowStudyLayout {
     private record Candidate(MeadowStudyLayout layout, RoomTemplate.MeadowPlacement placement) { }
 
     static GameMap populate(GameMap map, int floor) {
-        var selected = new HashMap<Integer,RoomNode>();
         var appearances = new EnumMap<MeadowStudyLayout,Integer>(MeadowStudyLayout.class);
+        // Recreate earlier draws from the run seed so a floor jump and a normal playthrough agree.
+        for (int earlier=1; earlier<floor; earlier++) {
+            var previous = new MapGenerator(earlier).generate(map.seed()-floor+earlier);
+            selectFloor(previous,earlier,appearances);
+        }
+        return selectFloor(map,floor,appearances);
+    }
+
+    private static GameMap selectFloor(GameMap map,int floor,Map<MeadowStudyLayout,Integer> appearances) {
+        var selected = new HashMap<Integer,RoomNode>();
         var visited = new HashSet<Integer>();
         var order = new ArrayDeque<Integer>();
         order.add(map.entranceId());
@@ -261,9 +275,10 @@ enum MeadowStudyLayout {
                                     boolean usedAdvanced, Map<MeadowStudyLayout,Integer> appearances, Random random) {
         // Give the generated grassland a weight alongside the matching authored rooms.
         Candidate chosen = null;
-        int total = needsOpen ? 4 : 6;
+        int total = needsOpen ? 4 : 0;
+        int fewest = Integer.MAX_VALUE;
         for (var layout : values()) {
-            if (floor<layout.firstFloor() || needsOpen && layout!=THRESHING_YARD
+            if (floor<layout.firstFloor() || needsOpen != (layout==THRESHING_YARD)
                     || usedAdvanced && layout.isAdvanced()) continue;
             boolean quarterTurn = layout.hasBoat() && entry.dy()==0;
             var variants = new ArrayList<RoomTemplate.MeadowPlacement>();
@@ -273,7 +288,12 @@ enum MeadowStudyLayout {
                 variants.add(new RoomTemplate.MeadowPlacement(entry,quarterTurn,mirrored,dockX,false));
             }
             if (variants.isEmpty()) continue;
-            int weight = layout.isAdvanced() || appearances.containsKey(layout) ? 1 : (needsOpen ? 7 : 4);
+            int times = appearances.getOrDefault(layout,0);
+            if (!needsOpen) {
+                if (times>fewest) continue;
+                if (times<fewest) { fewest=times; total=0; }
+            }
+            int weight = needsOpen ? (times==0 ? 7 : 2) : (layout.isAdvanced() ? 2 : 5);
             total += weight;
             if (random.nextInt(total)<weight) chosen = new Candidate(layout,variants.get(random.nextInt(variants.size())));
         }
@@ -302,19 +322,36 @@ enum MeadowStudyLayout {
     }
 
     private boolean fitsDoors(Set<DoorSide> doors,boolean quarterTurn,boolean mirrored) {
-        if (hasBoat()) return doors.equals(quarterTurn ? Set.of(DoorSide.WEST,DoorSide.EAST)
-                : Set.of(DoorSide.NORTH,DoorSide.SOUTH));
-        var localDoors = doors.stream().map(door -> mirrored && door.dy()==0 ? door.opposite() : door).toList();
-        if (this!=THRESHING_YARD && !localDoors.contains(previewEntry)) return false;
-        for (var door : localDoors) {
-            int extent = (door.dx()!=0 ? width : height)*8;
-            if (props.stream().anyMatch(prop -> {
-                int along = prop.x()*door.dx()+prop.y()*door.dy();
-                int across = prop.x()*door.dy()-prop.y()*door.dx();
-                return along>extent-48 && Math.abs(across)<34;
-            })) return false;
+        if (hasBoat() && !doors.equals(quarterTurn ? Set.of(DoorSide.WEST,DoorSide.EAST)
+                : Set.of(DoorSide.NORTH,DoorSide.SOUTH))) return false;
+        for (var door : doors) {
+            var local = quarterTurn ? (door==DoorSide.EAST ? DoorSide.NORTH : DoorSide.SOUTH)
+                    : mirrored && door.dx()!=0 ? door.opposite() : door;
+            if (!clearEntries.contains(local)) return false;
         }
         return true;
+    }
+
+    private final Set<DoorSide> clearEntries = EnumSet.noneOf(DoorSide.class);
+    static {
+        for (var layout : values()) {
+            for (var door : DoorSide.values()) {
+                // Reserve the width of the walkable bridge through the first three floor tiles.
+                int x = door.dx()*layout.width*8, y = door.dy()*layout.height*8;
+                var lane = door.dx()==0 ? new SolidBounds(-24, Math.min(y,y-door.dy()*48),48,48)
+                        : new SolidBounds(Math.min(x,x-door.dx()*48),-24,48,48);
+                boolean obstructed = false;
+                for (var prop : layout.props) {
+                    var at = new Point2D(prop.x(),prop.y());
+                    var bounds = switch (prop.kind()) {
+                        case SPIKE, BLADE, MUSHROOM -> List.of(new SolidBounds(at.getX()-12,at.getY()-12,24,24));
+                        default -> MeadowStudyRoom.propFootprint(prop.kind(),at,24);
+                    };
+                    if (bounds.stream().anyMatch(lane::overlaps)) { obstructed=true; break; }
+                }
+                if (!obstructed) layout.clearEntries.add(door);
+            }
+        }
     }
 
     private static List<RoomTemplate.InteractionPoint> harvestFixtures() {

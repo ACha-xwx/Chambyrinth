@@ -90,7 +90,7 @@ final class ThreshingYardPlaythrough extends GrassPlaythrough {
         }
         if (fire) release(sack.getX(),sack.getY());
         var grid = (ArenaGrid)field(field(battle,"active"),"grid");
-        check((grid.flourAt!=null)==fire,"powder state before moving");
+        check((!grid.flourClouds.isEmpty())==fire,"powder state before moving");
         check(grid.flourBlocksAim(sack.add(0,-55),sack.add(0,55))==fire,
                 "the powder screen blocks aim through the broken sack");
         move(KeyCode.S,20);
