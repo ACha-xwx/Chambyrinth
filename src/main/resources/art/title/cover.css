@@ -1,0 +1,27 @@
+.cover-action,
+.cover-action:focused {
+    -fx-alignment: center;
+    -fx-padding: 0;
+    -fx-text-fill: #b8cee5;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 1 0;
+    -fx-effect: null;
+}
+
+.cover-action:selected-row {
+    -fx-text-fill: #fff6de;
+    -fx-background-color: linear-gradient(to right, transparent, rgba(7,22,56,.75) 30%, rgba(7,22,56,.75) 70%, transparent);
+    -fx-border-color: linear-gradient(to right, transparent, rgba(132,183,217,.48), transparent);
+}
+
+.cover-action:armed {
+    -fx-text-fill: #ffdc80;
+}
+
+.cover-action .text,
+.cover-caption .text {
+    -fx-effect: dropshadow(one-pass-box, rgba(4, 10, 26, 0.92), 0, 0, 2, 2);
+}

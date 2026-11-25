@@ -1,5 +1,6 @@
 package com.chambyrinth;
 
+import cover.TitleCover;
 import com.chambyrinth.map.DoorSide;
 import com.chambyrinth.map.ExplorationState;
 import com.chambyrinth.map.GameMap;
@@ -717,22 +718,12 @@ public final class ChambyrinthApp extends GameApplication {
         setMode(RunMode.TITLE);
         clearFloor();
         uiLayer.getChildren().clear();
-        Pane backdrop = new Pane();
-        backdrop.getChildren().add(TitleLandscape.paint(art,idleSheet));
-        Label title = label("转机", 52, "#f4efd9", true);
-        Label subtitle = label("CHAMBIRYNTH", 17, "#bdcbb8", false);
-        Label version = label("草坪行动  ·  单人探索", 15, "#d0d4c1", false);
-        VBox titles = new VBox(7, title, subtitle, version);
-        titles.setAlignment(Pos.CENTER_LEFT);
-        VBox buttons = new VBox(12,
+        String packagedVersion = System.getProperty("jpackage.app-version");
+        Pane backdrop = new TitleCover(
                 button("开始游戏", () -> restartStudy(MeadowStudyLayout.THRESHING_YARD), true),
                 button("设置", () -> showSettings(false), false),
-                button("退出", this::exitGame, false));
-        buttons.setPrefWidth(240);
-        VBox content = new VBox(30, titles, buttons);
-        content.setAlignment(Pos.CENTER_LEFT);
-        content.setPadding(new Insets(88, 0, 0, 116));
-        backdrop.getChildren().add(content);
+                button("退出", this::exitGame, false),
+                packagedVersion == null ? "开发版" : "V" + packagedVersion);
         uiLayer.getChildren().add(backdrop);
         GameUi.navigation(backdrop);
     }
