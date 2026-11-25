@@ -1,6 +1,7 @@
 package com.chambyrinth;
 
 import org.junit.jupiter.api.Test;
+import javafx.geometry.Point2D;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
@@ -247,7 +248,7 @@ class RunEconomyTest {
             if(picked==RunEconomy.Passive.CELL) assertEquals(340,w.capacity());
             if(picked==RunEconomy.Passive.HEART) assertEquals(7,v.maxHealth);
             if(picked==RunEconomy.Passive.SHIELD) assertEquals(7,v.maxShield);
-            if(picked==RunEconomy.Passive.ARC) assertEquals(85,run.shieldHalfAngle());
+            if(picked==RunEconomy.Passive.ARC) assertEquals(180,run.shieldHalfAngle());
         }
         assertEquals(EnumSet.allOf(RunEconomy.Passive.class),reached);
     }
@@ -279,4 +280,132 @@ class RunEconomyTest {
             assertTrue(totals.values().stream().mapToInt(Integer::intValue).sum()>=600);
         }
     }
+
+    @Test void addedPassiveIconsReuseTheGroupedExistingIcons() {
+        assertEquals(RunEconomy.Passive.STRIDE.icon,RunEconomy.Passive.SHADOW_STEP.icon);
+        assertEquals(RunEconomy.Passive.QUICK_SHOOTER.icon,RunEconomy.Passive.SLOW_DRAW.icon);
+        assertEquals(RunEconomy.Passive.ANTIDOTE.icon,RunEconomy.Passive.AFTERTASTE.icon);
+        assertEquals(RunEconomy.Passive.TRAP.icon,RunEconomy.Passive.PICKER.icon);
+        assertEquals(RunEconomy.Passive.HEART.icon,RunEconomy.Passive.HARVEST.icon);
+        assertEquals(RunEconomy.Passive.HEART.icon,RunEconomy.Passive.RENEWAL.icon);
+        assertEquals(RunEconomy.Passive.HEART.icon,RunEconomy.Passive.LAST_STAND.icon);
+        assertEquals(RunEconomy.Passive.SHIELD.icon,RunEconomy.Passive.TRICKLE.icon);
+    }
+
+    @Test void shadowStepAndFireRatePassivesExposeTheirRunModifiers() {
+        var shadow=passive(RunEconomy.Passive.SHADOW_STEP,new PlayerVitals(),new WeaponState());
+        assertEquals(.75,shadow.dashCooldownMultiplier());
+
+        var quickGuns=new WeaponState();
+        var quick=passive(RunEconomy.Passive.QUICK_SHOOTER,new PlayerVitals(),quickGuns);
+        var fast=quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage());
+        assertEquals(1.0/3.0,WeaponState.Profile.PISTOL.interval);
+        assertNull(quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage()));
+        quickGuns.advance(WeaponState.Profile.PISTOL.interval/1.15-.00001);
+        assertNull(quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage()));
+        quickGuns.advance(.00002);
+        assertNotNull(quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage()));
+        assertNotNull(fast);
+
+        var slowGuns=new WeaponState();
+        var slow=passive(RunEconomy.Passive.SLOW_DRAW,new PlayerVitals(),slowGuns);
+        var boosted=slowGuns.shoot(false,false,false,false,false,slow.fireRateMultiplier(),slow.extraBaseDamage());
+        assertEquals(.5,slow.fireRateMultiplier());
+        assertEquals(1.5,boosted.power());
+        spend(slowGuns,240);
+        var emergency=slowGuns.shoot(false,false,false,false,false,slow.fireRateMultiplier(),slow.extraBaseDamage());
+        assertEquals(WeaponState.Profile.EMERGENCY,emergency.profile());
+        assertEquals(1.5,emergency.power());
+        slowGuns.advance(.99);
+        assertNull(slowGuns.shoot(false,false,false,false,false,slow.fireRateMultiplier(),slow.extraBaseDamage()));
+    }
+
+    @Test void aftertasteAddsOneBattleToEachDurationPotion() {
+        var run=passive(RunEconomy.Passive.AFTERTASTE,new PlayerVitals(),new WeaponState());
+        var chest=new RunEconomy.Chest(RunEconomy.ChestKind.NORMAL);
+        chest.waiting=RunEconomy.Potion.POWER;
+        assertTrue(run.exchangeBottle(chest));
+        run.drink();
+        run.beginBattle();
+        assertTrue(run.effectText().contains("强力药·3战"));
+    }
+
+    @Test void pickerRoundsChestGoldUpAndHarvestHealsEveryFifteenKills() {
+        var picker=passive(RunEconomy.Passive.PICKER,new PlayerVitals(),new WeaponState());
+        var bossChest=picker.chest(5,91,RunEconomy.ChestKind.BOSS);
+        assertEquals(12,picker.vitals.coins);
+        assertTrue(bossChest.receipts.contains("金币 +12"));
+
+        int chestId=0;
+        while(picker.prepareChest(1,chestId,RunEconomy.ChestKind.NORMAL).coins!=3) chestId++;
+        var normalChest=picker.chest(1,chestId,RunEconomy.ChestKind.NORMAL);
+        assertTrue(normalChest.receipts.contains("金币 +5"));
+
+        var player=new PlayerVitals();
+        var harvest=passive(RunEconomy.Passive.HARVEST,player,new WeaponState());
+        player.health=3;
+        for(int i=0;i<14;i++) harvest.enemyDefeated();
+        assertEquals(3,player.health);
+        harvest.enemyDefeated();
+        assertEquals(4,player.health);
+    }
+
+    @Test void renewalRestoresHealthOnFloorEntryAndLastStandTriggersOnlyOnce() {
+        var player=new PlayerVitals();
+        var renewal=passive(RunEconomy.Passive.RENEWAL,player,new WeaponState());
+        player.health=3;
+        renewal.enterFreshFloor(2);
+        assertEquals(4,player.health);
+
+        var protectedPlayer=new PlayerVitals();
+        var lastStand=passive(RunEconomy.Passive.LAST_STAND,protectedPlayer,new WeaponState());
+        assertFalse(lastStand.passivePending(3));
+        protectedPlayer.health=1;
+        protectedPlayer.shield=0;
+        protectedPlayer.applyPoison();
+        protectedPlayer.update(2,false);
+        assertEquals(1,protectedPlayer.health);
+        assertTrue(protectedPlayer.recentlyHit());
+        assertTrue(protectedPlayer.poison<0);
+        assertFalse(protectedPlayer.lastStandAvailable());
+        protectedPlayer.update(2,false);
+        assertTrue(protectedPlayer.hit(2));
+        assertEquals(0,protectedPlayer.health);
+    }
+
+    @Test void trickleReducesShieldRechargeWaitByOneSecond() {
+        var player=new PlayerVitals();
+        var trickle=passive(RunEconomy.Passive.TRICKLE,player,new WeaponState());
+        assertEquals(4,player.regenDelay);
+        player.hit(1);
+        player.update(4.99,false);
+        assertEquals(5,player.shield);
+        player.update(.01,false);
+        assertEquals(6,player.shield);
+        trickle.beginBattle();
+        var armor=new RunEconomy.Chest(RunEconomy.ChestKind.NORMAL);
+        armor.waiting=RunEconomy.Potion.ARMOR;
+        trickle.exchangeBottle(armor);
+        trickle.drink();
+        assertEquals(1,player.regenDelay);
+    }
+
+    @Test void fullCircleReflectShieldAcceptsProjectilesFromBehind() {
+        var shield=new ReflectShield();
+        assertTrue(shield.start(new Point2D(1,0),false));
+        shield.halfAngle=180;
+        assertEquals(.4,shield.contact(new Point2D(-30,0),new Point2D(10,0)),1e-8);
+    }
+
+    private static RunEconomy passive(RunEconomy.Passive target,PlayerVitals player,WeaponState weapons) {
+        for(long seed=0;seed<10000;seed++) {
+            var run=new RunEconomy(seed,player,weapons,n->{});
+            if(run.passives(3).contains(target)) {
+                assertTrue(run.choose(3,target));
+                return run;
+            }
+        }
+        throw new AssertionError("No seeded offer found for "+target);
+    }
+
 }

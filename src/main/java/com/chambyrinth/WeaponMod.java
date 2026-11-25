@@ -46,7 +46,7 @@ enum WeaponMod {
     ARC_BURST(Theme.ARC, Slot.IMPACT, Quality.TOP, "过载放电", "首击向 3 格内最多 2 名无遮挡敌人各传导 50% 基值，每名再向另一名敌人传导 20% 基值", Weapon.PISTOL_AND_SHOTGUN),
     DOUBLE_CHAIN(Theme.ARC, Slot.IMPACT, Quality.RARE, "双链电容", "首击连锁两次，分别追加 15%、10% 基值", Weapon.PISTOL_AND_SHOTGUN),
     SHOCK_MARK(Theme.ARC, Slot.IMPACT, Quality.COMMON, "感电标记", "首次命中使目标感电 2 秒，期间开火伤害 +10%", Weapon.PISTOL_AND_SHOTGUN),
-    ECONOMY(Theme.ARC, Slot.ACTION, Quality.RARE, "节能阀", "每次耗能开火计数，每 3 次恢复 5 点能量", Weapon.PISTOL_AND_SHOTGUN),
+    ECONOMY(Theme.ARC, Slot.ACTION, Quality.RARE, "节能阀", "每 3 次耗能射击恢复 2 点能量", Weapon.PISTOL_AND_SHOTGUN),
     LOW_ENERGY(Theme.ARC, Slot.ACTION, Quality.COMMON, "低能稳压器", "开火前能量低于 60 时伤害 +100%", Weapon.PISTOL_AND_SHOTGUN),
     VOLTAGE_FEEDBACK(Theme.ARC, Slot.ACTION, Quality.COMMON, "电压反馈", "本次开火命中后返还其耗能的 10%", Weapon.PISTOL_AND_SHOTGUN),
     CAPACITOR(Theme.ARC, Slot.ACTION, Quality.COMMON, "增容电池", "能量上限 +25", Weapon.PISTOL_AND_SHOTGUN),

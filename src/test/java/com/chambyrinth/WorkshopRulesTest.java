@@ -171,14 +171,14 @@ class WorkshopRulesTest {
         assertEquals(1.60,boosted.power()*boosted.directPower(),1e-8);
         w.increaseCapacity();w.increaseCapacity();assertEquals(340,w.capacity()); assertEquals(158,w.energy());
     }
-    @Test void thirdCountersAndDrawBoostRemainIndependentOfPracticeAndSwapping() {
+    @Test void thirdCountersRemainIndependentOfPracticeAndSwapping() {
         var w=new WeaponState();
         w.fire(false); w.advance(.34);
-        w.install(THIRD); w.setFastDraw(true);
+        w.install(THIRD);
         assertFalse(w.shoot(false,false,false,false,false).thirdCharge());
         for(int i=0;i<3;i++){w.advance(.34);assertEquals(i==2,w.shoot(true,false,false,false,false).thirdCharge());}
-        w.advance(.34); w.select(WeaponState.Profile.SHOTGUN);w.advance(.08);
-        var fast=w.shoot(false,false,false,false,false);assertEquals(572,fast.speed(),1e-8);assertFalse(fast.thirdCharge());
+        w.advance(.34); w.select(WeaponState.Profile.SHOTGUN);w.advance(.18);
+        var fast=w.shoot(false,false,false,false,false,1.15,0);assertEquals(440,fast.speed(),1e-8);assertFalse(fast.thirdCharge());
         w.advance(.5);var normal=w.shoot(false,false,false,false,false);
         assertTrue(normal.thirdCharge());assertEquals(440,normal.speed());
     }

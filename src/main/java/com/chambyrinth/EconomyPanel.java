@@ -202,7 +202,7 @@ final class EconomyPanel {
         for(var p:run.passives(stage)) {
             var effect=copy(p.effect,168);effect.setMinHeight(72);
             var choose=action("领取",()->{if(run.choose(stage,p)) {GameSound.ABILITY.play();changed.run();close.run();}},true);
-            choices.getChildren().add(card(194,icon(7+p.ordinal(),72),text(p.title,20,GOLD),effect,choose));
+            choices.getChildren().add(card(194,icon(p.icon,72),text(p.title,20,GOLD),effect,choose));
         }
         if(choices.getChildren().isEmpty()) root.getChildren().add(text("本层能力已领取",18,MINT));
         else root.getChildren().add(choices);
