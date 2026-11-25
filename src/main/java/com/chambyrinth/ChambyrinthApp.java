@@ -824,9 +824,7 @@ public final class ChambyrinthApp extends GameApplication {
         weapons.enterStage(stageNumber);
         gameMap = new MapGenerator(stageNumber).generate(seed);
         boolean preview = ROOM_STUDY && stageNumber==1;
-        if (stageNumber==1) {
-            gameMap = preview ? MeadowStudyLayout.apply(gameMap) : MeadowStudyLayout.populate(gameMap);
-        }
+        gameMap = preview ? MeadowStudyLayout.apply(gameMap) : MeadowStudyLayout.populate(gameMap);
         themeMachines.clear();
         exploration = new ExplorationState(gameMap);
         currentRoomId = gameMap.entranceId();

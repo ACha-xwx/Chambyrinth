@@ -204,6 +204,13 @@ public final class CampaignPlaythrough {
     private static void visitFloor(int stage) throws Exception {
         var map=(GameMap)state("gameMap");
         int before=cleared;
+        if (Boolean.getBoolean("play.authoredMeadow")) {
+            var authored = map.rooms().stream().filter(room -> MeadowStudyLayout.forRoom(room)!=null).toList();
+            check(!authored.isEmpty(),"normal start must select handcrafted rooms on floor "+stage);
+            var installed = (List<?>)state("studyRooms");
+            check(installed.size()==authored.size(),"handcrafted room props must load on floor "+stage);
+            System.out.println("AUTHORED FLOOR "+stage+" "+authored.stream().map(room -> room.template().id()).toList());
+        }
         if(stage==5) {
             var encounter=(SlimeBattle)state("boss");
             check(encounter!=null && !encounter.active() && !((javafx.scene.Node)state("bossHud")).isVisible(),"boss must be waiting");

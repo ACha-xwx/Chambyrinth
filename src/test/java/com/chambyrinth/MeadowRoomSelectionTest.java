@@ -4,7 +4,8 @@ import com.chambyrinth.map.DoorSide;
 import com.chambyrinth.map.MapGenerator;
 import com.chambyrinth.map.MapValidator;
 import com.chambyrinth.map.RoomKind;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -13,9 +14,10 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MeadowRoomSelectionTest {
-    @Test
-    void selectingHandcraftedRoomsKeepsTheGeneratedFloorConnected() {
-        var generator = new MapGenerator();
+    @ParameterizedTest
+    @ValueSource(ints={1,2,3,4,5})
+    void selectingHandcraftedRoomsKeepsTheGeneratedFloorConnected(int floor) {
+        var generator = new MapGenerator(floor);
         var seen = EnumSet.noneOf(MeadowStudyLayout.class);
         for (int seed=0; seed<1024; seed++) {
             var original = generator.generate(seed);
@@ -44,7 +46,7 @@ class MeadowRoomSelectionTest {
                 if (layout.hasBoat()) assertEquals(Set.of(DoorSide.NORTH,DoorSide.SOUTH),room.doorSides());
                 seen.add(layout);
             }
-            assertTrue(used.size()<=2);
+            assertTrue(!used.isEmpty() && used.size()<=2,"handcrafted room count for seed "+seed);
             assertTrue(selected.rooms().stream().anyMatch(room -> room.kind()==RoomKind.COMBAT
                     && MeadowStudyLayout.forRoom(room)==null));
         }

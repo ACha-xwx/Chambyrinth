@@ -173,7 +173,8 @@ final class GrassBattle {
     private void spawnWave(Room r,Point2D player) {
         int bonusElite = !r.eliteRoom && r.spawn.nextDouble()<.03 ? r.spawn.nextInt(r.sites.size()) : -1;
         boolean tutorial=r.wave==1 && r.grid.room.doors().containsValue(0);
-        var layout = r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
+        // The authored opening positions are sized for the six enemies on the first floor.
+        var layout = r.stage==1 && r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
         List<EnemyKind> kinds=GrassRoster.wave(r.stage,r.sites.size(),tutorial || layout!=null,r.spawn);
         if (layout!=null) r.sites = new ArrayList<>(r.sites);
         int scout=0;
@@ -359,7 +360,7 @@ final class GrassBattle {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;
         active=r;
-        if(r.stage>=2 && (r.grid.room.id()==1 || r.grid.room.id()%3==0)) {
+        if(r.stage>=2 && r.spikeGroups.isEmpty() && (r.grid.room.id()==1 || r.grid.room.id()%3==0)) {
             var type=FloorHazard.Type.values()[r.grid.room.id()==1?Math.min(r.stage-2,2):r.spawn.nextInt(Math.min(r.stage-1,3))];
             var center=new Point2D(r.grid.room.centerX()*16,r.grid.room.centerY()*16);
             Point2D site=r.grid.cells.stream().map(r.grid::point)
