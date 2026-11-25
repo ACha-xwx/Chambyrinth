@@ -24,6 +24,15 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
         check(safe.order().equals(List.of(0,1,2)) && reverse().equals(List.of(2,1,0)),
                 "the first mushroom shot determines the direction of the relay");
 
+        var options=(DeveloperOptions)field(app,"developer");
+        boolean ignoreDamage=options.ignoreDamage;
+        try {
+            options.ignoreDamage=true;
+            verifyRepeatedDamage();
+        } finally {
+            options.ignoreDamage=ignoreDamage;
+        }
+
         CompactRoomPlaythrough.enter(DEPOT,KeyCode.F6,KeyCode.A);
         var battle = battle();
         CampaignLiveCombat.fight(app,battle,false);
@@ -31,6 +40,7 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
         CampaignPlaythrough.go((int)depotBridge.getX(),(int)depotBridge.getY(),8);
         walkInto(DEPOT.roomId,GARDEN.roomId,KeyCode.S);
         check(battle.locked(),"the garden starts combat from the depot");
+        shoot((Point2D)field(caps().getFirst(),"at"));
         CampaignLiveCombat.fight(app,battle,false);
         check(!battle.locked() && (int)field(app,"clearedRooms")==2,"standard combat clears both rooms");
 
@@ -42,6 +52,12 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
             if (garden.distance(x,y)<180) reward = fixture;
         }
         check(reward!=null,"garden reward exists");
+        var chest = new Point2D((double)field(reward,"x"),(double)field(reward,"y"));
+        var gardenCaps = caps();
+        for (Object cap : gardenCaps) check(chest.distance((Point2D)field(cap,"at"))>=MushroomChain.RADIUS+24,
+                "the chest and its approach clear all three spore circles");
+        waitForNextBurst(gardenCaps.getFirst());
+        check(sporeEffectVisible(),"spores still burst after combat ends");
         CampaignPlaythrough.go(((Double)field(reward,"x")).intValue(),((Double)field(reward,"y")).intValue(),40);
         press(KeyCode.E);
         check((int)field(app,"chestsTaken")==1,"garden reward opens");
@@ -50,7 +66,22 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
         CampaignPlaythrough.go((int)northBridge.getX(),(int)northBridge.getY(),8);
         walkInto(GARDEN.roomId,DEPOT.roomId,KeyCode.W);
         check(!battle.locked(),"return bridge leads to the already cleared depot");
-        System.out.println("GARDEN PASS: entered from depot, cleared, opened reward, returned");
+        tick(6);
+        check(!(boolean)field(gardenCaps.getFirst(),"spent"),"leaving resets the warning phase");
+        walkInto(DEPOT.roomId,GARDEN.roomId,KeyCode.S);
+        check(!battle.locked(),"revisit keeps the garden clear");
+        var first=gardenCaps.getFirst();
+        tick(10);
+        check(((javafx.scene.shape.Circle)field(first,"warning")).isVisible() && !(boolean)field(first,"spent"),
+                "returning restarts with a visible warning");
+        waitForNextBurst(first);
+        check(sporeEffectVisible(),"revisited garden emits spores without a second shot");
+        var west=(Point2D)field(first,"at");
+        CampaignPlaythrough.go((int)west.getX(),(int)west.getY(),8);
+        var vitals=(PlayerVitals)field(app,"vitals");
+        for (int i=0; i<250 && vitals.poison<0; i++) tick(1);
+        check(vitals.poison>=0,"a repeated spore pulse poisons the player in the cleared room");
+        System.out.println("GARDEN PASS: cleared, safe reward, warned on revisit and poisoned in the active circle");
     }
 
     private record Result(boolean poisoned, int scoutsHit, List<Integer> order) {}
@@ -89,6 +120,46 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
             }
         }
         return new Result(vitals.poison>=0,(int)scouts.stream().filter(m -> m.hp<m.kind.hp(m.elite)).count(),order);
+    }
+
+    private static void verifyRepeatedDamage() throws Exception {
+        CompactRoomPlaythrough.enter(GARDEN,KeyCode.R,KeyCode.S);
+        Object first=caps().getFirst();
+        var at=(Point2D)field(first,"at");
+        shoot(at);
+        var actors=(List<?>)field(field(battle(),"active"),"actors");
+        for (int round=0;round<3;round++) {
+            for (int frame=0; frame<250 && !((javafx.scene.shape.Circle)field(first,"warning")).isVisible(); frame++) tick(1);
+            check(((javafx.scene.shape.Circle)field(first,"warning")).isVisible(),"warns before round "+round+" mode="+field(app,"mode")+" room="+room());
+            GrassEnemy target=null;
+            for (Object actor : actors) {
+                var mob=(GrassEnemy)field(actor,"mob");
+                if (mob.hp>=6 && mob.feet.distance(at)>34) { target=mob; break; }
+            }
+            check(target!=null,"live damage target");
+            // Hold one enemy in the circle to measure this pulse independently of its AI route.
+            double health=target.hp;
+            for (int frame=0; frame<45 && !(boolean)field(first,"spent"); frame++) {
+                target.feet=at;
+                tick(1);
+            }
+            check((boolean)field(first,"spent") && health-target.hp==6 && sporeEffectVisible(),
+                    "round "+round+" emits the spore effect and applies six damage");
+        }
+        System.out.println("GARDEN REPEAT PASS: one shot, three damage pulses with warning and spore animation");
+    }
+
+    private static boolean sporeEffectVisible() throws Exception {
+        var effects=((ShotField)field(app,"shots")).effects;
+        for (Object burst : (List<?>)field(effects,"active"))
+            if (field(burst,"strip")==PixelFxLayer.strip("nature/spore-burst")) return true;
+        return false;
+    }
+
+    private static void waitForNextBurst(Object cap) throws Exception {
+        for (int frame=0; frame<250 && (boolean)field(cap,"spent"); frame++) tick(1);
+        for (int frame=0; frame<250 && !(boolean)field(cap,"spent"); frame++) tick(1);
+        check((boolean)field(cap,"spent"),"a new burst arrives");
     }
 
     private static List<Integer> reverse() throws Exception {

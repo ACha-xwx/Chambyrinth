@@ -193,8 +193,14 @@ final class ArenaGrid {
         // Leave standing room around the chest, including near doors and cover.
         Point2D center = new Point2D(room.centerX()*16,room.centerY()*16);
         double bank = Math.signum(bankPosition(player));
+        var garden = MeadowStudyLayout.MUSHROOM_GARDEN;
+        var mushrooms = MeadowStudyLayout.forRoom(room)==garden ? garden.props.stream()
+                .filter(prop -> prop.kind()==MeadowStudyLayout.Kind.MUSHROOM)
+                .map(prop -> center.add(garden.propPosition(room.template().meadow(),prop))).toList()
+                : List.<Point2D>of();
         return cells.stream().map(this::point)
                 .filter(p -> p.distance(player) >= 46 && !nearDoor(p))
+                .filter(p -> mushrooms.stream().noneMatch(cap -> p.distance(cap)<MushroomChain.RADIUS+24))
                 .filter(p -> spikeSites.stream().noneMatch(site -> site.at().distance(p)<26))
                 .filter(p -> !ferryRoom || bank==0 || Math.signum(bankPosition(p))==bank)
                 .filter(p -> room.kind()!=com.chambyrinth.map.RoomKind.EXIT || p.distance(center)>=40)

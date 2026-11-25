@@ -7,6 +7,7 @@ import com.chambyrinth.map.MeadowLayout;
 import com.chambyrinth.map.RoomKind;
 import com.chambyrinth.map.RoomNode;
 import javafx.geometry.Point2D;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -60,7 +61,7 @@ class MeadowRoomSelectionTest {
                 seen.add(layout);
             }
             assertTrue(selected.rooms().stream().map(MeadowStudyLayout::forRoom)
-                    .filter(layout -> layout!=null && layout.isAdvanced()).count()<=1);
+                    .filter(layout -> layout!=null && layout.usesTrapOrBoatSlot()).count()<=1);
             var first = selected.room(selected.adjacency().get(selected.entranceId()).getFirst());
             var opening = MeadowStudyLayout.forRoom(first);
             assertTrue(opening==null || opening==MeadowStudyLayout.THRESHING_YARD);
@@ -68,6 +69,13 @@ class MeadowRoomSelectionTest {
         assertTrue(seen.containsAll(Set.of(MeadowStudyLayout.THRESHING_YARD,MeadowStudyLayout.DEPOT)));
         assertEquals(floor>=2,seen.contains(MeadowStudyLayout.RUINS));
         if (floor>=3) assertEquals(EnumSet.allOf(MeadowStudyLayout.class),seen);
+    }
+
+    @Test void rotorCanShareALateFloorWithTimedTraps() {
+        var floor = MeadowStudyLayout.populate(new MapGenerator(4).generate(16+3),4);
+        var rooms = floor.rooms().stream().map(MeadowStudyLayout::forRoom).toList();
+        assertTrue(rooms.contains(MeadowStudyLayout.ROTOR_YARD));
+        assertTrue(rooms.contains(MeadowStudyLayout.SPIKE_PASSAGE));
     }
 
     private static void verifyFormation(RoomNode room,MeadowStudyLayout layout,int floor) {

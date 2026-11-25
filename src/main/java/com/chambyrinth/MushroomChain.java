@@ -8,9 +8,10 @@ import javafx.scene.shape.Circle;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One volley of spore bursts, traveling away from the first mushroom hit. */
+/** A shot sets the direction of the repeating spore relay for this room visit and later returns. */
 final class MushroomChain {
-    private static final double RADIUS = 34;
+    static final double RADIUS = 34;
+    private static final double REST = 2.4;
     private static final double WARNING = .65;
     private static final double RELAY = .40;
     private static final int DAMAGE = 6;
@@ -37,8 +38,9 @@ final class MushroomChain {
     private final ShotField shots;
     private final GrassBattle.World world;
     private double elapsed;
-    private boolean running;
-    private boolean used;
+    private boolean activated;
+    private boolean occupied;
+    private double period;
 
     MushroomChain(int roomId,Point2D origin,List<MeadowStudyLayout.Prop> props,ShotField shots,GrassBattle.World world) {
         this.roomId=roomId;
@@ -56,24 +58,38 @@ final class MushroomChain {
     }
 
     private void start(Cap trigger) {
-        if (used) return;
+        if (!occupied || activated) return;
         // Props are ordered along the connecting bed, from west to east.
         int from = caps.indexOf(trigger);
-        for (int i=0;i<caps.size();i++) caps.get(i).burstAt=WARNING+Math.abs(i-from)*RELAY;
-        running=true;
-        used=true;
+        for (int i=0;i<caps.size();i++) {
+            var cap=caps.get(i);
+            cap.burstAt=WARNING+Math.abs(i-from)*RELAY;
+            shots.forgetPlate(cap.target);
+        }
+        period=WARNING+Math.max(from,caps.size()-1-from)*RELAY+REST;
+        activated=true;
     }
 
-    void update(double dt,Point2D player,GrassBattle battle,List<SolidBounds> walls) {
-        if (!running) return;
-        if (!battle.fightingIn(roomId)) {
-            for (var cap : caps) cap.warning.setVisible(false);
-            running=false;
-            used=caps.stream().anyMatch(cap -> cap.spent);
-            elapsed=0;
-            return;
+    private void resetCaps() {
+        for (var cap : caps) {
+            cap.spent=false;
+            cap.warning.setVisible(false);
+            cap.sprite.setOpacity(1);
         }
+    }
+
+    void update(double dt,Point2D player,GrassBattle battle,List<SolidBounds> walls,boolean inRoom) {
+        if (occupied && !inRoom) {
+            elapsed=0;
+            resetCaps();
+        }
+        occupied=inRoom;
+        if (!occupied || !activated) return;
         elapsed+=dt;
+        if (elapsed>=period) {
+            elapsed-=period;
+            resetCaps();
+        }
         for (var cap : caps) {
             if (cap.spent) continue;
             double left=cap.burstAt-elapsed;
@@ -85,14 +101,12 @@ final class MushroomChain {
                 continue;
             }
             cap.spent=true;
-            shots.forgetPlate(cap.target);
             cap.warning.setVisible(false);
             cap.sprite.setOpacity(.45);
             shots.effects.play("nature/spore-burst",cap.at.getX(),cap.at.getY(),88,.55);
             battle.damageNearby(roomId,cap.at,RADIUS,DAMAGE);
             if (cap.at.distance(player)<=RADIUS && visible(cap.at,player,walls)) world.hazard(FloorHazard.Type.SPORE);
         }
-        running=caps.stream().anyMatch(cap -> !cap.spent);
     }
 
     private static boolean visible(Point2D from,Point2D to,List<SolidBounds> walls) {

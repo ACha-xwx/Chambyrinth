@@ -171,7 +171,7 @@ final class MeadowStudyRoom {
         return new SolidBounds(at.getX() + x, at.getY() + y, width, height);
     }
 
-    void update(double dt,Point2D player,GrassBattle battle) {
+    void update(double dt,Point2D player,GrassBattle battle,int currentRoomId) {
         if (!broken.isEmpty()) {
             battle.refreshRoomWalls(roomId,walls);
             while (!broken.isEmpty()) {
@@ -188,7 +188,7 @@ final class MeadowStudyRoom {
             }
         }
         for (var rotor : rotors) updateRotor(rotor,dt,battle);
-        if (mushrooms!=null) mushrooms.update(dt,player,battle,walls);
+        if (mushrooms!=null) mushrooms.update(dt,player,battle,walls,roomId==currentRoomId);
         for (var it = dustClouds.iterator(); it.hasNext();) {
             var dust = it.next();
             dust.time-=dt;
