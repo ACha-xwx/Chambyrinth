@@ -341,13 +341,23 @@ public class GrassPlaythrough {
     }
 
     private static void verifyPracticeFeedback() throws Exception {
-        move(KeyCode.D,53);move(KeyCode.W,21);move(KeyCode.D,12);
+        check(field(app,"indoorDoor")==null,"workshop target entrance still has an automatic door");
+        move(KeyCode.D,61);
+        move(KeyCode.W,14);
+        check((double)field(app,"playerY") < -50,"could not cross the former front partition");
+        move(KeyCode.A,36);
+        check((double)field(app,"playerX") < -30,"could not cross the former side partition");
+        move(KeyCode.D,39);
+        move(KeyCode.W,7);
         Entity target=getGameWorld().getEntitiesByType(EntityType.INTERACTABLE).stream()
                 .filter(e->e.getProperties().exists("practiceDamage")).findFirst().orElseThrow();
         var caption=(javafx.scene.control.Label)getPrimaryStage().getScene().lookup("#practice-readout");
+        var weapons=(WeaponState)field(app,"weapons");
+        int energyBefore=weapons.energy();
         double pistolKick=checkRangeShot("pistol");
         double pistol=target.getDouble("practiceDamage");
-        check(pistol==2 || pistol==4,"pistol impact not registered: "+pistol);
+        int pistolDamage=WeaponState.Profile.PISTOL.damage;
+        check(pistol==pistolDamage || pistol==2*pistolDamage,"pistol impact not registered: "+pistol);
         check(caption.getText().startsWith("DPS ") && caption.getText().endsWith("累计 "+DamageNumbers.format(pistol)),
                 "practice pistol readout: "+caption.getText());
         press(KeyCode.Q);tick(12);
@@ -357,6 +367,7 @@ public class GrassPlaythrough {
         check(caption.getText().startsWith("DPS ")
                         && caption.getText().endsWith("累计 "+DamageNumbers.format(pistol+volley)),
                 "practice shotgun readout: "+caption.getText());
+        check(weapons.energy()==energyBefore,"practice shots should be free");
         snapshot("feedback-range");
         System.out.println("RANGE PASS: pistol="+pistol+" shotgun="+volley+" board="+caption.getText());
     }
@@ -431,18 +442,25 @@ public class GrassPlaythrough {
         check(ice.active() && vitals.shield==3,"poison during freeze");
         check(shots.layer.lookupAll("#player-damage").size()==1,"poison tick displays a number");
         getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
-        getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
-        check(world.reflector().active>0,"right click starts parry");
+        var shield=world.reflector();
+        check(shield.raised(),"right click raises the energy shield");
         var contact=new javafx.geometry.Point2D((double)field(app,"playerX"),(double)field(app,"playerY")-10)
-                .add(world.reflector().direction.multiply(ReflectShield.RADIUS));
-        world.reflected(contact);
-        world.reflected(contact);
+                .add(shield.direction.multiply(ReflectShield.RADIUS));
+        var weapons=(WeaponState)field(app,"weapons");
+        int energyBefore=weapons.energy();
+        var parry=shield.intercept(0,true);
+        check(parry.perfect(),"immediate parry is perfect");
+        world.reflected(contact,parry);
         tick(1);
-        check(vitals.shield==4,"volley restores one shield");
+        check(vitals.shield==4,"perfect parry restores one shield");
+        check(weapons.energy()==Math.min(energyBefore+20,weapons.capacity()),"perfect parry restores shared energy");
         check(((Label)field(app,"defenseText")).getText().contains("展开中"),"active shield HUD");
         check(((Label)field(app,"noticeText")).getText().contains("护盾 +1"),"parry receipt");
+        check(((javafx.scene.Node)field(app,"parryGlow")).isVisible(),"perfect parry glow");
         snapshot("freeze-and-parry");
-        System.out.println("DEFENSE PASS: frozen movement and dash, enemy hit, poison, right-click shield and one return per volley.");
+        getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
+        check(!shield.raised(),"shield lowers on release");
+        System.out.println("DEFENSE PASS: frozen movement and dash, enemy hit, poison, held shield and perfect parry feedback.");
     }
 
     public static void main(String[] args) {

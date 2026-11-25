@@ -40,6 +40,10 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.RadialGradient;
+import javafx.scene.paint.Stop;
+import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
@@ -131,9 +135,12 @@ public final class ChambyrinthApp extends GameApplication {
     private MeadowFx entranceButterfly, poisonPulse, slowDial;
     private Node bossHud;
     private boolean bossDefeated;
-    private ReflectShield reflect = new ReflectShield();
+    private ReflectShield reflect = new ReflectShield(weapons);
     private final Canvas shieldView = new Canvas(60,60);
     private final javafx.scene.transform.Rotate shieldAngle = new javafx.scene.transform.Rotate(0,30,30);
+    private static final double PERFECT_PARRY_FLASH = .1;
+    private final Circle parryGlow = new Circle(32);
+    private double parryGlowTime;
     private Label heartText, shieldText, coinsText, waveText;
     private HBox heartMeter, shieldMeter;
     private CombatHudLayout combatHud;
@@ -253,9 +260,12 @@ public final class ChambyrinthApp extends GameApplication {
                 if(mode==RunMode.PLAYING && player!=null && bossIntroduction==null
                         && reflect.start(aimPoint().subtract(playerX,playerY-10),dash.active())) {
                     GameSound.SHIELD.play();
-                    shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
-                    shieldView.setVisible(true);
+                    updateShieldView();
                 }
+            }
+            @Override protected void onActionEnd() {
+                reflect.release();
+                updateShieldView();
             }
         }, javafx.scene.input.MouseButton.SECONDARY);
         bindWeapon("饮用药水",KeyCode.F,()->{
@@ -368,6 +378,9 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void setMode(RunMode next) {
         triggerHeld = false;
+        reflect.release();
+        parryGlowTime = 0;
+        updateShieldView();
         if (next != RunMode.PLAYING) shootingCamera.reset();
         mode = next;
         if (bossIntroduction != null) bossIntroduction.setPaused(next != RunMode.PLAYING);
@@ -421,7 +434,7 @@ public final class ChambyrinthApp extends GameApplication {
             x = mouse.getX() - playerX;
             y = mouse.getY() - (playerY - 10);
         }
-        if (reflect.active<=0 && dash.start(x, y,economy.dashDistanceMultiplier(),economy.dashCooldownMultiplier())) GameSound.DASH.play();
+        if (!reflect.raised() && dash.start(x, y,economy.dashDistanceMultiplier(),economy.dashCooldownMultiplier())) GameSound.DASH.play();
     }
 
     @Override
@@ -453,6 +466,8 @@ public final class ChambyrinthApp extends GameApplication {
                 player.setZIndex(depth(playerY));
             }
         }
+        int energyBeforeTick = weapons.energy();
+        parryGlowTime = Math.max(0, parryGlowTime - dt);
         if (meadowLighting != null) meadowLighting.update(dt);
         if (practiceMeter != null) {
             practiceMeter.advance(dt);
@@ -475,7 +490,8 @@ public final class ChambyrinthApp extends GameApplication {
         double initialX = playerX, initialY = playerY;
         if (length > 0) {
             double groundSpeed=boss==null?1:boss.walkMultiplier(new Point2D(playerX,playerY));
-            double distance = dashing ? burst : PLAYER_SPEED * economy.walkMultiplier() * groundSpeed * dt;
+            double shieldSpeed = reflect.raised() ? ReflectShield.WALK_MULTIPLIER : 1;
+            double distance = dashing ? burst : PLAYER_SPEED * economy.walkMultiplier() * groundSpeed * shieldSpeed * dt;
             int steps = Math.max(1, (int) Math.ceil(distance / 4));
             double dx = x / length * distance / steps, dy = y / length * distance / steps;
             for (int i = 0; i < steps; i++) {
@@ -508,12 +524,13 @@ public final class ChambyrinthApp extends GameApplication {
             shots.update(dt,door);
         }
         reflect.halfAngle=economy.shieldHalfAngle();
-        shieldView.setVisible(reflect.active>0);
-        shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
+        if (reflect.raised()) reflect.aimAt(aimPoint().subtract(playerX, playerY - 10));
         int shieldBeforeTick=vitals.shield;
         int healthBeforeTick=vitals.health;
+        boolean lastStandReady=vitals.lastStandAvailable();
         developer.updateVitals(vitals,dt,playerX != initialX || playerY != initialY);
         reportPlayerDamage(shieldBeforeTick,healthBeforeTick);
+        if(lastStandReady && !vitals.lastStandAvailable() && vitals.health>0) announceLastStand();
         if (battleDoors != null) battleDoors.update(dt);
         if (battle != null) {
             var feet = new Point2D(playerX,playerY);
@@ -539,7 +556,6 @@ public final class ChambyrinthApp extends GameApplication {
             ferryHint.setText(hint);
             ferryHint.setVisible(!hint.isEmpty());
         }
-        updateCombatHud();
         if(injuryTime>0){
             injuryTime=Math.max(0,injuryTime-dt);
             playerSprite.setImage(hurtSheet);
@@ -547,14 +563,17 @@ public final class ChambyrinthApp extends GameApplication {
         }
         playerSprite.setOpacity(vitals.recentlyHit() ? .75 : 1);
         if (vitals.health==0) {
+            updateCombatHud();
             setMode(RunMode.DYING);
-            deathTime=0; playerSprite.setImage(deathSheet);equippedGun.setVisible(false);shieldView.setVisible(false);
+            deathTime=0; playerSprite.setImage(deathSheet);equippedGun.setVisible(false);
             equippedGun.spillLight().setVisible(false);
             dashTrail.setVisible(false);playerSprite.setOpacity(1);
             return;
         }
         if (triggerHeld && bossIntroduction==null) fireWeapon();
-        if (showingPractice != inPractice()) refreshWeaponHud();
+        if (energyBeforeTick != weapons.energy() || showingPractice != inPractice()) refreshWeaponHud();
+        updateShieldView();
+        updateCombatHud();
         dashTrail.setVisible(dash.active());
         if (dash.active()) {
             dashTrail.setImage(runSheet);
@@ -592,14 +611,23 @@ public final class ChambyrinthApp extends GameApplication {
     private SolidBounds closedDoor() { return indoorDoor == null ? null : indoorDoor.closedBounds(); }
     private boolean inPractice() { return workshop && ShotField.RANGE.contains(playerX, playerY); }
 
+    private void updateShieldView() {
+        shieldView.setVisible(reflect.raised());
+        shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
+        double glowOpacity = parryGlowTime / PERFECT_PARRY_FLASH * settingsStore.visuals().flashProperty().get();
+        parryGlow.setVisible(glowOpacity > 0);
+        parryGlow.setOpacity(glowOpacity);
+    }
+
     private void fireWeapon() {
         if (iceFreeze.active()) return;
         boolean practice = inPractice();
         vitals.clampShield();
         boolean moving=dash.active() || !dash.frozen() && (inputX()!=0 || inputY()!=0);
         var shot = weapons.shoot(practice,vitals.shield==vitals.shieldCapacity(),
-                moving,economy.power(),economy.saving());
+                moving,economy.power(),economy.saving(),economy.fireRateMultiplier(),economy.extraBaseDamage());
         if (shot == null) return;
+        reflect.lowerIfDepleted();
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
         (wide ? GameSound.SHOTGUN : GameSound.PISTOL).play();
         // Aim also updates on the press, including clicks between two render frames.
@@ -647,8 +675,16 @@ public final class ChambyrinthApp extends GameApplication {
     private void damagePlayer(int damage) {
         int shieldBefore=vitals.shield;
         int healthBefore=vitals.health;
+        boolean lastStandReady=vitals.lastStandAvailable();
         developer.applyDamage(vitals,damage);
         reportPlayerDamage(shieldBefore,healthBefore);
+        if(lastStandReady && !vitals.lastStandAvailable() && vitals.health>0) announceLastStand();
+    }
+
+    private void announceLastStand() {
+        noticeText.setText("不屈发动 · 免死 2 秒");
+        noticeTime=1.5;
+        GameSound.ABILITY.play();
     }
 
     private void reportPlayerDamage(int shieldBefore,int healthBefore) {
@@ -734,6 +770,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void startNewGame() {
         weapons = new WeaponState();
         vitals = new PlayerVitals(weapons);
+        reflect = new ReflectShield(weapons);
         iceFreeze.clear();
         runSeed=ROOM_STUDY ? MeadowStudyRoom.SEED
                 : Long.getLong("demo.seed",java.util.concurrent.ThreadLocalRandom.current().nextLong());
@@ -805,7 +842,7 @@ public final class ChambyrinthApp extends GameApplication {
         addResident(-84, 96, null);
         addSolidShape(-119, 80, 70, 16, Color.TRANSPARENT);
         addFixture("改枪老虎机", -70, -42, "改枪老虎机", "当前手枪与霰弹枪共用三槽配装。", Color.web("#e1b45e"));
-        addFixture("试射靶", 73, -101, "试射位", "在这间靶室内按住左键免费试射。1、2 选枪，Q 换枪。靶牌显示近一秒 DPS 与本次试射的累计伤害。", Color.web("#d07852"));
+        addFixture("试射靶", 73, -101, "试射位", "在靶子前的试射区按住左键免费试射。1、2 选枪，Q 换枪。靶牌显示近一秒 DPS 与本次试射的累计伤害。", Color.web("#d07852"));
         addFixture("workshopExit", 152, 20, "进入 1-"+stageNumber, "离开工坊，进入草坪。", Color.web("#79d5ac"));
         playerX = -140;
         playerY = 0;
@@ -846,15 +883,20 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void remove(Entity e) { sceneEntities.remove(e); e.removeFromWorld(); }
             public void sound(GameSound cue) { cue.play(); }
-            public void reflected(Point2D at) {
+            public void enemyDefeated() { economy.enemyDefeated(); }
+            public void reflected(Point2D at, ReflectShield.ContactResult result) {
                 GameSound.REFLECT.play();
-                if (!reflect.firstCatch()) return;
                 if (settingsStore.visuals().get(VisualOptions.Channel.PARTICLES)>0) {
                     shots.effects.play("impacts/parry",at.getX(),at.getY(),32,.28);
                 }
-                boolean recovered = vitals.health>0 && vitals.shield<vitals.shieldCapacity();
+                boolean recovered = result.perfect() && vitals.health>0 && vitals.shield<vitals.shieldCapacity();
                 if (recovered) vitals.shield++;
-                noticeText.setText(recovered ? "弹反成功  护盾 +1" : "弹反成功");
+                if (result.perfect()) parryGlowTime = PERFECT_PARRY_FLASH;
+                String message = result.perfect() ? "完美弹反" : "弹反成功";
+                if (result.energyRestored() > 0) message += "  能量 +" + DamageNumbers.format(result.energyRestored());
+                else if (!result.perfect() && reflect.normalParryEnergyRemaining() == 0)
+                    message += "  本房间普通回能已达上限";
+                noticeText.setText(message + (recovered ? "  护盾 +1" : ""));
                 noticeTime=1.1;
             }
             public void slamImpact() { shootingCamera.slam(settingsStore.visuals().get(VisualOptions.Channel.SHAKE)); }
@@ -1284,28 +1326,39 @@ public final class ChambyrinthApp extends GameApplication {
         equippedGun.flashOpacityProperty().bind(settingsStore.visuals().flashProperty());
         equippedGun.setLighting(settingsStore.visuals());
         equip(shotgunEquipped());
-        reflect=new ReflectShield();
+        reflect.release();
+        reflect.aimAt(new Point2D(1,0));
+        reflect.enterRoom(stageNumber,currentRoomId);
         shieldView.getTransforms().setAll(shieldAngle);
         shieldView.setTranslateX(PLAYER_FRAME_SIZE/2-30);
         shieldView.setTranslateY(PLAYER_FRAME_SIZE*.625-40);
         shieldView.setVisible(false);
         var brush=shieldView.getGraphicsContext2D();
         brush.clearRect(0,0,60,60);
-        int halfArc=(int)economy.shieldHalfAngle();
-        double arcLimit=Math.cos(Math.toRadians(halfArc));
-        for(int y=-26;y<=26;y++) for(int x=0;x<=26;x++) {
-            double radius=Math.hypot(x,y);
-            if(radius>26 || radius<14 || x<radius*arcLimit) continue;
-            brush.setFill(radius>22?Color.web("#7ce5e4",.48):Color.web("#83d5e4",.18));
+        double halfArc = Math.toRadians(economy.shieldHalfAngle());
+        int reach = (int)Math.ceil(ReflectShield.RADIUS);
+        Color innerRim = Color.web("#245d72");
+        Color shieldFace = Color.web("#7ce5e4", .70);
+        Color outerRim = Color.web("#acfff1");
+        for (int y=-reach;y<reach;y++) for (int x=-reach;x<reach;x++) {
+            double px = x + .5, py = y + .5;
+            double radius = Math.hypot(px, py);
+            if (radius < ReflectShield.INNER_RADIUS || radius > ReflectShield.RADIUS
+                    || Math.abs(Math.atan2(py, px)) > halfArc) continue;
+            brush.setFill(radius < ReflectShield.INNER_RADIUS + 1 ? innerRim
+                    : radius > ReflectShield.RADIUS - 1 ? outerRim : shieldFace);
             brush.fillRect(30+x,30+y,1,1);
         }
-        for(int i=-halfArc;i<=halfArc;i+=3) {
-            double r=Math.toRadians(i);
-            int x=30+(int)Math.round(Math.cos(r)*24), y=30+(int)Math.round(Math.sin(r)*24);
-            brush.setFill(Color.web("#245d72")); brush.fillRect(x-2,y-2,4,4);
-            brush.setFill(Color.web("#acfff1")); brush.fillRect(x-1,y-1,2,2);
-        }
-        view.getChildren().addAll(equippedGun,equippedGun.spillLight(),shieldView);
+        parryGlow.setCenterX(PLAYER_FRAME_SIZE / 2);
+        parryGlow.setCenterY(PLAYER_FRAME_SIZE * .625 - 10);
+        parryGlow.setFill(new RadialGradient(0, 0, .5, .5, .5, true, CycleMethod.NO_CYCLE,
+                new Stop(0, Color.web("#fffbd6", .78)), new Stop(.6, Color.web("#b8fff1", .48)),
+                new Stop(1, Color.TRANSPARENT)));
+        parryGlow.setMouseTransparent(true);
+        parryGlow.setViewOrder(-3);
+        parryGlowTime = 0;
+        parryGlow.setVisible(false);
+        view.getChildren().addAll(equippedGun,equippedGun.spillLight(),shieldView,parryGlow);
         poisonPulse=new MeadowFx("status/poisoned",36);
         poisonPulse.view.relocate(PLAYER_FRAME_SIZE*.5-18,PLAYER_FRAME_SIZE*.625-18);
         poisonPulse.view.setViewOrder(1);
@@ -1471,9 +1524,9 @@ public final class ChambyrinthApp extends GameApplication {
         ticketText.setText(tickets+" 改枪券");
         beltText.setText("随身药  [F]  "+economy.slotText()
                 +(economy.effectText().isEmpty()?"":"\n"+economy.effectText()));
-        String shieldState = reflect.active>0 ? "展开中" : reflect.cooldown<=0 ? "挡弹回盾" :
-                "冷却 "+Math.ceil(reflect.cooldown*10)/10+" 秒";
-        defenseText.setText("反弹盾  [右键]  "+shieldState);
+        String shieldState = reflect.overheated() ? "过热，松开右键" : !weapons.hasEnergy() ? "能量耗尽" :
+                reflect.raised() ? "展开中" : "长按格挡";
+        defenseText.setText("能量盾  [右键]  "+shieldState);
         String state=battle==null?"":battle.status();
         waveText.setVisible(!state.isEmpty());
         if (!waveText.getText().equals(state)) waveText.setText(state);
@@ -1645,7 +1698,7 @@ public final class ChambyrinthApp extends GameApplication {
         economy.beginBattle();
         var open=art.fixture("宝箱");art.showOpenedChest(open);
         mimic=new MimicFight(new Point2D(fixture.x(),fixture.y()),stageNumber,open,new ArenaGrid(room,solidBounds),shots,combatWorld,()->{
-            var at=mimic.feet();mimic=null;battleDoors.open();combatWorld.reward(8,0);combatWorld.cleared(at);
+            var at=mimic.feet();mimic=null;battleDoors.open();economy.enemyDefeated();combatWorld.reward(8,0);combatWorld.cleared(at);
         });
     }
 
@@ -1705,6 +1758,7 @@ public final class ChambyrinthApp extends GameApplication {
         Point2D center=new Point2D(room.centerX()*16,room.centerY()*16);
         boss=new SlimeBattle(center,shots,combatWorld,()->{
             if(vitals.health==0 || bossDefeated) return;
+            economy.bossDefeated();
             bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;
             uiLayer.getChildren().remove(bossHud);
             placeRewardChest(center.add(48,32),"首领宝箱","草坪战利品");
@@ -1722,6 +1776,8 @@ public final class ChambyrinthApp extends GameApplication {
         GameSound.GATE.play();
         economy.beginBattle();
         triggerHeld=false;
+        reflect.release();
+        updateShieldView();
         bossIntroduction=new SlimeIntroduction(pixelFontFamily,()->{
             uiLayer.getChildren().remove(bossIntroduction.view());
             bossIntroduction=null;
@@ -1744,6 +1800,7 @@ public final class ChambyrinthApp extends GameApplication {
             if (RoomEntryTrigger.entered(room, next, playerCenter)) {
                 currentRoomId = neighborId;
                 updateDepthOfField();
+                reflect.enterRoom(stageNumber,neighborId);
                 exploration.enter(neighborId);
                 if(stageNumber==5 && next.kind()==RoomKind.EXIT && !bossDefeated) beginBossIntroduction(next);
                 if (battle!=null) {

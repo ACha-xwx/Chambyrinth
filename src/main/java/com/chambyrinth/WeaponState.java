@@ -35,8 +35,7 @@ final class WeaponState {
     private int paidShots, practiceShots;
     private int alternatingShots, alternatingPracticeShots;
     private int economyShots, homingShots, practiceHomingShots, schedulerShots, practiceSchedulerShots;
-    private boolean fastDraw;
-    private double lock, quickShotWindow;
+    private double lock;
 
     Profile equipped() { return equipped; }
     int energy() { return energyQuarters / QUARTERS_PER_ENERGY; }
@@ -45,7 +44,6 @@ final class WeaponState {
     void increaseCapacity() {
         if (baseCapacity==CAPACITY) { baseCapacity+=100; restore(100); }
     }
-    void setFastDraw(boolean enabled) { fastDraw=enabled; }
     WeaponMod installed(WeaponMod.Slot slot) { return mods.get(slot); }
     boolean owns(WeaponMod mod) { return reserve.contains(mod) || installed(mod.slot)==mod; }
     java.util.Set<WeaponMod> reserveMods() { return java.util.Set.copyOf(reserve); }
@@ -91,8 +89,18 @@ final class WeaponState {
         }
         return text.toString();
     }
-    void restore(int amount) {
-        energyQuarters=Math.min(capacity()*QUARTERS_PER_ENERGY,energyQuarters+amount*QUARTERS_PER_ENERGY);
+    double restore(double amount) {
+        int restoredQuarters = Math.min(capacity() * QUARTERS_PER_ENERGY - energyQuarters,
+                (int)Math.round(amount * QUARTERS_PER_ENERGY));
+        energyQuarters += restoredQuarters;
+        return (double)restoredQuarters / QUARTERS_PER_ENERGY;
+    }
+    boolean hasEnergy() { return energyQuarters > 0; }
+    boolean spendEnergy(int amount) {
+        int cost = amount * QUARTERS_PER_ENERGY;
+        if (energyQuarters < cost) return false;
+        energyQuarters -= cost;
+        return true;
     }
     void enterFirstLevel() { enterStage(1); }
     void enterStage(int stage) {
@@ -102,13 +110,10 @@ final class WeaponState {
     void select(Profile next) {
         if (equipped == next) return;
         equipped = next;
-        double drawTime=fastDraw?.08:.18;
-        lock=Math.max(lock,drawTime);
-        quickShotWindow=fastDraw?1+drawTime:0;
+        lock=Math.max(lock,.18);
     }
     void advance(double dt) {
         lock=Math.max(0,lock-dt);
-        quickShotWindow=Math.max(0,quickShotWindow-dt);
     }
     private int costQuarters(boolean savingPotion) {
         int discount=savingPotion?2:0;
@@ -127,11 +132,15 @@ final class WeaponState {
         return shot==null?null:shot.profile();
     }
     ShotSpec shoot(boolean practice,boolean fullShield,boolean moving,boolean powerPotion,boolean savingPotion) {
+        return shoot(practice,fullShield,moving,powerPotion,savingPotion,1,0);
+    }
+    ShotSpec shoot(boolean practice,boolean fullShield,boolean moving,boolean powerPotion,boolean savingPotion,
+                   double passiveFireRate,double extraBaseDamage) {
         if(lock>1e-9) return null;
         int cost=costQuarters(savingPotion);
         if(!practice && energyQuarters<cost) {
-            lock=Profile.EMERGENCY.interval;
-            return ShotSpec.plain(Profile.EMERGENCY);
+            lock=Profile.EMERGENCY.interval/passiveFireRate;
+            return new ShotSpec(Profile.EMERGENCY,null,null,1+extraBaseDamage,440,false);
         }
         WeaponMod action=active(WeaponMod.Slot.ACTION);
         double bonus=switch(action) {
@@ -158,6 +167,11 @@ final class WeaponState {
         double power=bonus==-1?0:Math.min(1.35,1+bonus+(powerPotion?.5:0));
         // The three high-damage actions boost the direct pellet after setting the capped volley basis.
         double directPower=bonus==1?1.60/power:1;
+        if(extraBaseDamage>0) {
+            double modifiedPower=power+extraBaseDamage;
+            directPower=(power*directPower+extraBaseDamage)/modifiedPower;
+            power=modifiedPower;
+        }
         WeaponMod trajectory=active(WeaponMod.Slot.TRAJECTORY);
         double speedMultiplier=switch(trajectory) {
             case HEAVY, TRACER -> 1.15;
@@ -167,12 +181,11 @@ final class WeaponState {
             case MAGNET_NOZZLE -> 1.20;
             case null, default -> 1;
         };
-        double velocity=440*speedMultiplier*(quickShotWindow>0?1.3:1);
-        quickShotWindow=0;
-        lock=equipped.interval/rate+(action==WeaponMod.HEAT_LOCK ? .30 : 0);
+        double velocity=440*speedMultiplier;
+        lock=equipped.interval/(rate*passiveFireRate)+(action==WeaponMod.HEAT_LOCK ? .30 : 0);
         if(!practice) {
             energyQuarters-=cost;
-            if(action==WeaponMod.ECONOMY && ++economyShots%3==0) restore(5);
+            if(action==WeaponMod.ECONOMY && ++economyShots%3==0) restore(2);
         }
         WeaponMod impact=active(WeaponMod.Slot.IMPACT);
         boolean charged=false;

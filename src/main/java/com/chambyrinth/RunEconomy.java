@@ -25,17 +25,26 @@ final class RunEconomy {
     }
 
     enum Passive {
-        STRIDE("越线","冲刺距离 +30%"),
-        ARC("展盾","反弹盾扇区扩大至 170°"),
-        DRAW("快拔","拔枪仅需 0.08 秒，切枪后一秒内首发弹速 +30%"),
-        ANTIDOTE("毒素免疫","免疫孢子毒区与毒伤，清除当前中毒"),
-        FIRE("火焰免疫","免疫喷火带与火属性直伤"),
-        TRAP("机关免疫","免疫尖刺等物理机关"),
-        CELL("大容量电池","能量上限与现有能量各 +100"),
-        HEART("强健","生命上限与当前生命各 +1"),
-        SHIELD("加固护盾","护盾上限与当前护盾各 +1");
+        STRIDE("越线","冲刺距离 +30%",7),
+        SHADOW_STEP("影步","冲刺冷却 −25%",7),
+        ARC("展盾","格挡与弹反覆盖 360°",8),
+        QUICK_SHOOTER("快枪手","攻击速度 +15%",9),
+        SLOW_DRAW("慢拔out","攻击速度 −50%，攻击额外造成 50% 基值伤害",9),
+        ANTIDOTE("毒素免疫","免疫孢子毒区与毒伤，清除当前中毒",10),
+        AFTERTASTE("回味","持续型药水每瓶多生效 1 间战斗房",10),
+        FIRE("火焰免疫","免疫喷火带与火属性直伤",11),
+        TRAP("机关免疫","免疫尖刺等物理机关",12),
+        PICKER("拾遗","宝箱金币产出 +50%（向上取整）",12),
+        CELL("大容量电池","能量上限与现有能量各 +100",13),
+        HEART("强健","生命上限与当前生命各 +1",14),
+        HARVEST("收割","每击杀 15 名敌人，恢复 1 格生命",14),
+        RENEWAL("回春","进入新一层时恢复 1 格生命",14),
+        LAST_STAND("不屈","每局首次受到致死伤害时保留 1 格生命，清除中毒并获得 2 秒无敌",14),
+        SHIELD("加固护盾","护盾上限与当前护盾各 +1",15),
+        TRICKLE("涓流","护盾回充等待缩短 1 秒（5 秒 → 4 秒）",15);
         final String title, effect;
-        Passive(String title,String effect) { this.title=title; this.effect=effect; }
+        final int icon;
+        Passive(String title,String effect,int icon) { this.title=title; this.effect=effect; this.icon=icon; }
         boolean immunity() { return this==ANTIDOTE || this==FIRE || this==TRAP; }
     }
 
@@ -77,6 +86,7 @@ final class RunEconomy {
     private final Map<Integer,List<Passive>> deals = new HashMap<>();
     private final Set<Integer> awarded = new HashSet<>();
     private final EnumSet<Passive> acquired = EnumSet.noneOf(Passive.class);
+    private int harvestKills;
     private Potion carried;
     private final EnumMap<Potion,Integer> doses=new EnumMap<>(Potion.class);
     private String doseReadout="";
@@ -147,8 +157,9 @@ final class RunEconomy {
         return large?Potion.ENERGY_LARGE:Potion.ENERGY_SMALL;
     }
     private void awardCoins(Chest c,int n) {
-        vitals.coins+=n;
-        c.receipts.add("金币 +"+n);
+        int amount=acquired.contains(Passive.PICKER)?(int)Math.ceil(n*1.5):n;
+        vitals.coins+=amount;
+        c.receipts.add("金币 +"+amount);
     }
     boolean exchangeBottle(Chest c) {
         if(c.waiting==null) return false;
@@ -238,11 +249,12 @@ final class RunEconomy {
             if(weapons.energy()==weapons.capacity()) return "能量已满，药水保留";
             weapons.restore(used.restore);
         } else {
-            doses.merge(used,used.rooms,Integer::sum);
+            int duration=used.rooms+(acquired.contains(Passive.AFTERTASTE)?1:0);
+            doses.merge(used,duration,Integer::sum);
             refreshDoses();
             if(used==Potion.ARMOR) {
                 vitals.shield=Math.min(vitals.shield+3,vitals.shieldCapacity());
-                if(fighting) vitals.shortenRechargeDelay(2);
+                if(fighting) vitals.shortenRechargeDelay(shieldRechargeDelay(2));
             }
         }
         carried=null;
@@ -252,12 +264,13 @@ final class RunEconomy {
     void beginBattle() {
         fighting=true;
         refreshDoses();
-        vitals.regenDelay=active(Potion.ARMOR)?2:5;
+        vitals.regenDelay=active(Potion.ARMOR)?shieldRechargeDelay(2):shieldRechargeDelay(5);
     }
     void enterFreshFloor(int stage) {
         fighting = false;
         refreshDoses();
-        vitals.regenDelay = 5;
+        vitals.regenDelay = shieldRechargeDelay(5);
+        if(acquired.contains(Passive.RENEWAL)) vitals.health=Math.min(vitals.maxHealth,vitals.health+1);
         chests.keySet().removeIf(key -> key.stage() == stage);
         shops.keySet().removeIf(key -> key.stage() == stage);
     }
@@ -267,15 +280,30 @@ final class RunEconomy {
         doses.replaceAll((p,rooms)->rooms-1);
         doses.values().removeIf(rooms -> rooms<=0);
         refreshDoses();
-        vitals.regenDelay=5;
+        vitals.regenDelay=shieldRechargeDelay(5);
     }
     private boolean active(Potion p) { return fighting && doses.containsKey(p); }
     boolean power() { return active(Potion.POWER); }
     boolean saving() { return active(Potion.SAVING); }
     double walkMultiplier() { return active(Potion.STRIDE)?1.3:1; }
-    double dashCooldownMultiplier() { return active(Potion.DASH)?.55:1; }
+    double dashCooldownMultiplier() {
+        return (active(Potion.DASH)?.55:1)*(acquired.contains(Passive.SHADOW_STEP)?.75:1);
+    }
     double dashDistanceMultiplier() { return acquired.contains(Passive.STRIDE)?1.3:1; }
-    double shieldHalfAngle() { return acquired.contains(Passive.ARC)?85:60; }
+    double shieldHalfAngle() { return acquired.contains(Passive.ARC)?180:60; }
+    double fireRateMultiplier() {
+        return (acquired.contains(Passive.QUICK_SHOOTER)?1.15:1)
+                *(acquired.contains(Passive.SLOW_DRAW)?.5:1);
+    }
+    double extraBaseDamage() { return acquired.contains(Passive.SLOW_DRAW)?.5:0; }
+    private double shieldRechargeDelay(double base) {
+        return Math.max(0,base-(acquired.contains(Passive.TRICKLE)?1:0));
+    }
+    void enemyDefeated() {
+        if(!acquired.contains(Passive.HARVEST)) return;
+        if(++harvestKills%15==0) vitals.health=Math.min(vitals.maxHealth,vitals.health+1);
+    }
+    void bossDefeated() { enemyDefeated(); }
     boolean trapImmune() { return acquired.contains(Passive.TRAP); }
     boolean fireImmune() { return acquired.contains(Passive.FIRE); }
     boolean poisonImmune() { return acquired.contains(Passive.ANTIDOTE); }
@@ -303,10 +331,14 @@ final class RunEconomy {
         awarded.add(stage); acquired.add(passive);
         switch(passive) {
             case CELL -> weapons.increaseCapacity();
-            case DRAW -> weapons.setFastDraw(true);
             case HEART -> { vitals.maxHealth++; vitals.health++; }
             case SHIELD -> { vitals.maxShield++; vitals.shield++; }
             case ANTIDOTE -> vitals.clearPoison();
+            case LAST_STAND -> vitals.enableLastStand();
+            case TRICKLE -> {
+                double delay=shieldRechargeDelay(5);
+                vitals.shortenRechargeDelay(delay);
+            }
             default -> { }
         }
         return true;

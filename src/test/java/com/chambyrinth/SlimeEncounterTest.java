@@ -12,8 +12,9 @@ class SlimeEncounterTest {
         final java.util.List<Point2D> deflections=new java.util.ArrayList<>();
         public void hurt(int amount) { hurt+=amount; }
         public void energy() { energy++; }
-        public void reflected(Point2D at) { deflections.add(at); }
-        final ReflectShield shield=new ReflectShield();
+        public void reflected(Point2D at, ReflectShield.ContactResult result) { deflections.add(at); }
+        final WeaponState weapons=new WeaponState();
+        final ReflectShield shield=new ReflectShield(weapons);
         public ReflectShield reflector() {return shield;}
     }
     private static void advance(SlimeEncounter e, Recorder r, int ticks, Point2D player) {
@@ -364,11 +365,11 @@ class SlimeEncounterTest {
         }
     }
 
-    @Test void shieldHasNoWindupAndKeepsDirectionThroughTheActiveWindow() {
+    @Test void shieldHasNoWindupAndOverheatsOnlyUntilReleased() {
         var shield=new ReflectShield();
+        assertFalse(shield.start(new Point2D(1,0),true));
         assertTrue(shield.start(new Point2D(1,0),false));
-        assertEquals(1.4,shield.active,1e-8);
-        assertEquals(5,shield.cooldown,1e-8);
+        assertTrue(shield.raised());
         assertEquals(.24,shield.contact(new Point2D(50,0),new Point2D(-100,0)),1e-8);
         assertTrue(shield.contact(new Point2D(40*Math.cos(Math.toRadians(50)),40*Math.sin(Math.toRadians(50))),
                 new Point2D(-20*Math.cos(Math.toRadians(50)),-20*Math.sin(Math.toRadians(50))))<1);
@@ -376,11 +377,136 @@ class SlimeEncounterTest {
                 new Point2D(40*Math.cos(Math.toRadians(61)),40*Math.sin(Math.toRadians(61))),
                 new Point2D(-20*Math.cos(Math.toRadians(61)),-20*Math.sin(Math.toRadians(61)))));
         assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(-32,0),new Point2D(22,0)));
-        shield.advance(ReflectShield.DURATION-.001);
-        assertEquals(0,shield.contact(new Point2D(8,0),Point2D.ZERO));
+        shield.advance(ReflectShield.MAX_HOLD-.001);
+        assertEquals(.4,shield.contact(new Point2D(30,0),new Point2D(-10,0)),1e-8);
         shield.advance(.002);
-        assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(8,0),Point2D.ZERO));
+        assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(30,0),new Point2D(-10,0)));
+        assertTrue(shield.overheated());
         assertFalse(shield.start(Point2D.ZERO,false));
+        shield.release();
+        assertTrue(shield.start(Point2D.ZERO,false));
+        assertFalse(shield.overheated());
+        shield.release();
+        assertFalse(shield.raised());
+    }
+
+    @Test void shieldContactsIncomingProjectilesEnteringTheBandFromTheFrontOrSide() {
+        var shield=new ReflectShield();
+        assertTrue(shield.start(new Point2D(1,0),false));
+        double sideContact=(24-12*Math.sqrt(3))/8;
+        assertEquals(sideContact,shield.contact(new Point2D(12,24),new Point2D(0,-8)),1e-8);
+        assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(20,0),new Point2D(-20,0)));
+        assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(24,0),new Point2D(-5,0)));
+        assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(10,24),new Point2D(0,-8)));
+        assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(26,0),new Point2D(5,0)));
+        assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(26,-5),new Point2D(0,10)));
+        assertEquals(0,shield.contact(new Point2D(26,0),new Point2D(-5,0)));
+    }
+
+    @Test void shieldUsesProjectileContactTimeForBothParryWindows() {
+        var weapons=new WeaponState();
+        assertTrue(weapons.spendEnergy(40));
+        var shield=new ReflectShield(weapons);
+        assertTrue(shield.start(new Point2D(1,0),false));
+        shield.advance(.06);
+        assertEquals(ReflectShield.Interception.PERFECT,shield.intercept(.009,true).type());
+        assertEquals(220,weapons.energy());
+        assertEquals(ReflectShield.Interception.PARRIED,shield.intercept(.01,true).type());
+        assertEquals(225,weapons.energy());
+        shield.advance(.08);
+        assertEquals(ReflectShield.Interception.PARRIED,shield.intercept(.009,true).type());
+        assertEquals(230,weapons.energy());
+        assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(.01,true).type());
+        assertEquals(225,weapons.energy());
+        assertEquals(ReflectShield.Interception.MISS,shield.intercept(.01,false).type());
+    }
+
+    @Test void roomLimitCapsOrdinaryParryEnergyWithoutStoppingReflectionsOrPerfectParries() {
+        var boss = new SlimeEncounter(654184);
+        var recorder = new Recorder();
+        var shield = recorder.shield;
+        assertTrue(recorder.weapons.spendEnergy(200));
+        shield.enterRoom(1, 4);
+        assertTrue(shield.start(new Point2D(1,0), false));
+        shield.advance(.10);
+        Point2D chest = PLAYER.add(0,-10);
+        for (int shot=0;shot<13;shot++)
+            boss.bolts.add(new SlimeEncounter.Bolt(chest.add(30,0), new Point2D(-200,0), false, 1));
+        boss.update(.04, PLAYER, recorder);
+        assertEquals(13, recorder.deflections.size());
+        assertTrue(boss.bolts.stream().allMatch(bolt -> bolt.friendly));
+        assertEquals(0, recorder.hurt);
+        assertEquals(100, recorder.weapons.energy());
+        assertEquals(0, shield.normalParryEnergyRemaining());
+
+        shield.release();
+        assertTrue(shield.start(new Point2D(1,0), false));
+        for (int parry=0;parry<4;parry++)
+            assertEquals(20, shield.intercept(0, true).energyRestored());
+        assertEquals(180, recorder.weapons.energy());
+        assertEquals(0, shield.normalParryEnergyRemaining());
+        shield.advance(.10);
+        shield.enterRoom(1, 5);
+        assertEquals(5, shield.intercept(0, true).energyRestored());
+        shield.enterRoom(1, 4);
+        assertEquals(0, shield.intercept(0, true).energyRestored());
+        shield.enterRoom(2, 4);
+        assertEquals(5, shield.intercept(0, true).energyRestored());
+    }
+
+    @Test void ordinaryParryBudgetCountsOnlyEnergyActuallyRestored() {
+        var weapons = new WeaponState();
+        var shield = new ReflectShield(weapons);
+        assertTrue(shield.start(new Point2D(1,0), false));
+        shield.advance(.10);
+        assertEquals(0, shield.intercept(0, true).energyRestored());
+        assertEquals(60, shield.normalParryEnergyRemaining());
+
+        assertNotNull(weapons.shoot(false, false, false, false, true));
+        assertEquals(.5, shield.intercept(0, true).energyRestored());
+        assertEquals(59.5, shield.normalParryEnergyRemaining());
+        assertTrue(weapons.spendEnergy(80));
+        for (int parry=0;parry<11;parry++)
+            assertEquals(5, shield.intercept(0, true).energyRestored());
+        assertEquals(4.5, shield.intercept(0, true).energyRestored());
+        assertEquals(0, shield.intercept(0, true).energyRestored());
+        assertEquals(0, shield.normalParryEnergyRemaining());
+    }
+
+    @Test void heldShieldAbsorbsOneBossBoltAndLetsTheNextThroughWhenEnergyRunsOut() {
+        var boss=new SlimeEncounter(654184);
+        var recorder=new Recorder();
+        assertTrue(recorder.weapons.spendEnergy(recorder.weapons.capacity() - 5));
+        assertTrue(recorder.shield.start(new Point2D(1,0),false));
+        recorder.shield.advance(.3);
+        Point2D chest=PLAYER.add(0,-10);
+        boss.bolts.add(new SlimeEncounter.Bolt(chest.add(30,0),new Point2D(-600,0),false,2,true));
+        boss.bolts.add(new SlimeEncounter.Bolt(chest.add(32,0),new Point2D(-600,0),false,2));
+        boss.update(.05,PLAYER,recorder);
+        assertEquals(0,recorder.weapons.energy());
+        assertEquals(2,recorder.hurt);
+        assertTrue(recorder.deflections.isEmpty());
+        assertTrue(boss.bolts.isEmpty());
+    }
+
+    @Test void raisingShieldAfterABossBoltPassesTheArcDoesNotParryOrGrantEnergy() {
+        for (int distance : new int[]{24,20}) {
+            var boss=new SlimeEncounter(654184);
+            var recorder=new Recorder();
+            assertTrue(recorder.weapons.spendEnergy(40));
+            Point2D chest=PLAYER.add(0,-10);
+            var bolt=new SlimeEncounter.Bolt(chest.add(30,0),new Point2D(-400,0),false,2);
+            boss.bolts.add(bolt);
+            boss.update((30-distance)/400.,PLAYER,recorder);
+            assertEquals(distance,bolt.at.distance(chest),1e-8);
+
+            assertTrue(recorder.shield.start(new Point2D(1,0),false));
+            boss.update(.05,PLAYER,recorder);
+            assertEquals(2,recorder.hurt);
+            assertEquals(200,recorder.weapons.energy());
+            assertTrue(recorder.deflections.isEmpty());
+            assertTrue(boss.bolts.isEmpty());
+        }
     }
 
     @Test void anIncomingPairOfBossProjectilesReportsActualShieldIntersections() {

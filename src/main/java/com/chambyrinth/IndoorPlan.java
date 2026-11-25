@@ -24,8 +24,7 @@ final class IndoorPlan {
             List.of(new Area(-96,-128,272,256), new Area(-176,-96,80,176), new Area(-128,80,32,48)),
             List.of(face(-96,-128,272), face(-176,-96,80), rim(-176,80,48), rim(-128,128,304),
                     side(-176,-96,80), side(-96,-128,-96), side(-128,80,128), side(176,-128,128),
-                    side(-24,-128,-30), side(-24,48,128),
-                    face(-24,-30,80), door(56,-30), face(88,-30,88)));
+                    side(-24,48,128)));
 
     final int width, height;
     final List<Wall> walls;

@@ -1,55 +1,132 @@
 package com.chambyrinth;
 
 import javafx.geometry.Point2D;
+import java.util.HashMap;
+import java.util.Map;
 
 final class ReflectShield {
-    static final double DURATION=1.4, COOLDOWN=5.0;
+    enum Interception {
+        MISS, ABSORBED, PARRIED, PERFECT
+    }
+
+    record ContactResult(Interception type, double energyRestored) {
+        private static final ContactResult MISS = new ContactResult(Interception.MISS, 0);
+        private static final ContactResult ABSORBED = new ContactResult(Interception.ABSORBED, 0);
+
+        boolean reflected() { return type == Interception.PARRIED || type == Interception.PERFECT; }
+        boolean perfect() { return type == Interception.PERFECT; }
+    }
+
+    static final double MAX_HOLD = 1.0, PARRY_WINDOW = .15, PERFECT_WINDOW = .07;
+    static final double WALK_MULTIPLIER = .8;
+    static final int BLOCK_COST = 5, PARRY_ENERGY = 5, PERFECT_ENERGY = 20;
+    static final int ROOM_PARRY_ENERGY_LIMIT = 60;
+    static final double RADIUS = 26, THICKNESS = 4, INNER_RADIUS = RADIUS - THICKNESS;
+    private static final double CONTACT_EPSILON = 1e-9;
+    private final WeaponState weapons;
+    private final Map<RunEconomy.RoomKey, Double> roomParryEnergy = new HashMap<>();
+    private RunEconomy.RoomKey room = new RunEconomy.RoomKey(0, -1);
+    private boolean raised, overheated;
+    private double heldTime;
     Point2D direction = new Point2D(1,0);
-    double active, cooldown, halfAngle=60;
-    private boolean caughtProjectile;
-    static final double RADIUS = 26;
+    double halfAngle = 60;
+
+    ReflectShield() { this(new WeaponState()); }
+    ReflectShield(WeaponState weapons) { this.weapons = weapons; }
+
     static double returnedDamage(double incoming) { return incoming * .5; }
+
+    void enterRoom(int stage, int roomId) { room = new RunEconomy.RoomKey(stage, roomId); }
+
+    double normalParryEnergyRemaining() {
+        return ROOM_PARRY_ENERGY_LIMIT - roomParryEnergy.getOrDefault(room, 0.0);
+    }
+
     boolean start(Point2D aim, boolean dashing) {
-        if (dashing || cooldown>0) return false;
-        if (aim.magnitude()>.001) direction=aim.normalize();
-        active=DURATION; cooldown=COOLDOWN;
-        caughtProjectile=false;
+        if (raised || overheated || dashing || !weapons.hasEnergy()) return false;
+        aimAt(aim);
+        heldTime = 0;
+        raised = true;
         return true;
     }
 
-    /** A volley can reflect in full but can recharge at most one shield pip per activation. */
-    boolean firstCatch() {
-        if(active<=0 || caughtProjectile) return false;
-        caughtProjectile=true;
-        return true;
+    void aimAt(Point2D aim) {
+        if (aim.magnitude() > .001) direction = aim.normalize();
     }
-    void advance(double dt) { active=Math.max(0,active-dt); cooldown=Math.max(0,cooldown-dt); }
-    /** First contact along a frame's displacement with the filled shield sector. */
-    double contact(Point2D fromCenter, Point2D step) {
-        if (active<=0) return Double.POSITIVE_INFINITY;
-        double near=0, far=1;
-        double a=step.dotProduct(step);
-        double b=fromCenter.dotProduct(step);
-        double c=fromCenter.dotProduct(fromCenter)-RADIUS*RADIUS;
-        if(a>1e-10) {
-            double discriminant=b*b-a*c;
-            if(discriminant<0) return Double.POSITIVE_INFINITY;
-            double root=Math.sqrt(discriminant);
-            near=Math.max(near,(-b-root)/a);
-            far=Math.min(far,(-b+root)/a);
-        } else if(c>0) return Double.POSITIVE_INFINITY;
 
-        // Clip the interval inside the disk against the sector's two straight sides.
-        double angle=Math.toRadians(halfAngle);
-        Point2D forward=direction.multiply(Math.sin(angle));
-        Point2D perpendicular=new Point2D(-direction.getY(),direction.getX()).multiply(Math.cos(angle));
-        for(Point2D normal: new Point2D[]{forward.add(perpendicular),forward.subtract(perpendicular)}) {
-            double start=normal.dotProduct(fromCenter), delta=normal.dotProduct(step);
-            if(Math.abs(delta)<1e-9) {
-                if(start < -1e-9) return Double.POSITIVE_INFINITY;
-            } else if(delta>0) near=Math.max(near,-start/delta);
-            else far=Math.min(far,-start/delta);
+    boolean raised() { return raised && weapons.hasEnergy(); }
+    boolean overheated() { return overheated; }
+
+    void release() {
+        raised = false;
+        overheated = false;
+    }
+
+    void lowerIfDepleted() {
+        if (!weapons.hasEnergy()) raised = false;
+    }
+
+    void advance(double dt) {
+        lowerIfDepleted();
+        if (!raised) return;
+        heldTime += dt;
+        if (heldTime >= MAX_HOLD - 1e-9) {
+            raised = false;
+            overheated = true;
         }
-        return near<=far ? near : Double.POSITIVE_INFINITY;
+    }
+
+    ContactResult intercept(double timeToContact, boolean canAbsorb) {
+        if (!raised()) return ContactResult.MISS;
+        double age = heldTime + timeToContact;
+        if (age >= MAX_HOLD - 1e-9) return ContactResult.MISS;
+        if (age < PERFECT_WINDOW - 1e-9) {
+            return new ContactResult(Interception.PERFECT, weapons.restore(PERFECT_ENERGY));
+        }
+        if (age < PARRY_WINDOW - 1e-9) {
+            double restored = weapons.restore(Math.min(PARRY_ENERGY, normalParryEnergyRemaining()));
+            if (restored > 0) roomParryEnergy.merge(room, restored, Double::sum);
+            return new ContactResult(Interception.PARRIED, restored);
+        }
+        if (!canAbsorb || !weapons.spendEnergy(BLOCK_COST)) return ContactResult.MISS;
+        lowerIfDepleted();
+        return ContactResult.ABSORBED;
+    }
+
+    /** First entry into the shield band along an inward-moving projectile's displacement. */
+    double contact(Point2D fromCenter, Point2D step) {
+        if (!raised()) return Double.POSITIVE_INFINITY;
+        double startRadiusSquared = fromCenter.dotProduct(fromCenter);
+        double radialStep = fromCenter.dotProduct(step);
+        double innerRadiusSquared = INNER_RADIUS * INNER_RADIUS;
+        if (startRadiusSquared < innerRadiusSquared - CONTACT_EPSILON || radialStep >= 0)
+            return Double.POSITIVE_INFINITY;
+
+        double outside = startRadiusSquared - RADIUS * RADIUS;
+        double discriminant = radialStep * radialStep - step.dotProduct(step) * outside;
+        if (discriminant <= 0) return Double.POSITIVE_INFINITY;
+        // Keep an entry before this frame negative so a shield raised over a projectile cannot catch it.
+        double entry = outside / (Math.sqrt(discriminant) - radialStep);
+        if (entry > 1 + CONTACT_EPSILON) return Double.POSITIVE_INFINITY;
+        double exit = 1;
+        if (halfAngle < 180) {
+            double angle = Math.toRadians(halfAngle);
+            Point2D forward = direction.multiply(Math.sin(angle));
+            Point2D side = new Point2D(-direction.getY(), direction.getX()).multiply(Math.cos(angle));
+            for (Point2D normal : new Point2D[]{forward.add(side), forward.subtract(side)}) {
+                double start = normal.dotProduct(fromCenter);
+                double delta = normal.dotProduct(step);
+                if (delta > CONTACT_EPSILON) entry = Math.max(entry, -start / delta);
+                else if (delta < -CONTACT_EPSILON) exit = Math.min(exit, -start / delta);
+                else if (start < -CONTACT_EPSILON) return Double.POSITIVE_INFINITY;
+            }
+        }
+        if (entry < -CONTACT_EPSILON || entry > exit + CONTACT_EPSILON) return Double.POSITIVE_INFINITY;
+
+        entry = Math.clamp(entry, 0, 1);
+        Point2D impact = fromCenter.add(step.multiply(entry));
+        if (impact.dotProduct(impact) < innerRadiusSquared - CONTACT_EPSILON || impact.dotProduct(step) >= 0)
+            return Double.POSITIVE_INFINITY;
+        return entry;
     }
 }

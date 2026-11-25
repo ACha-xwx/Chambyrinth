@@ -18,10 +18,11 @@ final class GrassBattle {
         void remove(Entity e);
         void hurt(int damage);
         default void sound(GameSound cue) {}
-        default void reflected(Point2D at) {}
+        default void reflected(Point2D at, ReflectShield.ContactResult result) {}
         default void slamImpact() {}
         default void freeze(double duration) {}
         default void freezePlayerFromSeed() {}
+        default void enemyDefeated() {}
         default double particleStrength() { return 1; }
         ReflectShield reflector();
         void hazard(FloorHazard.Type type);
@@ -253,6 +254,7 @@ final class GrassBattle {
             if (a.mob.hp==0) {
                 shots.untrack(a.mob);
                 r.actors.remove(a);
+                world.enemyDefeated();
                 ((Group)a.sprite.getParent()).getChildren().setAll(a.sprite);
                 a.mob.arrival=0;
                 updateEmergence(a);
@@ -451,18 +453,26 @@ final class GrassBattle {
             var barrier=firstBarrier(r,b.position,step);
             double wall=barrier.fraction();
             double hit=new SolidBounds(chest.getX()-8,chest.getY()-10,16,20).hit(b.position.getX(),b.position.getY(),step.getX(),step.getY());
-            if (!b.reflected && world.reflector().active>0) {
-                double t=world.reflector().contact(b.position.subtract(chest),step);
+            if (!b.reflected) {
+                var shield = world.reflector();
+                double t=shield.contact(b.position.subtract(chest),step);
                 if (t<=1 && t<wall && t<=hit) {
-                    b.reflected=true;
-                    b.position=b.position.add(step.multiply(t));
-                    world.reflected(b.position);
-                    m.entity.setPosition(b.position);
-                    Point2D dir=world.reflector().direction;
-                    b.angle=Math.atan2(dir.getY(),dir.getX());
-                    b.life=1.2;
-                    m.sprite.setImage(returnedSeed);
-                    return false;
+                    var result = shield.intercept(dt*t,true);
+                    if (result.type() == ReflectShield.Interception.ABSORBED) {
+                        world.remove(m.entity);
+                        return true;
+                    }
+                    if (result.reflected()) {
+                        b.reflected=true;
+                        b.position=b.position.add(step.multiply(t));
+                        world.reflected(b.position,result);
+                        m.entity.setPosition(b.position);
+                        Point2D dir=shield.direction;
+                        b.angle=Math.atan2(dir.getY(),dir.getX());
+                        b.life=1.2;
+                        m.sprite.setImage(returnedSeed);
+                        return false;
+                    }
                 }
             }
             if (b.reflected) {
@@ -543,15 +553,23 @@ final class GrassBattle {
         double playerHit=new SolidBounds(chest.getX()-8,chest.getY()-10,16,20)
                 .hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY());
 
-        if(!axe.returning && !axe.reflected && world.reflector().active>0) {
-            double reflect=world.reflector().contact(axe.position.subtract(chest),step);
-            if(reflect<=1 && reflect<wall && reflect<=playerHit) {
-                axe.position=axe.position.add(step.multiply(reflect));
-                axe.reflect(world.reflector().direction);
-                world.reflected(axe.position);
-                step=axe.step(dt*(1-reflect),owner);
-                barrier=firstBarrier(room,axe.position,step);
-                wall=barrier.fraction();
+        if(!axe.returning && !axe.reflected && !axe.hitPlayer) {
+            var shield = world.reflector();
+            double contact=shield.contact(axe.position.subtract(chest),step);
+            if(contact<=1 && contact<wall && contact<=playerHit) {
+                var result = shield.intercept(dt*contact,true);
+                if (result.type() == ReflectShield.Interception.ABSORBED) {
+                    world.remove(missile.entity);
+                    return true;
+                }
+                if (result.reflected()) {
+                    axe.position=axe.position.add(step.multiply(contact));
+                    axe.reflect(shield.direction);
+                    world.reflected(axe.position,result);
+                    step=axe.step(dt*(1-contact),owner);
+                    barrier=firstBarrier(room,axe.position,step);
+                    wall=barrier.fraction();
+                }
             }
         }
 
