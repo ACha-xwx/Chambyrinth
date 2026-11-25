@@ -19,6 +19,7 @@ final class VolleyBudget {
         spent+=value;
         return value;
     }
+    double remaining() { return Math.max(0,1.85*basis-spent); }
     boolean claimImpact() {
         if(proc) return false;
         proc=true;

@@ -149,7 +149,7 @@ class RunEconomyTest {
         use(RunEconomy.Potion.SAVING);
         assertTrue(economy.power());
         assertTrue(economy.saving());
-        assertEquals(1.5,guns.shoot(false,false,false,economy.power(),economy.saving()).power());
+        assertEquals(1.35,guns.shoot(false,false,false,economy.power(),economy.saving()).power());
         economy.clearBattle();
         economy.beginBattle();
         use(RunEconomy.Potion.POWER);

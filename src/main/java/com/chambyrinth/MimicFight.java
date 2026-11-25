@@ -32,7 +32,7 @@ final class MimicFight {
         healthTrack.setArcWidth(0);healthTrack.setArcHeight(0);
         healthFill.setArcWidth(0);healthFill.setArcHeight(0);
         entity=world.place(new Group(sprite,teeth,healthTrack,healthFill),start,20000+(int)start.getY());
-        shots.trackHit(this,()->new SolidBounds(feet.getX()-13,feet.getY()-23,26,24),(amount,direction,critical)->{
+        shots.trackHit(this,()->new SolidBounds(feet.getX()-13,feet.getY()-23,26,24),()->hp>=18+stage*8,(amount,direction,critical)->{
             double lost=Math.min(amount,hp);
             hp-=lost;
             healthFill.setWidth(24*Math.max(0,hp)/(18+stage*8));

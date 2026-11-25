@@ -26,7 +26,8 @@ final class MeadowMusic {
             return;
         }
 
-        boolean paused = mode == RunMode.PAUSED || mode == RunMode.SETTINGS || mode == RunMode.LOADOUT;
+        boolean paused = mode == RunMode.PAUSED || mode == RunMode.SETTINGS || mode == RunMode.LOADOUT
+                || mode == RunMode.MOD_TEST;
         if (silentAfterBoss && !bossActive) return;
         if (bossActive) {
             silentAfterBoss = false;

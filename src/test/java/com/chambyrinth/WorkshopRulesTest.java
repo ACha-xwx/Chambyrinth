@@ -46,6 +46,10 @@ class WorkshopRulesTest {
         assertEquals(Arrays.asList(Theme.values()),java.util.stream.IntStream.range(0,Theme.values().length)
                 .mapToObj(machine::symbolTheme).toList());
         var available=Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).toList();
+        assertEquals(47,available.size());
+        assertTrue(available.containsAll(List.of(MAGNET_STORM,RESONANCE,MAGNET_LOCK,ELECTROMAGNETIC,
+                TRACER,OVERHEAT_STRIKE,FOCUS_HEAT,AIR_FUEL,HOMING_BEE,DENSE_FORMATION,QUEEN_MARK,
+                PREDATORY,HIVE_SCHEDULER,HIGH_FREQUENCY)));
         assertEquals(EnumSet.allOf(Theme.class),available.stream().map(mod->mod.theme)
                 .collect(java.util.stream.Collectors.toCollection(()->EnumSet.noneOf(Theme.class))));
         assertEquals(EnumSet.allOf(Slot.class),available.stream().map(mod->mod.slot)
@@ -152,16 +156,20 @@ class WorkshopRulesTest {
         for(var mod:List.of(POWER,INTERLOCK,MOBILE,LIGHT,LOW_ENERGY,ECONOMY)) {
             WeaponState w=new WeaponState();w.select(WeaponState.Profile.SHOTGUN);w.advance(1);w.install(mod);
             var s=w.shoot(false,true,true,true,true);
-            assertEquals(mod==POWER || mod==INTERLOCK?1.65:1.5,s.power(),1e-8);
+            assertEquals(1.35,s.power(),1e-8);
             assertEquals(239,w.energy());
-            assertEquals(mod==ECONOMY?"0.5":"1",w.shotCostText(true));
+            assertEquals("1",w.shotCostText(true));
             w.advance(.44);
-            assertEquals(mod==LIGHT || mod==MOBILE,w.fire(false)!=null);
+            assertEquals(mod==LIGHT,w.fire(false)!=null);
         }
         var w=new WeaponState();w.install(LOW_ENERGY);
         while(w.energy()>60){w.fire(false);w.advance(1.0/3.0);}
-        assertEquals(1.15,w.shoot(false,false,false,false,false).power(),1e-8);
-        w.increaseCapacity();w.increaseCapacity();assertEquals(340,w.capacity()); assertEquals(159,w.energy());
+        assertEquals(1,w.shoot(false,false,false,false,false).power(),1e-8);
+        w.advance(WeaponState.Profile.PISTOL.interval);
+        var boosted=w.shoot(false,false,false,false,false);
+        assertEquals(1.35,boosted.power(),1e-8);
+        assertEquals(1.60,boosted.power()*boosted.directPower(),1e-8);
+        w.increaseCapacity();w.increaseCapacity();assertEquals(340,w.capacity()); assertEquals(158,w.energy());
     }
     @Test void thirdCountersAndDrawBoostRemainIndependentOfPracticeAndSwapping() {
         var w=new WeaponState();

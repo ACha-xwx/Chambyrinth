@@ -195,7 +195,7 @@ final class GrassBattle {
 
     private void wake(Actor a,Room r,Point2D p) {
         a.mob.wake(p,r.spawn.nextDouble()*.24);
-        shots.trackHit(a.mob,a.mob::hurtbox,(damage,direction,critical)->{
+        shots.trackHit(a.mob,a.mob::hurtbox,()->a.mob.hp>=a.mob.kind.hp(a.mob.elite),(damage,direction,critical)->{
             double lost=Math.min(a.mob.hp,damage);
             a.mob.pushFromHit(direction,critical);
             if (damage > 0) world.sound(a.mob.kind.ranged() ? GameSound.PLANT_HURT : GameSound.ORC_HURT);

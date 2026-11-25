@@ -7,6 +7,7 @@ enum RunMode {
     PLAYING,
     PAUSED,
     LOADOUT,
+    MOD_TEST,
     SETTINGS,
     INTERACTION,
     TRANSFER,

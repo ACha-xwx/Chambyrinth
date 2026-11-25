@@ -21,6 +21,21 @@ final class GrassEnemy {
     private Point2D lastKnown, waypoint;
     private boolean sees;
     private Point2D recoil = Point2D.ZERO;
+    private Point2D magneticPush = Point2D.ZERO;
+
+    void pushMagnetic(Point2D displacement) { magneticPush=magneticPush.add(displacement); }
+
+    private void applyMagneticPush(ArenaGrid grid,java.util.List<SolidBounds> others) {
+        int steps=(int)Math.ceil(magneticPush.magnitude()/2);
+        if(steps==0) return;
+        Point2D step=magneticPush.multiply(1.0/steps);
+        magneticPush=Point2D.ZERO;
+        for(int i=0;i<steps;i++) {
+            Point2D next=feet.add(step);
+            if(blocked(grid,next,others) || !grid.sight(feet,next)) break;
+            feet=next;
+        }
+    }
 
     void pushFromHit(Point2D direction, boolean critical) {
         if (direction.magnitude()==0) return;
@@ -56,6 +71,7 @@ final class GrassEnemy {
     }
     private void change(Action next) { action=next; time=0; }
     boolean update(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {
+        applyMagneticPush(grid,others);
         applyRecoil(dt,grid,others);
         if(arrival>0) {arrival=Math.max(0,arrival-dt);return false;}
         time+=dt;

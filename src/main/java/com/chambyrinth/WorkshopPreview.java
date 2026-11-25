@@ -29,9 +29,11 @@ final class WorkshopPreview extends Pane {
             demo.advance(dt);
             if((untilShot-=dt)<=0) {
                 var shot=demo.shoot(true,true,false,false,false);
-                hitTotal=0;
-                field.fire(shot,false,muzzle,muzzle,shot.trajectory()==WeaponMod.RICOCHET?-.5:-.26,null);
-                untilShot=.85;
+                if(shot!=null) {
+                    hitTotal=0;
+                    field.fire(shot,false,muzzle,muzzle,shot.bounces()>0?-.5:-.26,null);
+                    untilShot=.85;
+                }
             }
             field.update(dt,null);
         }

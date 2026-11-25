@@ -109,7 +109,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private boolean shotgunEquipped() { return weapons.equipped() == WeaponState.Profile.SHOTGUN; }
     private final java.util.Set<ImageView> openedChests = new java.util.HashSet<>();
-    private PlayerVitals vitals = new PlayerVitals();
+    private PlayerVitals vitals = new PlayerVitals(weapons);
     private GrassBattle battle;
     private final TreeOcclusion treeOcclusion = new TreeOcclusion();
     private MeadowLighting meadowLighting;
@@ -130,7 +130,7 @@ public final class ChambyrinthApp extends GameApplication {
     private HBox heartMeter, shieldMeter;
     private CombatHudLayout combatHud;
     private final ImageView weaponHudIcon = new ImageView();
-    private int lastHealth=-1,lastShield=-1,lastCoins=-1;
+    private int lastHealth=-1,lastShield=-1,lastShieldCapacity=-1,lastCoins=-1;
     private int tickets, stageNumber=1, clearedRooms, chestsTaken;
     private Label weaponLabel;
     private GameMap gameMap;
@@ -456,9 +456,15 @@ public final class ChambyrinthApp extends GameApplication {
         poseClock+=dt;
         updatePose(dashing || playerX != initialX || playerY != initialY);
         weapons.advance(dt);
+        vitals.clampShield();
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
         shots.setOneHitKill(developer.oneHitKill);
-        if(bossIntroduction==null) shots.update(dt, closedDoor());
+        if(bossIntroduction==null) {
+            SolidBounds door=closedDoor();
+            shots.updateMagneticField(dt,new Point2D(playerX,playerY),door,
+                    weapons.active(WeaponMod.Slot.IMPACT)==WeaponMod.MAGNET_LOCK);
+            shots.update(dt,door);
+        }
         reflect.halfAngle=economy.shieldHalfAngle();
         shieldView.setVisible(reflect.active>0);
         shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
@@ -538,8 +544,10 @@ public final class ChambyrinthApp extends GameApplication {
     private void fireWeapon() {
         if (iceFreeze.active()) return;
         boolean practice = inPractice();
-        var shot = weapons.shoot(practice,vitals.shield==vitals.maxShield,
-                (inputX()!=0 || inputY()!=0) && !dash.frozen() && !iceFreeze.active() && !dash.active(),economy.power(),economy.saving());
+        vitals.clampShield();
+        boolean moving=dash.active() || !dash.frozen() && (inputX()!=0 || inputY()!=0);
+        var shot = weapons.shoot(practice,vitals.shield==vitals.shieldCapacity(),
+                moving,economy.power(),economy.saving());
         if (shot == null) return;
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
         (wide ? GameSound.SHOTGUN : GameSound.PISTOL).play();
@@ -685,13 +693,13 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startNewGame() {
-        vitals = new PlayerVitals();
+        weapons = new WeaponState();
+        vitals = new PlayerVitals(weapons);
         iceFreeze.clear();
         runSeed=Long.getLong("demo.seed",java.util.concurrent.ThreadLocalRandom.current().nextLong());
         injuryTime=deathTime=poseClock=0;
         stageNumber=1; clearedRooms=0; chestsTaken=0;
         tickets = 3;
-        weapons = new WeaponState();
         economy=new RunEconomy(runSeed,vitals,weapons,n->tickets+=n);
         showHome();
     }
@@ -801,7 +809,7 @@ public final class ChambyrinthApp extends GameApplication {
                 if (settingsStore.visuals().get(VisualOptions.Channel.PARTICLES)>0) {
                     shots.effects.play("impacts/parry",at.getX(),at.getY(),32,.28);
                 }
-                boolean recovered = vitals.health>0 && vitals.shield<vitals.maxShield;
+                boolean recovered = vitals.health>0 && vitals.shield<vitals.shieldCapacity();
                 if (recovered) vitals.shield++;
                 noticeText.setText(recovered ? "弹反成功  护盾 +1" : "弹反成功");
                 noticeTime=1.1;
@@ -1313,7 +1321,7 @@ public final class ChambyrinthApp extends GameApplication {
         combatHud = new CombatHudLayout(getAppWidth(), getAppHeight(), topLeft, navigation, lowerLeft,
                 gameMap == null ? null : miniMap);
         uiLayer.getChildren().add(combatHud);
-        lastHealth = lastShield = lastCoins = -1;
+        lastHealth = lastShield = lastShieldCapacity = lastCoins = -1;
         refreshWeaponHud();
         updateCombatHud();
         drawRoomMap();
@@ -1355,7 +1363,12 @@ public final class ChambyrinthApp extends GameApplication {
     private ImageView walletIcon;
     private void updateCombatHud() {
         if (lastHealth!=vitals.health) {setMeter(heartText,heartMeter,vitals.health,vitals.maxHealth);lastHealth=vitals.health;}
-        if (lastShield!=vitals.shield) {setMeter(shieldText,shieldMeter,vitals.shield,vitals.maxShield);lastShield=vitals.shield;}
+        int shieldCapacity=vitals.shieldCapacity();
+        if (lastShield!=vitals.shield || lastShieldCapacity!=shieldCapacity) {
+            setMeter(shieldText,shieldMeter,vitals.shield,shieldCapacity);
+            lastShield=vitals.shield;
+            lastShieldCapacity=shieldCapacity;
+        }
         if (lastCoins!=vitals.coins) {
             if(lastCoins>=0 && vitals.coins>lastCoins && shots!=null && walletIcon.getScene()!=null) {
                 var bounds=walletIcon.getBoundsInLocal();
@@ -1670,6 +1683,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void handleEscape() {
         if (mode == RunMode.LOADOUT) { showPause(); return; }
+        if (mode == RunMode.MOD_TEST) { showDeveloperOptions(); return; }
         if (mode == RunMode.SETTINGS) { closeSettings(); return; }
         if (mode == RunMode.INTERACTION) { closeInteraction(); return; }
         if (mode == RunMode.MAP) { toggleMap(); return; }
@@ -1742,6 +1756,7 @@ public final class ChambyrinthApp extends GameApplication {
                     drawRoomMap();
                 }),
                 developerToggle("显示实时 FPS (F3)", developer.showFps, this::setFpsVisible),
+                button("配件测试", this::showModTest, false),
                 label("传送到草坪层", 18, "#f2e9d0", true),
                 label("重新载入所选层，从入口出发，保留随身物品。", 13, "#aebcaf", false),
                 floors, complete,
@@ -1754,6 +1769,30 @@ public final class ChambyrinthApp extends GameApplication {
         menuOverlay.setStyle("-fx-background-color: rgba(7,12,10,0.78);");
         uiLayer.getChildren().add(menuOverlay);
         GameUi.navigation(menuOverlay);
+    }
+
+    private void showModTest() {
+        setMode(RunMode.MOD_TEST);
+        uiLayer.getChildren().remove(menuOverlay);
+        var test = new ModTestPanel(weapons, pixelFontFamily, this::refreshTestLoadout,
+                button("返回开发者选项", this::showDeveloperOptions, false),
+                button("继续游戏", this::resume, true));
+        menuOverlay = centeredOverlay(test);
+        menuOverlay.getStyleClass().add("game-veil");
+        GameUi.theme(menuOverlay);
+        uiLayer.getChildren().add(menuOverlay);
+        GameUi.navigation(menuOverlay);
+    }
+
+    private void refreshTestLoadout() {
+        vitals.clampShield();
+        refreshStats();
+        for (var fixture : interactables) {
+            if (fixture.id().equals("主题机") || workshop && fixture.id().equals("改枪老虎机")) {
+                var group = (Group) fixture.entity().getViewComponent().getChildren().getFirst();
+                WorkshopPanel.circuit(group, fixture.sprite().getFitWidth(), fixture.sprite().getFitHeight(), weapons);
+            }
+        }
     }
 
     private Fixture dormantMimicInRoom() {

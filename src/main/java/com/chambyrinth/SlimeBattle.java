@@ -116,7 +116,8 @@ final class SlimeBattle {
         if (engaged || disposed) return false;
         engaged = true;
         for (var body : model.bodies) {
-            shots.trackHit(body, () -> worldBox(body), (damage, direction, critical) ->
+            shots.trackHit(body, () -> worldBox(body), () -> model.total()>=SlimeEncounter.MAX_TOTAL_HEALTH,
+                    (damage, direction, critical) ->
                     shots.oneHitKill() ? model.defeat() : model.damage(body, damage));
         }
         ground.setVisible(true);

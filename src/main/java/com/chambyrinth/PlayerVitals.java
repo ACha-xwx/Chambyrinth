@@ -6,9 +6,16 @@ final class PlayerVitals {
     static final int POISON_SECONDS = 3;
     private int poisonTicksLeft;
     private double invulnerable, rechargeDelayLeft = 5, rechargeProgress;
+    private final WeaponState weapons;
+
+    PlayerVitals() { this(null); }
+    PlayerVitals(WeaponState weapons) { this.weapons=weapons; }
+    int shieldCapacity() { return maxShield+(weapons==null?0:weapons.shieldBonus()); }
+    void clampShield() { shield=Math.min(shield,shieldCapacity()); }
 
     boolean hit(int amount) {
         if (invulnerable > 0 || health == 0) return false;
+        clampShield();
         int absorbed = Math.min(amount, shield);
         shield -= absorbed;
         health = Math.max(0, health - amount + absorbed);
@@ -48,14 +55,16 @@ final class PlayerVitals {
     }
 
     private void advanceTimers(double dt, boolean moving) {
+        clampShield();
+        int capacity=shieldCapacity();
         invulnerable = Math.max(0, invulnerable - dt);
         double waiting = Math.min(dt, rechargeDelayLeft);
         rechargeDelayLeft -= waiting;
-        if (health <= 0 || shield >= maxShield) { rechargeProgress = 0; return; }
+        if (health <= 0 || shield >= capacity) { rechargeProgress = 0; return; }
         rechargeProgress += (dt - waiting) * (moving ? .5 : 1);
         int recovered = (int)Math.floor(rechargeProgress + 1e-9);
-        shield = Math.min(maxShield, shield + recovered);
-        rechargeProgress = shield == maxShield ? 0 : Math.max(0, rechargeProgress - recovered);
+        shield = Math.min(capacity, shield + recovered);
+        rechargeProgress = shield == capacity ? 0 : Math.max(0, rechargeProgress - recovered);
     }
     void shortenRechargeDelay(double seconds) {
         regenDelay=seconds;

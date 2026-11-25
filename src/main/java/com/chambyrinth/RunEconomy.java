@@ -9,7 +9,7 @@ final class RunEconomy {
         LIFE_LARGE("大瓶生命药", "恢复 2 格生命并解毒", 0, 0, 2),
         ENERGY_SMALL("小瓶能量药", "恢复 100 能量", 0, 1, 100),
         ENERGY_LARGE("大瓶能量药", "恢复 200 能量", 0, 1, 200),
-        POWER("强力药", "开火伤害 +50%", 2, 2, 0),
+        POWER("强力药", "开火伤害加成 +50%，开火基值最高为基础伤害的 135%", 2, 2, 0),
         SAVING("节能药", "开火耗能 −50%", 3, 3, 0),
         STRIDE("轻步药", "走路速度 +30%", 2, 4, 0),
         DASH("疾闪药", "冲刺冷却 −45%", 3, 5, 0),
@@ -241,7 +241,7 @@ final class RunEconomy {
             doses.merge(used,used.rooms,Integer::sum);
             refreshDoses();
             if(used==Potion.ARMOR) {
-                vitals.shield=Math.min(vitals.shield+3,vitals.maxShield);
+                vitals.shield=Math.min(vitals.shield+3,vitals.shieldCapacity());
                 if(fighting) vitals.shortenRechargeDelay(2);
             }
         }

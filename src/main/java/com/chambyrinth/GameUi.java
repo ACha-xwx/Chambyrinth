@@ -5,6 +5,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ListView;
 import javafx.scene.control.Slider;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -34,7 +35,7 @@ final class GameUi {
 
     private static void controls(Node node, List<Node> result) {
         if (!node.isVisible() || node.isDisabled()) return;
-        if (node instanceof Button || node instanceof CheckBox || node instanceof Slider) {
+        if (node instanceof Button || node instanceof CheckBox || node instanceof Slider || node instanceof ListView<?>) {
             if (node.isFocusTraversable()) result.add(node);
         } else if (node instanceof Parent parent) {
             for (Node child : parent.getChildrenUnmodifiable()) controls(child, result);

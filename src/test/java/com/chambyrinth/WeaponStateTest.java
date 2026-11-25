@@ -86,22 +86,26 @@ class WeaponStateTest {
         assertEquals(32, w.energy());
     }
 
-    @Test void fractionalEnergyDiscountsAccumulateAcrossShots() {
+    @Test void economyRestoresEnergyEveryThirdPaidShot() {
         var pistol = new WeaponState();
         pistol.install(ECONOMY);
-        for (int i=0;i<4;i++) {
+        for (int i=0;i<3;i++) {
+            assertEquals(PISTOL,pistol.fire(true));
+            pistol.advance(PISTOL.interval);
             assertEquals(PISTOL,pistol.fire(false));
-            assertEquals(i<3 ? 239-i : 237,pistol.energy());
-            pistol.advance(1.0 / 3.0);
+            assertEquals(i==2 ? 240 : 239-i,pistol.energy());
+            pistol.advance(PISTOL.interval);
         }
-        assertEquals(237,pistol.energy());
 
         var shotgun = new WeaponState();
         shotgun.select(SHOTGUN);
         shotgun.advance(.18);
         shotgun.install(ECONOMY);
-        assertEquals(SHOTGUN,shotgun.fire(false));
-        assertEquals(238,shotgun.energy());
+        for(int i=0;i<3;i++) {
+            assertEquals(SHOTGUN,shotgun.fire(false));
+            shotgun.advance(SHOTGUN.interval);
+        }
+        assertEquals(239,shotgun.energy());
     }
 
     @Test void weaponRestrictedPartsStayDormantAndCannotBeInstalledOnTheWrongGun() {
@@ -121,10 +125,18 @@ class WeaponStateTest {
         assertEquals(440,w.shoot(true,false,false,false,false).speed());
     }
 
+    @Test void developerTestingCanRemoveAnInstalledPartAndKeepItInReserve() {
+        var w = new WeaponState();
+        assertTrue(w.install(POWER));
+        assertTrue(w.uninstall(WeaponMod.Slot.ACTION));
+        assertNull(w.installed(WeaponMod.Slot.ACTION));
+        assertTrue(w.reserveMods().contains(POWER));
+    }
+
     @Test void newReceiverAndActionStatsHaveExplicitBehavior() {
         var w = new WeaponState();
         w.install(LONG_BARREL);
-        assertEquals(396,w.shoot(true,false,false,false,false).speed(),1e-8);
+        assertEquals(440,w.shoot(true,false,false,false,false).speed(),1e-8);
         w.advance(.34);
         w.install(RAIL);
         assertEquals(572,w.shoot(true,false,false,false,false).speed(),1e-8);
@@ -141,37 +153,58 @@ class WeaponStateTest {
 
         w.advance(.5);
         w.install(SHIELD_RESONANCE);
-        assertEquals(1.3,w.shoot(true,true,false,false,false).power(),1e-8);
+        assertEquals(1.2,w.shoot(true,true,false,false,false).power(),1e-8);
         w.advance(.5);
         w.install(FULL_CHARGE);
-        assertEquals(1.15,w.shoot(true,false,false,false,false).power(),1e-8);
+        assertEquals(1.2,w.shoot(true,false,false,false,false).power(),1e-8);
         w.advance(.5);
         w.install(ALTERNATOR);
-        assertEquals(1.25,w.shoot(true,false,false,false,false).power(),1e-8);
+        var high=w.shoot(true,false,false,false,false);
+        assertEquals(1.35,high.power(),1e-8);
+        assertEquals(1.60,high.power()*high.directPower(),1e-8);
         w.advance(.34);
-        assertEquals(.75,w.shoot(true,false,false,false,false).power(),1e-8);
+        assertEquals(0,w.shoot(true,false,false,true,false).power(),1e-8);
         w.advance(.34);
         w.install(HEAT_LOCK);
         w.shoot(true,false,false,false,false);
         assertNull(w.shoot(true,false,false,false,false));
-        w.advance(.62);
+        w.advance(.63);
         assertNull(w.shoot(true,false,false,false,false));
         w.advance(.02);
         assertNotNull(w.shoot(true,false,false,false,false));
     }
 
-    @Test void temporaryCellCapacityCannotBeFarmedThroughReplacement() {
+    @Test void hiveCellAddsOneRechargeableShieldAndReplacementClampsIt() {
         var w = new WeaponState();
+        var vitals = new PlayerVitals(w);
         assertTrue(w.install(HIVE_CELL));
-        assertEquals(260,w.capacity());
-        w.restore(20);
-        assertEquals(260,w.energy());
+        assertEquals(7,vitals.shieldCapacity());
+        assertEquals(6,vitals.shield);
+        vitals.update(6,false);
+        assertEquals(7,vitals.shield);
         assertTrue(w.install(POWER));
-        assertEquals(240,w.capacity());
-        assertEquals(240,w.energy());
+        vitals.update(0,false);
+        assertEquals(6,vitals.shield);
         assertTrue(w.install(HIVE_CELL));
-        assertEquals(260,w.capacity());
-        assertEquals(240,w.energy());
+        assertEquals(7,vitals.shieldCapacity());
+        assertEquals(6,vitals.shield);
+        assertEquals(240,w.capacity());
+    }
+
+    @Test void homingAndScheduledBeesUseSeparatePracticeAndPaidCycles() {
+        var w=new WeaponState();
+        w.install(HOMING_BEE);
+        w.install(HIVE_SCHEDULER);
+        for(int shot=1;shot<=12;shot++) {
+            var paid=w.shoot(false,false,false,false,false);
+            assertEquals(shot%3==0,paid.homingBee());
+            assertEquals(shot%4==0,paid.scheduledBee());
+            w.advance(PISTOL.interval);
+            if(shot==2 || shot==8) {
+                assertEquals(1,w.shoot(true,false,false,false,false).projectiles());
+                w.advance(PISTOL.interval);
+            }
+        }
     }
 
     @Test void replacedPartsRemainOwnedAndCanBeReinstalledWithoutDuplicatingThem() {
