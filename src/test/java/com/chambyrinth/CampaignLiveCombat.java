@@ -23,6 +23,7 @@ final class CampaignLiveCombat {
     private final Point2D center;
     private final Object room;
     private final int stage;
+    private final boolean canal;
     private Point2D previous=Point2D.ZERO;
     private int flank=1, stuck;
     private boolean firing;
@@ -45,6 +46,8 @@ final class CampaignLiveCombat {
             grid=(ArenaGrid)field(room,"grid");
         }
         center=new Point2D(grid.room.centerX()*16,grid.room.centerY()*16);
+        var layout = MeadowStudyLayout.forRoom(grid.room);
+        canal = layout!=null && layout.hasBoat();
     }
     static void fight(ChambyrinthApp game,GrassBattle grass,boolean boss) throws Exception {
         new CampaignLiveCombat(game,grass,boss).play();
@@ -94,6 +97,14 @@ final class CampaignLiveCombat {
                 &&grid.walkable(pos.add(0,5)) && grid.walkable(pos.add(0,-5));
     }
     private void steer(Point2D feet,List<Target> actors,Target target,List<Threat> missiles) {
+        if (canal && actors.size()==1
+                && (feet.getY()-center.getY())*(target.feet().getY()-center.getY())<0) {
+            // A lone enemy across the water calls for approaching the shoreline to gain range.
+            double across = target.feet().getX()-feet.getX(), shore = feet.getY()-center.getY();
+            keys(Math.abs(across)>9 ? (int)Math.signum(across) : 0,
+                    Math.abs(shore)>MeadowFerry.WATER_HALF+13 ? (int)-Math.signum(shore) : 0);
+            return;
+        }
         int dx=0,dy=0;double best=-Double.MAX_VALUE;
         Point2D radial=feet.subtract(center).normalize();
         for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) {
@@ -106,6 +117,9 @@ final class CampaignLiveCombat {
             // Avoid choosing a cul-de-sac just because the first short step looks safe.
             if(!inside(future.add(dir.multiply(20)))) score-=55;
             for(var enemy:actors) if(enemy.melee) score-=Math.max(0,49-future.distance(enemy.feet))*1.6;
+            double trapDistance=grid.spikeSites.stream().mapToDouble(site -> future.distance(site.at()))
+                    .min().orElse(Double.POSITIVE_INFINITY);
+            score-=Math.max(0,28-trapDistance)*4;
             if(slime!=null && slime.goo!=null && future.distance(center.add(slime.goo))<31) score-=65;
             if(x==0&&y==0)score-=22;
             for(var threat:missiles){
@@ -136,7 +150,15 @@ final class CampaignLiveCombat {
         if(stale>0&&stale%36==0)flank=-flank;
         if(actors.isEmpty()){
             if(firing)release(0,0);
-            firing=false;keys(0,0);return;
+            firing=false;
+            var spike=grid.spikeSites.stream().map(ArenaGrid.SpikeSite::at)
+                    .min(Comparator.comparingDouble(feet::distance)).orElse(null);
+            if (spike!=null && feet.distance(spike)<18) {
+                var away=feet.subtract(spike);
+                if (Math.abs(away.getX())>Math.abs(away.getY())) keys(away.getX()<0 ? -1 : 1,0);
+                else keys(0,away.getY()<0 ? -1 : 1);
+            } else keys(0,0);
+            return;
         }
         stuck=previous.distance(feet)<1?stuck+1:0;
         if(stuck>=8){flank=-flank;stuck=0;}

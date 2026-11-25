@@ -101,6 +101,11 @@ public final class ChambyrinthApp extends GameApplication {
     private final ImageView dashTrail = new ImageView();
     private WeaponState weapons = new WeaponState();
     private ShotField shots;
+    private static final boolean ROOM_STUDY = Boolean.getBoolean("demo.roomStudy");
+    private final List<MeadowStudyRoom> studyRooms = new ArrayList<>();
+    private final Map<Integer,MeadowFerry> studyFerries = new java.util.HashMap<>();
+    private Label ferryHint;
+    private MeadowStudyLayout studyCheckpoint = MeadowStudyLayout.THRESHING_YARD;
     private boolean triggerHeld;
     private boolean workshop;
     private boolean showingPractice;
@@ -259,6 +264,25 @@ public final class ChambyrinthApp extends GameApplication {
         bindWeapon("手枪", KeyCode.DIGIT1, () -> equip(false));
         bindWeapon("霰弹枪", KeyCode.DIGIT2, () -> equip(true));
         bindWeapon("切换武器", KeyCode.Q, () -> equip(!shotgunEquipped()));
+        if (ROOM_STUDY) {
+            bindWeapon("重试当前样板", KeyCode.R, this::startNewGame);
+            bindWeapon("试玩旧哨口", KeyCode.F1, () -> restartStudy(MeadowStudyLayout.SPIKE_GATE));
+            bindWeapon("试玩环刺庭", KeyCode.DIGIT3, () -> restartStudy(MeadowStudyLayout.SPIKE_COURT));
+            bindWeapon("试玩折径廊", KeyCode.DIGIT4, () -> restartStudy(MeadowStudyLayout.SPIKE_PASSAGE));
+            bindWeapon("试玩双闸径", KeyCode.DIGIT5, () -> restartStudy(MeadowStudyLayout.TWIN_GATES));
+            bindWeapon("试玩窑墙豁口", KeyCode.DIGIT6, () -> restartStudy(MeadowStudyLayout.BLAST_GAP));
+            bindWeapon("试玩五轴场", KeyCode.DIGIT7, () -> restartStudy(MeadowStudyLayout.ROTOR_YARD));
+            bindWeapon("试玩十字垣庭", KeyCode.DIGIT8, () -> restartStudy(MeadowStudyLayout.CROSS_WALL_COURT));
+            bindWeapon("试玩箱阵货场", KeyCode.DIGIT9, () -> restartStudy(MeadowStudyLayout.CRATE_LANES));
+            bindWeapon("试玩林下菌圃", KeyCode.F2, () -> restartStudy(MeadowStudyLayout.MUSHROOM_GARDEN));
+            bindWeapon("试玩窑前堆场", KeyCode.F4, () -> restartStudy(MeadowStudyLayout.CHARCOAL_YARD));
+            bindWeapon("试玩运粮场", KeyCode.F6, () -> restartStudy(MeadowStudyLayout.DEPOT));
+            bindWeapon("试玩晒粉场", KeyCode.F7, () -> restartStudy(MeadowStudyLayout.FLOUR_YARD));
+            bindWeapon("试玩断垣庭", KeyCode.F8, () -> restartStudy(MeadowStudyLayout.RUINS));
+            bindWeapon("试玩晒谷坪", KeyCode.F9, () -> restartStudy(MeadowStudyLayout.THRESHING_YARD));
+            bindWeapon("试玩渠口草场", KeyCode.F10, () -> restartStudy(MeadowStudyLayout.CHANNEL_MEADOW));
+            bindWeapon("试玩浅渠货场", KeyCode.F12, () -> restartStudy(MeadowStudyLayout.SHUTTLE_YARD));
+        }
         bindWeapon("开发者清房", KeyCode.Z, this::completeCurrentRoom);
         getInput().addAction(new UserAction("Interact") {
             @Override protected void onActionBegin() { if (mode == RunMode.PLAYING) tryInteract(); }
@@ -411,6 +435,16 @@ public final class ChambyrinthApp extends GameApplication {
         }
         if (mode != RunMode.PLAYING || player == null) return;
         double dt = Math.min(tpf, 0.05);
+        var ferry = studyFerries.get(currentRoomId);
+        if (ferry!=null) {
+            Point2D carry = ferry.advance(dt,playerX,playerY);
+            if (!Point2D.ZERO.equals(carry)) {
+                playerX += carry.getX();
+                playerY += carry.getY();
+                player.translate(carry.getX(),carry.getY());
+                player.setZIndex(depth(playerY));
+            }
+        }
         if (meadowLighting != null) meadowLighting.update(dt);
         if (practiceMeter != null) {
             practiceMeter.advance(dt);
@@ -473,7 +507,11 @@ public final class ChambyrinthApp extends GameApplication {
         developer.updateVitals(vitals,dt,playerX != initialX || playerY != initialY);
         reportPlayerDamage(shieldBeforeTick,healthBeforeTick);
         if (battleDoors != null) battleDoors.update(dt);
-        if (battle != null) battle.update(dt, new Point2D(playerX,playerY));
+        if (battle != null) {
+            var feet = new Point2D(playerX,playerY);
+            for (var room : studyRooms) room.update(dt,feet,battle);
+            battle.update(dt,feet,currentRoomId);
+        }
         treeOcclusion.update(battle == null ? List.of() : battle.enemyFeet(),
                 new Point2D(playerX, playerY), dt);
         if(boss!=null && vitals.health>0) boss.update(dt,new Point2D(playerX,playerY));
@@ -488,6 +526,11 @@ public final class ChambyrinthApp extends GameApplication {
         reflect.advance(dt);
         noticeTime=Math.max(0,noticeTime-dt);
         noticeText.setVisible(noticeTime>0);
+        if (ferryHint!=null) {
+            String hint = ferry==null ? "" : ferry.hint(playerX,playerY);
+            ferryHint.setText(hint);
+            ferryHint.setVisible(!hint.isEmpty());
+        }
         updateCombatHud();
         if(injuryTime>0){
             injuryTime=Math.max(0,injuryTime-dt);
@@ -583,6 +626,8 @@ public final class ChambyrinthApp extends GameApplication {
 
     private boolean tryMove(double dx, double dy) {
         if (dx == 0 && dy == 0) return true;
+        var ferry = studyFerries.get(currentRoomId);
+        if (ferry!=null && ferry.blocks(playerX+dx,playerY+dy)) return false;
         if (overlapsSolid(playerX + dx, playerY + dy)) return false;
         if (resident != null && resident.blocks(playerX + dx, playerY + dy)) return false;
         player.translate(dx, dy);
@@ -680,7 +725,7 @@ public final class ChambyrinthApp extends GameApplication {
         VBox titles = new VBox(7, title, subtitle, version);
         titles.setAlignment(Pos.CENTER_LEFT);
         VBox buttons = new VBox(12,
-                button("开始游戏", this::startNewGame, true),
+                button("开始游戏", () -> restartStudy(MeadowStudyLayout.THRESHING_YARD), true),
                 button("设置", () -> showSettings(false), false),
                 button("退出", this::exitGame, false));
         buttons.setPrefWidth(240);
@@ -692,16 +737,23 @@ public final class ChambyrinthApp extends GameApplication {
         GameUi.navigation(backdrop);
     }
 
+    private void restartStudy(MeadowStudyLayout layout) {
+        studyCheckpoint = layout;
+        startNewGame();
+    }
+
     private void startNewGame() {
         weapons = new WeaponState();
         vitals = new PlayerVitals(weapons);
         iceFreeze.clear();
-        runSeed=Long.getLong("demo.seed",java.util.concurrent.ThreadLocalRandom.current().nextLong());
+        runSeed=ROOM_STUDY ? MeadowStudyRoom.SEED
+                : Long.getLong("demo.seed",java.util.concurrent.ThreadLocalRandom.current().nextLong());
         injuryTime=deathTime=poseClock=0;
         stageNumber=1; clearedRooms=0; chestsTaken=0;
         tickets = 3;
         economy=new RunEconomy(runSeed,vitals,weapons,n->tickets+=n);
-        showHome();
+        if (ROOM_STUDY) startLevel(runSeed);
+        else showHome();
     }
 
     private void showHome() {
@@ -780,6 +832,10 @@ public final class ChambyrinthApp extends GameApplication {
         economy.enterFreshFloor(stageNumber);
         weapons.enterStage(stageNumber);
         gameMap = new MapGenerator(stageNumber).generate(seed);
+        boolean preview = ROOM_STUDY && stageNumber==1;
+        if (stageNumber==1) {
+            gameMap = preview ? MeadowStudyLayout.apply(gameMap) : MeadowStudyLayout.populate(gameMap);
+        }
         themeMachines.clear();
         exploration = new ExplorationState(gameMap);
         currentRoomId = gameMap.entranceId();
@@ -854,15 +910,32 @@ public final class ChambyrinthApp extends GameApplication {
         };
         battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving);
         for (RoomNode room : gameMap.rooms()) battleDoors.markEliteEntrances(room);
+        for (RoomNode room : gameMap.rooms()) {
+            var layout = MeadowStudyLayout.forRoom(room);
+            if (layout==null) continue;
+            studyRooms.add(new MeadowStudyRoom(room,layout,solidBounds,shots,combatWorld));
+            if (layout.hasBoat()) studyFerries.put(room.id(),new MeadowFerry(room,layout,combatWorld));
+        }
         battle=new GrassBattle(gameMap,solidBounds,shots,combatWorld,stageNumber,battleDoors);
         bossDefeated=false;
         if(stageNumber==5) startBoss(gameMap.room(gameMap.exitId()));
         setFloorZoom();
-        exploration.enter(currentRoomId);
         playerX = gameMap.room(currentRoomId).centerX() * TILE;
         playerY = gameMap.room(currentRoomId).centerY() * TILE;
+        if (preview && studyCheckpoint!=MeadowStudyLayout.THRESHING_YARD) {
+            RoomNode sample = gameMap.room(studyCheckpoint.roomId);
+            DoorSide side = studyCheckpoint.previewEntry;
+            currentRoomId = sample.doors().get(side);
+            playerX = sample.centerX()*TILE + side.dx()*(sample.template().widthTiles()*8+28);
+            playerY = sample.centerY()*TILE + side.dy()*(sample.template().heightTiles()*8+28);
+        }
+        exploration.enter(currentRoomId);
         attachPlayer();
         showHud();
+        if (preview) {
+            noticeText.setText("沿桥进房 · F1–F2 / F4 / F6–F10 / F12 / 主键盘 3–9 选房 · R 重试");
+            noticeTime = 12;
+        }
         setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         drawRoomMap();
@@ -873,7 +946,7 @@ public final class ChambyrinthApp extends GameApplication {
         removeWorldEntities();
         interactables.clear();
         solidBounds.clear();
-        shots = new ShotField(solidBounds,RandomGenerator.getDefault(),uiLayer);
+        shots = new ShotField(solidBounds, ROOM_STUDY ? new Random(MeadowStudyRoom.SEED) : RandomGenerator.getDefault(), uiLayer);
         shots.setOneHitKill(developer.oneHitKill);
         shots.visuals(settingsStore.visuals(), shootingCamera::kick);
         addWorldNode(shots.layer, null, 0, 0, false).setZIndex(40000);
@@ -899,6 +972,9 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void removeWorldEntities() {
+        studyRooms.clear();
+        studyFerries.clear();
+        ferryHint = null;
         if(bossIntroduction!=null) {
             bossIntroduction.cancel();
             uiLayer.getChildren().remove(bossIntroduction.view());
@@ -980,7 +1056,8 @@ public final class ChambyrinthApp extends GameApplication {
         double left = centerX - width / 2, top = centerY - height / 2;
         long meadowSeed = gameMap.seed() + room.id() * 0x9E3779B97F4A7C15L;
         var obstacles=room.template().obstacles();
-        Canvas ground = RoomLandscape.meadow((int)width,(int)height,round,room.doorSides(),art.grass,
+        var study = MeadowStudyLayout.forRoom(room);
+        Canvas ground = RoomLandscape.meadow((int)width,(int)height,round,study!=null ? java.util.Set.of() : room.doorSides(),art.grass,
                 meadowSeed,obstacles);
         addWorldNode(ground,null,left,top,false);
         buildWalls(left, top, room.template().widthTiles(), room.template().heightTiles(), round, room.doorSides());
@@ -993,12 +1070,13 @@ public final class ChambyrinthApp extends GameApplication {
                     .setZIndex(depth(centerY+perch.y()+1));
         }
         for(var shrub:meadow.shrubs()) {
+            if (study!=null && Math.abs(shrub.x())<width/2-48) continue;
             ImageView sprite=art.meadowShrub(shrub.variant());
             double footY=centerY+shrub.y();
             addWorldNode(sprite,null,centerX+shrub.x()-sprite.getFitWidth()/2,
                     footY-sprite.getFitHeight(),false).setZIndex(depth(footY));
         }
-        MeadowGrass.rows(meadow).forEach((row,strip) ->
+        if (study==null) MeadowGrass.rows(meadow).forEach((row,strip) ->
                 addWorldNode(strip,null,centerX,centerY+row,false).setZIndex(depth(centerY+row)));
         for (var obstacle : room.template().obstacles()) {
             double x = centerX + obstacle.x() * TILE;
@@ -1006,9 +1084,14 @@ public final class ChambyrinthApp extends GameApplication {
             ImageView visual = art.meadowObstacle(obstacle);
             double footX = x + obstacle.width() * TILE / 2.0;
             double footY = y + obstacle.height() * TILE;
-            var collision = MeadowLayout.collisionBounds(obstacle, TILE);
-            addWorldShape(centerX + collision.x(), centerY + collision.y(), collision.width(),
-                    collision.height(), Color.TRANSPARENT, false, EntityType.SOLID);
+            if (study != null && obstacle.kind() == RoomTemplate.ObstacleKind.TREE) {
+                addSolidShape(footX - 4, footY - 12, 8, 8, Color.TRANSPARENT);
+                addSolidShape(footX - 7, footY - 4, 14, 4, Color.TRANSPARENT);
+            } else {
+                var collision = MeadowLayout.collisionBounds(obstacle, TILE);
+                addSolidShape(centerX + collision.x(), centerY + collision.y(), collision.width(),
+                        collision.height(), Color.TRANSPARENT);
+            }
             double treeLeft = footX - visual.getFitWidth() / 2;
             double treeTop = footY - visual.getFitHeight();
             addWorldNode(visual, null, treeLeft, treeTop, false).setZIndex(depth(footY));
@@ -1164,6 +1247,9 @@ public final class ChambyrinthApp extends GameApplication {
             });
             addSolidShape(x - 27, top + 37, 54, 6, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 43));
+        } else if (id.equals("harvest-mark")) {
+            addSolidShape(x-width/2+3,top+4,width-6,object.getFitHeight()-5,Color.TRANSPARENT);
+            entity.setZIndex(depth(y));
         }
         interactables.add(new Fixture(id, x, y, title, description, object,entity));
     }
@@ -1313,6 +1399,12 @@ public final class ChambyrinthApp extends GameApplication {
         noticeText.managedProperty().bind(noticeText.visibleProperty());
         noticeTime = 0;
         VBox lowerLeft = new VBox(4, noticeText, equipment);
+        if (!studyFerries.isEmpty()) {
+            ferryHint = label("", 16, "#f3de9e", true);
+            ferryHint.setVisible(false);
+            ferryHint.managedProperty().bind(ferryHint.visibleProperty());
+            lowerLeft.getChildren().add(1,ferryHint);
+        }
 
         miniMap.setWidth(200);
         miniMap.setHeight(116);
@@ -1454,9 +1546,16 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void tryInteract() {
-        if (inBattle()) return;
-        Fixture closest = interactables.stream().filter(fixture -> Math.hypot(fixture.x() - playerX, fixture.y() - playerY) < 84)
+        var ferry = studyFerries.get(currentRoomId);
+        if (inBattle()) {
+            if (ferry!=null) ferry.interact(playerX,playerY);
+            return;
+        }
+        Fixture closest = interactables.stream().filter(fixture -> Math.hypot(fixture.x() - playerX, fixture.y() - playerY)
+                        < (fixture.id().equals("harvest-mark") ? 51 : 84))
                 .min(java.util.Comparator.comparingDouble(fixture -> Math.hypot(fixture.x() - playerX, fixture.y() - playerY))).orElse(null);
+        if (ferry!=null && (closest==null || Math.hypot(closest.x()-playerX,closest.y()-playerY)>=48)
+                && ferry.interact(playerX,playerY)) return;
         if (closest == null) return;
         switch (closest.id()) {
             case "宝箱" -> {
@@ -1497,6 +1596,10 @@ public final class ChambyrinthApp extends GameApplication {
             case "能力选择" -> showPassives();
             case "拟态箱" -> startMimic(closest);
             case "试射靶" -> showInteraction(closest.title(), closest.description());
+            case "harvest-mark" -> {
+                GameSound.INTERACT.play();
+                showInteraction("箱缝里的纸条", "青盖装空袋，金盖留新谷。谷晒好就装车，等第一袋面回来，就在这里烤饼。");
+            }
             case "商店" -> {
                 GameSound.INTERACT.play();
                 panel(EconomyPanel.shop(economy,economy.shop(stageNumber,currentRoomId),this::refreshStats,this::closeInteraction,pixelFontFamily));
@@ -1647,7 +1750,9 @@ public final class ChambyrinthApp extends GameApplication {
                     battle.enter(neighborId,new Point2D(playerX,playerY));
                     if(battle.locked()) {GameSound.GATE.play();economy.beginBattle();}
                 }
-                activeFloor = "1-"+stageNumber+"  ·  " + roomName(next.kind());
+                var layout = MeadowStudyLayout.forRoom(next);
+                if (ROOM_STUDY && layout!=null) studyCheckpoint = layout;
+                activeFloor = "1-"+stageNumber+"  ·  " + (layout==null ? roomName(next.kind()) : layout.title);
                 if (activeFloorLabel != null) activeFloorLabel.setText(activeFloor);
                 drawRoomMap();
                 return;

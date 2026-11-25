@@ -119,6 +119,10 @@ public class GrassPlaythrough {
         System.out.println("FULL MAP PASS seed="+map.seed()+" rooms="+map.rooms().size()+" revealed="+revealed.size());
     }
     static void verify() throws Exception {
+        if (Boolean.getBoolean("demo.roomStudy")) {
+            MeadowRoomPlaythrough.verify();
+            return;
+        }
         app=FXGL.getAppCast();snapshot("title-campaign");button("开始游戏");
         if(Boolean.getBoolean("play.defense")) {
             verifyFreezeAndParry();

@@ -226,6 +226,11 @@ final class PixelArt {
             case "pantry" -> crop(furniture, 6, 85, 51, 55, 61, 66);
             case "stairs" -> crop(furniture, 2, 9, 43, 59, 43, 59);
             case "crates" -> crop(furniture, 53, 49, 26, 24, 32, 30);
+            case "harvest-mark" -> {
+                Image mark = load("room-study/harvest-mark.png");
+                int width = (int)mark.getWidth(), height = (int)mark.getHeight();
+                yield crop(mark, 0, 0, width, height, width, height);
+            }
             case "weapon-rack" -> crop(furniture, 146, 136, 34, 32, 42, 40);
             case "display-counter" -> crop(tools, 15, 4, 163, 25, 155, 24);
             case "display-end" -> crop(tools, 58, 70, 36, 58, 32, 52);

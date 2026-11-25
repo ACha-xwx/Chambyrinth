@@ -1,6 +1,7 @@
 package com.chambyrinth;
 
 import com.chambyrinth.map.GameMap;
+import com.chambyrinth.map.DoorSide;
 import com.chambyrinth.map.RoomNode;
 import com.almasb.fxgl.dsl.FXGL;
 import javafx.animation.PauseTransition;
@@ -163,7 +164,7 @@ public final class CampaignPlaythrough {
         throw new AssertionError("Encounter failed to clear: "+battle.status());
     }
     @SuppressWarnings("unchecked")
-    private static void go(int x,int y,int tolerance) throws Exception {
+    static void go(int x,int y,int tolerance) throws Exception {
         for(int i=0;i<12;i++) {
             var f=feet();
             if(f.distance(x,y)<=tolerance) return;
@@ -263,8 +264,23 @@ public final class CampaignPlaythrough {
             try {return field(item,"title").equals("清房宝箱");}
             catch(Exception ex) {throw new RuntimeException(ex);}
         }).findFirst().orElseThrow();
-        go((int)(double)field(chest,"x"),(int)(double)field(chest,"y"),58);
+        int chestX=(int)(double)field(chest,"x"), chestY=(int)(double)field(chest,"y");
+        var map=(GameMap)state("gameMap");
+        var room=map.room(roomId);
+        var layout=MeadowStudyLayout.forRoom(room);
+        if (layout!=null && layout.hasBoat()) {
+            int centerY=room.centerY()*16;
+            int bank=chestY<centerY ? -1 : 1;
+            if ((feet().getY()-centerY)*bank < -44) crossAuthoredFerry(room,layout,bank);
+            for (int step=0;step<120 && (feet().getY()-centerY)*bank<68;step++) {
+                move(bank<0 ? KeyCode.W : KeyCode.S,1);
+            }
+            check((feet().getY()-centerY)*bank>=68,"landed on the reward chest's bank");
+        }
+        go(chestX,chestY,40);
+        int before = (int)state("chestsTaken");
         press(KeyCode.E);
+        check((int)state("chestsTaken")==before+1,"the player opened the room's chest");
         var run=(RunEconomy)state("economy");
         var loot=run.chest(stage,roomId,RunEconomy.ChestKind.NORMAL);
         check(loot.part==null && loot.opened && loot.coins>=3,"ordinary room must award a supply chest");
@@ -275,7 +291,8 @@ public final class CampaignPlaythrough {
     private static void verifyCampaign() throws Exception {
         app=FXGL.getAppCast();
         button("开始游戏");move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
-        if(Boolean.getBoolean("play.firstReward")) {
+        String expectedRoom = System.getProperty("play.firstAuthoredRoom");
+        if(Boolean.getBoolean("play.firstReward") || expectedRoom!=null) {
             move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
             var map=(GameMap)state("gameMap");
             var start=map.room(map.entranceId());
@@ -285,8 +302,34 @@ public final class CampaignPlaythrough {
             var battle=(GrassBattle)state("battle");
             for(int step=0;step<200 && !battle.locked();step++) move(direction,1);
             check(battle.locked(),"could not enter first fight");
+            var layout = MeadowStudyLayout.forRoom(next);
+            if (expectedRoom!=null) {
+                check(layout!=null && layout.id.equals(expectedRoom),"normal start picked "+next.template().id());
+                check(((List<?>)state("studyRooms")).stream().anyMatch(room -> {
+                    try { return (int)field(room,"roomId")==next.id(); }
+                    catch (Exception error) { throw new AssertionError(error); }
+                }),"normal start did not install authored props");
+                snapshot("first-authored-room-"+map.seed());
+                if (layout.hasBoat()) crossAuthoredFerry(next,layout,Integer.signum(next.gridY()-start.gridY()));
+            }
             settleFight();
             claimFirstReward(1);
+            if (expectedRoom!=null) {
+                var exit = next.doors().entrySet().stream()
+                        .filter(door -> door.getValue()!=start.id())
+                        .min(Map.Entry.comparingByKey()).orElseThrow();
+                var side = exit.getKey();
+                if (layout.hasBoat() && (feet().getY()-next.centerY()*16)*side.dy()<0) {
+                    crossAuthoredFerry(next,layout,side.dy());
+                }
+                int x = next.centerX()*16 + side.dx()*(next.template().widthTiles()*8+40);
+                int y = next.centerY()*16 + side.dy()*(next.template().heightTiles()*8+40);
+                go(x,y,8);
+                for(int step=0;step<150 && (int)state("currentRoomId")==next.id();step++) move(towards(side),1);
+                check((int)state("currentRoomId")==exit.getValue(),"left the authored room through its next door");
+                System.out.println("NORMAL ROOM PASS seed="+map.seed()+" room="+next.template().id()
+                        +" clear, reward and exit="+side);
+            }
             System.out.println("FIRST REWARD PASS stage=1-1 normal supply chest, injected="+injected);
             return;
         }
@@ -311,6 +354,36 @@ public final class CampaignPlaythrough {
         snapshot(capture("victory"));button("返回标题");
         named("开始游戏"::equals);
         System.out.println("CAMPAIGN PASS all five stages with "+cleared+" cleared encounters and "+injected+" injected damage callbacks");
+    }
+    private static void crossAuthoredFerry(RoomNode room,MeadowStudyLayout layout,int direction) throws Exception {
+        var ferry = ((Map<?,?>)state("studyFerries")).get(room.id());
+        check(ferry!=null,"normal start did not install the selected boat");
+        int centerX = room.centerX()*16, centerY = room.centerY()*16;
+        KeyCode forward = direction>0 ? KeyCode.S : KeyCode.W;
+        for (int step=0;step<120 && (feet().getY()-centerY)*direction < -69;step++) move(forward,1);
+        if (layout==MeadowStudyLayout.CHANNEL_MEADOW) {
+            for (int step=0;step<50 && feet().getX()<centerX+23;step++) move(KeyCode.D,1);
+            var boat = (MeadowFerry)ferry;
+            if (boat.hint(feet().getX(),feet().getY()).equals("E 拉杆叫船")) {
+                press(KeyCode.E);
+                tick(85);
+            }
+            for (int step=0;step<35 && !boat.onDeck(feet().getX(),feet().getY());step++) move(forward,1);
+            check(boat.onDeck(feet().getX(),feet().getY()),"walked on the docked ferry");
+            press(KeyCode.E);
+            tick(85);
+        }
+        for (int step=0;step<360 && (feet().getY()-centerY)*direction<70;step++) move(forward,1);
+        check((feet().getY()-centerY)*direction>=70,"crossed the selected ferry room during combat");
+        System.out.println("NORMAL FERRY CROSSING PASS "+layout.id);
+    }
+    private static KeyCode towards(DoorSide side) {
+        return switch (side) {
+            case NORTH -> KeyCode.W;
+            case EAST -> KeyCode.D;
+            case SOUTH -> KeyCode.S;
+            case WEST -> KeyCode.A;
+        };
     }
     private static void choosePrize(WeaponMod mod,String action) {
         var root=getPrimaryStage().getScene().getRoot();

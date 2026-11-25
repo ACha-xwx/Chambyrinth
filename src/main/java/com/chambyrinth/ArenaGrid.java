@@ -12,12 +12,23 @@ final class ArenaGrid {
     final int width, height, left, top;
     final List<SolidBounds> walls;
     final List<Integer> cells = new ArrayList<>();
+    final List<SpikeSite> spikeSites;
+    record SpikeSite(Point2D at,int group) {}
     private final boolean[] open;
+    private final boolean ferryRoom;
+    private final int centerY;
     private int goal = -1;
     private final int[] distance;
 
     ArenaGrid(RoomNode room, List<SolidBounds> solids) {
         this.room = room;
+        var layout = MeadowStudyLayout.forRoom(room);
+        ferryRoom = layout!=null && layout.hasBoat();
+        centerY = room.centerY()*16;
+        spikeSites = layout==null ? List.of() : layout.props.stream()
+                .filter(prop -> prop.kind()==MeadowStudyLayout.Kind.SPIKE)
+                .map(prop -> new SpikeSite(new Point2D(room.centerX()*16+prop.x(),centerY+prop.y()),prop.spikeGroup()))
+                .toList();
         width = room.template().widthTiles();
         height = room.template().heightTiles();
         left = room.centerX()*16 - width*8;
@@ -27,9 +38,10 @@ final class ArenaGrid {
         open = new boolean[width*height];
         distance = new int[open.length];
         for (int i=0; i<open.length; i++) open[i] = walkable(point(i));
-        seek(new Point2D(room.centerX()*16, room.centerY()*16));
+        // Both banks have valid spawns and rewards. The ferry itself is reserved for the player.
+        if (!ferryRoom) seek(new Point2D(room.centerX()*16, centerY));
         for (int i=0; i<open.length; i++) {
-            open[i] = distance[i] >= 0;
+            if (!ferryRoom) open[i] = distance[i] >= 0;
             if (open[i]) cells.add(i);
         }
     }
@@ -37,9 +49,18 @@ final class ArenaGrid {
     boolean walkable(Point2D p) {
         double x=p.getX(), y=p.getY(), cx=room.centerX()*16, cy=room.centerY()*16;
         if (Math.abs(x-cx)>width*8-8 || Math.abs(y-cy)>height*8-8) return false;
+        if (ferryRoom && Math.abs(y-centerY)<MeadowFerry.WATER_HALF+7) return false;
         if (room.template().shape()==RoomShape.CIRCLE && p.distance(cx,cy)>width*8-10) return false;
         for (var b:walls) if (x+7>b.x() && x-7<b.x()+b.width() && y+7>b.y() && y-7<b.y()+b.height()) return false;
         return true;
+    }
+    Point2D flourAt;
+    boolean flourBlocksAim(Point2D from,Point2D to) {
+        if (flourAt==null) return false;
+        Point2D delta=to.subtract(from);
+        double lengthSquared=delta.dotProduct(delta);
+        double along=lengthSquared==0?0:Math.clamp(flourAt.subtract(from).dotProduct(delta)/lengthSquared,0,1);
+        return from.add(delta.multiply(along)).distance(flourAt)<=MeadowStudyRoom.FLOUR_RADIUS;
     }
     boolean sight(Point2D a, Point2D b) {
         for (var wall:walls) if (wall.hit(a.getX(),a.getY(),b.getX()-a.getX(),b.getY()-a.getY())<=1) return false;
@@ -106,7 +127,8 @@ final class ArenaGrid {
         List<Integer> options=new ArrayList<>(cells);
         options.removeIf(id -> {
             Point2D p = point(id);
-            return nearDoor(p) || hazard != null && p.distance(hazard) < 32;
+            return nearDoor(p) || hazard != null && p.distance(hazard) < 32
+                    || spikeSites.stream().anyMatch(site -> site.at().distance(p)<24);
         });
         Collections.shuffle(options,random);
         List<Point2D> selected=new ArrayList<>();
@@ -133,8 +155,11 @@ final class ArenaGrid {
     Point2D rewardSite(Point2D preferred, Point2D player) {
         // Leave standing room around the chest, including near doors and cover.
         Point2D center = new Point2D(room.centerX()*16,room.centerY()*16);
+        double bank = Math.signum(player.getY()-centerY);
         return cells.stream().map(this::point)
                 .filter(p -> p.distance(player) >= 46 && !nearDoor(p))
+                .filter(p -> spikeSites.stream().noneMatch(site -> site.at().distance(p)<26))
+                .filter(p -> !ferryRoom || bank==0 || Math.signum(p.getY()-centerY)==bank)
                 .filter(p -> room.kind()!=com.chambyrinth.map.RoomKind.EXIT || p.distance(center)>=40)
                 .filter(p -> walkable(p.add(-24,-20)) && walkable(p.add(24,20))
                         && walkable(p.add(24,-20)) && walkable(p.add(-24,20)))

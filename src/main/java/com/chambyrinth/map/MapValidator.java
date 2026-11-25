@@ -9,8 +9,17 @@ public final class MapValidator {
     private MapValidator() { }
 
     public static List<String> validate(GameMap map) {
+        return validate(map, 5);
+    }
+
+    public static List<String> validateRoomStudy(GameMap map) {
+        return validate(map, 16);
+    }
+
+    private static List<String> validate(GameMap map, int maxCombatRooms) {
         java.util.ArrayList<String> errors = new java.util.ArrayList<>();
-        if (map.rooms().size() < 7 || map.rooms().size() > 9) errors.add("room count outside 7..9");
+        if (map.rooms().size() < 7 || map.rooms().size() > maxCombatRooms+4)
+            errors.add("room count outside 7.."+(maxCombatRooms+4));
         if (map.rooms().stream().filter(room -> room.kind() == RoomKind.CHEST).count() != 1) errors.add("expected one chest room");
         if (map.rooms().stream().filter(room -> room.kind() == RoomKind.SHOP || room.kind() == RoomKind.ELITE).count() != 1)
             errors.add("expected one special room");
@@ -55,8 +64,8 @@ public final class MapValidator {
         }
         int mainRooms = distance.getOrDefault(exit.id(), 0) - 1;
         long combat = map.rooms().stream().filter(r -> r.kind() == RoomKind.COMBAT).count();
-        if (combat < 3 || combat > 5 || mainRooms < 3 || mainRooms > 5 || mainRooms > combat)
-            errors.add("ordinary combat rooms outside 3..5 or main route invalid");
+        if (combat < 3 || combat > maxCombatRooms || mainRooms < 3 || mainRooms > 5 || mainRooms > combat)
+            errors.add("ordinary combat rooms outside 3.."+maxCombatRooms+" or main route invalid");
         if (visited.size() != map.rooms().size()) errors.add("map is disconnected");
         if (!visited.contains(map.exitId())) errors.add("exit is unreachable");
         for (RoomNode room : map.rooms()) {
