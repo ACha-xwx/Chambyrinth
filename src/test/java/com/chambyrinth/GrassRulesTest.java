@@ -3,10 +3,16 @@ package com.chambyrinth;
 import com.chambyrinth.map.*;
 import javafx.geometry.Point2D;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
+import javafx.application.Platform;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GrassRulesTest {
+    @BeforeAll static void startFx() {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyStarted) {}
+    }
+
     @Test void millstoneClearsDiagonalFeetAndStopsDirectApproaches() {
         var stone = MeadowStudyRoom.propFootprint(MeadowStudyLayout.Kind.STONE, Point2D.ZERO, 42);
         assertTrue(stone.stream().noneMatch(ChambyrinthApp.playerFootprint(-23,-12)::overlaps));
@@ -68,6 +74,25 @@ class GrassRulesTest {
         player.update(1,false);
         assertEquals(3,player.shield);
         assertEquals(-1,player.poison);
+    }
+    @Test void vinePoisonDealsOneDamageEachSecondForTwoSeconds() {
+        var player=new PlayerVitals();
+        assertTrue(player.applyPoison(2));
+        player.update(1,false);
+        assertEquals(5,player.shield);
+        assertEquals(1,player.poison,1e-9);
+        player.update(1,false);
+        assertEquals(4,player.shield);
+        assertEquals(-1,player.poison);
+    }
+    @Test void buffedPoisonAveragesFiftyPercentMoreDamagePerSecond() {
+        var player=new PlayerVitals();
+        assertTrue(player.applyPoison(2,1.5));
+        player.update(1,false);
+        assertEquals(5,player.shield);
+        player.update(1,false);
+        assertEquals(3,player.shield);
+        assertEquals(6,player.health);
     }
     @Test void poisonDoesNotStackOrExtendWhenTheTrapIsTouchedAgain() {
         var player=new PlayerVitals();
@@ -333,7 +358,15 @@ class GrassRulesTest {
         assertTrue(distant.rangedAttack());
         assertEquals(.55,EnemyKind.AXEMAN.attackWindup(true),1e-9);
         for(int tick=0;tick<32;tick++) assertFalse(distant.update(1./60,grid,far,Point2D.ZERO,List.of()));
+        assertFalse(distant.update(1./60,grid,far,Point2D.ZERO,List.of()));
+        assertEquals(GrassEnemy.Action.RECOVER,distant.action);
+        for(int tick=0;tick<5;tick++) assertFalse(distant.update(1./60,grid,far,Point2D.ZERO,List.of()));
         assertTrue(distant.update(1./60,grid,far,Point2D.ZERO,List.of()));
+        assertEquals(GrassEnemy.Action.RECOVER,distant.action);
+        var attackSprite=new javafx.scene.image.ImageView();
+        new EnemyArt().draw(attackSprite,distant);
+        assertEquals(5,attackSprite.getViewport().getMinX()/64,
+                "the axe launches on the source animation's outward swing frame");
 
         var close=new GrassEnemy(EnemyKind.AXEMAN,false,Point2D.ZERO);
         Point2D near=new Point2D(45,0);
@@ -346,18 +379,422 @@ class GrassRulesTest {
         assertEquals(EnemyKind.AXEMAN.windup,EnemyKind.AXEMAN.attackWindup(false),1e-9);
     }
 
+    @Test void elitesUseTheOrc4AnimationSheetsForAllFacingsAndDeath() {
+        var art=new EnemyArt();
+        var elite=new GrassEnemy(EnemyKind.SCOUT,true,Point2D.ZERO);
+        var facings=List.of(
+                new Point2D(0,1),new Point2D(0,-1),
+                new Point2D(-1,0),new Point2D(1,0));
+        for(int i=0;i<facings.size();i++) {
+            elite.facing=facings.get(i);
+            var sprite=new javafx.scene.image.ImageView();
+            art.draw(sprite,elite);
+            assertEquals(256,sprite.getImage().getWidth());
+            assertEquals(256,sprite.getImage().getHeight());
+            assertEquals(0,sprite.getRotate());
+            assertEquals(0,sprite.getViewport().getMinX());
+            assertEquals(i*64,sprite.getViewport().getMinY());
+        }
+        elite.action=GrassEnemy.Action.WALK;
+        elite.time=.5;
+        var walking=new javafx.scene.image.ImageView();
+        art.draw(walking,elite);
+        assertEquals(5,walking.getViewport().getMinX()/64);
+        var corpse=new javafx.scene.image.ImageView();
+        assertFalse(art.death(corpse,elite,.4));
+        assertTrue(art.death(corpse,elite,.6));
+        assertEquals(7,corpse.getViewport().getMinX()/64);
+        assertEquals(.78,corpse.getOpacity());
+    }
+
+    @Test void armoredGoblinEliteUsesAnAxeWhileOtherEliteAttacksKeepTheirProfiles() {
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+        for(var kind:List.of(EnemyKind.RED_BUD,EnemyKind.BLUE_BUD,EnemyKind.VIOLET_BUD)) {
+            var distant=new GrassEnemy(kind,true,Point2D.ZERO);
+            Point2D far=new Point2D(100,0);
+            distant.wake(far,0);
+            boolean throwAttack=false;
+            for(int tick=0;tick<180 && !throwAttack;tick++)
+                throwAttack=distant.update(1./60,grid,far,Point2D.ZERO,List.of());
+            assertTrue(throwAttack,kind+" elite should attack at axe range");
+            assertTrue(distant.rangedAttack(),kind+" elite should select its axe outside melee range");
+            assertTrue(distant.throwsAxe(),kind+" elite ranged attacks must throw an axe");
+            assertFalse(distant.freezesRangedAttack(),kind+" elite must not use plant ranged effects");
+            assertEquals(.55,distant.attackWindup(true),1e-9);
+
+            var close=new GrassEnemy(kind,true,Point2D.ZERO);
+            Point2D near=new Point2D(45,0);
+            close.wake(near,0);
+            boolean meleeStrike=false;
+            for(int tick=0;tick<180 && !meleeStrike;tick++)
+                meleeStrike=close.update(1./60,grid,near,Point2D.ZERO,List.of());
+            assertTrue(meleeStrike,kind+" elite should attack in melee range");
+            assertFalse(close.rangedAttack(),kind+" elite should prefer melee nearby");
+            assertTrue(close.meleeConnects(grid,near));
+        }
+        assertFalse(new GrassEnemy(EnemyKind.SCOUT,true,Point2D.ZERO).throwsAxe());
+        assertTrue(new GrassEnemy(EnemyKind.AXEMAN,true,Point2D.ZERO).throwsAxe());
+        assertFalse(new GrassEnemy(EnemyKind.GUARD,true,Point2D.ZERO).throwsAxe());
+    }
+
+    @Test void thunderEliteUsesOrc5AndSwitchesFromRangedSpellToCloseStorm() {
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+        var thunder=new GrassEnemy(EnemyKind.SCOUT,true,true,Point2D.ZERO,new Random(1));
+        assertEquals(EnemyKind.RED_BUD.attackRange(),thunder.attackRange());
+        assertEquals(EnemyKind.SCOUT.meleeAttackRange(),thunder.meleeAttackRange());
+        assertFalse(thunder.throwsAxe());
+
+        Point2D far=new Point2D(100,0);
+        thunder.wake(far,0);
+        boolean farStrike=false;
+        for(int tick=0;tick<180 && !farStrike;tick++)
+            farStrike=thunder.update(1./60,grid,far,Point2D.ZERO,List.of());
+        assertTrue(farStrike);
+        assertTrue(thunder.rangedAttack());
+        assertFalse(thunder.freezesRangedAttack());
+
+        thunder=new GrassEnemy(EnemyKind.SCOUT,true,true,Point2D.ZERO,new Random(1));
+        Point2D near=new Point2D(38,0);
+        thunder.wake(near,0);
+        boolean nearStrike=false;
+        for(int tick=0;tick<180 && !nearStrike;tick++)
+            nearStrike=thunder.update(1./60,grid,near,Point2D.ZERO,List.of());
+        assertTrue(nearStrike);
+        assertFalse(thunder.rangedAttack());
+        assertTrue(thunder.meleeConnects(grid,near));
+
+        thunder.action=GrassEnemy.Action.WINDUP;
+        thunder.time=.2;
+        var sprite=new javafx.scene.image.ImageView();
+        new EnemyArt().draw(sprite,thunder);
+        assertEquals(512,sprite.getImage().getWidth());
+        assertEquals(256,sprite.getImage().getHeight());
+    }
+
+    @Test void thunderEliteWalkIsSlowerAndTheCorpseSinksUntilOnlyItsHatRemains() {
+        var art=new EnemyArt();
+        var thunder=new GrassEnemy(EnemyKind.SCOUT,true,true,Point2D.ZERO,new Random(1));
+        thunder.action=GrassEnemy.Action.WALK;
+        thunder.time=.25;
+        var walking=new javafx.scene.image.ImageView();
+        art.draw(walking,thunder);
+        assertEquals(384,walking.getImage().getWidth());
+        assertEquals(2,walking.getViewport().getMinX()/64);
+
+        var corpse=new javafx.scene.image.ImageView();
+        corpse.setFitWidth(96);
+        corpse.setFitHeight(96);
+        corpse.setX(-48);
+        corpse.setY(-66);
+        assertFalse(art.death(corpse,thunder,.39));
+        assertEquals(256,corpse.getImage().getWidth());
+        assertEquals(64,corpse.getViewport().getWidth());
+        assertTrue(corpse.getViewport().getHeight()<64);
+        assertEquals(0,corpse.getRotate());
+        assertTrue(art.death(corpse,thunder,.51));
+        assertEquals(24,corpse.getViewport().getHeight(),1e-9);
+        assertEquals(36,corpse.getFitHeight(),1e-9);
+        assertEquals(30,corpse.getTranslateY(),1e-9);
+        assertEquals(.78,corpse.getOpacity());
+        int opaque=0;
+        boolean visibleFace=false;
+        for(int y=0;y<24;y++) for(int x=0;x<64;x++) {
+            int argb=corpse.getImage().getPixelReader().getArgb(x,y);
+            if((argb>>>24)==0) continue;
+            opaque++;
+            int red=(argb>>>16)&255, green=(argb>>>8)&255, blue=argb&255;
+            visibleFace|=green>red && green>blue;
+        }
+        assertTrue(opaque>0);
+        assertFalse(visibleFace);
+    }
+
+    @Test void vineAndWizardStandAtTheSameHeightAboveTheirFeetInAllDirections() {
+        var art=new EnemyArt();
+        var vine=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.VINE_PLANT,Point2D.ZERO,new Random(1));
+        var wizard=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.THUNDER_WIZARD,Point2D.ZERO,new Random(1));
+        for(var facing:List.of(new Point2D(0,1),new Point2D(0,-1),new Point2D(-1,0),new Point2D(1,0))) {
+            vine.facing=facing;
+            wizard.facing=facing;
+            var flowerBounds=visibleIdleRows(art.createSprite(vine));
+            var wizardBounds=visibleIdleRows(art.createSprite(wizard));
+            assertEquals(wizardBounds.getMinY(),flowerBounds.getMinY(),2,"Crown height for "+facing);
+            assertEquals(wizardBounds.getMaxY(),flowerBounds.getMaxY(),2,"Foot placement for "+facing);
+        }
+    }
+
+    private static javafx.geometry.Bounds visibleIdleRows(javafx.scene.image.ImageView sprite) {
+        var viewport=sprite.getViewport();
+        var pixels=sprite.getImage().getPixelReader();
+        int first=64, last=-1;
+        for(int y=0;y<64;y++) for(int x=0;x<64;x++) {
+            if((pixels.getArgb((int)viewport.getMinX()+x,(int)viewport.getMinY()+y)>>>24)<192) continue;
+            first=Math.min(first,y);
+            last=Math.max(last,y);
+        }
+        assertTrue(last>=first);
+        double scale=sprite.getFitHeight()/viewport.getHeight();
+        return new javafx.geometry.BoundingBox(0,sprite.getY()+first*scale,0,(last+1-first)*scale);
+    }
+
+    @Test void vineEliteUsesPlantFourArtAndSwitchesBetweenRangedAndBindingReach() {
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+        var vine=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.VINE_PLANT,Point2D.ZERO,new Random(1));
+        assertTrue(vine.elite);
+        assertTrue(vine.vineElite);
+        assertTrue(vine.hasRangedAttack());
+        assertFalse(vine.throwsAxe());
+        assertEquals(EnemyKind.RED_BUD.meleeAttackRange()*2.5,vine.attackRange(),1e-9);
+        assertEquals(EnemyKind.RED_BUD.meleeAttackRange(),vine.meleeAttackRange(),1e-9);
+        assertEquals(EnemyKind.SCOUT.hp(true),vine.hp,1e-9);
+
+        Point2D far=new Point2D(100,0);
+        vine.wake(far,0);
+        boolean farStrike=false;
+        for(int tick=0;tick<180 && !farStrike;tick++)
+            farStrike=vine.update(1./60,grid,far,Point2D.ZERO,List.of());
+        assertTrue(farStrike);
+        assertTrue(vine.rangedAttack());
+        assertEquals(.55,vine.attackWindup(true),1e-9);
+        vine.action=GrassEnemy.Action.WINDUP;
+        vine.time=.2;
+        var attackSprite=new javafx.scene.image.ImageView();
+        new EnemyArt().draw(attackSprite,vine);
+        assertEquals(512,attackSprite.getImage().getWidth());
+        assertEquals(256,attackSprite.getImage().getHeight());
+
+        var blueVine=new GrassEnemy(EnemyKind.BLUE_BUD,GrassEnemy.EliteType.VINE_PLANT,
+                Point2D.ZERO,new Random(1));
+        blueVine.wake(far,0);
+        for(int tick=0;tick<180 && blueVine.action!=GrassEnemy.Action.WINDUP;tick++)
+            blueVine.update(1./60,grid,far,Point2D.ZERO,List.of());
+        assertTrue(blueVine.rangedAttack());
+        assertFalse(blueVine.freezesRangedAttack());
+
+        vine=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.VINE_PLANT,Point2D.ZERO,new Random(1));
+        Point2D near=new Point2D(40,0);
+        vine.wake(near,0);
+        boolean closeStrike=false;
+        for(int tick=0;tick<180 && !closeStrike;tick++)
+            closeStrike=vine.update(1./60,grid,near,Point2D.ZERO,List.of());
+        assertTrue(closeStrike);
+        assertFalse(vine.rangedAttack());
+        assertEquals(.35,vine.attackWindup(false),1e-9);
+
+        for(int direction=0;direction<4;direction++) {
+            vine.facing=List.of(new Point2D(0,1),new Point2D(0,-1),
+                    new Point2D(-1,0),new Point2D(1,0)).get(direction);
+            var sprite=new javafx.scene.image.ImageView();
+            new EnemyArt().draw(sprite,vine);
+            assertEquals(512,sprite.getImage().getWidth());
+            assertEquals(256,sprite.getImage().getHeight());
+            assertEquals(64*direction,sprite.getViewport().getMinY());
+        }
+        vine.action=GrassEnemy.Action.WINDUP;
+        vine.time=0;
+        var bindSprite=new javafx.scene.image.ImageView();
+        new EnemyArt().draw(bindSprite,vine);
+        assertEquals(512,bindSprite.getImage().getWidth());
+        assertEquals(0,bindSprite.getViewport().getMinX());
+        assertNotNull(bindSprite.getImage().getPixelReader());
+
+        var corpse=new EnemyArt().createSprite(vine);
+        assertFalse(new EnemyArt().death(corpse,vine,.2));
+        assertEquals(256,corpse.getImage().getWidth());
+        assertEquals(256,corpse.getImage().getHeight());
+        assertTrue(corpse.getViewport().getHeight()<64);
+    }
+
+    @Test void vineCorpseSinksUntilOnlyItsFlowerHeadRemainsInEveryDirection() {
+        var art=new EnemyArt();
+        var directions=List.of(new Point2D(0,1),new Point2D(0,-1),
+                new Point2D(-1,0),new Point2D(1,0));
+        int[] flowerHeights={27,24,27,26};
+        for(int row=0;row<directions.size();row++) {
+            var vine=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.VINE_PLANT,
+                    Point2D.ZERO,new Random(1));
+            vine.facing=directions.get(row);
+            var corpse=art.createSprite(vine);
+            double scale=corpse.getFitWidth()/64;
+            assertFalse(art.death(corpse,vine,.29));
+            assertTrue(corpse.getViewport().getHeight()<64);
+            assertEquals(-62*scale+64*scale-corpse.getFitHeight(),corpse.getY(),1e-9);
+
+            assertTrue(art.death(corpse,vine,.59));
+            assertEquals(64*row,corpse.getViewport().getMinY());
+            assertEquals(flowerHeights[row],corpse.getViewport().getHeight(),1e-9);
+            assertEquals(flowerHeights[row]*scale,corpse.getFitHeight(),1e-9);
+            assertEquals((-62+64-flowerHeights[row])*scale,corpse.getY(),1e-9);
+            assertEquals(0,corpse.getRotate());
+
+            boolean opaqueFlower=false;
+            for(int y=64*row;y<64*row+flowerHeights[row];y++) for(int x=0;x<64;x++) {
+                int argb=corpse.getImage().getPixelReader().getArgb(x,y);
+                if((argb>>>24)<192) continue;
+                opaqueFlower=true;
+                int red=(argb>>>16)&255, green=(argb>>>8)&255, blue=argb&255;
+                assertFalse(green>red*1.04 && green>blue*1.05,
+                        "The final visible pixels should contain only the flower, direction row "+row);
+            }
+            assertTrue(opaqueFlower);
+            assertEquals(.78,corpse.getOpacity());
+        }
+    }
+
+    @Test void lilyAcolyteBuffsNearbyAlliesButHasNoAttackProfile() {
+        var support=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.LILY_ACOLYTE,
+                Point2D.ZERO,new Random(1));
+        var nearby=new GrassEnemy(EnemyKind.RED_BUD,false,new Point2D(100,0));
+        var atEdge=new GrassEnemy(EnemyKind.GUARD,true,new Point2D(GrassBattle.SUPPORT_AURA_RANGE,0),
+                new Random(3));
+        var outside=new GrassEnemy(EnemyKind.AXEMAN,false,
+                new Point2D(GrassBattle.SUPPORT_AURA_RANGE+.01,0));
+        var secondSupport=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.LILY_ACOLYTE,
+                new Point2D(1000,0),new Random(2));
+        var room=new RoomNode(0,RoomKind.COMBAT,0,0,new RoomTemplate("open",RoomShape.RECTANGLE,
+                32,24,List.of(),new RoomTemplate.Point(0,0),List.of()),new EnumMap<>(DoorSide.class));
+        var grid=new ArenaGrid(room,List.of());
+
+        assertTrue(support.isSupportElite());
+        assertFalse(support.hasRangedAttack());
+        assertFalse(support.throwsAxe());
+        assertEquals(0,support.attackRange());
+        assertEquals(0,support.meleeAttackRange());
+        assertFalse(support.update(1,grid,new Point2D(1,0),Point2D.ZERO,List.of()));
+
+        GrassBattle.refreshSupportBuffs(List.of(support,nearby,atEdge,outside,secondSupport));
+        assertTrue(support.isSupportingAllies());
+        assertTrue(nearby.isSupportBuffed());
+        assertTrue(atEdge.isSupportBuffed());
+        assertFalse(outside.isSupportBuffed());
+        assertFalse(secondSupport.isSupportBuffed());
+        assertEquals(1,nearby.attackDamage());
+        assertEquals(2,nearby.attackDamage());
+        assertEquals(3,atEdge.attackDamage());
+        assertEquals(1.2,nearby.attackSpeedMultiplier(),1e-9);
+
+        GrassBattle.refreshSupportBuffs(List.of(nearby,atEdge,outside));
+        assertEquals(1,nearby.attackDamage());
+        assertEquals(1,nearby.attackSpeedMultiplier(),1e-9);
+
+        var unbuffed=new GrassEnemy(EnemyKind.SCOUT,false,Point2D.ZERO,new Random(4));
+        var buffed=new GrassEnemy(EnemyKind.SCOUT,false,Point2D.ZERO,new Random(4));
+        buffed.setSupportBuffed(true);
+        Point2D target=new Point2D(30,0);
+        unbuffed.wake(target,0);
+        buffed.wake(target,0);
+        int unbuffedAttacks=0,buffedAttacks=0;
+        for(int tick=0;tick<600;tick++) {
+            if(unbuffed.update(1./120,grid,target,Point2D.ZERO,List.of())) unbuffedAttacks++;
+            if(buffed.update(1./120,grid,target,Point2D.ZERO,List.of())) buffedAttacks++;
+        }
+        assertTrue(buffedAttacks>unbuffedAttacks,
+                "The 20% attack-speed aura should produce more attacks over the same interval");
+
+        var follower=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.LILY_ACOLYTE,
+                Point2D.ZERO,new Random(5));
+        assertFalse(follower.updateSupport(.1,grid,new Point2D(100,0),Point2D.ZERO,List.of()));
+        assertTrue(follower.feet.getX()>0);
+        assertEquals(GrassEnemy.Action.WALK,follower.action);
+    }
+
+    @Test void lilyAcolyteSharesVineEliteScaleAndPlaysItsBuffAnimation() {
+        var art=new EnemyArt();
+        var vine=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.VINE_PLANT,
+                Point2D.ZERO,new Random(1));
+        var lily=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.LILY_ACOLYTE,
+                Point2D.ZERO,new Random(1));
+        var vineSprite=art.createSprite(vine);
+        var lilySprite=art.createSprite(lily);
+        assertEquals(vineSprite.getFitWidth(),lilySprite.getFitWidth(),1e-9);
+        assertEquals(vineSprite.getFitHeight(),lilySprite.getFitHeight(),1e-9);
+        assertEquals(vineSprite.getY(),lilySprite.getY(),1e-9);
+
+        lily.setSupportingAllies(true);
+        art.draw(lilySprite,lily);
+        assertEquals(512,lilySprite.getImage().getWidth());
+        assertEquals(0,lilySprite.getViewport().getMinX());
+        assertTrue(art.death(lilySprite,lily,.6));
+
+        var marker=art.createSupportMarker(lily,lilySprite);
+        assertNotNull(marker.getImage());
+        assertEquals(30,marker.getFitWidth(),1e-9);
+        assertTrue(marker.getY()<lilySprite.getY());
+    }
+
+    @Test void lilyAcolyteCorpseSinksUntilOnlyHalfItsStamenShowsInEveryDirection() {
+        var art=new EnemyArt();
+        var directions=List.of(new Point2D(0,1),new Point2D(0,-1),
+                new Point2D(-1,0),new Point2D(1,0));
+        int[] sourceY={15,5,20,27};
+        int[] exposedHeight={7,10,7,7};
+        for(int row=0;row<directions.size();row++) {
+            var lily=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.LILY_ACOLYTE,
+                    Point2D.ZERO,new Random(1));
+            lily.facing=directions.get(row);
+            var corpse=art.createSprite(lily);
+            assertFalse(art.death(corpse,lily,.29));
+            assertTrue(corpse.getViewport().getHeight()<62);
+
+            assertTrue(art.death(corpse,lily,.59));
+            assertEquals(64*row+sourceY[row],corpse.getViewport().getMinY(),1e-9);
+            assertEquals(exposedHeight[row],corpse.getViewport().getHeight(),1e-9);
+            assertEquals(exposedHeight[row]*.95,corpse.getFitHeight(),1e-9);
+            assertEquals(-exposedHeight[row]*.95,corpse.getY(),1e-9);
+            assertEquals(.78,corpse.getOpacity());
+
+            int opaque=0;
+            for(int y=sourceY[row];y<sourceY[row]+exposedHeight[row];y++) {
+                for(int x=0;x<64;x++) {
+                    if((corpse.getImage().getPixelReader().getArgb(x,64*row+y)>>>24)>=192)
+                        opaque++;
+                }
+            }
+            assertTrue(opaque>0);
+            assertTrue(opaque<200,"The final corpse should expose only a small part of the flower core");
+        }
+    }
+
     @Test void thrownAxeFliesToItsRangeThenReturnsToItsOwner() {
         var axe=new AxeFlight(Point2D.ZERO,new Point2D(1,0),EnemyKind.RED_BUD.reach,1);
-        assertEquals(76,axe.step(.2,Point2D.ZERO).getX(),1e-9);
+        var target=new Point2D(1000,0);
+        assertEquals(60,axe.step(.2,Point2D.ZERO,target).getX(),1e-9);
         assertFalse(axe.returning);
-        assertEquals(82,axe.step(.3,Point2D.ZERO).getX(),1e-9);
+        assertEquals(90,axe.step(.3,Point2D.ZERO,target).getX(),1e-9);
+        assertFalse(axe.returning);
+        axe.step(2.1,Point2D.ZERO,target);
         assertTrue(axe.returning);
-        axe.position=new Point2D(158,0);
-        var returned=axe.step(.2,Point2D.ZERO);
-        assertEquals(-76,returned.getX(),1e-9);
+        axe.position=new Point2D(60,0);
+        var returned=axe.step(.2,Point2D.ZERO,target);
+        assertEquals(-60,returned.getX(),1e-9);
         axe.position=Point2D.ZERO;
         assertTrue(axe.caughtBy(Point2D.ZERO));
         assertEquals(EnemyKind.RED_BUD.damage(false),axe.damage);
+    }
+
+    @Test void thrownAxeTracksForTwoSecondsThenKeepsItsLastHeading() {
+        var axe=new AxeFlight(Point2D.ZERO,new Point2D(1,0),EnemyKind.RED_BUD.reach,1);
+        var target=new Point2D(0,1000);
+        var first=axe.step(.5,Point2D.ZERO,target);
+        assertEquals(150,first.magnitude(),1e-9);
+        assertEquals(AxeFlight.TURN_RATE*.5,Math.atan2(first.getY(),first.getX()),1e-9);
+        assertEquals(1.5,axe.homingRemaining,1e-9);
+
+        axe.step(1.5,Point2D.ZERO,target);
+        assertEquals(0,axe.homingRemaining,1e-9);
+        var preLock=axe.step(.1,Point2D.ZERO,target);
+        double lastHeading=Math.atan2(preLock.getY(),preLock.getX());
+        var lockedHeading=axe.step(.1,Point2D.ZERO,new Point2D(0,-1000));
+        assertEquals(lastHeading,Math.atan2(lockedHeading.getY(),lockedHeading.getX()),1e-9);
+        assertEquals(30,lockedHeading.magnitude(),1e-9);
+        assertEquals(380,SeedBolt.SPEED);
+        assertTrue(AxeFlight.SPEED<SeedBolt.SPEED);
     }
 
     @Test void eachPlantMeleeDealsDamageAfterItsSpecifiedWindup() {

@@ -3,8 +3,11 @@ package com.chambyrinth;
 final class PlayerVitals {
     int health = 6, shield = 6, maxHealth=6,maxShield=6,coins;
     double poison=-1,regenDelay=5;
+    int poisonDuration=POISON_SECONDS;
     static final int POISON_SECONDS = 3;
     private int poisonTicksLeft;
+    private int poisonDamageWhole=1;
+    private double poisonDamageFraction, poisonDamageRemainder;
     private double invulnerable, rechargeDelayLeft = 5, rechargeProgress;
     private final WeaponState weapons;
     private boolean lastStandAvailable;
@@ -38,20 +41,37 @@ final class PlayerVitals {
     boolean lastStandAvailable() { return lastStandAvailable; }
 
     boolean applyPoison() {
+        return applyPoison(POISON_SECONDS);
+    }
+
+    boolean applyPoison(int durationSeconds) {
+        return applyPoison(durationSeconds,1);
+    }
+
+    boolean applyPoison(int durationSeconds,double damageMultiplier) {
+        if(durationSeconds<=0 || damageMultiplier<=0) return false;
         if(poisonTicksLeft>0) return false;
-        poison = POISON_SECONDS;
-        poisonTicksLeft=POISON_SECONDS;
+        poisonDuration=durationSeconds;
+        poison=durationSeconds;
+        poisonTicksLeft=durationSeconds;
+        double damagePerTick=damageMultiplier;
+        poisonDamageWhole=(int)Math.floor(damagePerTick);
+        poisonDamageFraction=damagePerTick-poisonDamageWhole;
+        poisonDamageRemainder=0;
         return true;
     }
 
     void clearPoison() {
         poison=-1;
         poisonTicksLeft=0;
+        poisonDamageWhole=1;
+        poisonDamageFraction=0;
+        poisonDamageRemainder=0;
     }
 
     void update(double dt, boolean moving) {
         while (poisonTicksLeft > 0) {
-            // The three ticks are due at 2, 1 and 0 seconds remaining.
+            // Poison deals one tick each second until its duration expires.
             double untilDue = Math.max(0, poison - (poisonTicksLeft - 1));
             double untilHit = Math.max(untilDue, invulnerable);
             double step = Math.min(dt, untilHit);
@@ -60,7 +80,13 @@ final class PlayerVitals {
             dt -= step;
             if (untilHit - step > 1e-9) return;
             invulnerable = 0;
-            hit(1);
+            int poisonDamage=poisonDamageWhole;
+            poisonDamageRemainder+=poisonDamageFraction;
+            if(poisonDamageRemainder>=1) {
+                poisonDamage++;
+                poisonDamageRemainder-=1;
+            }
+            hit(poisonDamage);
             if(poisonTicksLeft>0 && (--poisonTicksLeft == 0 || health == 0)) clearPoison();
         }
         advanceTimers(dt, moving);
