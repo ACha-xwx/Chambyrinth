@@ -72,7 +72,7 @@ final class VisualOptions {
     void lightFixture(Group fixture,String id,double width,double height) {
         boolean forge=id.equals("改枪老虎机") || id.equals("主题机");
         boolean portal=id.equals("传送门") || id.equals("homeExit") || id.equals("workshopExit");
-        boolean chest=id.equals("宝箱") || id.equals("拟态箱");
+        boolean chest=id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱");
         if(!forge && !portal && !chest) return;
         Color color=forge?Color.web("#ffad4e"):portal?Color.web("#86efdf"):Color.web("#ffd78a");
         Canvas glow=glow(chest?64:140,chest?36:96,color,chest?.30:.52);

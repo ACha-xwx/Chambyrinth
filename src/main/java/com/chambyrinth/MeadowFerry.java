@@ -3,6 +3,8 @@ package com.chambyrinth;
 import com.almasb.fxgl.entity.Entity;
 import com.chambyrinth.map.RoomNode;
 import javafx.geometry.Point2D;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.image.ImageView;
 
 /** One crossing per room. Rider input follows the deck's displacement. */
 final class MeadowFerry {
@@ -20,6 +22,8 @@ final class MeadowFerry {
     private final boolean automatic;
     private final int shuttleWest, shuttleEast;
     private final Entity hull;
+    private final java.util.List<ImageView> levers = new java.util.ArrayList<>(2);
+    private double leverFrame;
     private double offset = -DOCK_Y;
     private int destination = -DOCK_Y;
     private boolean passenger;
@@ -41,6 +45,16 @@ final class MeadowFerry {
         if (quarterTurn) view.setRotate(90);
         Point2D at = worldVector(automatic ? shuttleX : x,automatic ? 0 : offset).add(riverX,riverY);
         hull = world.place(view,at.subtract(view.getImage().getWidth()/2,view.getImage().getHeight()/2),14900);
+        if (!automatic) {
+            for (int across : new int[]{-43,42}) {
+                var lever = MeadowStudyRoom.image("ferry-lever");
+                lever.setViewport(new Rectangle2D(0,0,24,16));
+                if (quarterTurn) lever.setRotate(90);
+                var pivot = worldVector(x+53,across).add(riverX,riverY);
+                world.place(lever,pivot.subtract(12,8),5);
+                levers.add(lever);
+            }
+        }
     }
 
     Point2D worldVector(double along,double across) {
@@ -54,8 +68,8 @@ final class MeadowFerry {
     private boolean sailing() { return offset != destination; }
 
     private boolean fitsDeck(double px, double py) {
-        return Math.abs(px-x)+PLAYER_HALF<=DECK_HALF_WIDTH
-                && Math.abs(py-offset)+PLAYER_HALF<=DECK_HALF_LENGTH;
+        return Math.abs(px-x)<=DECK_HALF_WIDTH+1e-6
+                && Math.abs(py-offset)<=DECK_HALF_LENGTH+1e-6;
     }
 
     boolean onDeck(double px, double py) {
@@ -73,8 +87,7 @@ final class MeadowFerry {
         double south = Math.min(py+PLAYER_HALF,WATER_HALF);
         if (north>=south) return false;
         if (automatic) return !fitsShuttle(px);
-        return sailing() || Math.abs(px-x)+PLAYER_HALF>DECK_HALF_WIDTH
-                || north<offset-DECK_HALF_LENGTH || south>offset+DECK_HALF_LENGTH;
+        return sailing() || !fitsDeck(px,py);
     }
 
     private boolean fitsShuttle(double px) {
@@ -100,6 +113,13 @@ final class MeadowFerry {
 
     private double advanceFerry(double dt) {
         if (!sailing()) return 0;
+        double targetFrame = destination>0 ? 4 : 0;
+        double nextFrame = leverFrame+Math.clamp(targetFrame-leverFrame,-24*dt,24*dt);
+        if (Math.round(nextFrame)!=Math.round(leverFrame)) {
+            var frame = new Rectangle2D(Math.round(nextFrame)*24,0,24,16);
+            for (var lever : levers) lever.setViewport(frame);
+        }
+        leverFrame=nextFrame;
         double previous = offset;
         double remaining = destination-offset;
         offset = Math.abs(remaining)<=SPEED*dt ? destination : offset+Math.copySign(SPEED*dt,remaining);
@@ -111,9 +131,9 @@ final class MeadowFerry {
     }
 
     private int callingDock(double px, double py) {
-        if (Math.abs(px-x)>62) return 0;
+        if (Math.abs(px-x)>72) return 0;
         double shore = py;
-        if (Math.abs(shore)<WATER_HALF+PLAYER_HALF || Math.abs(shore)>94) return 0;
+        if (Math.abs(shore)<WATER_HALF || Math.abs(shore)>94) return 0;
         return shore<0 ? -DOCK_Y : DOCK_Y;
     }
 
@@ -148,7 +168,7 @@ final class MeadowFerry {
             return true;
         }
         int dock = callingDock(px,py);
-        if (dock==0) return false;
+        if (dock==0 || dock==offset) return false;
         destination = dock;
         return true;
     }

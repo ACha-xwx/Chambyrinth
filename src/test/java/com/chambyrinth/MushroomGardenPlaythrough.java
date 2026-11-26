@@ -72,7 +72,7 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
         check(!battle.locked(),"revisit keeps the garden clear");
         var first=gardenCaps.getFirst();
         tick(10);
-        check(((javafx.scene.shape.Circle)field(first,"warning")).isVisible() && !(boolean)field(first,"spent"),
+        check(warningVisible(first) && !(boolean)field(first,"spent"),
                 "returning restarts with a visible warning");
         waitForNextBurst(first);
         check(sporeEffectVisible(),"revisited garden emits spores without a second shot");
@@ -129,8 +129,8 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
         shoot(at);
         var actors=(List<?>)field(field(battle(),"active"),"actors");
         for (int round=0;round<3;round++) {
-            for (int frame=0; frame<250 && !((javafx.scene.shape.Circle)field(first,"warning")).isVisible(); frame++) tick(1);
-            check(((javafx.scene.shape.Circle)field(first,"warning")).isVisible(),"warns before round "+round+" mode="+field(app,"mode")+" room="+room());
+            for (int frame=0; frame<250 && !warningVisible(first); frame++) tick(1);
+            check(warningVisible(first),"warns before round "+round+" mode="+field(app,"mode")+" room="+room());
             GrassEnemy target=null;
             for (Object actor : actors) {
                 var mob=(GrassEnemy)field(actor,"mob");
@@ -143,6 +143,7 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
                 target.feet=at;
                 tick(1);
             }
+            if (round==0) { tick(6); snapshot("garden-purple-mist"); }
             check((boolean)field(first,"spent") && health-target.hp==6 && sporeEffectVisible(),
                     "round "+round+" emits the spore effect and applies six damage");
         }
@@ -150,10 +151,16 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
     }
 
     private static boolean sporeEffectVisible() throws Exception {
-        var effects=((ShotField)field(app,"shots")).effects;
-        for (Object burst : (List<?>)field(effects,"active"))
-            if (field(burst,"strip")==PixelFxLayer.strip("nature/spore-burst")) return true;
+        var strip = PixelFxLayer.strip("nature/garden-mist");
+        for (var cap : caps()) {
+            var mist=(javafx.scene.image.ImageView)field(cap,"mist");
+            if ((boolean)field(cap,"spent") && mist.isVisible() && mist.getImage()==strip.image()) return true;
+        }
         return false;
+    }
+
+    private static boolean warningVisible(Object cap) throws Exception {
+        return !(boolean)field(cap,"spent") && ((javafx.scene.image.ImageView)field(cap,"mist")).isVisible();
     }
 
     private static void waitForNextBurst(Object cap) throws Exception {

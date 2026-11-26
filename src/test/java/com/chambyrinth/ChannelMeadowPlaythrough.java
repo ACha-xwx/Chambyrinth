@@ -63,7 +63,7 @@ final class ChannelMeadowPlaythrough extends GrassPlaythrough {
         check(flower.hp<hp && (boolean)field(ferry,"passenger"),"a live shot from moving deck hits its target");
         snapshot("channel-underway");
         move(KeyCode.D,10);
-        check(position().getX()<=center.getX()+54.1,"deck edge holds the rider");
+        check(position().getX()<=center.getX()+66.1,"deck edge holds the rider");
         tick(110);
         check(!(boolean)field(ferry,"passenger"),"automatic disembark access when docked");
         move(KeyCode.S,27);
@@ -77,6 +77,7 @@ final class ChannelMeadowPlaythrough extends GrassPlaythrough {
         move(KeyCode.W,27);
         check(position().getY()<center.getY()-75,"returned and walked off on the north bank");
         verifyRecall();
+        verifyDeckEdges();
 
         enter(KeyCode.R);
         boardNorth();
@@ -98,7 +99,7 @@ final class ChannelMeadowPlaythrough extends GrassPlaythrough {
             if ("清房宝箱".equals(field(fixture,"title"))) chest = fixture;
         }
         check(chest!=null,"channel reward chest exists");
-        // Within 48 pixels the reward chest takes priority over the dock interaction.
+        // Walk off the deck before interacting with the bank reward.
         CampaignPlaythrough.go(((Double)field(chest,"x")).intValue(),((Double)field(chest,"y")).intValue(),47);
         press(KeyCode.E);
         check((int)field(app,"chestsTaken")==1,"channel reward chest opens");
@@ -114,7 +115,7 @@ final class ChannelMeadowPlaythrough extends GrassPlaythrough {
         ferry.advance(2,position().getX(),position().getY());
         move(KeyCode.S,12);
         move(KeyCode.D,6);
-        move(KeyCode.S,8);
+        move(KeyCode.S,5);
         Point2D shore = position();
         check(ferry.hint(shore.getX(),shore.getY()).equals("E 拉杆叫船"),"absent ferry prompt");
         press(KeyCode.E);
@@ -124,6 +125,21 @@ final class ChannelMeadowPlaythrough extends GrassPlaythrough {
         move(KeyCode.S,6);
         check(ferry.hint(position().getX(),position().getY()).equals("E 开船"),"recalled deck can be boarded");
         System.out.println("FERRY PASS: return crossing and empty recall");
+    }
+
+    private static void verifyDeckEdges() throws Exception {
+        enter(KeyCode.R);
+        var ferry=currentFerry();
+        Point2D north=center().add(24,-51);
+        Point2D south=center().add(24,51);
+        for (Point2D feet : List.of(north,south)) {
+            check(ferry.onDeck(feet.getX(),feet.getY()) && !ferry.blocks(feet.getX(),feet.getY()),"outer plank is walkable");
+            check(ferry.hint(feet.getX(),feet.getY()).equals("E 开船") && ferry.interact(feet.getX(),feet.getY()),"outer plank departs");
+            ferry.advance(.18,feet.getX(),feet.getY());
+            var lever=(javafx.scene.image.ImageView)((List<?>)field(ferry,"levers")).getFirst();
+            check(lever.getViewport().getMinX()==(feet==north?96:0),"lever reaches opposite stop");
+            ferry.advance(2,feet.getX(),feet.getY());
+        }
     }
 
     private static void verifyShuttle() throws Exception {

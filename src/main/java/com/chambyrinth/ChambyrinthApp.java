@@ -108,6 +108,8 @@ public final class ChambyrinthApp extends GameApplication {
     private final ImageView dashTrail = new ImageView();
     private WeaponState weapons = new WeaponState();
     private ShotField shots;
+    private PixelFxLayer chestEffects;
+    private double chestPanelDelay;
     private static final boolean ROOM_STUDY = Boolean.getBoolean("demo.roomStudy");
     private final List<MeadowStudyRoom> studyRooms = new ArrayList<>();
     private final Map<Integer,MeadowFerry> studyFerries = new java.util.HashMap<>();
@@ -470,6 +472,17 @@ public final class ChambyrinthApp extends GameApplication {
             playerSprite.setViewport(new Rectangle2D(Math.min(6,(int)(deathTime*10))*64,facingRow*64,64,64));
             if(deathTime>=.75) result(false);
             return;
+        }
+        if (chestEffects!=null && (mode==RunMode.PLAYING || mode==RunMode.INTERACTION)) {
+            double elapsed=Math.min(tpf,.05);
+            chestEffects.update(elapsed);
+            if (chestPanelDelay>0) {
+                chestPanelDelay=Math.max(0,chestPanelDelay-elapsed);
+                if (chestPanelDelay==0) {
+                    modalOverlay.setVisible(true);
+                    GameUi.focusFirst(modalOverlay);
+                }
+            }
         }
         if (mode != RunMode.PLAYING || player == null) return;
         double dt = Math.min(tpf, 0.05);
@@ -988,7 +1001,7 @@ public final class ChambyrinthApp extends GameApplication {
         for (RoomNode room : gameMap.rooms()) {
             var layout = MeadowStudyLayout.forRoom(room);
             if (layout==null) continue;
-            studyRooms.add(new MeadowStudyRoom(room,layout,solidBounds,shots,combatWorld));
+            studyRooms.add(new MeadowStudyRoom(room,layout,solidBounds,shots,combatWorld,this::revealMillersNote));
             if (layout.hasBoat()) studyFerries.put(room.id(),new MeadowFerry(room,layout,combatWorld));
         }
         battle=new GrassBattle(gameMap,solidBounds,shots,combatWorld,stageNumber,battleDoors);
@@ -1022,6 +1035,7 @@ public final class ChambyrinthApp extends GameApplication {
         interactables.clear();
         solidBounds.clear();
         shots = new ShotField(solidBounds, ROOM_STUDY ? new Random(MeadowStudyRoom.SEED) : RandomGenerator.getDefault(), uiLayer);
+        chestEffects = new PixelFxLayer(shots.layer);
         shots.setOneHitKill(developer.oneHitKill);
         shots.visuals(settingsStore.visuals(), shootingCamera::kick);
         addWorldNode(shots.layer, null, 0, 0, false).setZIndex(40000);
@@ -1069,6 +1083,8 @@ public final class ChambyrinthApp extends GameApplication {
         workshop = false;
         triggerHeld = false;
         shots = null;
+        chestEffects = null;
+        chestPanelDelay = 0;
         resident = null;
         indoorDoor = null;
         sceneEntities.forEach(getGameWorld()::removeEntity);
@@ -1159,19 +1175,22 @@ public final class ChambyrinthApp extends GameApplication {
             ImageView visual = art.meadowObstacle(obstacle);
             double footX = x + obstacle.width() * TILE / 2.0;
             double footY = y + obstacle.height() * TILE;
+            double sortY;
             if (study != null && obstacle.kind() == RoomTemplate.ObstacleKind.TREE) {
                 addSolidShape(footX - 4, footY - 12, 8, 8, Color.TRANSPARENT);
                 addSolidShape(footX - 7, footY - 4, 14, 4, Color.TRANSPARENT);
+                sortY = footY-6;
             } else {
                 var collision = MeadowLayout.collisionBounds(obstacle, TILE);
                 addSolidShape(centerX + collision.x(), centerY + collision.y(), collision.width(),
                         collision.height(), Color.TRANSPARENT);
+                sortY = centerY + collision.y() + collision.height()/2;
             }
             double treeLeft = footX - visual.getFitWidth() / 2;
             double treeTop = footY - visual.getFitHeight();
-            addWorldNode(visual, null, treeLeft, treeTop, false).setZIndex(depth(footY));
+            addWorldNode(visual, null, treeLeft, treeTop, false).setZIndex(depth(sortY));
             if (obstacle.kind() == RoomTemplate.ObstacleKind.TREE)
-                treeOcclusion.track(visual, treeLeft, treeTop, footY);
+                treeOcclusion.track(visual, treeLeft, treeTop, sortY);
         }
         for (RoomTemplate.InteractionPoint point : room.template().interactions()) {
             double x = centerX + point.position().x();
@@ -1273,6 +1292,14 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
+    private void revealMillersNote(Point2D at) {
+        addFixture("rotor-note",at.getX(),at.getY(),"五轴工单",
+                "五根轴一齐转，第一袋面才算磨好。给晒谷坪捎个信：今晚烤饼，给装箱的人留一块。",Color.GOLD);
+        noticeText.setText("五轴齐鸣 · 北边的轴座里滑出一张工单");
+        noticeTime=3;
+        GameSound.INTERACT.play();
+    }
+
     private void addFixture(String id, double x, double y, String title, String description, Color color) {
         boolean portal = id.equals("传送门") || id.equals("homeExit") || id.equals("workshopExit");
         ImageView object = art.fixture(portal ? "传送门" : switch(id){
@@ -1282,7 +1309,6 @@ public final class ChambyrinthApp extends GameApplication {
         double width = object.getFitWidth();
         caption.setTranslateY(object.getFitHeight() + 1);
         if (id.equals("商店")) {
-            caption.setText("[E] " + title);
             caption.translateYProperty().bind(caption.heightProperty().negate().subtract(2));
         }
         caption.translateXProperty().bind(caption.widthProperty().multiply(-0.5).add(width / 2));
@@ -1301,10 +1327,10 @@ public final class ChambyrinthApp extends GameApplication {
         Entity entity = addWorldNode(fixture, EntityType.INTERACTABLE, x - width / 2, top, false);
         if (portal) {
             entity.setZIndex(15000);
-        } else if (id.equals("宝箱") || id.equals("拟态箱")) {
+        } else if (id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱")) {
             SolidBounds plinth = ArenaGrid.chestFootprint(x,y);
             addSolidShape(plinth.x(),plinth.y(),plinth.width(),plinth.height(),Color.TRANSPARENT);
-            entity.setZIndex(depth(top + 32));
+            entity.setZIndex(depth(plinth.y()+plinth.height()/2));
         } else if (id.equals("商店")) {
             addSolidShape(x - 22, top + 51, 44, 9, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 60));
@@ -1654,6 +1680,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void tryInteract() {
         var ferry = studyFerries.get(currentRoomId);
+        if (ferry!=null && ferry.onDeck(playerX,playerY) && ferry.interact(playerX,playerY)) return;
         if (inBattle()) {
             if (ferry!=null) ferry.interact(playerX,playerY);
             return;
@@ -1665,18 +1692,23 @@ public final class ChambyrinthApp extends GameApplication {
                 && ferry.interact(playerX,playerY)) return;
         if (closest == null) return;
         switch (closest.id()) {
-            case "宝箱" -> {
+            case "宝箱", "首领宝箱" -> {
                 GameSound.INTERACT.play();
                 art.showOpenedChest(closest.sprite());
                 boolean first = openedChests.add(closest.sprite());
                 if(first) {
                     GameSound.CHEST.play();chestsTaken++;
-                    shots.effects.play("pickups/chest-open",closest.x(),closest.y()-18,72,4.6);
+                    // Frame centre is 40 source pixels above the emitter. Place the coins at the lid seam.
+                    chestEffects.play("pickups/chest-open",closest.x(),closest.y()-28,72,3.7);
                 }
                 var kind=gameMap.room(currentRoomId).kind();
                 var chest=economy.chest(stageNumber,currentRoomId,kind==RoomKind.ELITE?RunEconomy.ChestKind.ELITE:
                         kind==RoomKind.EXIT?RunEconomy.ChestKind.BOSS:RunEconomy.ChestKind.NORMAL);
                 panel(EconomyPanel.chest(economy,chest,this::refreshStats,this::closeInteraction,pixelFontFamily));
+                if (first) {
+                    chestPanelDelay=.35;
+                    modalOverlay.setVisible(false);
+                }
                 refreshStats();
             }
             case "homeExit" -> transferTo("独立改枪层", this::showWorkshop);
@@ -1702,7 +1734,7 @@ public final class ChambyrinthApp extends GameApplication {
             }
             case "能力选择" -> showPassives();
             case "拟态箱" -> startMimic(closest);
-            case "试射靶" -> showInteraction(closest.title(), closest.description());
+            case "试射靶", "rotor-note" -> showInteraction(closest.title(), closest.description());
             case "harvest-mark" -> {
                 GameSound.INTERACT.play();
                 showInteraction("箱缝里的纸条", "青盖装空袋，金盖留新谷。谷晒好就装车，等第一袋面回来，就在这里烤饼。");
@@ -1738,7 +1770,8 @@ public final class ChambyrinthApp extends GameApplication {
         RoomNode room = gameMap.room(currentRoomId);
         ArenaGrid arena = new ArenaGrid(room,solidBounds);
         Point2D site = arena.rewardSite(preferred,new Point2D(playerX,playerY));
-        addFixture("宝箱",site.getX(),site.getY(),title,description,Color.GOLD);
+        String chestId = room.kind()==RoomKind.EXIT && bossDefeated ? "首领宝箱" : "宝箱";
+        addFixture(chestId,site.getX(),site.getY(),title,description,Color.GOLD);
     }
 
     private void startMimic(Fixture fixture) {
@@ -1894,6 +1927,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void closeInteraction() {
+        chestPanelDelay=0;
         uiLayer.getChildren().remove(modalOverlay);
         setMode(RunMode.PLAYING);
     }

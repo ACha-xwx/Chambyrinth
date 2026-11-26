@@ -2,8 +2,8 @@ package com.chambyrinth;
 
 import javafx.geometry.Point2D;
 import javafx.scene.image.ImageView;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
+import java.util.HashSet;
+import java.util.Set;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,22 +14,25 @@ final class MushroomChain {
     private static final double REST = 2.4;
     private static final double WARNING = .65;
     private static final double RELAY = .40;
+    private static final double MIST_SECONDS = .90;
+    private static final int WARNING_FRAMES = 12;
+    private static final String MIST = "nature/garden-mist";
     private static final int DAMAGE = 6;
 
     private static final class Cap {
         final Point2D at;
         final SolidBounds target;
         final ImageView sprite = MeadowStudyRoom.image("spore-mushroom");
-        final Circle warning = new Circle(RADIUS,RADIUS,RADIUS);
+        final ImageView mist = PixelFxLayer.sprite(MIST);
+        final Set<GrassEnemy> exposed = new HashSet<>();
+        boolean playerExposed;
         double burstAt;
         boolean spent;
 
         Cap(Point2D at) {
             this.at=at;
             target=new SolidBounds(at.getX()-13,at.getY()-15,26,23);
-            warning.setVisible(false);
-            warning.getStrokeDashArray().addAll(4.0,4.0);
-            warning.setStroke(Color.web("#e1bfea"));
+            mist.setVisible(false);
         }
     }
 
@@ -52,7 +55,7 @@ final class MushroomChain {
             caps.add(cap);
             world.place(cap.sprite,cap.at.add(-cap.sprite.getImage().getWidth()/2,7-cap.sprite.getImage().getHeight()),
                     20007+(int)cap.at.getY());
-            world.place(cap.warning,cap.at.subtract(RADIUS,RADIUS),4);
+            world.place(cap.mist,cap.at.subtract(38,38),23000+(int)cap.at.getY());
             shots.onPlateHit(cap.target,() -> start(cap));
         }
     }
@@ -73,7 +76,9 @@ final class MushroomChain {
     private void resetCaps() {
         for (var cap : caps) {
             cap.spent=false;
-            cap.warning.setVisible(false);
+            cap.mist.setVisible(false);
+            cap.exposed.clear();
+            cap.playerExposed=false;
             cap.sprite.setOpacity(1);
         }
     }
@@ -91,21 +96,26 @@ final class MushroomChain {
             resetCaps();
         }
         for (var cap : caps) {
-            if (cap.spent) continue;
             double left=cap.burstAt-elapsed;
-            if (left>0) {
-                if (left<=WARNING) {
-                    cap.warning.setVisible(true);
-                    cap.warning.setFill(Color.web("#c396db",.10+.22*(1-left/WARNING)));
-                }
+            if (left>WARNING || left<=-MIST_SECONDS) {
+                cap.mist.setVisible(false);
                 continue;
             }
+            var frames = PixelFxLayer.strip(MIST).frames();
+            int frame = left>0 ? (int)((1-left/WARNING)*WARNING_FRAMES)
+                    : WARNING_FRAMES+(int)(-left/MIST_SECONDS*(frames.length-WARNING_FRAMES));
+            cap.mist.setViewport(frames[Math.min(frame,frames.length-1)]);
+            cap.mist.setVisible(true);
+            if (left>0) continue;
             cap.spent=true;
-            cap.warning.setVisible(false);
-            cap.sprite.setOpacity(.45);
-            shots.effects.play("nature/spore-burst",cap.at.getX(),cap.at.getY(),88,.55);
-            battle.damageNearby(roomId,cap.at,RADIUS,DAMAGE);
-            if (cap.at.distance(player)<=RADIUS && visible(cap.at,player,walls)) world.hazard(FloorHazard.Type.SPORE);
+            cap.sprite.setOpacity(.75);
+            // The last third of the animation is only dispersing wisps.
+            if (-left>=MIST_SECONDS*2/3) continue;
+            battle.damageNearby(roomId,cap.at,RADIUS,DAMAGE,cap.exposed);
+            if (!cap.playerExposed && cap.at.distance(player)<=RADIUS && visible(cap.at,player,walls)) {
+                cap.playerExposed=true;
+                world.hazard(FloorHazard.Type.SPORE);
+            }
         }
     }
 
