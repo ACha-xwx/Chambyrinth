@@ -473,6 +473,26 @@ class SlimeEncounterTest {
         assertEquals(0, shield.normalParryEnergyRemaining());
     }
 
+    @Test void perfectRunsAndAllParriesCountAcrossSeparateShieldRaises() {
+        var shield = new ReflectShield();
+        assertTrue(shield.start(new Point2D(1, 0), false));
+        assertEquals(1, shield.intercept(.10, true).combo());
+        shield.release();
+        assertTrue(shield.start(new Point2D(1, 0), false));
+        assertEquals(1, shield.intercept(.01, true).combo());
+        assertEquals(2, shield.intercept(.02, true).combo());
+        assertEquals(4, shield.intercept(.10, true).combo());
+        shield.release();
+        assertTrue(shield.start(new Point2D(1, 0), false));
+        assertEquals(1, shield.intercept(.01, true).combo());
+        assertEquals(0, shield.intercept(.20, true).combo());
+        assertEquals(1, shield.intercept(.10, true).combo());
+        assertEquals(0, shield.intercept(.20, false).combo());
+        assertEquals(1, shield.intercept(.10, true).combo());
+        shield.enterRoom(1, 2);
+        assertEquals(1, shield.intercept(.10, true).combo());
+    }
+
     @Test void heldShieldAbsorbsOneBossBoltAndLetsTheNextThroughWhenEnergyRunsOut() {
         var boss=new SlimeEncounter(654184);
         var recorder=new Recorder();

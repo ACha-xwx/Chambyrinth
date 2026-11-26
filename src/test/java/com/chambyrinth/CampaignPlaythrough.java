@@ -428,7 +428,7 @@ public final class CampaignPlaythrough {
                 move(towards(ferry.worldVector(Math.signum(delta),0)),1);
                 delta=dock-ferry.local(feet().getX(),feet().getY()).getX();
             }
-            if (ferry.hint(feet().getX(),feet().getY()).equals("E 拉杆叫船")) {
+            if (ferry.statusAt(feet().getX(),feet().getY()) == MeadowFerry.Status.RECALL) {
                 press(KeyCode.E);
                 tick(85);
             }

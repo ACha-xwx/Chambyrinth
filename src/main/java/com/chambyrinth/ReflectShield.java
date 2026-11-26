@@ -9,9 +9,9 @@ final class ReflectShield {
         MISS, ABSORBED, PARRIED, PERFECT
     }
 
-    record ContactResult(Interception type, double energyRestored) {
-        private static final ContactResult MISS = new ContactResult(Interception.MISS, 0);
-        private static final ContactResult ABSORBED = new ContactResult(Interception.ABSORBED, 0);
+    record ContactResult(Interception type, double energyRestored, int combo) {
+        private static final ContactResult MISS = new ContactResult(Interception.MISS, 0, 0);
+        private static final ContactResult ABSORBED = new ContactResult(Interception.ABSORBED, 0, 0);
 
         boolean reflected() { return type == Interception.PARRIED || type == Interception.PERFECT; }
         boolean perfect() { return type == Interception.PERFECT; }
@@ -27,6 +27,7 @@ final class ReflectShield {
     private final Map<RunEconomy.RoomKey, Double> roomParryEnergy = new HashMap<>();
     private RunEconomy.RoomKey room = new RunEconomy.RoomKey(0, -1);
     private boolean raised, overheated;
+    private int parryStreak, perfectStreak;
     private double heldTime;
     Point2D direction = new Point2D(1,0);
     double halfAngle = 60;
@@ -36,7 +37,15 @@ final class ReflectShield {
 
     static double returnedDamage(double incoming) { return incoming; }
 
-    void enterRoom(int stage, int roomId) { room = new RunEconomy.RoomKey(stage, roomId); }
+    void enterRoom(int stage, int roomId) {
+        room = new RunEconomy.RoomKey(stage, roomId);
+        breakStreak();
+    }
+
+    void breakStreak() {
+        parryStreak = 0;
+        perfectStreak = 0;
+    }
 
     double normalParryEnergyRemaining() {
         return ROOM_PARRY_ENERGY_LIMIT - roomParryEnergy.getOrDefault(room, 0.0);
@@ -77,17 +86,22 @@ final class ReflectShield {
     }
 
     ContactResult intercept(double timeToContact, boolean canAbsorb) {
-        if (!raised()) return ContactResult.MISS;
         double age = heldTime + timeToContact;
-        if (age >= MAX_HOLD - 1e-9) return ContactResult.MISS;
+        if (!raised() || age >= MAX_HOLD - 1e-9) {
+            breakStreak();
+            return ContactResult.MISS;
+        }
         if (age < PERFECT_WINDOW - 1e-9) {
-            return new ContactResult(Interception.PERFECT, weapons.restore(PERFECT_ENERGY));
+            parryStreak++;
+            return new ContactResult(Interception.PERFECT, weapons.restore(PERFECT_ENERGY), ++perfectStreak);
         }
         if (age < PARRY_WINDOW - 1e-9) {
             double restored = weapons.restore(Math.min(PARRY_ENERGY, normalParryEnergyRemaining()));
             if (restored > 0) roomParryEnergy.merge(room, restored, Double::sum);
-            return new ContactResult(Interception.PARRIED, restored);
+            perfectStreak = 0;
+            return new ContactResult(Interception.PARRIED, restored, ++parryStreak);
         }
+        breakStreak();
         if (!canAbsorb || !weapons.spendEnergy(BLOCK_COST)) return ContactResult.MISS;
         lowerIfDepleted();
         return ContactResult.ABSORBED;

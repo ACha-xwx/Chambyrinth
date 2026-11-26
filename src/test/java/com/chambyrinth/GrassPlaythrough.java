@@ -125,6 +125,7 @@ public class GrassPlaythrough {
         }
         app=FXGL.getAppCast();snapshot("title-campaign");button("开始游戏");finishTransfer();
         if(Boolean.getBoolean("play.defense")) {
+            verifyInteractionHint();
             verifyFreezeAndParry();
             return;
         }
@@ -417,6 +418,31 @@ public class GrassPlaythrough {
         check(vitals.health>0 && !battle.locked(),"live clear hp="+vitals.health+" ticks="+ticks+" "+battle.status());
         System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health+" ticks="+ticks);
     }
+    private static void verifyInteractionHint() throws Exception {
+        var fixtures = (List<?>)field(app, "interactables");
+        Label prompt = null;
+        for (var fixture : fixtures) {
+            if ("homeExit".equals(field(fixture, "id"))) prompt = (Label)field(fixture, "prompt");
+        }
+        check(prompt != null && prompt.getText().equals("按e交互") && !prompt.isVisible(), "hidden from home spawn");
+        move(KeyCode.D, 33);
+        press(KeyCode.E);
+        check(field(app, "mode") == RunMode.PLAYING && !prompt.isVisible(), "84-unit boundary");
+        move(KeyCode.D, 1);
+        tick(8);
+        check(prompt.isVisible() && prompt.getOpacity() == 1, "portal prompt in range");
+        snapshot("portal-interaction-hint");
+        move(KeyCode.A, 1);
+        check(prompt.getOpacity() > 0 && prompt.getOpacity() < 1, "prompt fading outside range");
+        press(KeyCode.E);
+        check(field(app, "mode") == RunMode.PLAYING, "fading prompt cannot activate portal");
+        tick(16);
+        check(!prompt.isVisible(), "prompt faded out");
+        move(KeyCode.D, 1);
+        press(KeyCode.E);
+        finishTransfer();
+    }
+
     private static void verifyFreezeAndParry() throws Exception {
         esc(); button("开发者选项"); button("1-1");
         var world=(GrassBattle.World)field(app,"combatWorld");
@@ -456,8 +482,31 @@ public class GrassPlaythrough {
         check(weapons.energy()==Math.min(energyBefore+20,weapons.capacity()),"perfect parry restores shared energy");
         check(((Label)field(app,"defenseText")).getText().contains("展开中"),"active shield HUD");
         check(((Label)field(app,"noticeText")).getText().contains("护盾 +1"),"parry receipt");
-        check(((javafx.scene.Node)field(app,"parryGlow")).isVisible(),"perfect parry glow");
+        var feedback = (ParryFeedback)field(app, "parryFeedback");
+        check(feedback.glow.isVisible() && feedback.badge.isVisible(), "perfect parry badge and glow");
+        double brightness = feedback.glow.getOpacity(), radius = feedback.glow.getRadius();
         snapshot("freeze-and-parry");
+        var normal = shield.intercept(.08, true);
+        check(!normal.perfect() && normal.combo() == 2, "regular parry continues total streak");
+        world.reflected(contact, normal);
+        check(feedback.glow.isVisible() && feedback.glow.getOpacity() < brightness
+                && feedback.glow.getRadius() < radius, "smaller, softer ordinary parry light");
+        tick(3);
+        snapshot("ordinary-parry-combo");
+        for (int expected = 3; expected <= 12; expected++) {
+            var next = shield.intercept(.04, true);
+            check(next.combo() == expected, "successive parries increment the combo");
+            world.reflected(contact, next);
+        }
+        var number = (javafx.scene.text.Text)feedback.badge.getChildren().stream()
+                .filter(javafx.scene.text.Text.class::isInstance).findFirst().orElseThrow();
+        check(number.getText().equals("12") && feedback.badge.getLayoutBounds().getWidth() < 34,
+                "double-digit combo stays compact");
+        double peak = feedback.badge.getOpacity();
+        tick(18);
+        check(feedback.badge.getOpacity() < peak && feedback.badge.isVisible(), "combo fades in place");
+        tick(16);
+        check(!feedback.glow.isVisible() && !feedback.badge.isVisible(), "parry effects expire");
         getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
         check(!shield.raised(),"shield lowers on release");
         System.out.println("DEFENSE PASS: frozen movement and dash, enemy hit, poison, held shield and perfect parry feedback.");
