@@ -10,7 +10,8 @@ import java.util.Map;
 
 /** Game sound effects are assigned to the action or interface mix. */
 enum GameSound {
-    PISTOL("pistol-shot", 60), SHOTGUN("shotgun-blast", 100), SWITCH("weapon-switch", 140),
+    PISTOL("pistol-shot", 60), SHOTGUN("shotgun-blast", 100), SMG("pistol-shot", 0),
+    SWITCH("weapon-switch", 140),
     ORC_HURT("orc-hurt", 220), PLANT_HURT("plant-hurt", 220),
     INTERACT("menu-interact", 650, SettingsStore.SoundCategory.UI), DASH("dash", 200),
     MENU("menu-tick", 85, SettingsStore.SoundCategory.UI),

@@ -74,6 +74,7 @@ final class WorkshopPreview extends Pane {
 
     void equip(WeaponState weapons) {
         demo=new WeaponState();
+        demo.unlock(weapons.equipped());
         demo.select(weapons.equipped());
         for(var slot:WeaponMod.Slot.values()) {
             var mod=weapons.installed(slot);

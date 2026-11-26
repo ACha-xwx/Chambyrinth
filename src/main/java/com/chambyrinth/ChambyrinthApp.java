@@ -118,7 +118,6 @@ public final class ChambyrinthApp extends GameApplication {
     private Label energyLabel;
     private Rectangle energyBar;
 
-    private boolean shotgunEquipped() { return weapons.equipped() == WeaponState.Profile.SHOTGUN; }
     private final java.util.Set<ImageView> openedChests = new java.util.HashSet<>();
     private PlayerVitals vitals = new PlayerVitals(weapons);
     private GrassBattle battle;
@@ -275,9 +274,10 @@ public final class ChambyrinthApp extends GameApplication {
             if(before!=null && economy.carried()==null) GameSound.POTION.play();
             refreshWeaponHud();updateCombatHud();
         });
-        bindWeapon("手枪", KeyCode.DIGIT1, () -> equip(false));
-        bindWeapon("霰弹枪", KeyCode.DIGIT2, () -> equip(true));
-        bindWeapon("切换武器", KeyCode.Q, () -> equip(!shotgunEquipped()));
+        bindWeapon("手枪", KeyCode.DIGIT1, () -> equip(WeaponState.Profile.PISTOL));
+        bindWeapon("霰弹枪", KeyCode.DIGIT2, () -> equip(WeaponState.Profile.SHOTGUN));
+        if (!ROOM_STUDY) bindWeapon("冲锋枪", KeyCode.DIGIT3, () -> equip(WeaponState.Profile.SMG));
+        bindWeapon("切换武器", KeyCode.Q, () -> equip(weapons.nextUnlockedWeapon()));
         if (ROOM_STUDY) {
             bindPlayAction("重试当前样板", KeyCode.R, this::startNewGame);
             bindPlayAction("试玩旧哨口", KeyCode.F1, () -> restartStudy(MeadowStudyLayout.SPIKE_GATE));
@@ -377,11 +377,15 @@ public final class ChambyrinthApp extends GameApplication {
         }, key);
     }
 
-    private void equip(boolean useShotgun) {
-        if (shotgunEquipped() != useShotgun) GameSound.SWITCH.play();
-        weapons.select(useShotgun ? WeaponState.Profile.SHOTGUN : WeaponState.Profile.PISTOL);
-        Image sprite = useShotgun ? art.shotgun : art.pistol;
-        equippedGun.equip(sprite, useShotgun, PLAYER_FRAME_SIZE / 64 * 0.8);
+    private void equip(WeaponState.Profile profile) {
+        if (!weapons.unlocked(profile)) {
+            noticeText.setText("尚未获得" + profile.displayName);
+            noticeTime = 1.5;
+            return;
+        }
+        if (weapons.equipped() != profile) GameSound.SWITCH.play();
+        weapons.select(profile);
+        equippedGun.equip(art.weapon(profile), profile, PLAYER_FRAME_SIZE / 64 * 0.8);
         refreshWeaponHud();
     }
 
@@ -479,7 +483,7 @@ public final class ChambyrinthApp extends GameApplication {
                 player.setZIndex(depth(playerY));
             }
         }
-        int energyBeforeTick = weapons.energy();
+        double energyBeforeTick = weapons.remainingEnergy();
         parryGlowTime = Math.max(0, parryGlowTime - dt);
         if (meadowLighting != null) meadowLighting.update(dt);
         if (practiceMeter != null) {
@@ -528,7 +532,7 @@ public final class ChambyrinthApp extends GameApplication {
         playerSprite.setEffect(bound ? vineBindTint : frozen ? frostTint : null);
         poseClock+=dt;
         updatePose(dashing || playerX != initialX || playerY != initialY);
-        weapons.advance(dt);
+        weapons.advance(dt, triggerHeld && !iceFreeze.active() && !bound && !introducingBoss);
         vitals.clampShield();
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
         shots.setOneHitKill(developer.oneHitKill);
@@ -586,7 +590,7 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         if (triggerHeld && bossIntroduction==null) fireWeapon();
-        if (energyBeforeTick != weapons.energy()) refreshWeaponHud();
+        if (energyBeforeTick != weapons.remainingEnergy()) refreshWeaponHud();
         updateShieldView();
         updateCombatHud();
         dashTrail.setVisible(dash.active());
@@ -644,7 +648,12 @@ public final class ChambyrinthApp extends GameApplication {
         if (shot == null) return;
         reflect.lowerIfDepleted();
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
-        (wide ? GameSound.SHOTGUN : GameSound.PISTOL).play();
+        var shotSound = switch (shot.profile()) {
+            case PISTOL, EMERGENCY -> GameSound.PISTOL;
+            case SHOTGUN -> GameSound.SHOTGUN;
+            case SMG -> GameSound.SMG;
+        };
+        shotSound.play();
         // Aim also updates on the press, including clicks between two render frames.
         updatePose(!dash.frozen() && !iceFreeze.active() && !vineBinding.active()
                 && (dash.active() || inputX() != 0 || inputY() != 0));
@@ -661,18 +670,20 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void refreshWeaponHud() {
         if (energyLabel == null || weaponLabel == null) return;
-        energyLabel.setText(weapons.energy() + " / " + weapons.capacity());
-        energyBar.setWidth(62.0 * weapons.energy() / weapons.capacity());
+        double remainingEnergy = weapons.remainingEnergy();
+        energyLabel.setText(DamageNumbers.format(remainingEnergy) + " / " + weapons.capacity());
+        energyBar.setWidth(62.0 * remainingEnergy / weapons.capacity());
         String suffix = workshop ? "  ·  免费开火"
                 : !weapons.canAfford(economy.saving()) ? "  ·  应急弹"
                 : "  ·  每发 " + weapons.shotCostText(economy.saving()) + " 能量";
-        Image gun = shotgunEquipped() ? art.shotgun : art.pistol;
+        var profile = weapons.equipped();
+        Image gun = art.weaponIcon(profile);
         if (weaponHudIcon.getImage() != gun) {
             weaponHudIcon.setImage(gun);
             weaponHudIcon.setFitWidth(gun.getWidth() * 2);
             weaponHudIcon.setFitHeight(gun.getHeight() * 2);
         }
-        weaponLabel.setText((shotgunEquipped() ? "霰弹枪" : "手枪") + "   [Q] 换枪" + suffix);
+        weaponLabel.setText(profile.displayName + "   [Q] 换枪" + suffix);
     }
 
     private boolean tryMove(double dx, double dy) {
@@ -789,6 +800,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void loadNewRun() {
         weapons = new WeaponState();
+        if (developer.allWeapons) weapons.unlockAll();
         vitals = new PlayerVitals(weapons);
         reflect = new ReflectShield(weapons);
         iceFreeze.clear();
@@ -862,8 +874,8 @@ public final class ChambyrinthApp extends GameApplication {
         addFurnishing("display-end", 124, 60);
         addResident(-84, 96, null);
         addSolidShape(-119, 80, 70, 16, Color.TRANSPARENT);
-        addFixture("改枪老虎机", -70, -42, "改枪老虎机", "当前手枪与霰弹枪共用三槽配装。", Color.web("#e1b45e"));
-        addFixture("试射靶", 73, -101, "试射位", "改枪层开火不消耗能量。按住左键开火，1、2 选枪，Q 换枪。靶牌显示近一秒 DPS 与本次试射的累计伤害。", Color.web("#d07852"));
+        addFixture("改枪老虎机", -70, -42, "改枪老虎机", "三种武器共用三个配件槽。", Color.web("#e1b45e"));
+        addFixture("试射靶", 73, -101, "试射位", "改枪层开火不消耗能量。按住左键开火，按 Q 换枪。靶牌显示近一秒 DPS 与本次试射的累计伤害。", Color.web("#d07852"));
         addFixture("workshopExit", 152, 20, "进入 1-"+stageNumber, "离开工坊，进入草坪。", Color.web("#79d5ac"));
         playerX = -140;
         playerY = 0;
@@ -1368,7 +1380,7 @@ public final class ChambyrinthApp extends GameApplication {
         equippedGun = new HeldWeapon();
         equippedGun.flashOpacityProperty().bind(settingsStore.visuals().flashProperty());
         equippedGun.setLighting(settingsStore.visuals());
-        equip(shotgunEquipped());
+        equip(weapons.equipped());
         reflect.release();
         reflect.aimAt(new Point2D(1,0));
         reflect.enterRoom(stageNumber,currentRoomId);
@@ -1711,7 +1723,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
-    private void refreshStats() {equip(shotgunEquipped());updateCombatHud();}
+    private void refreshStats() {equip(weapons.equipped());updateCombatHud();}
     private void panel(VBox content) {
         setMode(RunMode.INTERACTION);
         modalOverlay=centeredOverlay(content);
@@ -1948,6 +1960,13 @@ public final class ChambyrinthApp extends GameApplication {
             resume();
         }, false);
         complete.setDisable(!inBattle() && dormantMimicInRoom() == null);
+        Button unlockWeapons = button("获得全部武器", () -> {
+            developer.allWeapons = true;
+            weapons.unlockAll();
+            refreshStats();
+            showDeveloperOptions();
+        }, false);
+        unlockWeapons.setDisable(weapons.unlockedWeapons().containsAll(WeaponState.WEAPONS));
         VBox options=new VBox(12,title,note,
                 developerToggle("无限能量",developer.infiniteEnergy,value->developer.infiniteEnergy=value),
                 developerToggle("无限生命",developer.infiniteHealth,value->developer.infiniteHealth=value),
@@ -1956,6 +1975,7 @@ public final class ChambyrinthApp extends GameApplication {
                     developer.oneHitKill=value;
                     if(shots!=null) shots.setOneHitKill(value);
                 }),
+                unlockWeapons,
                 developerToggle("显示全图所有房间", developer.showFullMap, value -> {
                     developer.showFullMap = value;
                     drawRoomMap();

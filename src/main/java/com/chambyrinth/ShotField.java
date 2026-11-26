@@ -269,6 +269,9 @@ final class ShotField {
             double strength=visuals.get(VisualOptions.Channel.SHAKE)*(spec.profile()==Profile.SHOTGUN ? 6 : 2.5);
             if(strength>0) shake.accept(angle,strength);
         }
+        if (spec.profile() == Profile.SMG) {
+            angle += Math.toRadians((rolls.nextDouble() - .5) * spec.profile().spread);
+        }
         double[] base=new double[spec.profile().pellets];
         double total=0;
         for(int i=0;i<base.length;i++) {

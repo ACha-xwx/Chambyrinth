@@ -17,31 +17,63 @@ class RunEconomyTest {
             var run=new RunEconomy(seed,new PlayerVitals(),new WeaponState(),n->{});
             for (int stage : List.of(1,4)) {
                 var first=run.prepareChest(stage,3,RunEconomy.ChestKind.NORMAL);
-                assertNull(first.part);
                 assertSame(first,run.chest(stage,3,RunEconomy.ChestKind.NORMAL));
             }
         }
     }
 
-    @Test void bonusLootPaysCoinsAndEnergyOnlyOnFirstOpen() {
+    @Test void newRunsStartWithOnlyThePistolAndChestWeaponsUnlockOnce() {
+        var weapons=new WeaponState();
+        assertEquals(Set.of(WeaponState.Profile.PISTOL),weapons.unlockedWeapons());
+        var run=new RunEconomy(51,new PlayerVitals(weapons),weapons,n->{});
+        for (var kind : List.of(RunEconomy.ChestKind.NORMAL,RunEconomy.ChestKind.ELITE)) {
+            int stage=kind==RunEconomy.ChestKind.NORMAL?1:2;
+            int id=0;
+            while (id<1000 && run.prepareChest(stage,id,kind).weapon==null) id++;
+            assertTrue(id<1000);
+            var previouslyOwned=weapons.unlockedWeapons();
+            var chest=run.chest(stage,id,kind);
+            assertNotNull(chest.weapon);
+            assertFalse(previouslyOwned.contains(chest.weapon));
+            assertTrue(weapons.unlocked(chest.weapon));
+            assertNull(chest.part);
+            assertSame(chest,run.chest(stage,id,kind));
+            assertEquals(1,chest.receipts.stream().filter(text -> text.startsWith("获得武器")).count());
+        }
+        assertEquals(Set.copyOf(WeaponState.WEAPONS),weapons.unlockedWeapons());
+    }
+
+    @Test void bossChestAlwaysContainsRestorationAndAnUnownedWeapon() {
+        var weapons=new WeaponState();
+        var run=new RunEconomy(77,new PlayerVitals(weapons),weapons,n->{});
+        var kind=RunEconomy.ChestKind.BOSS;
+        var chest=run.prepareChest(5,8,kind);
+        assertNotNull(chest.waiting);
+        assertNotNull(chest.weapon);
+        assertEquals(0,chest.coins);
+        assertEquals(0,chest.tickets);
+        weapons.unlockAll();
+        var full=run.chest(5,9,kind);
+        assertNotNull(full.waiting);
+        assertNull(full.weapon);
+        assertNotNull(full.part);
+    }
+
+    @Test void ordinaryAndEliteChestsPayOnlyTheirBaseCoinsOnce() {
         for (var kind : List.of(RunEconomy.ChestKind.NORMAL,RunEconomy.ChestKind.ELITE)) {
             var player=new PlayerVitals();
             var weapons=new WeaponState();
             var run=new RunEconomy(134,player,weapons,n->{});
-            spend(weapons,60);
             int id=0;
-            while(run.prepareChest(1,id,kind).energy==0) id++;
-            int expectedEnergy=kind==RunEconomy.ChestKind.ELITE?36:24;
-            int expectedCoins=kind==RunEconomy.ChestKind.ELITE?16:9;
+            int expectedCoins=kind==RunEconomy.ChestKind.ELITE?4:3;
             assertEquals(0,player.coins);
-            assertEquals(180,weapons.energy());
+            assertTrue(weapons.spendEnergy(60));
             var chest=run.chest(1,id,kind);
-            assertEquals(List.of("金币 +"+expectedCoins,"能量 +"+expectedEnergy),chest.receipts);
+            assertTrue(chest.receipts.contains("金币 +"+expectedCoins));
             assertEquals(expectedCoins,player.coins);
-            assertEquals(180+expectedEnergy,weapons.energy());
+            assertEquals(180,weapons.energy());
             assertSame(chest,run.chest(1,id,kind));
             assertEquals(expectedCoins,player.coins);
-            assertEquals(180+expectedEnergy,weapons.energy());
         }
     }
 
@@ -90,11 +122,11 @@ class RunEconomyTest {
         assertTrue(economy.purchase(economy.shop(1,0),1,false));
         economy.prepareChest(5,8,RunEconomy.ChestKind.BOSS).waiting=RunEconomy.Potion.LIFE_LARGE;
         var chest=economy.chest(5,8,RunEconomy.ChestKind.BOSS);
-        assertEquals(14,vitals.coins);
+        assertEquals(6,vitals.coins);
         assertEquals(RunEconomy.Potion.LIFE_LARGE,chest.waiting);
         assertEquals(RunEconomy.Potion.ENERGY_SMALL,economy.carried());
         assertSame(chest,economy.chest(5,8,RunEconomy.ChestKind.BOSS));
-        assertEquals(14,vitals.coins);
+        assertEquals(6,vitals.coins);
         guns.fire(false);economy.drink();
         economy.chest(5,8,RunEconomy.ChestKind.BOSS);
         assertEquals(RunEconomy.Potion.LIFE_LARGE,chest.lastTaken);
@@ -102,7 +134,7 @@ class RunEconomyTest {
         assertEquals(4,vitals.health);
         assertNull(chest.waiting);assertNull(economy.carried());
         economy.chest(5,8,RunEconomy.ChestKind.BOSS);
-        assertEquals(14,vitals.coins);
+        assertEquals(6,vitals.coins);
         assertNull(economy.carried());
     }
     @Test void replacingTheCarriedPotionLeavesItInTheChestForRevisit() {
@@ -253,18 +285,44 @@ class RunEconomyTest {
         }
         assertEquals(EnumSet.allOf(RunEconomy.Passive.class),reached);
     }
-    @Test void lootTableCoversAllRewardsAndEliteGuarantee() {
-        Set<String> results=new HashSet<>();
-        for(int id=0;id<250;id++) {
-            var v=new PlayerVitals();var run=new RunEconomy(414L,v,new WeaponState(),n->{});
-            var c=run.chest(2,id,RunEconomy.ChestKind.ELITE);
-            assertTrue(v.coins>=4);
-            if(c.part!=null) results.add("mod");
-            if(run.carried()!=null) results.add(run.carried().rooms>0?"temp":"restore");
-            c.receipts.stream().filter(s->s.contains("券")).findAny().ifPresent(s->results.add("ticket"));
-            if(v.coins==16) results.add("coins");
+    @Test void ordinaryAndEliteLootMatchesTheRewardRatesBeforeAndAfterUnlockingAllWeapons() {
+        for (var kind : List.of(RunEconomy.ChestKind.NORMAL,RunEconomy.ChestKind.ELITE)) {
+            boolean elite=kind==RunEconomy.ChestKind.ELITE;
+            for (boolean allWeapons : List.of(false,true)) {
+                var weapons=new WeaponState();
+                if (allWeapons) weapons.unlockAll();
+                var run=new RunEconomy(414L,new PlayerVitals(),weapons,n->{});
+                int ticketDrops=0, restorativeDrops=0, temporaryDrops=0, partDrops=0, weaponDrops=0;
+                int sampleSize=5000;
+                for (int id=0;id<sampleSize;id++) {
+                    var chest=run.prepareChest(2,id,kind);
+                    assertEquals(elite?4:3,chest.coins);
+                    int rewards=0;
+                    if (chest.tickets>0) {
+                        assertEquals(elite?2:1,chest.tickets);
+                        ticketDrops++; rewards++;
+                    }
+                    if (chest.waiting!=null) {
+                        if (chest.waiting.rooms==0) restorativeDrops++;
+                        else temporaryDrops++;
+                        rewards++;
+                    }
+                    if (chest.part!=null) { partDrops++; rewards++; }
+                    if (chest.weapon!=null) {
+                        assertFalse(weapons.unlocked(chest.weapon));
+                        weaponDrops++; rewards++;
+                    }
+                    assertEquals(1,rewards);
+                }
+                double rareRate=elite?.05:.025;
+                assertEquals(elite?.45:.50,(double)ticketDrops/sampleSize,.02);
+                assertEquals(.35,(double)restorativeDrops/sampleSize,.02);
+                assertEquals(.10,(double)temporaryDrops/sampleSize,.015);
+                assertEquals(allWeapons?2*rareRate:rareRate,(double)partDrops/sampleSize,.012);
+                if (allWeapons) assertEquals(0,weaponDrops);
+                else assertEquals(rareRate,(double)weaponDrops/sampleSize,.012);
+            }
         }
-        assertEquals(Set.of("mod","temp","restore","ticket","coins"),results);
     }
 
     @Test void everyChestKindCanDropEachRestorativeAndSmallBottlesAreMoreCommon() {
@@ -333,13 +391,7 @@ class RunEconomyTest {
 
     @Test void pickerRoundsChestGoldUpAndHarvestHealsEveryFifteenKills() {
         var picker=passive(RunEconomy.Passive.PICKER,new PlayerVitals(),new WeaponState());
-        var bossChest=picker.chest(5,91,RunEconomy.ChestKind.BOSS);
-        assertEquals(12,picker.vitals.coins);
-        assertTrue(bossChest.receipts.contains("金币 +12"));
-
-        int chestId=0;
-        while(picker.prepareChest(1,chestId,RunEconomy.ChestKind.NORMAL).coins!=3) chestId++;
-        var normalChest=picker.chest(1,chestId,RunEconomy.ChestKind.NORMAL);
+        var normalChest=picker.chest(1,0,RunEconomy.ChestKind.NORMAL);
         assertTrue(normalChest.receipts.contains("金币 +5"));
 
         var player=new PlayerVitals();

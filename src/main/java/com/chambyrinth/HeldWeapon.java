@@ -24,6 +24,7 @@ final class HeldWeapon extends Group {
         {38,34,37,36,37,34,37,36,37}
     };
     private final ImageView sprite = new ImageView();
+    private double muzzleY, narrowKick;
     private final ImageView flash = new ImageView();
     private final Canvas glow = VisualOptions.glow(94,72,Color.web("#ffc66e"),.74);
     private final javafx.beans.property.DoubleProperty glowEnvelope=new javafx.beans.property.SimpleDoubleProperty();
@@ -48,22 +49,31 @@ final class HeldWeapon extends Group {
         getTransforms().add(aim);
     }
 
-    void equip(Image image, boolean shotgun, double scale) {
+    private record Anchors(double gripX, double gripY, double muzzleY) {}
+
+    void equip(Image image, WeaponState.Profile profile, double scale) {
         flash.setVisible(false);
         glow.setVisible(false);
         sprite.setTranslateX(0);
+        if (profile == WeaponState.Profile.SMG) scale *= .65;
+        narrowKick = profile == WeaponState.Profile.SMG ? .75 : 2.5;
         sprite.setImage(image);
         sprite.setFitWidth(image.getWidth() * scale);
         sprite.setFitHeight(image.getHeight() * scale);
-        // Both source images point right. Put the grip at this group's origin.
-        sprite.setX(-(shotgun ? 3 : 2.5) * scale);
-        sprite.setY(-(shotgun ? 5 : 4.5) * scale);
+        // Anchor the right-facing sprite at its grip and place the flash at the barrel tip.
+        var anchors = switch (profile) {
+            case PISTOL, EMERGENCY -> new Anchors(2.5, 4.5, 2);
+            case SHOTGUN -> new Anchors(3, 5, 2);
+            case SMG -> new Anchors(9.5, 10.5, 5.5);
+        };
+        sprite.setX(-anchors.gripX() * scale);
+        sprite.setY(-anchors.gripY() * scale);
+        muzzleY = (anchors.muzzleY() - anchors.gripY()) * scale;
     }
 
     private Point2D muzzleInGrip() {
         double tipX = sprite.getX() + sprite.getFitWidth();
-        double tipY = sprite.getY() + 2 * sprite.getFitHeight() / sprite.getImage().getHeight();
-        return sprite.localToParent(tipX, tipY);
+        return sprite.localToParent(tipX, muzzleY);
     }
 
     javafx.beans.property.DoubleProperty flashOpacityProperty() { return flash.opacityProperty(); }
@@ -111,7 +121,7 @@ final class HeldWeapon extends Group {
 
     private void updateImpulse() {
         double recovery = Math.max(0, 1 - flashAge / (wideFlash ? .19 : .12));
-        sprite.setTranslateX(-(wideFlash ? 5 : 2.5) * recovery * recovery);
+        sprite.setTranslateX(-(wideFlash ? 5 : narrowKick) * recovery * recovery);
         double t = Math.min(1, flashAge / (wideFlash ? .16 : .115));
         double spread = (wideFlash ? 1.12 : .74) * (.22 + .78 * (1 - (1-t)*(1-t)));
         glow.setScaleX(spread);

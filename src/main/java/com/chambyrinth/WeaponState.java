@@ -1,18 +1,24 @@
 package com.chambyrinth;
 
+import java.util.List;
+
 /** Run-scoped rules. Every pellet keeps its immutable shot profile until impact. */
 final class WeaponState {
     enum Profile {
-        PISTOL(1, 4, 1, .50, 192, 0, .15),
-        SHOTGUN(5, 1, 2, .50, 96, 30, .25),
-        EMERGENCY(1, 4, 0, .50, 96, 0, 0);
+        PISTOL("手枪", 1, 4, 4, .50, 192, 0, .15),
+        SHOTGUN("霰弹枪", 5, 1, 8, .50, 96, 30, .25),
+        SMG("冲锋枪", 1, 2, 2, .14, 128, 6, .10),
+        EMERGENCY("应急弹", 1, 4, 0, .50, 96, 0, 0);
 
-        final int pellets, damage, cost, range, spread;
+        final String displayName;
+        final int pellets, damage, costQuarters, range, spread;
         final double interval, critChance;
-        Profile(int pellets, int damage, int cost, double interval, int range, int spread, double critChance) {
+        Profile(String displayName, int pellets, int damage, int costQuarters, double interval, int range,
+                int spread, double critChance) {
+            this.displayName = displayName;
             this.pellets = pellets;
             this.damage = damage;
-            this.cost = cost;
+            this.costQuarters = costQuarters;
             this.interval = interval;
             this.range = range;
             this.spread = spread;
@@ -26,10 +32,12 @@ final class WeaponState {
         }
     }
 
+    static final List<Profile> WEAPONS = List.of(Profile.PISTOL, Profile.SHOTGUN, Profile.SMG);
     static final int CAPACITY = 240;
     private static final int QUARTERS_PER_ENERGY = 4;
     private final java.util.EnumMap<WeaponMod.Slot,WeaponMod> mods = new java.util.EnumMap<>(WeaponMod.Slot.class);
     private final java.util.EnumSet<WeaponMod> reserve = java.util.EnumSet.noneOf(WeaponMod.class);
+    private final java.util.EnumSet<Profile> unlocked = java.util.EnumSet.of(Profile.PISTOL);
     private Profile equipped = Profile.PISTOL;
     private int energyQuarters = CAPACITY * QUARTERS_PER_ENERGY, baseCapacity = CAPACITY;
     private int paidShots, practiceShots;
@@ -38,7 +46,25 @@ final class WeaponState {
     private double lock;
 
     Profile equipped() { return equipped; }
+    boolean unlocked(Profile profile) { return profile == Profile.EMERGENCY || unlocked.contains(profile); }
+    java.util.Set<Profile> unlockedWeapons() { return java.util.Set.copyOf(unlocked); }
+    void unlock(Profile profile) {
+        if (WEAPONS.contains(profile)) unlocked.add(profile);
+    }
+    void unlockAll() {
+        unlocked.addAll(WEAPONS);
+    }
+    Profile nextUnlockedWeapon() {
+        int index = WEAPONS.indexOf(equipped);
+        Profile next;
+        do {
+            index = (index + 1) % WEAPONS.size();
+            next = WEAPONS.get(index);
+        } while (!unlocked(next));
+        return next;
+    }
     int energy() { return energyQuarters / QUARTERS_PER_ENERGY; }
+    double remainingEnergy() { return (double) energyQuarters / QUARTERS_PER_ENERGY; }
     int capacity() { return baseCapacity; }
     int shieldBonus() { return active(WeaponMod.Slot.ACTION)==WeaponMod.HIVE_CELL ? 1 : 0; }
     void increaseCapacity() {
@@ -48,9 +74,10 @@ final class WeaponState {
     boolean owns(WeaponMod mod) { return reserve.contains(mod) || installed(mod.slot)==mod; }
     java.util.Set<WeaponMod> reserveMods() { return java.util.Set.copyOf(reserve); }
     Profile compatibleProfile(WeaponMod mod) {
-        if(mod.supports(equipped)) return equipped;
-        if(mod.supports(Profile.PISTOL)) return Profile.PISTOL;
-        if(mod.supports(Profile.SHOTGUN)) return Profile.SHOTGUN;
+        if (mod.supports(equipped)) return equipped;
+        for (Profile profile : WEAPONS) {
+            if (unlocked(profile) && mod.supports(profile)) return profile;
+        }
         return null;
     }
     boolean installCompatible(WeaponMod mod) {
@@ -108,16 +135,20 @@ final class WeaponState {
         energyQuarters=Math.max(energyQuarters,reserve*QUARTERS_PER_ENERGY);
     }
     void select(Profile next) {
-        if (equipped == next) return;
+        if (equipped == next || !unlocked(next)) return;
         equipped = next;
         lock=Math.max(lock,.18);
     }
     void advance(double dt) {
-        lock=Math.max(0,lock-dt);
+        advance(dt, false);
+    }
+    void advance(double dt, boolean continuousFire) {
+        // Carry the fractional frame into the next rapid shot while the trigger is held.
+        lock = continuousFire && equipped == Profile.SMG && lock > 0
+                ? lock - dt : Math.max(0, lock - dt);
     }
     private int costQuarters(boolean savingPotion) {
-        int discount=savingPotion?2:0;
-        return equipped.cost*(QUARTERS_PER_ENERGY-discount);
+        return savingPotion ? equipped.costQuarters / 2 : equipped.costQuarters;
     }
     String shotCostText(boolean savingPotion) {
         int quarters=costQuarters(savingPotion);
@@ -182,7 +213,7 @@ final class WeaponState {
             case null, default -> 1;
         };
         double velocity=440*speedMultiplier;
-        lock=equipped.interval/(rate*passiveFireRate)+(action==WeaponMod.HEAT_LOCK ? .30 : 0);
+        lock+=equipped.interval/(rate*passiveFireRate)+(action==WeaponMod.HEAT_LOCK ? .30 : 0);
         if(!practice) {
             energyQuarters-=cost;
             if(action==WeaponMod.ECONOMY && ++economyShots%3==0) restore(2);

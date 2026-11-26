@@ -31,6 +31,19 @@ class ModifiedShotTest {
         f.fire(s,false,ORIGIN,ORIGIN,0,null);
         for(int i=0;i<60;i++) f.update(1./60,null);
     }
+    @Test void rapidFireSpreadsToEitherSideOfTheAimAndDealsTwoDamagePerHit() {
+        var rolls = List.of(.1, .99, .9, .99).iterator();
+        var f = new ShotField(List.of(), new Random() {
+            @Override public double nextDouble() { return rolls.next(); }
+        });
+        var aboveAim = target(f, new Object(), 96, -6, 8, 3);
+        var belowAim = target(f, new Object(), 96, 3, 8, 3);
+        f.fire(WeaponState.Profile.SMG, false, ORIGIN, ORIGIN, 0, null);
+        f.fire(WeaponState.Profile.SMG, false, ORIGIN, ORIGIN, 0, null);
+        for (int i = 0; i < 20; i++) f.update(1.0 / 60, null);
+        assertEquals(2, aboveAim[0]);
+        assertEquals(2, belowAim[0]);
+    }
     @Test void splitVolleyCapsAtFifteenAndCloseHitCanOnlyProcOnce() {
         var f=field();var hit=target(f,new Object(),25,-100,8,200);
         var s=new ShotSpec(WeaponState.Profile.SHOTGUN,SPLITTER,FUSE,1,440,false);

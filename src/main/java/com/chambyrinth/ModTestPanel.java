@@ -51,7 +51,9 @@ final class ModTestPanel extends VBox {
             Label effect = label(mod.description, 13, MUTED);
             effect.setWrapText(true);
             VBox text = new VBox(3, name, effect);
-            Button install = button("安装", () -> install(mod), false);
+            boolean locked = weapons.compatibleProfile(mod) == null;
+            Button install = button(locked ? "武器未获得" : "安装", () -> install(mod), false);
+            install.setDisable(locked);
             install.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(text, Priority.ALWAYS);
             HBox row = new HBox(10, text, install);
@@ -89,7 +91,7 @@ final class ModTestPanel extends VBox {
             row.setStyle("-fx-background-color: #243a34; -fx-border-color: #45594e;");
             slots.getChildren().add(row);
         }
-        status.setText("当前武器  " + profileName(weapons.equipped()) + "    " + weapons.loadoutText());
+        status.setText("当前武器  " + weapons.equipped().displayName + "    " + weapons.loadoutText());
     }
 
     private void install(WeaponMod mod) {
@@ -120,10 +122,6 @@ final class ModTestPanel extends VBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         return spacer;
-    }
-
-    private static String profileName(WeaponState.Profile profile) {
-        return profile == WeaponState.Profile.SHOTGUN ? "霰弹枪" : "手枪";
     }
 
     private static String weaponLabel(WeaponMod mod) {

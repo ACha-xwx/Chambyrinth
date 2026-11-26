@@ -194,6 +194,11 @@ final class EconomyPanel {
                     action("确认安装",()->{run.resolvePart(chest,true);changed.run();chestView(chest);},true),
                     action("放弃改件",()->{run.resolvePart(chest,false);changed.run();chestView(chest);},false))));
         }
+        if(chest.weapon!=null) {
+            root.getChildren().add(card(460,text("获得武器",15,GOLD),
+                    text(chest.weapon.displayName,24,INK),
+                    copy("返回后按 Q 切换已获得的武器。",400)));
+        }
         root.setMinWidth(490); footer();
     }
     private void passiveView(int stage) {
