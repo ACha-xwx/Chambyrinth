@@ -54,6 +54,7 @@ final class RunEconomy {
         final ChestKind kind;
         final List<String> receipts = new ArrayList<>();
         Potion waiting, lastTaken;
+        WeaponState.Profile weapon;
         WeaponMod part;
         int coins, energy, tickets;
         boolean opened;
@@ -104,48 +105,67 @@ final class RunEconomy {
         return types;
     }
     private WeaponMod randomPart(Random r) {
-        var options=Arrays.stream(WeaponMod.values()).filter(p -> p.availableInDemo()
-                && !weapons.owns(p) && weapons.compatibleProfile(p)!=null).toList();
-        return options.isEmpty()?null:options.get(r.nextInt(options.size()));
+        var compatible = Arrays.stream(WeaponMod.values())
+                .filter(part -> part.availableInDemo() && weapons.compatibleProfile(part) != null
+                        && weapons.installed(part.slot) != part)
+                .toList();
+        var unowned = compatible.stream().filter(part -> !weapons.owns(part)).toList();
+        var options = unowned.isEmpty() ? compatible : unowned;
+        return options.isEmpty() ? null : options.get(r.nextInt(options.size()));
+    }
+    private void weaponOrPart(Chest chest, Random rng) {
+        var unowned = WeaponState.WEAPONS.stream().filter(profile -> !weapons.unlocked(profile)).toList();
+        if (unowned.isEmpty()) chest.part = randomPart(rng);
+        else chest.weapon = unowned.get(rng.nextInt(unowned.size()));
     }
     Chest prepareChest(int stage,int id,ChestKind kind) {
         return chests.computeIfAbsent(new RoomKey(stage,id),key -> {
             Chest chest=new Chest(kind);
             var rng=stream(key,0x731cdc12L);
             if(kind==ChestKind.BOSS) {
-                chest.coins=8;
                 chest.waiting=restorative(rng);
+                weaponOrPart(chest,rng);
             } else {
                 boolean elite=kind==ChestKind.ELITE;
                 chest.coins=elite?4:3;
                 int roll=rng.nextInt(100);
-                int ticketThreshold=elite?20:25;
-                if(roll<ticketThreshold) chest.tickets=elite?2:1;
-                else if(roll<ticketThreshold+25) {
-                    chest.coins+=elite?12:6;
-                    chest.energy=elite?36:24;
+                if (elite) {
+                    if(roll<45) chest.tickets=2;
+                    else if(roll<80) chest.waiting=restorative(rng);
+                    else if(roll<90) chest.waiting=temporaries(rng).getFirst();
+                    else if(roll<95) chest.part=randomPart(rng);
+                    else weaponOrPart(chest,rng);
+                } else {
+                    if(roll<50) chest.tickets=1;
+                    else if(roll<85) chest.waiting=restorative(rng);
+                    else if(roll<95) chest.waiting=temporaries(rng).getFirst();
+                    else if(rng.nextBoolean()) chest.part=randomPart(rng);
+                    else weaponOrPart(chest,rng);
                 }
-                else if(roll<ticketThreshold+60) chest.waiting=restorative(rng);
-                else if(!elite || roll<90) chest.waiting=temporaries(rng).getFirst();
-                else chest.part=randomPart(rng);
+            }
+            if (chest.weapon == null && chest.part == null && chest.waiting == null && chest.tickets == 0) {
+                chest.tickets = kind == ChestKind.ELITE ? 2 : 1;
             }
             return chest;
         });
     }
     Chest chest(int stage,int id,ChestKind kind) {
+        RoomKey key=new RoomKey(stage,id);
         Chest chest=prepareChest(stage,id,kind);
         if(!chest.opened) {
+            if (chest.weapon != null && weapons.unlocked(chest.weapon)) {
+                chest.weapon = null;
+                weaponOrPart(chest,stream(key,0x6e4f3a91L));
+            }
             chest.opened=true;
             if(chest.coins>0) awardCoins(chest,chest.coins);
-            if(chest.energy>0) {
-                int before=weapons.energy();
-                weapons.restore(chest.energy);
-                int restored=weapons.energy()-before;
-                chest.receipts.add(restored>0?"能量 +"+restored:"能量已满");
-            }
             if(chest.tickets>0) {
                 tickets.accept(chest.tickets);
                 chest.receipts.add("改枪券 +"+chest.tickets);
+            }
+            if(chest.weapon!=null) {
+                weapons.unlock(chest.weapon);
+                chest.receipts.add("获得武器 · "+chest.weapon.displayName);
             }
         }
         if(carried==null) exchangeBottle(chest);

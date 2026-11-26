@@ -51,7 +51,8 @@ class VisualOptionsTest {
         gun.setLighting(new SettingsStore(prefs).visuals());
         double pistolKick=0;
         for(boolean shotgun : List.of(false,true)) {
-            gun.equip(new javafx.scene.image.WritableImage(shotgun?18:11,8),shotgun,1);
+            var profile = shotgun ? WeaponState.Profile.SHOTGUN : WeaponState.Profile.PISTOL;
+            gun.equip(new javafx.scene.image.WritableImage(shotgun?18:11,8),profile,1);
             for(int sign : List.of(-1,1)) {
                 gun.pose(0,0,1,new Point2D(36+sign*100,37.5));
                 Point2D rest=gun.muzzleInFrame();
@@ -98,6 +99,33 @@ class VisualOptionsTest {
         settings.set(VisualOptions.Channel.FLASH,0);
         HeldWeapon gun=new HeldWeapon();gun.flashOpacityProperty().bind(settings.flashProperty());
         assertEquals(0,gun.flashOpacityProperty().get());
+    }
+
+    @Test void smgGripStaysAtThePalmWhenAimingAndFiringOnEitherSide() {
+        var profile = WeaponState.Profile.SMG;
+        var image = new javafx.scene.image.Image(getClass().getResourceAsStream("/art/gun/6_1.png"));
+        var gun = new HeldWeapon();
+        double scale = 1.2;
+        gun.equip(image, profile, scale);
+        var sprite = (javafx.scene.image.ImageView) gun.getChildren().getFirst();
+        double spriteScale = sprite.getFitWidth() / image.getWidth();
+        assertEquals(scale * .65, spriteScale, 1e-9);
+        assertEquals(image.getHeight() * spriteScale, sprite.getFitHeight(), 1e-9);
+        double gripX = sprite.getX() + 9.5 * spriteScale;
+        double gripY = sprite.getY() + 10.5 * spriteScale;
+        for (int direction : List.of(-1, 1)) {
+            gun.pose(0, 0, 1.5, new Point2D(54.75 + 100 * direction, 56.25));
+            var palm = gun.localToParent(Point2D.ZERO);
+            var restMuzzle = gun.muzzleInFrame();
+            assertEquals(palm, gun.localToParent(sprite.localToParent(gripX, gripY)));
+            assertTrue((restMuzzle.getX() - palm.getX()) * direction > 0);
+
+            gun.showFlash(false);
+            var firingGrip = gun.localToParent(sprite.localToParent(gripX, gripY));
+            assertTrue(firingGrip.distance(palm) < 1);
+            gun.recover(.20);
+            assertEquals(restMuzzle, gun.muzzleInFrame());
+        }
     }
     @Test void lowAndHighSettingsChangeDecorAndShakeButNotHitOrProjectileCount() {
         var settings=new SettingsStore(prefs).visuals();

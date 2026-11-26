@@ -10,6 +10,7 @@ class WorkshopRulesTest {
         assertEquals(List.of(6), SlotMachine.lines(new int[]{0,2,1,2,0,1,1,5,0}));
         for(int seed=0;seed<256;seed++) {
             WeaponState w=new WeaponState();
+            w.unlockAll();
             SlotMachine m=new SlotMachine(null,true,seed);
             int[] money={3};
             for(int i=0;i<3;i++) assertTrue(m.spin(w,money[0],()->money[0]--));
@@ -24,7 +25,7 @@ class WorkshopRulesTest {
         }
     }
     @Test void themeBoardsAndReplacementAreConfinedToThemeAndSlot() {
-        WeaponState w=new WeaponState(); w.install(SPLITTER);w.install(FUSE);w.install(POWER);
+        WeaponState w=new WeaponState(); w.unlockAll(); w.install(SPLITTER);w.install(FUSE);w.install(POWER);
         assertFalse(new SlotMachine(null,false,0).spin(w,0,()->fail("spent absent ticket")));
         int wins=0;
         for(int seed=0;seed<500;seed++) {
@@ -62,7 +63,7 @@ class WorkshopRulesTest {
     }
     @Test void chestMachineProvidesExactlyThreeFreeSpinsWithoutSpendingTickets() {
         var machine=new SlotMachine(null,false,654184,3);
-        var weapons=new WeaponState();
+        var weapons=new WeaponState(); weapons.unlockAll();
         int[] tickets={0};
         for(int spin=1;spin<=3;spin++) {
             assertEquals(4-spin,machine.freeSpinsLeft());
@@ -76,7 +77,7 @@ class WorkshopRulesTest {
         assertEquals(0,tickets[0]);
     }
     @Test void independentLineAwardsSurviveMenuReopenAndCanBeResolvedSeparately() {
-        var w=new WeaponState();
+        var w=new WeaponState(); w.unlockAll();
         boolean sawMixed=false,sawThree=false;
         int wins=0;
         for(int seed=0;seed<12_000;seed++) {
@@ -101,7 +102,7 @@ class WorkshopRulesTest {
         assertTrue(wins>6800 && wins<7600, "normal hit rate: "+wins+"/12000");
     }
     @Test void queuedPrizesNeverRepeatAndExhaustedThemesStopAwardingParts() {
-        var w=new WeaponState();w.install(SPLITTER);w.install(FUSE);w.install(POWER);
+        var w=new WeaponState();w.unlockAll();w.install(SPLITTER);w.install(FUSE);w.install(POWER);
         var machine=new SlotMachine(Theme.PRISM,false,654184);
         var expected=Arrays.stream(WeaponMod.values())
                 .filter(mod->mod.availableInDemo() && mod.theme==Theme.PRISM && w.installed(mod.slot)!=mod)
@@ -132,7 +133,7 @@ class WorkshopRulesTest {
         var markets=new ArrayList<>(Arrays.asList(Theme.values()));
         markets.add(null); // The shared workshop in the reported screenshot.
         for(var market:markets) for(int seed=0;seed<24;seed++) {
-            var weapons=new WeaponState();
+            var weapons=new WeaponState(); weapons.unlockAll();
             var machine=new SlotMachine(market,false,seed);
             for(int spin=1;spin<=240 && machine.hasAvailablePart(weapons);spin++) {
                 int start=machine.prizes().size();
@@ -154,7 +155,7 @@ class WorkshopRulesTest {
     }
     @Test void actionModsAndPotionsSnapshotConditionalStatsAndCost() {
         for(var mod:List.of(POWER,INTERLOCK,MOBILE,LIGHT,LOW_ENERGY,ECONOMY)) {
-            WeaponState w=new WeaponState();w.select(WeaponState.Profile.SHOTGUN);w.advance(1);w.install(mod);
+            WeaponState w=new WeaponState();w.unlock(WeaponState.Profile.SHOTGUN);w.select(WeaponState.Profile.SHOTGUN);w.advance(1);w.install(mod);
             var s=w.shoot(false,true,true,true,true);
             assertEquals(1.35,s.power(),1e-8);
             assertEquals(239,w.energy());
@@ -172,7 +173,7 @@ class WorkshopRulesTest {
         w.increaseCapacity();w.increaseCapacity();assertEquals(340,w.capacity()); assertEquals(158,w.energy());
     }
     @Test void thirdCountersRemainIndependentOfPracticeAndSwapping() {
-        var w=new WeaponState();
+        var w=new WeaponState();w.unlock(WeaponState.Profile.SHOTGUN);
         w.fire(false); w.advance(.50);
         w.install(THIRD);
         assertFalse(w.shoot(false,false,false,false,false).thirdCharge());

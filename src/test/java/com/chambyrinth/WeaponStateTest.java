@@ -12,6 +12,7 @@ class WeaponStateTest {
         var first = w.fire(false);
         assertEquals(PISTOL, first);
         assertEquals(239, w.energy());
+        w.unlock(SHOTGUN);
         w.select(SHOTGUN);
         w.advance(.18);
         assertNull(w.fire(false));
@@ -46,6 +47,69 @@ class WeaponStateTest {
         assertNotNull(w.shoot(false, false, false, false, false));
     }
 
+    @Test void rapidFireMaintainsItsCadenceAcrossUnevenFrames() {
+        var w = new WeaponState();
+        w.unlock(SHOTGUN);
+        w.unlock(SMG);
+        w.select(w.nextUnlockedWeapon());
+        assertEquals(SHOTGUN, w.equipped());
+        w.select(w.nextUnlockedWeapon());
+        assertEquals(SMG, w.equipped());
+        assertEquals(PISTOL, w.nextUnlockedWeapon());
+        w.advance(.18);
+        assertEquals(SMG, w.fire(false));
+        w.advance(.139);
+        assertNull(w.fire(false));
+        w.advance(.001);
+        assertEquals(SMG, w.fire(false));
+
+        int shots = 0;
+        for (int frame = 0; frame < 34; frame++) {
+            w.advance(frame % 2 == 0 ? .027 : .033, true);
+            if (w.fire(false) != null) shots++;
+        }
+        assertEquals(7, shots);
+        assertEquals(235.5, w.remainingEnergy());
+        assertEquals("0.5", w.shotCostText(false));
+        assertEquals("0.25", w.shotCostText(true));
+
+        assertTrue(w.install(POWER));
+        assertTrue(w.install(PIERCE));
+        assertTrue(w.install(THIRD));
+        assertFalse(w.install(FOCUS));
+        assertFalse(w.install(PRECISION));
+        w.advance(.20);
+        var modified = w.shoot(true, false, false, false, false);
+        assertEquals(2.40, modified.baseDamage(), 1e-9);
+        assertEquals(PIERCE, modified.trajectory());
+        assertEquals(THIRD, modified.impact());
+        assertEquals(2, SMG.damage);
+        assertEquals(.14, SMG.interval, 1e-9);
+        assertEquals(.10, SMG.critChance, 1e-9);
+        assertEquals(4, SMG.pelletDamage(.09999));
+        assertEquals(2, SMG.pelletDamage(.10));
+        assertEquals(SMG, w.compatibleProfile(DENSE_FORMATION));
+    }
+
+    @Test void smgSpendsTheLastQuarterEnergyWithTheSavingPotion() {
+        var w = new WeaponState();
+        w.unlock(SMG);
+        assertTrue(w.spendEnergy(w.capacity()));
+        assertEquals(.75, w.restore(.75));
+        w.select(SMG);
+        w.advance(.18);
+        assertEquals(SMG, w.fire(false));
+        assertEquals(.25, w.remainingEnergy());
+        assertFalse(w.canAfford(false));
+        assertTrue(w.canAfford(true));
+
+        w.advance(.20);
+        assertEquals(SMG, w.shoot(false, false, false, false, true).profile());
+        assertEquals(0, w.remainingEnergy());
+        w.advance(.20);
+        assertEquals(EMERGENCY, w.shoot(false, false, false, false, true).profile());
+    }
+
     @Test void eachPelletCanCritAtItsOwnWeaponThreshold() {
         assertEquals(8, PISTOL.pelletDamage(.14999));
         assertEquals(4, PISTOL.pelletDamage(.15));
@@ -58,6 +122,7 @@ class WeaponStateTest {
 
     @Test void drawingFromIdleTakesPointEighteenSeconds() {
         var w = new WeaponState();
+        w.unlock(SHOTGUN);
         w.select(SHOTGUN);
         w.advance(.17);
         assertNull(w.fire(true));
@@ -73,6 +138,7 @@ class WeaponStateTest {
             assertEquals(PISTOL, w.fire(false));
             w.advance(PISTOL.interval);
         }
+        w.unlock(SHOTGUN);
         w.select(SHOTGUN);
         w.advance(.18);
         assertEquals(EMERGENCY, w.fire(false));
@@ -100,6 +166,7 @@ class WeaponStateTest {
         }
 
         var shotgun = new WeaponState();
+        shotgun.unlock(SHOTGUN);
         shotgun.select(SHOTGUN);
         shotgun.advance(.18);
         shotgun.install(ECONOMY);
@@ -114,6 +181,9 @@ class WeaponStateTest {
         var w = new WeaponState();
         assertFalse(w.install(FOCUS));
         assertNull(w.installed(WeaponMod.Slot.TRAJECTORY));
+        assertFalse(w.installCompatible(FOCUS));
+        assertEquals(PISTOL,w.equipped());
+        w.unlock(SHOTGUN);
         assertEquals(SHOTGUN,w.compatibleProfile(FOCUS));
         assertTrue(w.installCompatible(FOCUS));
         assertEquals(SHOTGUN,w.equipped());
@@ -125,6 +195,20 @@ class WeaponStateTest {
         assertTrue(w.loadoutText().contains("休眠"));
         w.advance(.18);
         assertEquals(440,w.shoot(true,false,false,false,false).speed());
+    }
+
+    @Test void selectionSkipsWeaponsUntilTheyAreUnlocked() {
+        var w = new WeaponState();
+        w.select(SHOTGUN);
+        w.select(SMG);
+        assertEquals(PISTOL,w.equipped());
+        assertEquals(PISTOL,w.nextUnlockedWeapon());
+        w.unlock(SMG);
+        assertEquals(SMG,w.nextUnlockedWeapon());
+        assertEquals(SMG,w.compatibleProfile(DENSE_FORMATION));
+        w.unlockAll();
+        assertEquals(SHOTGUN,w.nextUnlockedWeapon());
+        assertFalse(w.unlocked(EMERGENCY));
     }
 
     @Test void developerTestingCanRemoveAnInstalledPartAndKeepItInReserve() {

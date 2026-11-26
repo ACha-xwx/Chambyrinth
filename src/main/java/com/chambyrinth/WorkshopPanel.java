@@ -261,7 +261,7 @@ final class WorkshopPanel {
         changed.run();refresh();focusReward();
     }
     private static String profileName(WeaponState.Profile profile) {
-        return profile==WeaponState.Profile.SHOTGUN?"霰弹枪":"手枪";
+        return profile.displayName;
     }
     private void updatePreview() {
         preview.equip(weapons);

@@ -6,6 +6,7 @@ final class DeveloperOptions {
     boolean infiniteHealth;
     boolean ignoreDamage;
     boolean oneHitKill;
+    boolean allWeapons;
     boolean showFullMap;
     boolean showFps;
 

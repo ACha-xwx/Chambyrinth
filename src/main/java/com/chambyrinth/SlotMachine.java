@@ -54,7 +54,7 @@ final class SlotMachine {
         for(var prize:pending) queued.add(prize.mod());
         for(var mod:WeaponMod.values()) {
             if(mod.availableInDemo() && (theme==null || mod.theme==theme)
-                    && !weapons.owns(mod) && !queued.contains(mod)) return true;
+                    && !weapons.owns(mod) && !queued.contains(mod) && weapons.compatibleProfile(mod)!=null) return true;
         }
         return false;
     }
@@ -83,7 +83,7 @@ final class SlotMachine {
         for(var prize:pending) queued.add(prize.mod());
         for(var mod:WeaponMod.values()) {
             if(mod.availableInDemo() && (theme==null || theme==mod.theme)
-                    && !weapons.owns(mod) && !queued.contains(mod)) {
+                    && !weapons.owns(mod) && !queued.contains(mod) && weapons.compatibleProfile(mod)!=null) {
                 pools.computeIfAbsent(mod.theme,ignored->new ArrayList<>()).add(mod);
             }
         }

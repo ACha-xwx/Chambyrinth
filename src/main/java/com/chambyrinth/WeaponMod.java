@@ -90,7 +90,7 @@ enum WeaponMod {
     SWARM_VOLLEY(Theme.HIVE, Slot.TRAJECTORY, Quality.TOP, "蜂群齐射", "每次开火额外发射三枚各造成 30% 基值的蜂群弹", Weapon.PISTOL_AND_SHOTGUN),
     HOMING_BEE(Theme.HIVE, Slot.TRAJECTORY, Quality.RARE, "归巢蜂", "每第三次开火额外发射一枚造成 50% 基值伤害的蜂弹，追踪蜂弹周围 2 格内且在剩余射程内的可见敌人", Weapon.PISTOL_AND_SHOTGUN),
     HIVE_PROTOCOL(Theme.HIVE, Slot.TRAJECTORY, Quality.COMMON, "分巢协议", "每第四次开火额外发射一枚 25% 基值蜂弹", Weapon.PISTOL_AND_SHOTGUN),
-    DENSE_FORMATION(Theme.HIVE, Slot.TRAJECTORY, Quality.COMMON, "密集编队", "霰弹枪主弹偏移 −20%，蜂弹偏移 −20%", Weapon.SHOTGUN),
+    DENSE_FORMATION(Theme.HIVE, Slot.TRAJECTORY, Quality.COMMON, "密集编队", "霰弹枪与冲锋枪主弹偏移 −20%，蜂弹偏移 −20%", Weapon.SHOTGUN_AND_SMG),
     BEE_VENOM(Theme.HIVE, Slot.IMPACT, Quality.COMMON, "蜂毒", "蜂弹命中使目标 2 秒内受到开火伤害 +8%，最多两层", Weapon.PISTOL_AND_SHOTGUN),
     PACK_HUNT(Theme.HIVE, Slot.IMPACT, Quality.RARE, "群体围猎", "主弹与蜂弹在 0.5 秒内命中同一目标时追加 15% 基值", Weapon.PISTOL_AND_SHOTGUN),
     QUEEN_MARK(Theme.HIVE, Slot.IMPACT, Quality.TOP, "蜂后标记", "主弹命中后 1 秒内，蜂弹追踪周围 2 格内且在剩余射程内可见的被标记目标", Weapon.PISTOL_AND_SHOTGUN),
@@ -119,7 +119,7 @@ enum WeaponMod {
         final String label;
         Quality(String label) { this.label=label; }
     }
-    private enum Weapon { PISTOL, SHOTGUN, PISTOL_AND_SHOTGUN }
+    private enum Weapon { PISTOL, SHOTGUN, SHOTGUN_AND_SMG, PISTOL_AND_SHOTGUN }
     final Theme theme;
     final Slot slot;
     final Quality quality;
@@ -130,11 +130,20 @@ enum WeaponMod {
         this.theme=theme; this.slot=slot; this.quality=quality; this.name=name; this.description=description; this.weapon=weapon;
     }
     boolean supports(WeaponState.Profile profile) {
-        return weapon==Weapon.PISTOL_AND_SHOTGUN || weapon==Weapon.PISTOL && profile==WeaponState.Profile.PISTOL
-                || weapon==Weapon.SHOTGUN && profile==WeaponState.Profile.SHOTGUN;
+        return switch (weapon) {
+            case PISTOL_AND_SHOTGUN -> profile != WeaponState.Profile.EMERGENCY;
+            case PISTOL -> profile == WeaponState.Profile.PISTOL;
+            case SHOTGUN -> profile == WeaponState.Profile.SHOTGUN;
+            case SHOTGUN_AND_SMG -> profile == WeaponState.Profile.SHOTGUN || profile == WeaponState.Profile.SMG;
+        };
     }
     String weaponLabel() {
-        return weapon==Weapon.PISTOL ? "手枪限定" : weapon==Weapon.SHOTGUN ? "霰弹枪限定" : "";
+        return switch (weapon) {
+            case PISTOL -> "手枪限定";
+            case SHOTGUN -> "霰弹枪限定";
+            case SHOTGUN_AND_SMG -> "霰弹枪与冲锋枪限定";
+            case PISTOL_AND_SHOTGUN -> "";
+        };
     }
     boolean availableInDemo() {
         return switch (this) {

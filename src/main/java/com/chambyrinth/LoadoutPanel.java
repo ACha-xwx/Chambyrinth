@@ -27,10 +27,9 @@ final class LoadoutPanel extends VBox {
         setPadding(new Insets(24));
         setStyle("-fx-background-color: #172626; -fx-border-color: #a28755, #46564a;"
                 + "-fx-border-insets: 0,4; -fx-border-width: 3,1;");
-        String gunName = gun == WeaponState.Profile.SHOTGUN ? "霰弹枪" : "手枪";
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        HBox header = new HBox(12, label("已安装配件", 26, GOLD), gap, label("当前持枪  " + gunName, 15, MUTED));
+        HBox header = new HBox(12, label("已安装配件", 26, GOLD), gap, label("当前持枪  " + gun.displayName, 15, MUTED));
         header.setAlignment(Pos.CENTER_LEFT);
 
         VBox slots = new VBox(6);
@@ -91,7 +90,7 @@ final class LoadoutPanel extends VBox {
         var effect = label(part.description, 17, PAPER);
         effect.setWrapText(true);
         effect.setId("loadout-effect");
-        var compatible = part.weaponLabel().isEmpty() ? "手枪与霰弹枪通用" : part.weaponLabel();
+        var compatible = part.weaponLabel().isEmpty() ? "通用" : part.weaponLabel();
         var state = label(compatible + "  ·  " + (part.supports(gun) ? "已生效" : "休眠中"), 14,
                 part.supports(gun) ? "#91e7cc" : GOLD);
         details.getChildren().setAll(head, effect, state);

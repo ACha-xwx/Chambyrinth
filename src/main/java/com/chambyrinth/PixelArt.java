@@ -24,8 +24,22 @@ final class PixelArt {
     final javafx.scene.ImageCursor hand = cursor("0058", 6, 1);
     final javafx.scene.ImageCursor adjust = cursor("0001", 7.5, 7.5);
     final javafx.scene.ImageCursor inspect = cursor("0006", 7, 7);
-    final Image pistol = load("gun/4_1.png");
-    final Image shotgun = load("gun/8_1.png");
+    private final Image pistol = load("gun/4_1.png");
+    private final Image shotgun = load("gun/8_1.png");
+    private final Image smg = load("gun/6_1.png");
+    private final Image smgIcon = load("gun/6_2.png");
+
+    Image weapon(WeaponState.Profile profile) {
+        return switch (profile) {
+            case PISTOL, EMERGENCY -> pistol;
+            case SHOTGUN -> shotgun;
+            case SMG -> smg;
+        };
+    }
+
+    Image weaponIcon(WeaponState.Profile profile) {
+        return profile == WeaponState.Profile.SMG ? smgIcon : weapon(profile);
+    }
 
     private javafx.scene.ImageCursor cursor(String id, double hotspotX, double hotspotY) {
         return new javafx.scene.ImageCursor(load("cursor/tile_" + id + ".png"), hotspotX, hotspotY);
