@@ -15,7 +15,7 @@ class WeaponStateTest {
         w.select(SHOTGUN);
         w.advance(.18);
         assertNull(w.fire(false));
-        w.advance(.16);
+        w.advance(.32);
         var volley = w.fire(false);
         assertEquals(237, w.energy());
         assertEquals(192, first.range);
@@ -34,13 +34,15 @@ class WeaponStateTest {
         assertEquals(PISTOL, w.fire(false));
     }
 
-    @Test void pistolDealsTwiceTheBaseDamageAtThreeQuarterRate() {
+    @Test void pistolDealsTwiceTheBaseDamageAtTwoShotsPerSecond() {
         var w = new WeaponState();
         var shot = w.shoot(false, false, false, false, false);
         assertEquals(4, shot.profile().damage);
-        assertEquals(1.0 / 3.0, PISTOL.interval, 1e-9);
+        assertEquals(.50, PISTOL.interval, 1e-9);
         assertNull(w.shoot(false, false, false, false, false));
-        w.advance(1.0 / 3.0);
+        w.advance(.49);
+        assertNull(w.shoot(false, false, false, false, false));
+        w.advance(.01);
         assertNotNull(w.shoot(false, false, false, false, false));
     }
 
@@ -69,7 +71,7 @@ class WeaponStateTest {
         var w = new WeaponState();
         for (int i = 0; i < 239; i++) {
             assertEquals(PISTOL, w.fire(false));
-            w.advance(1.0 / 3.0);
+            w.advance(PISTOL.interval);
         }
         w.select(SHOTGUN);
         w.advance(.18);
@@ -137,14 +139,14 @@ class WeaponStateTest {
         var w = new WeaponState();
         w.install(LONG_BARREL);
         assertEquals(440,w.shoot(true,false,false,false,false).speed(),1e-8);
-        w.advance(.34);
+        w.advance(.50);
         w.install(RAIL);
         assertEquals(572,w.shoot(true,false,false,false,false).speed(),1e-8);
-        w.advance(.34);
+        w.advance(.50);
         w.install(MAGNET_NOZZLE);
         assertEquals(528,w.shoot(true,false,false,false,false).speed(),1e-8);
 
-        w.advance(.34);
+        w.advance(.50);
         w.install(CONSTANT);
         var constant=w.shoot(true,false,false,false,false);
         assertEquals(1.2,constant.power(),1e-8);
@@ -162,15 +164,15 @@ class WeaponStateTest {
         var high=w.shoot(true,false,false,false,false);
         assertEquals(1.35,high.power(),1e-8);
         assertEquals(1.60,high.power()*high.directPower(),1e-8);
-        w.advance(.34);
+        w.advance(.50);
         assertEquals(0,w.shoot(true,false,false,true,false).power(),1e-8);
-        w.advance(.34);
+        w.advance(.50);
         w.install(HEAT_LOCK);
         w.shoot(true,false,false,false,false);
         assertNull(w.shoot(true,false,false,false,false));
-        w.advance(.63);
+        w.advance(.79);
         assertNull(w.shoot(true,false,false,false,false));
-        w.advance(.02);
+        w.advance(.01);
         assertNotNull(w.shoot(true,false,false,false,false));
     }
 

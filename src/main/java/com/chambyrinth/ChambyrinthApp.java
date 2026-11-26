@@ -115,7 +115,6 @@ public final class ChambyrinthApp extends GameApplication {
     private MeadowStudyLayout studyCheckpoint = MeadowStudyLayout.THRESHING_YARD;
     private boolean triggerHeld;
     private boolean workshop;
-    private boolean showingPractice;
     private Label energyLabel;
     private Rectangle energyBar;
 
@@ -190,7 +189,7 @@ public final class ChambyrinthApp extends GameApplication {
         settings.setManualResizeEnabled(true);
         settings.setScaleAffectedOnResize(true);
         settings.setTitle("转机 | Chambyrinth");
-        settings.setVersion("1.4 Demo");
+        settings.setVersion("1.7 Demo");
         settings.setIntroEnabled(false);
         settings.setMainMenuEnabled(false);
         settings.setGameMenuEnabled(false);
@@ -406,8 +405,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void updateDepthOfField() {
-        boolean inShop = gameMap != null && currentRoomId >= 0 && gameMap.room(currentRoomId).kind() == RoomKind.SHOP;
-        if (depthOfField != null) depthOfField.setEnabled(mode != RunMode.TITLE && !inShop);
+        if (depthOfField != null) depthOfField.setEnabled(mode != RunMode.TITLE);
     }
 
     private void updateMusic() {
@@ -588,7 +586,7 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         if (triggerHeld && bossIntroduction==null) fireWeapon();
-        if (energyBeforeTick != weapons.energy() || showingPractice != inPractice()) refreshWeaponHud();
+        if (energyBeforeTick != weapons.energy()) refreshWeaponHud();
         updateShieldView();
         updateCombatHud();
         dashTrail.setVisible(dash.active());
@@ -641,7 +639,7 @@ public final class ChambyrinthApp extends GameApplication {
         boolean practice = inPractice();
         vitals.clampShield();
         boolean moving=dash.active() || !dash.frozen() && (inputX()!=0 || inputY()!=0);
-        var shot = weapons.shoot(practice,vitals.shield==vitals.shieldCapacity(),
+        var shot = weapons.shoot(workshop,vitals.shield==vitals.shieldCapacity(),
                 moving,economy.power(),economy.saving(),economy.fireRateMultiplier(),economy.extraBaseDamage());
         if (shot == null) return;
         reflect.lowerIfDepleted();
@@ -665,8 +663,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (energyLabel == null || weaponLabel == null) return;
         energyLabel.setText(weapons.energy() + " / " + weapons.capacity());
         energyBar.setWidth(62.0 * weapons.energy() / weapons.capacity());
-        showingPractice = inPractice();
-        String suffix = showingPractice ? "  ·  免费试射"
+        String suffix = workshop ? "  ·  免费开火"
                 : !weapons.canAfford(economy.saving()) ? "  ·  应急弹"
                 : "  ·  每发 " + weapons.shotCostText(economy.saving()) + " 能量";
         Image gun = shotgunEquipped() ? art.shotgun : art.pistol;
@@ -866,7 +863,7 @@ public final class ChambyrinthApp extends GameApplication {
         addResident(-84, 96, null);
         addSolidShape(-119, 80, 70, 16, Color.TRANSPARENT);
         addFixture("改枪老虎机", -70, -42, "改枪老虎机", "当前手枪与霰弹枪共用三槽配装。", Color.web("#e1b45e"));
-        addFixture("试射靶", 73, -101, "试射位", "在靶子前的试射区按住左键免费试射。1、2 选枪，Q 换枪。靶牌显示近一秒 DPS 与本次试射的累计伤害。", Color.web("#d07852"));
+        addFixture("试射靶", 73, -101, "试射位", "改枪层开火不消耗能量。按住左键开火，1、2 选枪，Q 换枪。靶牌显示近一秒 DPS 与本次试射的累计伤害。", Color.web("#d07852"));
         addFixture("workshopExit", 152, 20, "进入 1-"+stageNumber, "离开工坊，进入草坪。", Color.web("#79d5ac"));
         playerX = -140;
         playerY = 0;
@@ -1846,7 +1843,6 @@ public final class ChambyrinthApp extends GameApplication {
             RoomNode next = gameMap.room(neighborId);
             if (RoomEntryTrigger.entered(room, next, playerCenter)) {
                 currentRoomId = neighborId;
-                updateDepthOfField();
                 reflect.enterRoom(stageNumber,neighborId);
                 exploration.enter(neighborId);
                 if(stageNumber==5 && next.kind()==RoomKind.EXIT && !bossDefeated) beginBossIntroduction(next);

@@ -16,6 +16,14 @@ final class EnemyArt {
     private final Map<Image,Image> flowers=new HashMap<>();
     private final Map<Image,Image> halfStamens=new HashMap<>();
     private Image supportMarker;
+
+    private Image loadSheet(String path) {
+        var resource=getClass().getResource(path);
+        if(resource==null)
+            throw new IllegalStateException("Missing enemy animation resource: "+path);
+        return new Image(resource.toExternalForm());
+    }
+
     ImageView createSprite(GrassEnemy mob) {
         // Plant4 and Plant5 fill about 60 rows, matching Orc5's 38 rows at 1.5x.
         double scale = mob.vineElite || mob.supportElite ? (38 * 1.5 / 60) : (mob.elite ? 1.5 : 1);
@@ -33,7 +41,7 @@ final class EnemyArt {
     ImageView createSupportMarker(GrassEnemy mob,ImageView sprite) {
         if(supportMarker==null) {
             String path="/art/enemies/Plant5/Overlay/plant5_buff_marker.png";
-            supportMarker=new Image(getClass().getResource(path).toExternalForm());
+            supportMarker=loadSheet(path);
         }
         var view=new ImageView(supportMarker);
         view.setSmooth(false);
@@ -210,10 +218,19 @@ final class EnemyArt {
 
     private void frame(ImageView view,GrassEnemy mob,String action,int column) {
         String stem=mob.elite?"orc4":mob.kind.sheet;
-        String file=stem+"_"+(mob.elite || mob.kind.ranged()?action:action.toLowerCase(java.util.Locale.ROOT))+"_with_shadow.png";
+        // The Orc sheets use lower-case action names.  Plant sheets use a
+        // capitalized action name for regular ranged enemies, so keep the
+        // naming rule explicit instead of relying on the platform's path
+        // case-sensitivity.  The packaged game loads resources from a JAR,
+        // where the old elite names (orc4_Walk, orc4_Attack, ...) do not
+        // resolve even though a Windows classes directory may hide the bug.
+        String actionFile = mob.elite || !mob.kind.ranged()
+                ? action.toLowerCase(java.util.Locale.ROOT)
+                : action;
+        String file=stem+"_"+actionFile+"_with_shadow.png";
         String folder=mob.elite?"Orc4":mob.kind.ranged()?stem:"Orc"+stem.charAt(3);
         String path="/art/enemies/"+folder+"/With_shadow/"+file;
-        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
         view.setImage(mob.elite ? gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline) : sheet);
         column=Math.min(column,(int)view.getImage().getWidth()/64-1);
         view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
@@ -221,7 +238,7 @@ final class EnemyArt {
 
     private void thunderFrame(ImageView view,GrassEnemy mob,String action,int column) {
         String path="/art/enemies/Orc5/With_shadow/orc5_"+action+"_with_shadow.png";
-        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
         view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
         view.setRotate(0);
         column=Math.min(column,(int)view.getImage().getWidth()/64-1);
@@ -230,7 +247,7 @@ final class EnemyArt {
 
     private void buriedThunderFrame(ImageView view,GrassEnemy mob,double progress) {
         String path="/art/enemies/Orc5/With_shadow/orc5_idle_with_shadow.png";
-        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
         double visibleHeight=64-40*progress;
         if(progress>=1) view.setImage(hats.computeIfAbsent(sheet,EnemyArt::magicHatOnly));
         else view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
@@ -246,7 +263,7 @@ final class EnemyArt {
 
     private void vineFrame(ImageView view,GrassEnemy mob,String action,int column) {
         String path="/art/enemies/Plant4/With_shadow/plant4_"+action+"_with_shadow.png";
-        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
         view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
         view.setRotate(0);
         column=Math.min(column,(int)view.getImage().getWidth()/64-1);
@@ -255,7 +272,7 @@ final class EnemyArt {
 
     private void frameSupport(ImageView view,GrassEnemy mob,String action,int column) {
         String path="/art/enemies/Plant5/With_shadow/plant5_"+action+"_with_shadow.png";
-        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
         view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
         view.setRotate(0);
         column=Math.min(column,(int)view.getImage().getWidth()/64-1);
@@ -264,7 +281,7 @@ final class EnemyArt {
 
     private void buriedSupportFrame(ImageView view,GrassEnemy mob,double progress) {
         String path="/art/enemies/Plant5/With_shadow/plant5_idle_with_shadow.png";
-        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
         int row=mob.row();
         int[] coreY={15,5,20,27};
         int[] coreHeight={7,10,7,7};
@@ -306,7 +323,7 @@ final class EnemyArt {
 
     private void buriedVineFrame(ImageView view,GrassEnemy mob,double progress) {
         String path="/art/enemies/Plant4/With_shadow/plant4_idle_with_shadow.png";
-        Image sheet=sheets.computeIfAbsent(path,p->new Image(getClass().getResource(p).toExternalForm()));
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
         int row=mob.row();
         int flowerHeight=new int[]{27,24,27,26}[row];
         double visibleHeight=64-(64-flowerHeight)*progress;

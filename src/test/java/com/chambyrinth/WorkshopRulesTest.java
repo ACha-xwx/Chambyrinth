@@ -163,7 +163,7 @@ class WorkshopRulesTest {
             assertEquals(mod==LIGHT,w.fire(false)!=null);
         }
         var w=new WeaponState();w.install(LOW_ENERGY);
-        while(w.energy()>60){w.fire(false);w.advance(1.0/3.0);}
+        while(w.energy()>60){w.fire(false);w.advance(.50);}
         assertEquals(1,w.shoot(false,false,false,false,false).power(),1e-8);
         w.advance(WeaponState.Profile.PISTOL.interval);
         var boosted=w.shoot(false,false,false,false,false);
@@ -173,11 +173,11 @@ class WorkshopRulesTest {
     }
     @Test void thirdCountersRemainIndependentOfPracticeAndSwapping() {
         var w=new WeaponState();
-        w.fire(false); w.advance(.34);
+        w.fire(false); w.advance(.50);
         w.install(THIRD);
         assertFalse(w.shoot(false,false,false,false,false).thirdCharge());
-        for(int i=0;i<3;i++){w.advance(.34);assertEquals(i==2,w.shoot(true,false,false,false,false).thirdCharge());}
-        w.advance(.34); w.select(WeaponState.Profile.SHOTGUN);w.advance(.18);
+        for(int i=0;i<3;i++){w.advance(.50);assertEquals(i==2,w.shoot(true,false,false,false,false).thirdCharge());}
+        w.advance(.50); w.select(WeaponState.Profile.SHOTGUN);w.advance(.18);
         var fast=w.shoot(false,false,false,false,false,1.15,0);assertEquals(440,fast.speed(),1e-8);assertFalse(fast.thirdCharge());
         w.advance(.5);var normal=w.shoot(false,false,false,false,false);
         assertTrue(normal.thirdCharge());assertEquals(440,normal.speed());

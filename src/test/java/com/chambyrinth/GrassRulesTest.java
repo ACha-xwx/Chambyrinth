@@ -400,11 +400,24 @@ class GrassRulesTest {
         var walking=new javafx.scene.image.ImageView();
         art.draw(walking,elite);
         assertEquals(5,walking.getViewport().getMinX()/64);
+        elite.action=GrassEnemy.Action.WINDUP;
+        elite.time=.12;
+        var attacking=new javafx.scene.image.ImageView();
+        art.draw(attacking,elite);
+        assertEquals(512,attacking.getImage().getWidth());
+        assertTrue(attacking.getViewport().getMinX()>=0);
         var corpse=new javafx.scene.image.ImageView();
         assertFalse(art.death(corpse,elite,.4));
         assertTrue(art.death(corpse,elite,.6));
         assertEquals(7,corpse.getViewport().getMinX()/64);
         assertEquals(.78,corpse.getOpacity());
+    }
+
+    @Test void eliteOrcAnimationResourcesUseThePackagedLowerCaseNames() {
+        for (var action : List.of("idle", "walk", "attack", "death")) {
+            var path="/art/enemies/Orc4/With_shadow/orc4_"+action+"_with_shadow.png";
+            assertNotNull(EnemyArt.class.getResource(path), "Missing packaged resource "+path);
+        }
     }
 
     @Test void armoredGoblinEliteUsesAnAxeWhileOtherEliteAttacksKeepTheirProfiles() {

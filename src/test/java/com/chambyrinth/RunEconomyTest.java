@@ -300,7 +300,7 @@ class RunEconomyTest {
         var quickGuns=new WeaponState();
         var quick=passive(RunEconomy.Passive.QUICK_SHOOTER,new PlayerVitals(),quickGuns);
         var fast=quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage());
-        assertEquals(1.0/3.0,WeaponState.Profile.PISTOL.interval);
+        assertEquals(.50,WeaponState.Profile.PISTOL.interval);
         assertNull(quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage()));
         quickGuns.advance(WeaponState.Profile.PISTOL.interval/1.15-.00001);
         assertNull(quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage()));

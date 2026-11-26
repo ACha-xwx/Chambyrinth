@@ -3,7 +3,7 @@ package com.chambyrinth;
 /** Run-scoped rules. Every pellet keeps its immutable shot profile until impact. */
 final class WeaponState {
     enum Profile {
-        PISTOL(1, 4, 1, 1.0 / 3.0, 192, 0, .15),
+        PISTOL(1, 4, 1, .50, 192, 0, .15),
         SHOTGUN(5, 1, 2, .50, 96, 30, .25),
         EMERGENCY(1, 4, 0, .50, 96, 0, 0);
 
