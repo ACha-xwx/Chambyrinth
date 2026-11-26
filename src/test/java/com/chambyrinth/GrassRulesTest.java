@@ -459,6 +459,8 @@ class GrassRulesTest {
         var thunder=new GrassEnemy(EnemyKind.SCOUT,true,true,Point2D.ZERO,new Random(1));
         assertEquals(EnemyKind.RED_BUD.attackRange(),thunder.attackRange());
         assertEquals(EnemyKind.SCOUT.meleeAttackRange(),thunder.meleeAttackRange());
+        assertEquals(EnemyKind.SCOUT.attackWindup(true)+.1,thunder.attackWindup(true),1e-9);
+        assertEquals(EnemyKind.SCOUT.attackWindup(false),thunder.attackWindup(false),1e-9);
         assertFalse(thunder.throwsAxe());
 
         Point2D far=new Point2D(100,0);
@@ -486,6 +488,31 @@ class GrassRulesTest {
         new EnemyArt().draw(sprite,thunder);
         assertEquals(512,sprite.getImage().getWidth());
         assertEquals(256,sprite.getImage().getHeight());
+    }
+
+    @Test void thunderStrikeGivesTwoTenthsOfASecondToLeaveItsFixedTarget() {
+        var playerAtCast=new Point2D(100,120);
+        var strike=new ThunderStrike(playerAtCast);
+
+        assertFalse(strike.advance(ThunderStrike.DELAY-.001));
+        assertTrue(strike.hits(playerAtCast.add(ThunderStrike.HIT_RADIUS,0)));
+        assertFalse(strike.hits(playerAtCast.add(ThunderStrike.HIT_RADIUS+1,0)));
+        assertFalse(strike.hits(playerAtCast.add(30,0)));
+        assertTrue(strike.advance(.001));
+    }
+
+    @Test void wizardCastingKeepsItsFreeHandInOnePose() {
+        var resource=Objects.requireNonNull(GrassRulesTest.class.getResource(
+                "/art/enemies/Orc5/With_shadow/orc5_cast_ring_with_shadow.png"));
+        var sheet=new javafx.scene.image.Image(resource.toExternalForm());
+        var pixels=sheet.getPixelReader();
+
+        for(int frame=1;frame<8;frame++) {
+            for(int y=17;y<31;y++) for(int x=39;x<52;x++) {
+                assertEquals(pixels.getArgb(x,y),pixels.getArgb(frame*64+x,y),
+                        "The unarmed hand should stay still in cast frame "+frame);
+            }
+        }
     }
 
     @Test void thunderEliteWalkIsSlowerAndTheCorpseSinksUntilOnlyItsHatRemains() {
@@ -741,12 +768,28 @@ class GrassRulesTest {
         assertTrue(marker.getY()<lilySprite.getY());
     }
 
-    @Test void lilyAcolyteCorpseSinksUntilOnlyHalfItsStamenShowsInEveryDirection() {
+    @Test void plantElitesUsePlantPaceAndWalkAnimationCadence() {
+        var art=new EnemyArt();
+        for(var type:List.of(GrassEnemy.EliteType.VINE_PLANT,GrassEnemy.EliteType.LILY_ACOLYTE)) {
+            var elite=new GrassEnemy(EnemyKind.SCOUT,type,Point2D.ZERO,new Random(1));
+            var ordinary=new GrassEnemy(EnemyKind.RED_BUD,false,Point2D.ZERO,new Random(1));
+            assertTrue(elite.movementSpeed()>=EnemyKind.RED_BUD.speed);
+            assertTrue(elite.movementSpeed()<=EnemyKind.BLUE_BUD.speed);
+            assertEquals(EnemyKind.RED_BUD.speed,ordinary.movementSpeed(),1e-9);
+
+            elite.action=GrassEnemy.Action.WALK;
+            elite.time=.2;
+            var sprite=art.createSprite(elite);
+            art.draw(sprite,elite);
+            assertEquals(2*64,sprite.getViewport().getMinX(),1e-9);
+        }
+    }
+
+    @Test void lilyAcolyteCorpseSinksUntilHalfItsFlowerCrownShowsInEveryDirection() {
         var art=new EnemyArt();
         var directions=List.of(new Point2D(0,1),new Point2D(0,-1),
                 new Point2D(-1,0),new Point2D(1,0));
-        int[] sourceY={15,5,20,27};
-        int[] exposedHeight={7,10,7,7};
+        int exposedHeight=14;
         for(int row=0;row<directions.size();row++) {
             var lily=new GrassEnemy(EnemyKind.SCOUT,GrassEnemy.EliteType.LILY_ACOLYTE,
                     Point2D.ZERO,new Random(1));
@@ -756,21 +799,21 @@ class GrassRulesTest {
             assertTrue(corpse.getViewport().getHeight()<62);
 
             assertTrue(art.death(corpse,lily,.59));
-            assertEquals(64*row+sourceY[row],corpse.getViewport().getMinY(),1e-9);
-            assertEquals(exposedHeight[row],corpse.getViewport().getHeight(),1e-9);
-            assertEquals(exposedHeight[row]*.95,corpse.getFitHeight(),1e-9);
-            assertEquals(-exposedHeight[row]*.95,corpse.getY(),1e-9);
+            assertEquals(64*row,corpse.getViewport().getMinY(),1e-9);
+            assertEquals(exposedHeight,corpse.getViewport().getHeight(),1e-9);
+            assertEquals(exposedHeight*.95,corpse.getFitHeight(),1e-9);
+            assertEquals(-exposedHeight*.95,corpse.getY(),1e-9);
             assertEquals(.78,corpse.getOpacity());
 
             int opaque=0;
-            for(int y=sourceY[row];y<sourceY[row]+exposedHeight[row];y++) {
+            for(int y=0;y<exposedHeight;y++) {
                 for(int x=0;x<64;x++) {
                     if((corpse.getImage().getPixelReader().getArgb(x,64*row+y)>>>24)>=192)
                         opaque++;
                 }
             }
-            assertTrue(opaque>0);
-            assertTrue(opaque<200,"The final corpse should expose only a small part of the flower core");
+            assertTrue(opaque>100,"The final corpse should expose a recognizable part of the flower crown");
+            assertTrue(opaque<650,"The final corpse should leave most of the flower buried");
         }
     }
 

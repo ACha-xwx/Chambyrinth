@@ -8,10 +8,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class SlimeEncounterTest {
     private static final Point2D PLAYER = new Point2D(0,105);
     private static final class Recorder implements SlimeEncounter.Events {
-        int energy, hurt;
+        int energy, hurt, slamLandings;
+        final java.util.List<SlimeEncounter.ZoneElement> zoneHits=new java.util.ArrayList<>();
         final java.util.List<Point2D> deflections=new java.util.ArrayList<>();
         public void hurt(int amount) { hurt+=amount; }
         public void energy() { energy++; }
+        public void slamLanded(Point2D at) { slamLandings++; }
+        public void zoneDamage(SlimeEncounter.ZoneElement element) { zoneHits.add(element); }
         public void reflected(Point2D at, ReflectShield.ContactResult result) { deflections.add(at); }
         final WeaponState weapons=new WeaponState();
         final ReflectShield shield=new ReflectShield(weapons);
@@ -68,6 +71,38 @@ class SlimeEncounterTest {
         assertEquals(0,e.total());
         assertEquals(SlimeEncounter.Formation.CLEARED,e.formation);
         assertTrue(e.bolts.isEmpty());
+    }
+
+    @Test void eachRetirementRaisesTheAwakeningLevelOfEverySurvivor() {
+        var boss=new SlimeEncounter(17);var r=new Recorder();
+        assertEquals(0,boss.awakeningLevel());
+        nextPhase(boss,r);
+        assertEquals(1,boss.awakeningLevel());
+        assertEquals(2,boss.bodies.stream().filter(SlimeEncounter.Body::alive).count());
+        nextPhase(boss,r);
+        assertEquals(2,boss.awakeningLevel());
+        assertEquals(1,boss.bodies.stream().filter(SlimeEncounter.Body::alive).count());
+    }
+
+    @Test void awakeningUnlocksElementSpecificAttacksAtTheFirstRetirement() {
+        var icePoison=new SlimeEncounter(41);var firstEvents=new Recorder();
+        icePoison.bodies.get(2).retired=true;icePoison.alive=2;icePoison.formation=SlimeEncounter.Formation.SPLIT;
+        for(int i=0;i<65;i++)icePoison.update(1./60,new Point2D(205,205),firstEvents);
+        assertEquals(8,icePoison.bolts.stream().filter(b->b.poisons&&!b.marked).count());
+        assertTrue(icePoison.bolts.stream().anyMatch(b->b.poisons&&b.marked));
+        for(int i=0;i<35;i++)icePoison.update(1./60,new Point2D(-205,-205),firstEvents);
+        assertEquals(1,firstEvents.slamLandings);
+
+        var finalPurple=new SlimeEncounter(44);finalPurple.bodies.get(0).retired=true;
+        finalPurple.bodies.get(2).retired=true;finalPurple.alive=1;finalPurple.formation=SlimeEncounter.Formation.SPLIT;
+        for(int i=0;i<65;i++)finalPurple.update(1./60,new Point2D(205,205),new Recorder());
+        assertEquals(13,finalPurple.bolts.stream().filter(b->b.poisons).count());
+
+        var orange=new SlimeEncounter(45);orange.bodies.get(0).retired=true;
+        orange.bodies.get(1).retired=true;orange.alive=1;orange.formation=SlimeEncounter.Formation.SPLIT;
+        for(int i=0;i<180 && orange.independentAttacks.stream().noneMatch(a->a.body.index==2&&a.released);i++)
+            orange.update(1./60,new Point2D(205,205),new Recorder());
+        assertTrue(orange.bolts.size()>0);
     }
 
     @Test void enlargedStackExposesEachLayerAndGiantLandsClearOfPlayer() {
@@ -139,13 +174,27 @@ class SlimeEncounterTest {
         var seen=EnumSet.noneOf(SlimeEncounter.Move.class);
         boolean split=false;
         for(int i=0;i<2000;i++) {
-            e.update(1./60,PLAYER,r);
+            e.update(1./60,new Point2D(205,205),r);
             split|=e.formation==SlimeEncounter.Formation.SPLIT;
-            if(split)seen.add(e.move);
+            if(split) e.independentAttacks.forEach(action->seen.add(action.move));
             if(e.cycle==1)break;
         }
         assertEquals(1,e.cycle);
         assertTrue(seen.containsAll(EnumSet.of(SlimeEncounter.Move.SLAM,SlimeEncounter.Move.FAN,SlimeEncounter.Move.CHARGE)));
+    }
+
+    @Test void splitAttacksHaveIndependentTelegraphsAndOverlapInTime() {
+        var e=new SlimeEncounter(81);var r=new Recorder();
+        nextPhase(e,r);
+        e.formation=SlimeEncounter.Formation.SPLIT;
+        advance(e,r,2,PLAYER);
+        assertEquals(2,e.independentAttacks.size());
+        var first=e.independentAttacks.get(0);var second=e.independentAttacks.get(1);
+        assertNotEquals(first.move,second.move);
+        advance(e,r,55,PLAYER);
+        assertTrue(e.independentAttacks.stream().filter(a->a.age>=a.delay+.52).count()>=1);
+        assertTrue(e.independentAttacks.stream().filter(a->a.age>=a.delay+.52&&!a.released).count()>=1,
+                "one attacker should still be winding up while another attack has started");
     }
 
     @Test void standingInTheOverlappingRingGapsNeedsNoDashOrShield() {
@@ -177,7 +226,7 @@ class SlimeEncounterTest {
         Point2D p=new Point2D(0,23);
         while(e.move!=SlimeEncounter.Move.CROSS)e.update(1./60,p,r);
         Point2D waypoint=new Point2D(-80,89);
-        for(int i=0;i<165;i++){
+        for(int i=0;i<165 && e.formation==SlimeEncounter.Formation.CROSS;i++){
             Point2D d=waypoint.subtract(p);p=p.add(d.normalize().multiply(Math.min(144./60,d.magnitude())));
             e.update(1./60,p,r);
         }
@@ -293,6 +342,25 @@ class SlimeEncounterTest {
         assertFalse(e.sticky(PLAYER));
     }
 
+    @Test void elementalSlamZonesShareAreaAndLifetimeAndTickDamageOncePerSecond() {
+        var boss=new SlimeEncounter(91);var events=new Recorder();
+        Point2D center=new Point2D(20,30);
+        boss.addSlamZone(0,center);boss.addSlamZone(1,center);boss.addSlamZone(2,center);
+        assertTrue(boss.frosted(center));
+        assertTrue(boss.dashDisabled(center));
+        assertEquals(SlimeEncounter.FROST_WALK_MULTIPLIER,boss.movementMultiplier(center));
+        Point2D outside=center.add(SlimeEncounter.SLAM_ZONE_RADIUS+1,0);
+        assertFalse(boss.frosted(outside));
+        assertFalse(boss.dashDisabled(outside));
+        assertEquals(1,boss.movementMultiplier(outside));
+
+        for(int i=0;i<26;i++)boss.updateSlamZones(.1,center,events);
+        assertEquals(2,events.zoneHits.stream().filter(element->element==SlimeEncounter.ZoneElement.POISON).count());
+        assertEquals(2,events.zoneHits.stream().filter(element->element==SlimeEncounter.ZoneElement.FIRE).count());
+        assertTrue(events.zoneHits.stream().noneMatch(element->element==SlimeEncounter.ZoneElement.ICE));
+        assertTrue(boss.slamZones.isEmpty());
+    }
+
     @Test void cyanAloneOwnsThePuddleEvenDuringGiantPhase() {
         var r=new Recorder();
         for(int survivor=0;survivor<3;survivor++) {
@@ -312,57 +380,21 @@ class SlimeEncounterTest {
         }
     }
 
-    private SlimeEncounter soloCast(int index, SlimeEncounter.Move desired, Recorder r) {
-        var e=new SlimeEncounter(32);
-        for(int i=0;i<1200;i++) {
+    @Test void independentPurpleFanAddsPoisonCrystalsAfterTheFan() {
+        var e=new SlimeEncounter(32);var r=new Recorder();
+        e.bodies.get(0).retired=true;e.alive=2;e.formation=SlimeEncounter.Formation.SPLIT;
+        for(int i=0;i<120;i++) {
             e.update(1./60,PLAYER,r);
-            if(e.formation==SlimeEncounter.Formation.SPLIT && e.move==desired && e.attacker.index==index) return e;
+            var purple=e.independentAttacks.stream().filter(a->a.body.index==1).findFirst().orElse(null);
+            if(purple!=null && purple.followupReleased) break;
         }
-        assertEquals(desired,e.move);
-        return e;
-    }
-
-    @Test void blueCrystalsConvergeOnTheTelegraphedPointAfterTheFan() {
-        var r=new Recorder();
-        var e=soloCast(1,SlimeEncounter.Move.FAN,r);
-        Point2D target=e.mark;
-        var origins=java.util.List.of(e.crystalSource(-1),e.crystalSource(1));
-        int pulses=e.pulseCount;
-        while(e.time<e.warning+SlimeEncounter.CRYSTAL_DELAY-.03) e.update(1./60,PLAYER,r);
-        assertEquals(pulses+1,e.pulseCount);
-        advance(e,r,4,PLAYER.add(40,0));
-        assertEquals(pulses+2,e.pulseCount);
-        for(var from:origins) {
-            var direction=target.subtract(from).normalize();
-            assertTrue(e.bolts.stream().anyMatch(b->b.marked && b.at.distance(from)<14
-                    && b.velocity.normalize().dotProduct(direction)>.9999));
-        }
-    }
-
-    @Test void fanVolleyUsesSevenShotsAndEnragesToNine() {
-        var r=new Recorder();
-        var normal=soloCast(1,SlimeEncounter.Move.FAN,r);
-        while(normal.time<=normal.warning)normal.update(1./60,PLAYER,r);
-        assertEquals(7,normal.bolts.size());
-        assertTrue(normal.bolts.stream().allMatch(b->Math.abs(b.velocity.magnitude()-233)<1e-9));
-
-        var enraged=soloCast(1,SlimeEncounter.Move.FAN,r);
-        enraged.attacker.enraged=true;
-        while(enraged.time<=enraged.warning)enraged.update(1./60,PLAYER,r);
-        assertEquals(9,enraged.bolts.size());
-    }
-
-    @Test void orangeRuptureHitsAnnulusOnceAndLeavesTheCentreOpen() {
-        for(boolean onRim:java.util.List.of(false,true)) {
-            var r=new Recorder();
-            var e=soloCast(2,SlimeEncounter.Move.CHARGE,r);
-            Point2D p=onRim?e.mark.add(SlimeEncounter.rotate(e.aim,90)
-                    .multiply((e.ruptureInner()+e.ruptureOuter())/2)):e.mark;
-            while(e.time<e.warning+e.chargeDuration()+.05)e.update(1./60,PLAYER,r);
-            int before=r.hurt;
-            while(e.move==SlimeEncounter.Move.CHARGE)e.update(1./60,p,r);
-            assertEquals(before+(onRim?1:0),r.hurt);
-        }
+        var purple=e.independentAttacks.stream().filter(a->a.body.index==1).findFirst().orElseThrow();
+        assertTrue(purple.released);
+        assertTrue(purple.followupReleased);
+        assertEquals(11,e.bolts.size());
+        assertTrue(e.bolts.stream().allMatch(b->b.poisons));
+        assertEquals(8,e.bolts.stream().filter(b->!b.marked).count());
+        assertTrue(e.bolts.stream().anyMatch(b->b.marked));
     }
 
     @Test void shieldHasNoWindupAndOverheatsOnlyUntilReleased() {

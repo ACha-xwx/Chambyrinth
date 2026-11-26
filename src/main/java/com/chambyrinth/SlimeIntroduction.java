@@ -28,7 +28,7 @@ final class SlimeIntroduction {
         this.finished = finished;
         var name = new PixelText(NAME, fontFamily, 38, "#fff0c4");
         var epithet = new PixelText(EPITHET, fontFamily, 17, "#e6c78d");
-        var colors = new PixelText("翡翠 · 寒晶 · 琥珀    /    三相共生体", fontFamily, 15, "#a9dbc3");
+        var colors = new PixelText("青翡翠·冰系  /  紫晶·毒系  /  琥珀·火系", fontFamily, 15, "#a9dbc3");
         var cue = new PixelText("空格  跳过", fontFamily, 12, "#c5cbb5");
         var content = new VBox(6, epithet, name, colors, cue);
         content.setAlignment(Pos.CENTER);

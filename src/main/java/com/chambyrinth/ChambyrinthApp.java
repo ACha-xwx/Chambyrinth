@@ -442,7 +442,8 @@ public final class ChambyrinthApp extends GameApplication {
             bossIntroduction.finish();
             return;
         }
-        if (iceFreeze.active() || vineBinding.active()) return;
+        if (iceFreeze.active() || vineBinding.active()
+                || boss!=null && boss.dashDisabled(new Point2D(playerX,playerY))) return;
         double x = inputX(), y = inputY();
         if (!(moveWest || moveEast || moveNorth || moveSouth)) {
             Point2D mouse = aimPoint();
@@ -522,8 +523,16 @@ public final class ChambyrinthApp extends GameApplication {
             int steps = Math.max(1, (int) Math.ceil(distance / 4));
             double dx = x / length * distance / steps, dy = y / length * distance / steps;
             for (int i = 0; i < steps; i++) {
+                if(dashing && boss!=null && boss.dashDisabled(new Point2D(playerX,playerY))) {
+                    dash.stopAtWall();
+                    break;
+                }
                 boolean freeX = tryMove(dx, 0);
                 boolean freeY = tryMove(0, dy);
+                if(dashing && boss!=null && boss.dashDisabled(new Point2D(playerX,playerY))) {
+                    dash.stopAtWall();
+                    break;
+                }
                 if (dashing && !(freeX && freeY)) { dash.stopAtWall(); break; }
             }
             if (dashing) frame = Math.min(7, (int) (dash.progress() * 8));
@@ -973,6 +982,11 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public ReflectShield reflector() { return reflect; }
             public void hurt(int damage) { if (!dash.immuneToDirectHit()) damagePlayer(damage); }
+            public void bossZoneDamage(SlimeEncounter.ZoneElement element) {
+                if(dash.immuneToDirectHit() || element==SlimeEncounter.ZoneElement.POISON && economy.poisonImmune()
+                        || element==SlimeEncounter.ZoneElement.FIRE && economy.fireImmune()) return;
+                damagePlayer(1);
+            }
             public void reward(int coins,int energy) {
                 vitals.coins+=coins;
                 weapons.restore(energy);

@@ -14,7 +14,7 @@ final class EnemyArt {
     private final Map<Image,Image> gilded=new HashMap<>();
     private final Map<Image,Image> hats=new HashMap<>();
     private final Map<Image,Image> flowers=new HashMap<>();
-    private final Map<Image,Image> halfStamens=new HashMap<>();
+    private final Map<Image,Image> halfFlowerCrowns=new HashMap<>();
     private Image supportMarker;
 
     private Image loadSheet(String path) {
@@ -185,7 +185,7 @@ final class EnemyArt {
         String action;
         int column;
         switch(mob.action) {
-            case WALK -> {action="walk";column=(int)(mob.time*8)%6;}
+            case WALK -> {action="walk";column=(int)(mob.time*11)%6;}
             case WINDUP -> {
                 action=mob.rangedAttack()?"attack":"bind";
                 column=Math.min(7,(int)(mob.time/mob.attackWindup(mob.rangedAttack())*8));
@@ -206,7 +206,7 @@ final class EnemyArt {
             column=(int)(mob.time*12)%8;
         } else if(mob.action==GrassEnemy.Action.WALK) {
             action="walk";
-            column=(int)(mob.time*8)%6;
+            column=(int)(mob.time*11)%6;
         } else {
             action="idle";
             column=(int)(mob.time*5)%4;
@@ -283,14 +283,12 @@ final class EnemyArt {
         String path="/art/enemies/Plant5/With_shadow/plant5_idle_with_shadow.png";
         Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
         int row=mob.row();
-        int[] coreY={15,5,20,27};
-        int[] coreHeight={7,10,7,7};
-        double visibleHeight=62-(62-coreHeight[row])*progress;
-        double sourceY=coreY[row]*progress;
+        int exposedHeight=14;
+        double visibleHeight=62-(62-exposedHeight)*progress;
         view.setImage(progress>=1
-                ? halfStamens.computeIfAbsent(sheet,EnemyArt::halfStamenOnly)
+                ? halfFlowerCrowns.computeIfAbsent(sheet,EnemyArt::halfFlowerCrownOnly)
                 : gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
-        view.setViewport(new Rectangle2D(0,64*row+sourceY,64,visibleHeight));
+        view.setViewport(new Rectangle2D(0,64*row,64,visibleHeight));
         double scale=view.getFitWidth()/64;
         view.setFitWidth(64*scale);
         view.setFitHeight(visibleHeight*scale);
@@ -299,22 +297,17 @@ final class EnemyArt {
         view.setRotate(0);
     }
 
-    private static Image halfStamenOnly(Image sheet) {
+    private static Image halfFlowerCrownOnly(Image sheet) {
         var result=new WritableImage((int)sheet.getWidth(),(int)sheet.getHeight());
         var source=sheet.getPixelReader();
         var output=result.getPixelWriter();
-        int[] coreX={23,27,18,30};
-        int[] coreWidth={18,11,15,17};
-        int[] coreY={15,5,20,27};
-        int[] coreHeight={7,10,7,7};
         for(int row=0;row<4;row++) {
-            for(int y=coreY[row];y<coreY[row]+coreHeight[row];y++) {
-                for(int x=coreX[row];x<coreX[row]+coreWidth[row];x++) {
+            for(int y=0;y<14;y++) {
+                for(int x=0;x<64;x++) {
                     int argb=source.getArgb(x,64*row+y);
-                    if((argb>>>24)<192) continue;
                     int red=(argb>>>16)&255, green=(argb>>>8)&255, blue=argb&255;
-                    boolean stamen=row==1 || green>=red*.45 && blue>=red*.25;
-                    if(stamen) output.setArgb(x,64*row+y,argb);
+                    boolean foliage=green>red*1.04 && green>blue*1.05;
+                    if((argb>>>24)>=192 && !foliage) output.setArgb(x,64*row+y,argb);
                 }
             }
         }
