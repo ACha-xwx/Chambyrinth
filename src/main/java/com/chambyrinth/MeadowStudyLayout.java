@@ -185,11 +185,14 @@ enum MeadowStudyLayout {
     private static List<Prop> crateLanesProps() {
         var props = new ArrayList<Prop>();
         for (int x=-104; x<=104; x+=26) {
-            props.add(new Prop(CRATE,x,-36));
-            props.add(new Prop(CRATE,x,36));
+            props.add(new Prop(x==52 ? FIRE : CRATE,x,-36));
+            props.add(new Prop(x==-52 ? FIRE : CRATE,x,36));
         }
         for (int x : List.of(-104,-78,78,104)) {
-            for (int y : List.of(-90,-64,64,90)) props.add(new Prop(x==104 && y==64 ? POISON : CRATE,x,y));
+            for (int y : List.of(-90,-64,64,90)) {
+                boolean poison = (x==-104 && y==-64) || (x==104 && y==64);
+                props.add(new Prop(poison ? POISON : CRATE,x,y));
+            }
         }
         return List.copyOf(props);
     }

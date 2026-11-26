@@ -175,8 +175,28 @@ public class RewardChestPlaythrough {
             case NORMAL -> "补给宝箱";
         };
         var reward=economy.prepareChest((int)state("stageNumber"),room.id(),kind);
+        var sprite=(javafx.scene.image.ImageView)field(f,"sprite");
+        var closed=sprite.getViewport();
+        check(!sprite.isSmooth() && closed.getWidth()==sprite.getFitWidth() && closed.getHeight()==sprite.getFitHeight(),
+                "chest uses its native pixel size");
+        check(closed.getMinY()==(kind==RunEconomy.ChestKind.BOSS ? 36 : 0),"chest style in "+label);
         int coins=economy.vitals.coins,tickets=(int)state("tickets");
         press(KeyCode.E);
+        check(sprite.getViewport().equals(new javafx.geometry.Rectangle2D(36,closed.getMinY(),36,36)),
+                "opening preserves the chest style");
+        var overlay=(javafx.scene.Node)state("modalOverlay");
+        var layer=((ShotField)state("shots")).layer;
+        var strip=PixelFxLayer.strip("pickups/chest-open");
+        var burst=layer.getChildren().stream().filter(javafx.scene.image.ImageView.class::isInstance)
+                .map(javafx.scene.image.ImageView.class::cast).filter(v->v.getImage()==strip.image())
+                .reduce((previous,last)->last).orElseThrow();
+        check(!overlay.isVisible() && burst.getViewport().equals(strip.frames()[0]),"coins visible on lid-open frame");
+        if(label.equals("normal") || label.equals("boss")) snapshot("chest-first-coins-"+label);
+        tick(12);
+        check(!overlay.isVisible() && !burst.getViewport().equals(strip.frames()[0]),"coins move before loot panel");
+        if(label.equals("normal") || label.equals("boss")) snapshot("chest-flying-coins-"+label);
+        tick(12);
+        check(overlay.isVisible(),"loot panel follows the first spray");
         check((int)state("chestsTaken")==opens+1,"E did not open chest");
         var panel=getPrimaryStage().getScene().getRoot();
         check(panel.lookupAll(".label").stream().map(Label.class::cast)
@@ -192,8 +212,14 @@ public class RewardChestPlaythrough {
             tick(144);
             snapshot("reward-chest-fading-dust");
         }
-        press(KeyCode.E);check((int)state("chestsTaken")==opens+1,"duplicate chest");button("返回");
-        check(economy.vitals.coins==coins+reward.coins && (int)state("tickets")==tickets+reward.tickets,"duplicate award");
+        int coinsBeforeReopen=economy.vitals.coins, ticketsBeforeReopen=(int)state("tickets");
+        long burstsBefore=layer.getChildren().stream().filter(v->v instanceof javafx.scene.image.ImageView i && i.getImage()==strip.image()).count();
+        press(KeyCode.E);check((int)state("chestsTaken")==opens+1,"duplicate chest");
+        check(((javafx.scene.Node)state("modalOverlay")).isVisible(),"reopen shows loot immediately");
+        check(layer.getChildren().stream().filter(v->v instanceof javafx.scene.image.ImageView i && i.getImage()==strip.image()).count()==burstsBefore,
+                "reopen does not replay coins");
+        button("返回");
+        check(economy.vitals.coins==coinsBeforeReopen && (int)state("tickets")==ticketsBeforeReopen,"duplicate award");
         System.out.printf("DROP PASS %s start=(%.0f,%.0f) chest=(%.0f,%.0f) distance=%.2f walkSteps=%d E+reopen%n",
                 label,start.getX(),start.getY(),site.getX(),site.getY(),site.distance(start),route.size());
     }

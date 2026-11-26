@@ -136,7 +136,6 @@ final class GrassBattle {
         int wave=1;
         double intermission=-1;
         List<Point2D> sites;
-        Point2D hazardSite;
         boolean cleared;
         Room(ArenaGrid grid,long seed,int limit,int stage) {
             this.stage=stage;
@@ -358,9 +357,14 @@ final class GrassBattle {
         }
     }
     void damageNearby(int roomId, Point2D center, double radius, double amount) {
+        damageNearby(roomId,center,radius,amount,null);
+    }
+
+    void damageNearby(int roomId, Point2D center, double radius, double amount,java.util.Set<GrassEnemy> alreadyHit) {
         if (active == null || active.grid.room.id()!=roomId) return;
         for (Actor actor : List.copyOf(active.actors)) {
-            if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet))
+            if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet)
+                    && (alreadyHit==null || alreadyHit.add(actor.mob)))
                 shots.damageOwner(actor.mob, amount);
         }
     }
@@ -408,19 +412,6 @@ final class GrassBattle {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;
         active=r;
-        if(r.stage>=2 && r.spikeGroups.isEmpty() && !MeadowStudyLayout.isLargeGrassland(r.grid.room)
-                && (r.grid.room.id()==1 || r.grid.room.id()%3==0)) {
-            var type=FloorHazard.Type.values()[r.grid.room.id()==1?Math.min(r.stage-2,2):r.spawn.nextInt(Math.min(r.stage-1,3))];
-            var center=new Point2D(r.grid.room.centerX()*16,r.grid.room.centerY()*16);
-            Point2D site=r.grid.cells.stream().map(r.grid::point)
-                    .filter(q->q.distance(center)>34 && q.distance(center)<85 && r.sites.stream().noneMatch(s->s.distance(q)<32))
-                    .findFirst().orElse(null);
-            if(site!=null) {
-                r.hazardSite=site;
-                var hazard=new FloorHazard(type,site);
-                hazards.add(new PlacedHazard(hazard,world.place(hazard.view,site.add(-28,-28),2)));
-            }
-        }
         doors.close(r.grid.room);
         for(var actor:r.actors) wake(actor,r,p);
     }
@@ -466,7 +457,7 @@ final class GrassBattle {
                 finishRoom(r, p);
             } else {
                 r.wave++;r.intermission=0;int count=r.groupSize();
-                r.sites=r.grid.spawnPoints(r.spawn,p,count,r.hazardSite);
+                r.sites=r.grid.spawnPoints(r.spawn,p,count);
             }
             return;
         }

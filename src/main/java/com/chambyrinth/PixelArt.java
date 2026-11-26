@@ -62,8 +62,8 @@ final class PixelArt {
     final Image masterWork = load("workshop/Master.png");
     private final Image bridge = load("bridges/Bridges.png");
     private final Image nearRailTile = extractNearRail();
-    private final Image stone = load("ruins/Oval_rock1_grass_shadow.png");
-    private final Image chest = load("dungeon/doors_lever_chest_animation.png");
+    private final Image stone = load("meadow/moss-rock.png");
+    private final Image chest = load("meadow/reward-chests.png");
     private final Image portal = load("portal/portal_idle_transparent.gif");
 
     ImageView icon(String icon) {
@@ -186,7 +186,7 @@ final class PixelArt {
             case STUMP -> crop(stump,5,1,23,28,23,28);
             case ROCK -> {
                 int width=obstacle.width()*16+6;
-                yield crop(stone,24,36,80,56,width,(width*7)/10);
+                yield crop(stone,0,0,38,26,width,(width*7)/10);
             }
         };
     }
@@ -242,8 +242,8 @@ final class PixelArt {
             case "pantry" -> crop(furniture, 6, 85, 51, 55, 61, 66);
             case "stairs" -> crop(furniture, 2, 9, 43, 59, 43, 59);
             case "crates" -> crop(furniture, 53, 49, 26, 24, 32, 30);
-            case "harvest-mark" -> {
-                Image mark = load("room-study/harvest-mark.png");
+            case "harvest-mark", "rotor-note" -> {
+                Image mark = load("room-study/"+id+".png");
                 int width = (int)mark.getWidth(), height = (int)mark.getHeight();
                 yield crop(mark, 0, 0, width, height, width, height);
             }
@@ -267,7 +267,8 @@ final class PixelArt {
             case "supply-shelf" -> crop(tools, 12, 131, 36, 53, 36, 53);
             case "stock" -> crop(tools, 8, 331, 52, 43, 52, 43);
             case "shop-mat" -> crop(tools, 6, 397, 53, 30, 80, 45);
-            case "宝箱" -> crop(chest, 4, 128, 24, 24, 36, 36);
+            case "宝箱" -> crop(chest, 0, 0, 36, 36, 36, 36);
+            case "首领宝箱" -> crop(chest, 0, 36, 36, 36, 36, 36);
             case "传送门" -> crop(portal, 0, 0, (int) portal.getWidth(), (int) portal.getHeight(),
                     com.chambyrinth.map.MeadowLayout.PORTAL_WIDTH, com.chambyrinth.map.MeadowLayout.PORTAL_HEIGHT);
             default -> crop(masonry, 114, 93, 30, 34, 36, 42);
@@ -275,8 +276,8 @@ final class PixelArt {
     }
 
     void showOpenedChest(ImageView view) {
-        // Fifth frame of the gold chest strip. Its base aligns with the closed frame.
-        view.setViewport(new Rectangle2D(132, 128, 24, 24));
+        // Each row is a chest style. The open frame sits beside the closed frame.
+        view.setViewport(new Rectangle2D(36, view.getViewport().getMinY(), 36, 36));
     }
 
     private ImageView crop(Image sheet, int x, int y, int w, int h, int width, int height) {

@@ -121,7 +121,7 @@ public final class TitleCover extends Pane {
     }
 
     private static Font loadPixelFont() {
-        String path = "/art/title/fusion-pixel-monospaced-zh-Hans-12px-square.ttf";
+        String path = "/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf";
         try (InputStream stream = Objects.requireNonNull(TitleCover.class.getResourceAsStream(path), path)) {
             return Objects.requireNonNull(Font.loadFont(stream, 24), "Invalid title font: " + path);
         } catch (IOException ex) {

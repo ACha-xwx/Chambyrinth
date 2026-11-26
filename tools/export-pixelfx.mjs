@@ -78,7 +78,9 @@ for (const id of ids) {
         options.residue = id.endsWith('-residue');
         if (!options.residue) meta = {...meta, duration:.24};
     }
-    const {w,h,frames,fps} = renderFrames({...effect,mod,meta},{actor:false,bg:'none',options});
+    const {w,h,frames: rendered,fps} = renderFrames({...effect,mod,meta},{actor:false,bg:'none',options});
+    // The in-game lid is already open on E. Start with visible coins at the mouth.
+    const frames = id === 'pickups/chest-open' ? rendered.slice(28) : rendered;
     const cols = Math.ceil(Math.sqrt(frames.length*h/w));
     const width = cols*w, height = Math.ceil(frames.length/cols)*h;
     const atlas = new Uint8Array(width*height*4);
@@ -96,6 +98,9 @@ for (const id of ids) {
 }
 // These crate effects are hand-authored for the game.
 index.splice(1, 0, 'fire/crate-burst=128,96,6,27,64,48,30');
+index.splice(index.findIndex(entry => entry.startsWith('impacts/parry='))+1, 0,
+    'impacts/wood-crate-break=56,52,4,12,28,26,25');
 index.splice(index.findIndex(entry => entry.startsWith('nature/acid-splash='))+1, 0,
     'nature/crate-acid-pool=88,88,8,65,44,44,20');
+index.push('nature/garden-mist=76,76,6,30,38,38,20');
 writeFileSync(new URL('atlas.properties',root),index.join('\n')+'\n');

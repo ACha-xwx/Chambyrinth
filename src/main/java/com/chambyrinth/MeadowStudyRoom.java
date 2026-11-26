@@ -23,6 +23,7 @@ final class MeadowStudyRoom {
     static final long SEED = 654184L;
     static final double FLOUR_RADIUS = 49;
     static final double BLADE_RADIUS = 38;
+    static final int BLAST_RADIUS = 5 * RoomLandscape.TILE;
     private static final int POISON_RADIUS = 38;
     private static final int POISON_DAMAGE = 2;
     private static final double POISON_SECONDS = 3.2;
@@ -51,12 +52,24 @@ final class MeadowStudyRoom {
     private final List<SolidBounds> walls;
     private final List<Rotor> rotors = new ArrayList<>();
     private final MushroomChain mushrooms;
+    private final java.util.function.Consumer<Point2D> revealNote;
+    private boolean noteRevealed;
     private final ShotField shots;
     private final GrassBattle.World world;
     private final Point2D origin;
     private final int roomId;
     private final RoomTemplate.MeadowPlacement placement;
-    private Point2D poisonAt;
+    private static final class AcidPool {
+        final Point2D at;
+        final ImageView view;
+        double remaining = POISON_SECONDS;
+        double untilTick;
+
+        AcidPool(Point2D at, ImageView view) {
+            this.at = at;
+            this.view = view;
+        }
+    }
     private static final class Dust {
         final Entity view;
         final Point2D at;
@@ -64,10 +77,11 @@ final class MeadowStudyRoom {
         Dust(Entity view, Point2D at) { this.view=view; this.at=at; }
     }
     private final List<Dust> dustClouds = new ArrayList<>();
-    private ImageView acidPool;
-    private double poisonTime, poisonTick;
+    private final List<AcidPool> acidPools = new ArrayList<>();
 
-    MeadowStudyRoom(RoomNode room, MeadowStudyLayout layout, List<SolidBounds> walls, ShotField shots, GrassBattle.World world) {
+    MeadowStudyRoom(RoomNode room, MeadowStudyLayout layout, List<SolidBounds> walls, ShotField shots, GrassBattle.World world,
+                    java.util.function.Consumer<Point2D> revealNote) {
+        this.revealNote=revealNote;
         this.walls=walls;
         this.shots=shots;
         this.world=world;
@@ -113,23 +127,16 @@ final class MeadowStudyRoom {
         double w=view.getImage().getWidth(), h=view.getImage().getHeight();
         var footprint = propFootprint(prop.kind(), at, w);
         walls.addAll(footprint);
-        switch (prop.kind()) {
-            case TEMPLE_WALL, BLUE_WALL, WEATHERED_WALL -> {
-                world.place(view,at.add(-w/2,10-h),20008+(int)at.getY());
-                return;
-            }
-            case BLUE_WALL_SIDE -> {
-                world.place(view,at.add(-w/2,26-h),20024+(int)at.getY());
-                return;
-            }
-            default -> { }
-        }
-        // The upright crate art extends above its original 16 px ground footprint.
+        // Art includes upright faces and cast shadows. Sort at the centre of the solid base.
+        double back=footprint.stream().mapToDouble(SolidBounds::y).min().orElseThrow();
+        double front=footprint.stream().mapToDouble(b -> b.y()+b.height()).max().orElseThrow();
         double base = switch (prop.kind()) {
+            case TEMPLE_WALL, BLUE_WALL, WEATHERED_WALL -> 10;
+            case BLUE_WALL_SIDE -> 26;
             case CRATE, FIRE, POISON -> 8;
             default -> h / 2;
         };
-        Entity entity = world.place(view, at.add(-w / 2, base - h), 20000 + (int)(at.getY() + base));
+        Entity entity = world.place(view, at.add(-w / 2, base - h), 20000 + (int)Math.round((back+front)/2));
         switch (prop.kind()) {
             case CRATE, FIRE, POISON, FLOUR -> { }
             default -> { return; }
@@ -178,6 +185,7 @@ final class MeadowStudyRoom {
                 Broken prop=broken.remove();
                 switch (prop.kind()) {
                     case CRATE -> {
+                        shots.effects.play("impacts/wood-crate-break",prop.at().getX(),prop.at().getY()-5,56,.48);
                         if (ThreadLocalRandom.current().nextDouble()<.12) battle.dropEnergy(prop.at());
                     }
                     case FLOUR -> spillFlour(prop.at(),battle);
@@ -186,6 +194,12 @@ final class MeadowStudyRoom {
                     default -> throw new IllegalStateException("Unexpected broken prop");
                 }
             }
+        }
+        if (!noteRevealed && currentRoomId==roomId && rotors.size()==5 && rotors.stream().allMatch(r -> r.speed>0)) {
+            noteRevealed=true;
+            var at=origin.add(-32,-96);
+            shots.effects.play("pickups/collect-burst",at.getX(),at.getY(),40,.6);
+            revealNote.accept(at);
         }
         for (var rotor : rotors) updateRotor(rotor,dt,battle);
         if (mushrooms!=null) mushrooms.update(dt,player,battle,walls,roomId==currentRoomId);
@@ -199,21 +213,22 @@ final class MeadowStudyRoom {
                 it.remove();
             }
         }
-        if (acidPool!=null) {
-            poisonTime=Math.max(0,poisonTime-dt);
-            poisonTick-=dt;
-            if (poisonTick<=0) {
-                battle.damageNearby(roomId,poisonAt,POISON_RADIUS,POISON_DAMAGE);
-                if (player.distance(poisonAt)<=POISON_RADIUS && visible(poisonAt,player))
+        for (var it = acidPools.iterator(); it.hasNext();) {
+            var pool = it.next();
+            pool.remaining=Math.max(0,pool.remaining-dt);
+            pool.untilTick-=dt;
+            if (pool.untilTick<=0) {
+                battle.damageNearby(roomId,pool.at,POISON_RADIUS,POISON_DAMAGE);
+                if (player.distance(pool.at)<=POISON_RADIUS && visible(pool.at,player))
                     world.hazard(FloorHazard.Type.SPORE);
-                poisonTick=.65;
+                pool.untilTick=.65;
             }
             var frames = PixelFxLayer.strip(POISON_EFFECT).frames();
             int dryFrame = frames.length - 1;
-            int frame = (int)((1-poisonTime/POISON_SECONDS)*dryFrame);
-            acidPool.setViewport(frames[frame]);
+            int frame = (int)((1-pool.remaining/POISON_SECONDS)*dryFrame);
+            pool.view.setViewport(frames[frame]);
             // Keep the last frame on the floor until the current room is unloaded.
-            if (poisonTime==0) acidPool=null;
+            if (pool.remaining==0) it.remove();
         }
     }
 
@@ -247,16 +262,14 @@ final class MeadowStudyRoom {
     private void explode(Point2D at,Point2D player,GrassBattle battle) {
         var scorch = image("crate-scorch");
         world.place(scorch, at.subtract(scorch.getImage().getWidth()/2, scorch.getImage().getHeight()/2), 3);
-        shots.effects.play("fire/crate-burst",at.getX(),at.getY(),128,.9);
-        battle.damageNearby(roomId,at,52,6);
-        if (player.distance(at)<=52 && visible(at,player)) world.hurt(2);
+        shots.effects.play("fire/crate-burst",at.getX(),at.getY(),BLAST_RADIUS*2,.9);
+        battle.damageNearby(roomId,at,BLAST_RADIUS,6);
+        if (player.distance(at)<=BLAST_RADIUS && visible(at,player)) world.hurt(2);
     }
     private void startPoison(Point2D at) {
-        poisonAt=at;
-        poisonTime=POISON_SECONDS;
-        poisonTick=0;
         var strip = PixelFxLayer.strip(POISON_EFFECT);
-        acidPool = PixelFxLayer.sprite(POISON_EFFECT);
-        world.place(acidPool,at.subtract(strip.originX(),strip.originY()),4);
+        var view = PixelFxLayer.sprite(POISON_EFFECT);
+        world.place(view,at.subtract(strip.originX(),strip.originY()),4);
+        acidPools.add(new AcidPool(at,view));
     }
 }

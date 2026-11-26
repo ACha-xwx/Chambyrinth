@@ -158,6 +158,7 @@ final class RoomLandscape {
         // Contact shadows stay under the feet, including when a canopy fades.
         // Draw stepped pixel silhouettes on the floor once, in the same coordinates as collision.
         for (var obstacle : obstacles) {
+            if (obstacle.kind() == RoomTemplate.ObstacleKind.ROCK) continue; // Its sprite includes the contact shadow.
             var bounds = MeadowLayout.collisionBounds(obstacle, 16);
             int x = width / 2 + (int)Math.floor(bounds.x()) - 2;
             int y = height / 2 + MeadowLayout.footY(obstacle) - 3;

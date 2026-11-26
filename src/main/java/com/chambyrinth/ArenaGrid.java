@@ -193,6 +193,8 @@ final class ArenaGrid {
         // Leave standing room around the chest, including near doors and cover.
         Point2D center = new Point2D(room.centerX()*16,room.centerY()*16);
         double bank = Math.signum(bankPosition(player));
+        boolean manualFerry=MeadowStudyLayout.forRoom(room)==MeadowStudyLayout.CHANNEL_MEADOW;
+        double dockX=room.template().meadow()==null ? 24 : room.template().meadow().dockX();
         var garden = MeadowStudyLayout.MUSHROOM_GARDEN;
         var mushrooms = MeadowStudyLayout.forRoom(room)==garden ? garden.props.stream()
                 .filter(prop -> prop.kind()==MeadowStudyLayout.Kind.MUSHROOM)
@@ -203,6 +205,8 @@ final class ArenaGrid {
                 .filter(p -> mushrooms.stream().noneMatch(cap -> p.distance(cap)<MushroomChain.RADIUS+24))
                 .filter(p -> spikeSites.stream().noneMatch(site -> site.at().distance(p)<26))
                 .filter(p -> !ferryRoom || bank==0 || Math.signum(bankPosition(p))==bank)
+                .filter(p -> !manualFerry || Math.abs(bankPosition(p))>=100
+                        || Math.abs((crosswise ? p.getY()-centerY : p.getX()-centerX)-dockX)>=94)
                 .filter(p -> room.kind()!=com.chambyrinth.map.RoomKind.EXIT || p.distance(center)>=40)
                 .filter(p -> walkable(p.add(-24,-20)) && walkable(p.add(24,20))
                         && walkable(p.add(24,-20)) && walkable(p.add(-24,20)))
