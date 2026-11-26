@@ -63,4 +63,20 @@ class MeadowFxTest {
         effects.update(.21);
         assertTrue(roots.getChildren().isEmpty());
     }
+
+    @Test void vineWhipDrawsAVisibleLashBetweenEnemyAndPlayerAndExpires() {
+        var roots=new Group();
+        var effects=new PixelFxLayer(roots);
+        effects.playVineWhip(new javafx.geometry.Point2D(10,20),
+                new javafx.geometry.Point2D(170,100),.32);
+
+        assertEquals(1,roots.getChildren().size());
+        var whip=(Group)roots.getChildren().getFirst();
+        assertEquals(1,whip.getChildren().size());
+        assertTrue(((javafx.scene.canvas.Canvas)whip.getChildren().getFirst()).getWidth()>150);
+        effects.update(.16);
+        assertEquals(.5,whip.getOpacity(),1e-9);
+        effects.update(.17);
+        assertTrue(roots.getChildren().isEmpty());
+    }
 }

@@ -138,7 +138,11 @@ final class GrassEnemy {
     }
     double attackWindup(boolean ranged) {
         if(vineElite) return ranged?.55:.35;
+        if(thunderElite && ranged) return kind.attackWindup(true)+.1;
         return armoredGoblin() && ranged ? EnemyKind.AXEMAN.attackWindup(true) : kind.attackWindup(ranged);
+    }
+    double movementSpeed() {
+        return vineElite || supportElite ? 40 : kind.speed;
     }
     private void change(Action next) { action=next; time=0; }
     boolean update(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {
@@ -222,7 +226,7 @@ final class GrassEnemy {
                     && aim.magnitude()<attackRange()*.55) direction=aim.multiply(-1);
         } else if (sees && aim.magnitude()<24) direction=aim;
         Point2D velocity=direction.normalize().add(separation.multiply(.7));
-        Point2D step=velocity.normalize().multiply(Math.min(kind.speed*dt, Math.max(direction.magnitude(),separation.magnitude()*8)));
+        Point2D step=velocity.normalize().multiply(Math.min(movementSpeed()*dt, Math.max(direction.magnitude(),separation.magnitude()*8)));
         Point2D moved=feet.add(step);
         if (blocked(grid,moved,others)) {
             Point2D horizontal=feet.add(step.getX(),0);
@@ -255,7 +259,7 @@ final class GrassEnemy {
         }
         Point2D direction=allyCenter.subtract(feet);
         Point2D velocity=direction.normalize().add(separation.multiply(.7));
-        Point2D step=velocity.normalize().multiply(Math.min(kind.speed*dt,
+        Point2D step=velocity.normalize().multiply(Math.min(movementSpeed()*dt,
                 Math.max(direction.magnitude()-42,separation.magnitude()*8)));
         Point2D moved=feet.add(step);
         if(blocked(grid,moved,others)) {

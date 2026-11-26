@@ -15,10 +15,12 @@ class SlimeSpecialsTest {
         final List<Point2D> impacts=new ArrayList<>();
         int damage;
         double freeze;
+        double poison;
         public void hurt(int amount) {damage+=amount;}
         public void energy() {}
         public ReflectShield reflector() {return shield;}
         public void freezePlayer(double duration) {freeze+=duration;}
+        public void poisonPlayer(double duration) {poison+=duration;}
         public void specialFx(SlimeSpecials.Skill skill,Point2D at) {impacts.add(at);}
     }
 
@@ -64,15 +66,18 @@ class SlimeSpecialsTest {
             var skill=cast.skill;
             var marks=List.copyOf(cast.marks);
             for(int tick=0;tick<110;tick++) cast.advance(DT,boss,PLAYER,events);
-            assertEquals(0,events.damage);assertEquals(0,events.freeze);
+            assertEquals(0,events.damage);assertEquals(0,events.freeze);assertEquals(0,events.poison);
             assertTrue(events.impacts.isEmpty());assertTrue(boss.bolts.isEmpty());
             while(cast.skill!=null) cast.advance(DT,boss,PLAYER,events);
             switch(skill) {
                 case GEL,ICE,PILLARS -> {
                     assertEquals(marks,events.impacts);
-                    assertEquals(switch(skill){case GEL->2;case ICE->1;default->3;},marks.size());
-                    if(skill==SlimeSpecials.Skill.ICE) assertEquals(.70,events.freeze);
-                    else assertEquals(skill==SlimeSpecials.Skill.GEL?1:2,events.damage);
+                    assertEquals(switch(skill){case GEL->2;case ICE,PILLARS->3;default->1;},marks.size());
+                    if(skill==SlimeSpecials.Skill.GEL) assertEquals(.35,events.freeze);
+                    else {
+                        assertEquals(skill==SlimeSpecials.Skill.GEL?1:2,events.damage);
+                        if(skill==SlimeSpecials.Skill.ICE) assertEquals(2,events.poison);
+                    }
                 }
                 case FIRE_RING -> assertEquals(2,events.damage);
                 case SPORES -> {
@@ -81,9 +86,9 @@ class SlimeSpecialsTest {
                 }
                 case SHARDS -> {
                     assertEquals(7,boss.bolts.size());
-                    assertTrue(boss.bolts.stream().allMatch(b->b.freezes));
-                    for(int t=0;t<160 && events.freeze==0;t++) boss.update(DT,PLAYER,events);
-                    assertEquals(.55,events.freeze);
+                    assertTrue(boss.bolts.stream().allMatch(b->b.poisons));
+                    for(int t=0;t<160 && events.poison==0;t++) boss.update(DT,PLAYER,events);
+                    assertEquals(2,events.poison);
                 }
             }
             seen.add(skill);

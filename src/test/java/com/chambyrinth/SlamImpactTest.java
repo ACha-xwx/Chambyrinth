@@ -27,17 +27,25 @@ class SlamImpactTest {
     @Test void normalSlamKicksUpEarthOnlyOnLanding() {
         var boss=new SlimeEncounter(5);
         var observed=new Landings();
-        for(int i=0;i<2400 && boss.move!=SlimeEncounter.Move.SLAM;i++) observed.tick(boss,PLAYER);
-        assertEquals(SlimeEncounter.Move.SLAM,boss.move);
-        Point2D mark=boss.mark;
+        SlimeEncounter.IndependentAttack slam=null;
+        for(int i=0;i<2400 && slam==null;i++) {
+            observed.tick(boss,PLAYER);
+            slam=boss.independentAttacks.stream().filter(a->a.body.index==0).findFirst().orElse(null);
+        }
+        assertNotNull(slam);
+        Point2D mark=slam.mark;
         var dodge=PLAYER.add(90,0);
-        double warned=observed.clock+boss.warning;
-        while(observed.clock<warned+.45) observed.tick(boss,dodge);
-        assertTrue(boss.attacker.lift>0);
+        double actionStart=observed.clock-slam.age;
+        double warning=.61;
+        while(slam.age<slam.delay+warning+.45) observed.tick(boss,dodge);
+        assertTrue(slam.body.lift>0);
         assertTrue(observed.times.isEmpty());
-        for(int i=0;i<120;i++) observed.tick(boss,dodge);
+        while(observed.times.isEmpty()) observed.tick(boss,dodge);
         assertEquals(java.util.List.of(mark),observed.places);
-        assertEquals(warned+SlimeEncounter.SLAM_FLIGHT,observed.times.getFirst(),DT*1.01);
+        assertEquals(actionStart+slam.delay+warning+SlimeEncounter.SLAM_FLIGHT,
+                observed.times.getFirst(),DT*1.01);
+        assertTrue(boss.slamZones.stream().anyMatch(zone->zone.owner==0
+                && zone.element==SlimeEncounter.ZoneElement.ICE && zone.center.equals(mark)));
     }
 
     @Test void giantRetargetsEachJumpAndTriggersExactlyThreeImpactsAtTwelveTenths() {

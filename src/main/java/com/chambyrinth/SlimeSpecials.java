@@ -6,7 +6,7 @@ import java.util.List;
 /** A signature cast occupies its own attack window. The warning and impact share these coordinates. */
 final class SlimeSpecials {
     enum Skill {
-        GEL("凝胶爆点", 30), SPORES("缺口孢环", 0), ICE("定点冰封", 29), SHARDS("冰晶扇射", 0),
+        GEL("霜核爆点", 30), SPORES("裂隙冰环", 0), ICE("腐晶地刺", 24), SHARDS("孢晶扇射", 0),
         PILLARS("连锁火柱", 24), FIRE_RING("熔核火环", 0);
         final String title;
         final int radius;
@@ -40,6 +40,8 @@ final class SlimeSpecials {
             Point2D mark=SlimeEncounter.clampArena(player,SlimeEncounter.EDGE-31);
             marks=switch(skill) {
                 case GEL -> List.of(mark,SlimeEncounter.clampArena(mark.add(side.multiply(44)),SlimeEncounter.EDGE-31));
+                case ICE -> List.of(mark,SlimeEncounter.clampArena(mark.add(side.multiply(43)),SlimeEncounter.EDGE-27),
+                        SlimeEncounter.clampArena(mark.add(aim.multiply(70)),SlimeEncounter.EDGE-27));
                 case PILLARS -> List.of(mark,SlimeEncounter.clampArena(mark.add(aim.multiply(43)),SlimeEncounter.EDGE-27),
                         SlimeEncounter.clampArena(mark.add(aim.multiply(86)),SlimeEncounter.EDGE-27));
                 default -> List.of(mark);
@@ -60,14 +62,14 @@ final class SlimeSpecials {
             }
         } else if(skill==Skill.SHARDS || skill==Skill.SPORES) {
             if(beats==0) {
-                boolean icy=skill==Skill.SHARDS;
-                int count=icy?7:24;
+                boolean icy=skill==Skill.SPORES;
+                int count=icy?24:7;
                 for(int i=0;i<count;i++) {
-                    double angle=icy?(i-3)*12:i*360./count;
-                    if(!icy && (angle<36 || angle>324)) continue;
+                    double angle=icy?i*360./count:(i-3)*12;
+                    if(icy && (angle<36 || angle>324)) continue;
                     var dir=SlimeEncounter.rotate(aim,angle);
-                    boss.bolts.add(new SlimeEncounter.Bolt(origin.add(dir.multiply(15)),dir.multiply(icy?187:115),
-                            icy,1,icy));
+                    boss.bolts.add(new SlimeEncounter.Bolt(origin.add(dir.multiply(15)),dir.multiply(icy?115:187),
+                            icy,1,icy,!icy));
                 }
                 beats++;
             }
@@ -75,8 +77,11 @@ final class SlimeSpecials {
             Point2D at=marks.get(beats++);
             events.specialFx(skill,at);
             if(player.distance(at)<=skill.radius) {
-                if(skill==Skill.ICE) events.freezePlayer(.70);
-                else events.hurt(skill==Skill.GEL?1:2);
+                if(skill==Skill.GEL) events.freezePlayer(.35);
+                else {
+                    events.hurt(skill==Skill.GEL?1:2);
+                    if(skill==Skill.ICE) events.poisonPlayer(2);
+                }
             }
         }
         double end=skill==Skill.FIRE_RING?1.08:(marks.size()-1)*.43+.34;

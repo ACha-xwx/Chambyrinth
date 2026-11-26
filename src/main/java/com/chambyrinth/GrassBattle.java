@@ -25,6 +25,7 @@ final class GrassBattle {
         default void enemyDefeated() {}
         default void poisonPlayer(double duration) {}
         default void poisonPlayer(double duration,double damageMultiplier) { poisonPlayer(duration); }
+        default void bossZoneDamage(SlimeEncounter.ZoneElement element) { hurt(1); }
         default void bindPlayer(double duration) {}
         default double particleStrength() { return 1; }
         ReflectShield reflector();
@@ -61,6 +62,7 @@ final class GrassBattle {
     private record PlacedHazard(FloorHazard hazard,Entity entity) {}
     private final List<Remnant> remnants=new ArrayList<>();
     private final List<PlacedHazard> hazards=new ArrayList<>();
+    private final List<ThunderStrike> thunderStrikes=new ArrayList<>();
     private final List<Missile> missiles=new ArrayList<>();
     private final List<AxeMissile> axeMissiles=new ArrayList<>();
     private final List<Drop> drops=new ArrayList<>();
@@ -392,6 +394,7 @@ final class GrassBattle {
         missiles.clear();
         axeMissiles.forEach(m -> world.remove(m.entity));
         axeMissiles.clear();
+        thunderStrikes.clear();
         shots.clearPellets();
     }
 
@@ -461,6 +464,11 @@ final class GrassBattle {
             }
             return;
         }
+        thunderStrikes.removeIf(strike->{
+            if(!strike.advance(dt)) return false;
+            if(strike.hits(p)) world.hurt(1);
+            return true;
+        });
         List<GrassEnemy> enemies=r.actors.stream().map(Actor::mob).toList();
         refreshSupportBuffs(enemies);
         Point2D allyCenter=supportAllyCenter(enemies);
@@ -600,9 +608,8 @@ final class GrassBattle {
 
     private void thunderStrike(GrassEnemy mob,Point2D player) {
         if(mob.rangedAttack()) {
-            Point2D target=player.add(0,-10);
-            shots.effects.play("lightning/zap-hit",target.getX(),target.getY(),72,.38);
-            if(mob.feet.distance(player)<=EnemyKind.RED_BUD.reach) world.hurt(mob.attackDamage());
+            shots.effects.play("lightning/zap-hit",player.getX(),player.getY()-10,72,.38);
+            thunderStrikes.add(new ThunderStrike(player));
             return;
         }
         double radius=mob.meleeAttackRange();
@@ -621,7 +628,7 @@ final class GrassBattle {
         double distance=mob.feet.distance(player);
         if(mob.rangedAttack()) {
             if(distance>mob.attackRange() || !grid.sight(mob.feet,player)) return;
-            shots.effects.play("nature/acid-splash",player.getX(),player.getY()-10,38,.38);
+            shots.effects.playVineWhip(mob.feet,player,.32);
             world.poisonPlayer(2,mob.damageMultiplier());
             return;
         }

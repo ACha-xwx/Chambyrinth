@@ -10,6 +10,7 @@ final class SlimeEncounter {
     enum Formation { STACK, CROSS, SPLIT, GIANT, CLEARED }
     enum Move { NONE, RINGS, CROSS, SLAM, FAN, CHARGE, SWEEP }
     enum Support { NONE, MEND, WARD }
+    enum ZoneElement { ICE, POISON, FIRE }
     static final double CAST_TIME=.72;
     static final int MEND_POINTS=12, WARD_POINTS=16;
 
@@ -27,12 +28,51 @@ final class SlimeEncounter {
     private static final double STACK_STEP = 10 * BASE_SCALE;
     private static final double RELOCATE = .48;
     static final double GOO_WARNING=.65, GOO_LIFETIME=2.6, GOO_RADIUS=26;
+    static final double SLAM_ZONE_LIFETIME=GOO_LIFETIME, SLAM_ZONE_RADIUS=GOO_RADIUS;
+    static final double FROST_WALK_MULTIPLIER=.55;
     static final double CRYSTAL_DELAY=.30, RUPTURE_DELAY=.45, RUPTURE_FLASH=.20;
     Point2D goo, gooFrom;
     double gooAge, gooCooldown=2.0;
+    static final class SlamZone {
+        final int owner;
+        final ZoneElement element;
+        final Point2D center;
+        double age, damageClock;
+        SlamZone(int owner,ZoneElement element,Point2D center) {
+            this.owner=owner;this.element=element;this.center=center;
+        }
+    }
+    final List<SlamZone> slamZones=new ArrayList<>();
     final SlimeSpecials specials=new SlimeSpecials();
     boolean sticky(Point2D player) {
         return goo!=null && gooAge>=GOO_WARNING && goo.distance(player)<=GOO_RADIUS;
+    }
+    boolean frosted(Point2D player) {
+        return slamZones.stream().anyMatch(zone->zone.element==ZoneElement.ICE
+                && zone.center.distance(player)<=SLAM_ZONE_RADIUS);
+    }
+    boolean dashDisabled(Point2D player) { return frosted(player); }
+    double movementMultiplier(Point2D player) {
+        return sticky(player)||frosted(player)?FROST_WALK_MULTIPLIER:1;
+    }
+    void addSlamZone(int owner,Point2D center) {
+        ZoneElement element=switch(owner) {case 0->ZoneElement.ICE;case 1->ZoneElement.POISON;default->ZoneElement.FIRE;};
+        slamZones.removeIf(zone->zone.owner==owner);
+        slamZones.add(new SlamZone(owner,element,center));
+    }
+    void updateSlamZones(double dt,Point2D player,Events events) {
+        for(var it=slamZones.iterator();it.hasNext();) {
+            SlamZone zone=it.next();
+            zone.age+=dt;
+            if(zone.element!=ZoneElement.ICE && zone.center.distance(player)<=SLAM_ZONE_RADIUS) {
+                zone.damageClock+=dt;
+                while(zone.damageClock>=1) {
+                    events.zoneDamage(zone.element);
+                    zone.damageClock-=1;
+                }
+            } else if(zone.element!=ZoneElement.ICE) zone.damageClock=0;
+            if(zone.age>=SLAM_ZONE_LIFETIME) it.remove();
+        }
     }
     private void updateGoo(double dt,Point2D player) {
         Body caster=bodies.getFirst();
@@ -73,6 +113,24 @@ final class SlimeEncounter {
         boolean alive() { return !retired; }
     }
 
+    static final class IndependentAttack {
+        final Body body;
+        final Move move;
+        final double delay;
+        Point2D origin, mark, aim;
+        double age;
+        boolean released, followupReleased, contact;
+        IndependentAttack(Body body,double delay,Point2D player) {
+            this.body=body;this.delay=delay;this.move=switch(body.index) {
+                case 0 -> Move.SLAM; case 1 -> Move.FAN; default -> Move.CHARGE;
+            };
+            origin=body.feet;
+            Point2D delta=player.subtract(origin);
+            aim=delta.magnitude()<1?new Point2D(1,0):delta.normalize();
+            mark=clampArena(player,EDGE-22);
+        }
+    }
+
     private static final Point2D[] STATIONS={
         new Point2D(-85,28), new Point2D(79,-60),new Point2D(58,78)
     };
@@ -100,6 +158,8 @@ final class SlimeEncounter {
     private double sweepFront;
     Point2D orb;
     final List<Bolt> bolts=new ArrayList<>();
+    final List<IndependentAttack> independentAttacks=new ArrayList<>();
+    private boolean independentRoundStarted;
     private double health=MAX_TOTAL_HEALTH;
     private boolean phaseChanging;
     int pulseCount;
@@ -116,6 +176,8 @@ final class SlimeEncounter {
     interface Events {
         void hurt(int damage);
         void energy();
+        default void poisonPlayer(double duration) {}
+        default void zoneDamage(ZoneElement element) { if(element!=ZoneElement.ICE) hurt(1); }
         default void reflected(Point2D at, ReflectShield.ContactResult result) {}
         default void slamLanded(Point2D at) {}
         default void freezePlayer(double duration) {}
@@ -128,10 +190,14 @@ final class SlimeEncounter {
         boolean friendly;
         final int damage;
         final boolean freezes;
+        final boolean poisons;
         double fade;
-        Bolt(Point2D at,Point2D v,boolean marked,int damage) {this(at,v,marked,damage,false);}
+        Bolt(Point2D at,Point2D v,boolean marked,int damage) {this(at,v,marked,damage,false,false);}
         Bolt(Point2D at,Point2D v,boolean marked,int damage,boolean freezes) {
-            this.at=at;velocity=v;this.marked=marked;this.damage=damage;this.freezes=freezes;
+            this(at,v,marked,damage,freezes,false);
+        }
+        Bolt(Point2D at,Point2D v,boolean marked,int damage,boolean freezes,boolean poisons) {
+            this.at=at;velocity=v;this.marked=marked;this.damage=damage;this.freezes=freezes;this.poisons=poisons;
         }
     }
 
@@ -169,6 +235,7 @@ final class SlimeEncounter {
     boolean hasSuperArmor(Body body) { return move==Move.SWEEP && body==attacker; }
     double total() { return health; }
     double attackRate() { return 1+.55*(3-alive); }
+    int awakeningLevel() { return 3-alive; }
 
     double defeat() {
         double remaining=health+shield;
@@ -260,6 +327,8 @@ final class SlimeEncounter {
         if (count==0) {
             formation=Formation.CLEARED;
             specials.reset();
+            independentAttacks.clear();
+            slamZones.clear();
             shield=0;
             cancelSupport();
             bolts.clear(); orb=null;goo=null;move=Move.NONE;
@@ -297,12 +366,22 @@ final class SlimeEncounter {
                 b.feet=b.from.interpolate(b.landing,t*t*(3-2*t));
                 b.lift=Math.sin(t*Math.PI)*17;
             }
+            updateSlamZones(dt,player,events);
             updateBolts(dt,player,events);
             return;
         }
         updateGoo(dt,player);
+        updateSlamZones(dt,player,events);
         specials.tickCooldown(dt);
         supportCooldown=Math.max(0,supportCooldown-dt);
+        if(formation==Formation.SPLIT) {
+            updateIndependentAttacks(dt,player,events);
+            if(specials.skill!=null) specials.advance(dt,this,player,events);
+            else if(support!=Support.NONE) updateSupport(dt);
+            else if(!specials.begin(this,player)) attemptSupport();
+            updateBolts(dt,player,events);
+            return;
+        }
         if(specials.skill!=null) {
             specials.advance(dt,this,player,events);
         } else if(support!=Support.NONE) {
@@ -321,6 +400,8 @@ final class SlimeEncounter {
     }
     private void reform(Formation next,Point2D player,double duration,boolean clearShots) {
         formation=next; move=Move.NONE; attacker=null;partner=null;turn=0;second=false;
+        independentAttacks.clear();
+        independentRoundStarted=false;
         if (clearShots) bolts.forEach(b->b.fade=.18);
         settling=transitionLength=duration;recovery=.55/attackRate();
         int index=0;
@@ -340,6 +421,84 @@ final class SlimeEncounter {
         }
     }
     private List<Body> living() { return bodies.stream().filter(Body::alive).toList(); }
+    private void updateIndependentAttacks(double dt,Point2D player,Events events) {
+        if(!independentRoundStarted) {
+            independentRoundStarted=true;
+            int index=0;
+            for(Body body:living()) independentAttacks.add(new IndependentAttack(body,index++*.28,player));
+        }
+        for(var action:independentAttacks) {
+            action.age+=dt;
+            double elapsed=action.age-action.delay;
+            double warning=switch(action.move) {case SLAM->.61;case FAN->.52;default->.65;};
+            if(elapsed<warning) continue;
+            double active=elapsed-warning;
+            if(action.move==Move.SLAM) {
+                double t=Math.min(1,active/SLAM_FLIGHT);
+                action.body.feet=action.origin.interpolate(action.mark,t);
+                action.body.lift=4*t*(1-t)*43;
+                if(t>=1 && !action.released) {
+                    action.released=true;action.body.lift=0;
+                    pulseCount++;
+                    events.slamLanded(action.mark);
+                    addSlamZone(action.body.index,action.mark);
+                    if(player.distance(action.mark)<=slamRadiusFor(action.body)) events.hurt(2);
+                    if(awakeningLevel()>0) {
+                        int count=awakeningLevel()==1?3:5;
+                        for(int i=0;i<count;i++) {
+                            Point2D dir=rotate(action.aim,(i-(count-1)/2.0)*18);
+                            bolts.add(new Bolt(action.mark,dir.multiply(177),true,1,true));
+                        }
+                    }
+                }
+            } else if(action.move==Move.FAN) {
+                if(!action.released) {
+                    action.released=true;
+                    pulseCount++;
+                    int count=7+awakeningLevel()*2;
+                    for(int i=0;i<count;i++) {
+                        Point2D dir=rotate(action.aim,(i-(count-1)/2.0)*7.5);
+                        bolts.add(new Bolt(action.origin.add(0,-9),dir.multiply(233),i==count/2,1,false,true));
+                    }
+                }
+                if(active>=CRYSTAL_DELAY && !action.followupReleased) {
+                    action.followupReleased=true;
+                    Point2D side=rotate(action.aim,90);
+                    for(int sign:new int[]{-1,1}) {
+                        Point2D source=clampArena(action.origin.add(0,-9).add(side.multiply(24*sign)),EDGE);
+                        bolts.add(new Bolt(source,direction(source,action.mark).multiply(233),true,1,false,true));
+                    }
+                }
+            } else {
+                double duration=action.origin.distance(action.mark)/460;
+                Point2D previous=action.body.feet;
+                double t=Math.min(1,active/Math.max(.001,duration));
+                action.body.feet=action.origin.interpolate(action.mark,t);
+                if(!action.contact && !previous.equals(action.body.feet)
+                        && segmentDistance(previous,action.body.feet,player)<chargeRadiusFor(action.body)) {
+                    events.hurt(3);action.contact=true;
+                }
+                if(active>=duration+RUPTURE_DELAY && !action.released) {
+                    action.released=true;
+                    pulseCount++;
+                    double distance=player.distance(action.mark);
+                    double inner=8*scaleFor(action.body),outer=20*scaleFor(action.body);
+                    if(distance>=inner && distance<=outer) events.hurt(1);
+                    int count=awakeningLevel()==0?0:awakeningLevel()==1?8:18;
+                    if(count>0) radialBurst(action.mark,count,cycle*17);
+                }
+            }
+        }
+        boolean done=independentAttacks.stream().allMatch(action->action.move==Move.FAN
+                ?action.followupReleased:action.released);
+        if(done) {
+            cycle++;
+            reform(Formation.CROSS,player,RELOCATE,false);
+        }
+    }
+    private double scaleFor(Body body) { return scale(body); }
+    private double slamRadiusFor(Body body) { return 18*scaleFor(body); }
+    private double chargeRadiusFor(Body body) { return 10.5*scaleFor(body); }
     private static Point2D direction(Point2D origin,Point2D dest) {
         Point2D p=dest.subtract(origin);
         return p.magnitude()<.001?new Point2D(0,1):p.normalize();
@@ -398,8 +557,12 @@ final class SlimeEncounter {
     private void shoot(Point2D from,Point2D dir,double speed,boolean marked) {
         bolts.add(new Bolt(from,dir.multiply(speed),marked,1));
     }
+    private void shoot(Point2D from,Point2D dir,double speed,boolean marked,boolean freezes,boolean poisons) {
+        bolts.add(new Bolt(from,dir.multiply(speed),marked,1,freezes,poisons));
+    }
     private void radialBurst(Point2D from,int count,double offset) {
-        for(int i=0;i<count;i++) shoot(from,rotate(new Point2D(1,0),offset+i*360.0/count),136,false);
+        Point2D origin=clampArena(from,EDGE-28);
+        for(int i=0;i<count;i++) shoot(origin,rotate(new Point2D(1,0),offset+i*360.0/count),136,false);
     }
     private void ring(Body source,double offset) {
         Point2D gap=rotate(aim,offset);
@@ -435,9 +598,10 @@ final class SlimeEncounter {
                 case RINGS -> ring(attacker,0);
                 case CROSS -> {lanes(attacker,aim); lanes(partner,crossAim);}
                 case FAN -> {
-                    int count=attacker.enraged?9:7;
+                    int count=(attacker.enraged?9:7)+awakeningLevel()*2;
                     for(int i=0;i<count;i++) shoot(origin.add(0,-9),
-                            rotate(aim,(i-(count-1)/2.0)*7.5+(second?3.75:0)),233,i==count/2);
+                            rotate(aim,(i-(count-1)/2.0)*7.5+(second?3.75:0)),233,i==count/2,
+                            false,attacker.index==1);
                 }
                 default -> { }
             }
@@ -455,6 +619,7 @@ final class SlimeEncounter {
                     slamHitIndex=beat;
                     origin=attacker.feet;
                     mark=clampArena(player,EDGE-22);
+                    aim=direction(origin,mark);
                     contact=false;
                 }
                 double beatTime=elapsed-beat*ENRAGED_SLAM_INTERVAL;
@@ -466,6 +631,15 @@ final class SlimeEncounter {
                     pulseCount++;
                     events.slamLanded(mark);
                     if(player.distance(mark)<=slamRadius()) events.hurt(2);
+                    addSlamZone(attacker.index,mark);
+                    if(attacker.index==0 && awakeningLevel()>0) {
+                        int shards=awakeningLevel()==1?3:beat==ENRAGED_SLAM_HITS-1?5:0;
+                        for(int i=0;i<shards;i++) {
+                            double angle=(i-(shards-1)/2.0)*18;
+                            Point2D dir=rotate(aim,angle);
+                            bolts.add(new Bolt(mark,dir.multiply(177),true,1,true));
+                        }
+                    }
                     if(combo) irregularRing(mark,20);
                 }
                 if(!combo && beatTime>=SLAM_FLIGHT+.23) finishMove(player);
@@ -475,7 +649,7 @@ final class SlimeEncounter {
                     signatureReleased=true; pulseCount++;
                     for(int side : new int[]{-1,1}) {
                         Point2D source=crystalSource(side);
-                        shoot(source,direction(source,mark),233,true);
+                        shoot(source,direction(source,mark),233,true,false,attacker.index==1);
                     }
                 }
                 if(elapsed>=CRYSTAL_DELAY+.16) finishMove(player);
@@ -492,7 +666,8 @@ final class SlimeEncounter {
                     signatureReleased=true; pulseCount++;
                     double distance=player.distance(mark);
                     if(distance>=ruptureInner() && distance<=ruptureOuter()) events.hurt(1);
-                    if(formation==Formation.GIANT) radialBurst(mark,18,cycle*17);
+                    if(attacker.index==2 && awakeningLevel()>0)
+                        radialBurst(mark,awakeningLevel()==1?8:18,cycle*17);
                 }
                 if(afterImpact>=RUPTURE_DELAY+RUPTURE_FLASH) finishMove(player);
             }
@@ -591,6 +766,7 @@ final class SlimeEncounter {
                 }
                 if(body<=1) {
                     if(b.freezes) events.freezePlayer(.55);
+                    else if(b.poisons) events.poisonPlayer(2);
                     else events.hurt(b.damage);
                     it.remove();continue;
                 }
