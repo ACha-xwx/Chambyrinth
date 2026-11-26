@@ -1,40 +1,31 @@
 package com.chambyrinth;
 
-import com.chambyrinth.map.DoorSide;
 import com.chambyrinth.map.RoomNode;
 import com.chambyrinth.map.RoomShape;
 import javafx.geometry.Point2D;
 
 final class RoomEntryTrigger {
-    private static final double PLAYER_RADIUS = 12;
-    private static final double DOOR_HALF_WIDTH = 32;
-
     private RoomEntryTrigger() { }
 
-    static boolean entered(RoomNode current, RoomNode next, Point2D playerCenter) {
-        DoorSide side = current.doors().entrySet().stream()
-                .filter(entry -> entry.getValue() == next.id())
-                .map(java.util.Map.Entry::getKey)
-                .findFirst().orElse(null);
-        if (side == null) return false;
-        DoorSide entrySide = side.opposite();
+    static boolean entered(RoomNode current, RoomNode next, Point2D footAnchor) {
+        if (!current.doors().containsValue(next.id())) return false;
 
-        double centerX = next.centerX() * 16.0;
-        double centerY = next.centerY() * 16.0;
-        double halfWidth = next.template().widthTiles() * 8.0;
-        double halfHeight = next.template().heightTiles() * 8.0;
-        boolean crossed = switch (entrySide) {
-            case NORTH -> playerCenter.getY() >= centerY - halfHeight + PLAYER_RADIUS;
-            case SOUTH -> playerCenter.getY() <= centerY + halfHeight - PLAYER_RADIUS;
-            case WEST -> playerCenter.getX() >= centerX - halfWidth + PLAYER_RADIUS;
-            case EAST -> playerCenter.getX() <= centerX + halfWidth - PLAYER_RADIUS;
-        };
-        if (!crossed) return false;
+        int tile = RoomLandscape.TILE;
+        int width = next.template().widthTiles() * tile;
+        int height = next.template().heightTiles() * tile;
+        int left = next.centerX() * tile - width / 2;
+        int top = next.centerY() * tile - height / 2;
+        SolidBounds feet = ChambyrinthApp.playerFootprint(footAnchor.getX(), footAnchor.getY());
+        double x = feet.x() - left, y = feet.y() - top;
+        if (x < 0 || y < 0 || x + feet.width() > width || y + feet.height() > height) return false;
+        if (next.template().shape() == RoomShape.RECTANGLE) return true;
 
-        double lateral = side.dx() == 0 ? Math.abs(playerCenter.getX() - centerX)
-                : Math.abs(playerCenter.getY() - centerY);
-        return lateral <= DOOR_HALF_WIDTH
-                && (next.template().shape() == RoomShape.RECTANGLE
-                || playerCenter.distance(centerX, centerY) <= halfWidth - PLAYER_RADIUS);
+        // The room perimeter is stepped. Check the pixels occupied by the half-open foot box.
+        int firstX = (int) x, lastX = (int) Math.ceil(x + feet.width()) - 1;
+        int firstY = (int) y, lastY = (int) Math.ceil(y + feet.height()) - 1;
+        return RoomLandscape.floorCell(firstX, firstY, width, height, true)
+                && RoomLandscape.floorCell(firstX, lastY, width, height, true)
+                && RoomLandscape.floorCell(lastX, firstY, width, height, true)
+                && RoomLandscape.floorCell(lastX, lastY, width, height, true);
     }
 }

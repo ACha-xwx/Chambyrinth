@@ -79,10 +79,17 @@ public class MeadowMusicPlaythrough {
             root.applyCss();
             root.layout();
             var musicSlider = (Slider) root.lookup("#audio-music");
+            var masterSlider = (Slider) root.lookup("#audio-master");
             double originalVolume = musicSlider.getValue();
+            double originalMaster = masterSlider.getValue();
             musicSlider.setValue(0);
             check(title.getVolume() == 0, "BGM slider did not mute title track");
+            masterSlider.setValue(1);
+            musicSlider.setValue(.05);
+            check(Math.abs(title.getVolume() - Math.sqrt(.05) * GameMusic.TITLE_MIX_GAIN) < 1e-6,
+                    "BGM slider low-volume gain");
             musicSlider.setValue(originalVolume);
+            masterSlider.setValue(originalMaster);
             var settings = (SettingsStore) field(app, "settingsStore");
             check(Math.abs(title.getVolume() - settings.musicGainProperty().get() * GameMusic.TITLE_MIX_GAIN) < 1e-6,
                     "title theme mix gain");
@@ -159,14 +166,16 @@ public class MeadowMusicPlaythrough {
                 check(music.getVolume() == 0, "mute");
                 masterSlider.setValue(1);
                 musicSlider.setValue(1);
-                check(Math.abs(music.getVolume() - .1) < 1e-6, "meadow mix gain");
+                check(Math.abs(music.getVolume() - .20) < 1e-6, "meadow mix gain");
                 check(Math.abs(FXGL.getSettings().getGlobalMusicVolume() - 1.0) < 1e-6,
                         "master music slider value");
                 actionSlider.setValue(.4);
                 uiSlider.setValue(.3);
-                check(Math.abs(settings.soundGain(SettingsStore.SoundCategory.ACTION) - .16) < 1e-6,
+                check(Math.abs(settings.soundGain(SettingsStore.SoundCategory.ACTION)
+                        - Math.sqrt(.4)) < 1e-6,
                         "action sound mix");
-                check(Math.abs(settings.soundGain(SettingsStore.SoundCategory.UI) - .09) < 1e-6,
+                check(Math.abs(settings.soundGain(SettingsStore.SoundCategory.UI)
+                        - Math.sqrt(.3)) < 1e-6,
                         "interface sound mix");
             } finally {
                 masterSlider.setValue(initialMaster);

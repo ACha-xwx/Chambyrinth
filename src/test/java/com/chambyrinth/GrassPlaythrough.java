@@ -125,6 +125,7 @@ public class GrassPlaythrough {
         }
         app=FXGL.getAppCast();snapshot("title-campaign");button("开始游戏");finishTransfer();
         if(Boolean.getBoolean("play.defense")) {
+            verifyWeaponGrantExpires();
             verifyInteractionHint();
             verifyFreezeAndParry();
             return;
@@ -418,13 +419,29 @@ public class GrassPlaythrough {
         check(vitals.health>0 && !battle.locked(),"live clear hp="+vitals.health+" ticks="+ticks+" "+battle.status());
         System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health+" ticks="+ticks);
     }
+    private static void verifyWeaponGrantExpires() throws Exception {
+        esc(); button("开发者选项"); button("获得全部武器");
+        var granted = (WeaponState)field(app, "weapons");
+        check(granted.unlockedWeapons().containsAll(WeaponState.WEAPONS), "grant all weapons in current run");
+        button("返回暂停菜单"); button("继续游戏");
+        press(KeyCode.Q);
+        check(granted.equipped() != WeaponState.Profile.PISTOL, "granted gun can be equipped");
+        esc(); button("返回标题"); button("确认返回标题");
+        button("开始游戏"); finishTransfer();
+        var fresh = (WeaponState)field(app, "weapons");
+        press(KeyCode.Q);
+        check(fresh.unlockedWeapons().equals(Set.of(WeaponState.Profile.PISTOL))
+                        && fresh.equipped() == WeaponState.Profile.PISTOL, "new run starts with only pistol");
+        System.out.println("WEAPON RESET PASS: grant, equip, title, new run, Q");
+    }
+
     private static void verifyInteractionHint() throws Exception {
         var fixtures = (List<?>)field(app, "interactables");
         Label prompt = null;
         for (var fixture : fixtures) {
             if ("homeExit".equals(field(fixture, "id"))) prompt = (Label)field(fixture, "prompt");
         }
-        check(prompt != null && prompt.getText().equals("按e交互") && !prompt.isVisible(), "hidden from home spawn");
+        check(prompt != null && prompt.getText().equals("按E交互") && !prompt.isVisible(), "hidden from home spawn");
         move(KeyCode.D, 33);
         press(KeyCode.E);
         check(field(app, "mode") == RunMode.PLAYING && !prompt.isVisible(), "84-unit boundary");

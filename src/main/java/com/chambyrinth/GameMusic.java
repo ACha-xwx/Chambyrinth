@@ -9,10 +9,10 @@ import javafx.util.Duration;
 
 /** Plays one soundtrack at a time and preserves the meadow playhead during boss fights. */
 final class GameMusic {
-    static final double TITLE_MIX_GAIN = 0.16;
+    static final double TITLE_MIX_GAIN = 0.32;
     private static final Duration TITLE_START_DELAY = Duration.seconds(1);
-    static final double MEADOW_MIX_GAIN = 0.10;
-    static final double BOSS_MIX_GAIN = 0.22;
+    static final double MEADOW_MIX_GAIN = 0.20;
+    static final double BOSS_MIX_GAIN = 0.25;
     private static final System.Logger LOG = System.getLogger(GameMusic.class.getName());
     private MediaPlayer title;
     private MediaPlayer meadow;

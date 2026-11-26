@@ -109,7 +109,7 @@ public final class ChambyrinthApp extends GameApplication {
     private static final boolean ROOM_STUDY = Boolean.getBoolean("demo.roomStudy");
     private final List<MeadowStudyRoom> studyRooms = new ArrayList<>();
     private final Map<Integer,MeadowFerry> studyFerries = new java.util.HashMap<>();
-    private static final String INTERACT_HINT = "按e交互";
+    private static final String INTERACT_HINT = "按E交互";
     private Label ferryHint, ferryPrompt;
     private MeadowStudyLayout studyCheckpoint = MeadowStudyLayout.THRESHING_YARD;
     private boolean triggerHeld;
@@ -185,7 +185,7 @@ public final class ChambyrinthApp extends GameApplication {
         settings.setManualResizeEnabled(true);
         settings.setScaleAffectedOnResize(true);
         settings.setTitle("转机 | Chambyrinth");
-        settings.setVersion("1.7 Demo");
+        settings.setVersion("1.8 Demo");
         settings.setIntroEnabled(false);
         settings.setMainMenuEnabled(false);
         settings.setGameMenuEnabled(false);
@@ -812,7 +812,6 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void loadNewRun() {
         weapons = new WeaponState();
-        if (developer.allWeapons) weapons.unlockAll();
         vitals = new PlayerVitals(weapons);
         reflect = new ReflectShield(weapons);
         iceFreeze.clear();
@@ -1269,7 +1268,8 @@ public final class ChambyrinthApp extends GameApplication {
         Color rail = Color.TRANSPARENT;
         if (horizontal) {
             addWorldNode(art.bridgeNearRail((int) length), null, x, y, false).setZIndex(depth(y + 56));
-            addSolidShape(x, y, length, 8, rail);
+            // Moving north, the foot box hits with its top; the visible soles are at its bottom.
+            addSolidShape(x, y, length, PixelArt.HORIZONTAL_BRIDGE_DECK_TOP - PLAYER_FOOT_HEIGHT, rail);
             addSolidShape(x, y + 56, length, 8, rail);
         } else {
             addSolidShape(x, y, 8, length, rail);
@@ -2050,7 +2050,6 @@ public final class ChambyrinthApp extends GameApplication {
         }, false);
         complete.setDisable(!inBattle() && dormantMimicInRoom() == null);
         Button unlockWeapons = button("获得全部武器", () -> {
-            developer.allWeapons = true;
             weapons.unlockAll();
             refreshStats();
             showDeveloperOptions();

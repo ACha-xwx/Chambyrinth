@@ -37,7 +37,7 @@ public final class SettingsStore {
         ui.addListener((o,a,b)->preferences.putDouble(UI_VOLUME,b.doubleValue()));
         music.addListener((o,a,b)->preferences.putDouble(MUSIC_VOLUME,b.doubleValue()));
         effectiveMusic.bind(Bindings.createDoubleBinding(
-                ()->master.get()*music.get()*music.get(),master,music));
+                () -> mixedGain(master.get(), music.get()), master, music));
     }
     private static double clamp(double value,double fallback) {
         return Double.isFinite(value)?Math.clamp(value,0,1):fallback;
@@ -55,8 +55,14 @@ public final class SettingsStore {
     public void setMusicVolume(double value) { music.set(clamp(value,1)); }
     double soundGain(SoundCategory category) {
         double level=category==SoundCategory.ACTION?actionVolume():uiVolume();
-        return master.get()*level*level;
+        return mixedGain(master.get(), level);
     }
+
+    private static double mixedGain(double masterLevel, double channelLevel) {
+        // Lift quiet settings while keeping zero silent and one at full gain.
+        return Math.sqrt(masterLevel * channelLevel);
+    }
+
     ReadOnlyDoubleProperty musicGainProperty() { return effectiveMusic.getReadOnlyProperty(); }
     public void setFullscreen(boolean value) { preferences.putBoolean(FULLSCREEN, value); }
 }

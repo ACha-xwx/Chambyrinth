@@ -170,7 +170,7 @@ final class RoomLandscape {
         return floor;
     }
 
-    private static boolean floorCell(int x,int y,int w,int h,boolean round) {
+    static boolean floorCell(int x,int y,int w,int h,boolean round) {
         return x>=0 && y>=0 && x<w && y<h && (!round
                 || Math.hypot((x/16)*16+8-w*.5,(y/16)*16+8-h*.5)<=w*.5);
     }

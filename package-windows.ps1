@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [switch]$Offline,
-    [string]$ReleaseVersion = 'V1.7',
+    [string]$ReleaseVersion = 'V1.8',
     [switch]$KeepFailedStage
 )
 

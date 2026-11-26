@@ -67,6 +67,47 @@ public class RewardChestPlaythrough {
         return walls.stream().noneMatch(box::overlaps);
     }
 
+    private static void verifyHorizontalBridge() throws Exception {
+        System.setProperty("demo.seed", "1");
+        app=FXGL.getAppCast();
+        button("开始游戏"); finishTransfer();
+        move(KeyCode.D,60); press(KeyCode.E); finishTransfer();
+        move(KeyCode.D,90); press(KeyCode.E); finishTransfer();
+        var entrance = map().room(map().entranceId());
+        var west = map().room(entrance.doors().get(DoorSide.WEST));
+        double eastEnd = center(entrance).getX() - entrance.template().widthTiles()*8;
+        double westEnd = center(west).getX() + west.template().widthTiles()*8;
+        double axis = center(entrance).getY();
+        // In the rendered timber, the far fence ends at row 14 of the 40-pixel crop.
+        double boardEdge = axis - 32 + 14 * 64.0 / 40;
+        for (double x : new double[]{eastEnd-8, (eastEnd+westEnd)/2, westEnd+8}) {
+            int steps = (int)Math.round((feet().getX()-x)/4);
+            move(KeyCode.A,steps);
+            check(Math.abs(feet().getX()-x)<=2,"could not reach bridge checkpoint "+x);
+            move(KeyCode.W,16);
+            var box = ChambyrinthApp.playerFootprint(feet().getX(),feet().getY());
+            double sole = box.y() + box.height();
+            check(sole>=boardEdge && sole<boardEdge+5,
+                    "shoe soles must reach the timber seam at "+boardEdge+", actual "+sole);
+            if (x==(eastEnd+westEnd)/2) {
+                snapshot("horizontal-bridge-north-limit");
+                move(KeyCode.S,2);
+                var input = FXGL.getInput();
+                input.mockKeyPress(KeyCode.W); input.mockKeyPress(KeyCode.A);
+                press(KeyCode.SPACE);
+                check(((DashState)state("dash")).active(),"diagonal dash started");
+                tick(24);
+                input.mockKeyRelease(KeyCode.A); input.mockKeyRelease(KeyCode.W);
+                var afterDash = ChambyrinthApp.playerFootprint(feet().getX(),feet().getY());
+                check(afterDash.y()+afterDash.height()>=boardEdge, "diagonal dash crossed the rail");
+            }
+        }
+        move(KeyCode.A,6);
+        check((int)state("currentRoomId")==west.id() && ((GrassBattle)state("battle")).locked(),
+                "walking along the rail should still enter the room and start combat");
+        System.out.println("HORIZONTAL BRIDGE PASS: both sills, timber, diagonal dash and room entry");
+    }
+
     private static void verifyGroundClearance() throws Exception {
         app=FXGL.getAppCast();
         button("开始游戏");
@@ -456,6 +497,7 @@ public class RewardChestPlaythrough {
         System.out.println("POTION PASS: compare both sprites, exchange, reopen, swap back, drink, auto-collect with receipt sprite");
     }
     private static void run() throws Exception {
+        if (Boolean.getBoolean("play.horizontalBridge")) { verifyHorizontalBridge(); return; }
         if (Boolean.getBoolean("play.footprints")) { verifyGroundClearance(); return; }
         if (Boolean.getBoolean("play.potionExchange")) { verifyPotionExchange(); return; }
         if (Boolean.getBoolean("play.enemyPassage")) { verifyEnemyPassage(); return; }

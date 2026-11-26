@@ -12,6 +12,8 @@ import java.util.Objects;
 import java.util.Random;
 
 final class PixelArt {
+    // Timber starts at row 14 of the 40 px horizontal tile, drawn 64 world pixels tall.
+    static final int HORIZONTAL_BRIDGE_DECK_TOP = 23;
     private final Image bush = load("bush/Bush_blue_flowers1.png");
     private final Image tree = load("tree/Tree1.png");
     private final Image mossTree = load("meadow/Moss_tree1.png");
@@ -157,7 +159,8 @@ final class PixelArt {
             // Cap both rail ends with stone shoulders across the full wall footprint.
             for (int cross : new int[]{0, 56}) {
                 int x = horizontal ? end : cross, y = horizontal ? cross : end;
-                int w = horizontal ? 16 : 8, h = horizontal ? 8 : 16;
+                int w = horizontal ? 16 : 8;
+                int h = !horizontal ? 16 : cross == 0 ? HORIZONTAL_BRIDGE_DECK_TOP : 8;
                 g.setFill(Color.web("#817e70"));
                 g.fillRect(x, y, w, h);
                 g.setFill(Color.web("#aaa58d"));
