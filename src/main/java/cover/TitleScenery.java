@@ -12,7 +12,6 @@ import javafx.scene.paint.CycleMethod;
 import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.Paint;
 import javafx.scene.paint.Stop;
-import javafx.scene.shape.ArcType;
 
 /** Lighting and weather anchored to the title background's original pixels. */
 final class TitleScenery {
@@ -176,14 +175,32 @@ final class TitleScenery {
             gc.setGlobalAlpha(Math.min(1, alpha * .90));
             gc.fillRect(b.x - 1, top, 2, height);
         }
-        gc.setStroke(RIPPLE);
-        gc.setLineWidth(1.5);
+        gc.setFill(RIPPLE);
         for (int i = 0; i < 3; i++) {
             double progress = (elapsed / 4.2 + i / 3.0) % 1;
-            double rx = 13 + 45 * progress, ry = 3 + 7 * progress;
-            double y = 502 - 147 * progress;
-            gc.setGlobalAlpha(Math.min(1, .38 * pulse * Math.sin(Math.PI * progress)));
-            gc.strokeArc(1054 - rx, y - ry, 2 * rx, 2 * ry, 170, 210, ArcType.OPEN);
+            drawRipple(gc, progress, pulse);
+        }
+    }
+
+    private static void drawRipple(GraphicsContext gc, double progress, double pulse) {
+        double rx = 13 + 45 * progress, ry = 3 + 7 * progress;
+        double centerY = 502 - 147 * progress;
+        double peak = Math.min(1, .38 * pulse * Math.sin(Math.PI * progress));
+        // Mirror the lower arc around 270 degrees. Subdivide large radii to keep the 2px cells connected.
+        double halfArc = Math.toRadians(75);
+        int steps = Math.max(20, (int) Math.ceil(rx * halfArc / 2));
+        int lastX = -1, lastY = -1;
+        for (int i = 0; i <= steps; i++) {
+            double t = (double) i / steps;
+            double angle = t * halfArc;
+            int x = 2 * (int) Math.round(rx * Math.sin(angle) / 2);
+            int y = 2 * (int) Math.round((centerY + ry * Math.cos(angle)) / 2);
+            if (x == lastX && y == lastY) continue;
+            lastX = x;
+            lastY = y;
+            gc.setGlobalAlpha(peak * Math.cos(t * Math.PI / 2));
+            gc.fillRect(1052 + x, y, 2, 2);
+            if (x != 0) gc.fillRect(1052 - x, y, 2, 2);
         }
     }
 

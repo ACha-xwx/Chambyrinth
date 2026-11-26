@@ -15,6 +15,8 @@ final class TitleHeroAnimator {
     static final int FOOT_Y = TOP + H;
     private static final int LEFT_MARGIN = 12, SPRITE_WIDTH = W + LEFT_MARGIN;
     private static final double GLINT_DURATION = .48;
+    private static final double BLINK_DURATION = .15;
+    private enum EyePose { OPEN, HALF, CLOSED }
     private static final Color GLINT = Color.web("#F0FFFF");
     private final int[] original = new int[W * H], pixels = new int[SPRITE_WIDTH * H];
     private final double[] scarfWeight = new double[W * H], capeWeight = new double[W * H];
@@ -24,6 +26,9 @@ final class TitleHeroAnimator {
     private final WritableImage sprite = new WritableImage(SPRITE_WIDTH, H), rim = new WritableImage(W, H);
     private final ImageView view = new ImageView(sprite);
     private double phase, frameClock, glintStart = 4.7, glintTime = -1, rimAlpha;
+    private double blinkStart = ThreadLocalRandom.current().nextDouble(1.8, 2.8);
+    private boolean secondBlink;
+    private EyePose eyePose = EyePose.OPEN;
 
     TitleHeroAnimator(Image source) {
         // Sample each destination texel at its centre. JavaFX image scaling can interpolate.
@@ -87,12 +92,57 @@ final class TitleHeroAnimator {
         if (frameClock >= frameTime) {
             frameClock %= frameTime;
             renderPose(wind, .5 + .5 * Math.sin(elapsed * 2.1));
+            if (eyePose != EyePose.OPEN) paintEyes(eyePose);
         }
+        updateBlink(elapsed);
         if (elapsed >= glintStart + GLINT_DURATION) {
             glintStart += ThreadLocalRandom.current().nextDouble(4.5, 6.5);
         }
         glintTime = (elapsed - glintStart) / GLINT_DURATION;
         rimAlpha = .12 * breath * breath * breath;
+    }
+
+    private void updateBlink(double elapsed) {
+        if (elapsed >= blinkStart + BLINK_DURATION) {
+            var random = ThreadLocalRandom.current();
+            secondBlink = !secondBlink && random.nextDouble() < .20;
+            blinkStart += secondBlink ? BLINK_DURATION + .18 : random.nextDouble(2.6, 5.2);
+        }
+        double age = elapsed - blinkStart;
+        EyePose pose = EyePose.OPEN;
+        if (age >= 0 && age < BLINK_DURATION) {
+            pose = age >= .035 && age < .115 ? EyePose.CLOSED : EyePose.HALF;
+        }
+        if (pose == eyePose) return;
+        eyePose = pose;
+        paintEyes(pose);
+    }
+
+    private void paintEyes(EyePose pose) {
+        paintEye(188, 196, 95, 114, 106, pose);
+        paintEye(217, 224, 91, 109, 102, pose);
+    }
+
+    private void paintEye(int left, int right, int top, int bottom, int lidY, EyePose pose) {
+        // The lid extends one texel onto the adjacent cheek. Erase pupil pixels only inside the eye box.
+        int startX = left - 1;
+        for (int y = top; y <= bottom; y++) {
+            for (int x = startX; x <= right; x++) {
+                int texel = original[y * W + x];
+                boolean pupil = (texel >>> 24) > 192 && ((texel >> 16) & 255) < 90
+                        && ((texel >> 8) & 255) < 90 && (texel & 255) < 100;
+                if (pose == EyePose.CLOSED && y >= lidY && y < lidY + 3) {
+                    texel = 0xff121212;
+                } else if (pose != EyePose.OPEN && x >= left && pupil
+                        && (pose == EyePose.CLOSED || y < top + 10)) {
+                    texel = 0xfffdd6ba;
+                }
+                pixels[y * SPRITE_WIDTH + LEFT_MARGIN + x] = texel;
+            }
+        }
+        int destX = LEFT_MARGIN + startX;
+        sprite.getPixelWriter().setPixels(destX, top, right - startX + 1, bottom - top + 1,
+                PixelFormat.getIntArgbPreInstance(), pixels, top * SPRITE_WIDTH + destX, SPRITE_WIDTH);
     }
 
     private void renderPose(double wind, double breathing) {
