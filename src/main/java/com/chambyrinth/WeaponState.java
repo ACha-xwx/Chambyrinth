@@ -46,7 +46,7 @@ final class WeaponState {
     private double lock;
 
     Profile equipped() { return equipped; }
-    boolean unlocked(Profile profile) { return profile == Profile.EMERGENCY || unlocked.contains(profile); }
+    boolean unlocked(Profile profile) { return unlocked.contains(profile); }
     java.util.Set<Profile> unlockedWeapons() { return java.util.Set.copyOf(unlocked); }
     void unlock(Profile profile) {
         if (WEAPONS.contains(profile)) unlocked.add(profile);

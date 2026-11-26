@@ -96,7 +96,6 @@ class WeaponStateTest {
         w.unlock(SMG);
         assertTrue(w.spendEnergy(w.capacity()));
         assertEquals(.75, w.restore(.75));
-        w.unlock(SMG);
         w.select(SMG);
         w.advance(.18);
         assertEquals(SMG, w.fire(false));

@@ -52,9 +52,12 @@ class RunEconomyTest {
         assertNotNull(chest.weapon);
         assertEquals(0,chest.coins);
         assertEquals(0,chest.tickets);
+        assertNull(chest.part);
         weapons.unlockAll();
-        var full=run.chest(5,9,kind);
-        assertNotNull(full.waiting);
+        var full=run.chest(5,8,kind);
+        assertSame(chest,full);
+        assertNotNull(run.carried());
+        assertEquals(0,run.carried().rooms);
         assertNull(full.weapon);
         assertNotNull(full.part);
     }
