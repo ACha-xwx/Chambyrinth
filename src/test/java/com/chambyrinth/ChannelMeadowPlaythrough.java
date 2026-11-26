@@ -37,7 +37,7 @@ final class ChannelMeadowPlaythrough extends GrassPlaythrough {
         var view = getGameScene().getViewport();
         var ferry = currentFerry();
         press(KeyCode.E);
-        check(ferry.hint(position().getX(),position().getY()).startsWith("渡船航行"), "departed with player");
+        check(ferry.statusAt(position().getX(),position().getY()) == MeadowFerry.Status.SAILING, "departed with player");
         view.onUpdate(0);
         Point2D previous = position();
         double cameraY = view.getY();
@@ -116,13 +116,13 @@ final class ChannelMeadowPlaythrough extends GrassPlaythrough {
         move(KeyCode.D,6);
         move(KeyCode.S,8);
         Point2D shore = position();
-        check(ferry.hint(shore.getX(),shore.getY()).equals("E 拉杆叫船"),"absent ferry prompt");
+        check(ferry.statusAt(shore.getX(),shore.getY()) == MeadowFerry.Status.RECALL,"absent ferry prompt");
         press(KeyCode.E);
         tick(110);
-        check(position().equals(shore) && ferry.hint(shore.getX(),shore.getY()).startsWith("走上甲板"),
+        check(position().equals(shore) && ferry.statusAt(shore.getX(),shore.getY()) == MeadowFerry.Status.BOARD,
                 "empty recall moves only the ferry");
         move(KeyCode.S,6);
-        check(ferry.hint(position().getX(),position().getY()).equals("E 开船"),"recalled deck can be boarded");
+        check(ferry.statusAt(position().getX(),position().getY()) == MeadowFerry.Status.DEPART,"recalled deck can be boarded");
         System.out.println("FERRY PASS: return crossing and empty recall");
     }
 

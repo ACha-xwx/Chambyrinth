@@ -117,39 +117,41 @@ final class MeadowFerry {
         return shore<0 ? -DOCK_Y : DOCK_Y;
     }
 
-    String hint(double px, double py) {
+    enum Status {
+        NONE(""), DEPART("开船"), RECALL("拉杆叫船"), BOARD("走上甲板后可开船"),
+        SAILING("渡船航行中 · 可走动、射击"), ARRIVING("渡船驶来"),
+        ON_SHUTTLE("横移船 · 可走动、射击"), BOARD_SHUTTLE("沿甲板直接上船"),
+        WAIT_SHUTTLE("横移船经过时可登船");
+
+        final String caption;
+        Status(String caption) { this.caption = caption; }
+        boolean actionable() { return this == DEPART || this == RECALL; }
+    }
+
+    Status statusAt(double px, double py) {
         Point2D at = local(px,py);
         px = at.getX();
         py = at.getY();
         if (automatic) {
-            if (onShuttle(px,py)) return "横移船 · 可走动、射击";
+            if (onShuttle(px,py)) return Status.ON_SHUTTLE;
             double along = px;
             if (along<shuttleWest-SHUTTLE_HALF_WIDTH || along>shuttleEast+SHUTTLE_HALF_WIDTH
-                    || Math.abs(py)>=74) return "";
-            return fitsShuttle(px) ? "沿甲板直接上船" : "横移船经过时可登船";
+                    || Math.abs(py)>=74) return Status.NONE;
+            return fitsShuttle(px) ? Status.BOARD_SHUTTLE : Status.WAIT_SHUTTLE;
         }
-        if (passenger) return "渡船航行中 · 可走动、射击";
+        if (passenger) return Status.SAILING;
         int dock = callingDock(px,py);
-        if (sailing()) return dock!=0 && dock==destination ? "渡船驶来" : "";
-        if (fitsDeck(px,py)) return "E 开船";
-        if (dock==0) return "";
-        return offset==dock ? "走上甲板 · E 开船" : "E 拉杆叫船";
+        if (sailing()) return dock!=0 && dock==destination ? Status.ARRIVING : Status.NONE;
+        if (fitsDeck(px,py)) return Status.DEPART;
+        if (dock==0) return Status.NONE;
+        return offset==dock ? Status.BOARD : Status.RECALL;
     }
 
     boolean interact(double px, double py) {
-        if (automatic) return false;
-        Point2D at = local(px,py);
-        px = at.getX();
-        py = at.getY();
-        if (sailing()) return passenger || callingDock(px,py)==destination;
-        if (fitsDeck(px,py)) {
-            passenger = true;
-            destination = -destination;
-            return true;
-        }
-        int dock = callingDock(px,py);
-        if (dock==0) return false;
-        destination = dock;
+        Status status = statusAt(px,py);
+        if (!status.actionable()) return false;
+        passenger = status == Status.DEPART;
+        destination = -destination;
         return true;
     }
 }

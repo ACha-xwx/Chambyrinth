@@ -39,10 +39,6 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
-import javafx.scene.paint.CycleMethod;
-import javafx.scene.paint.RadialGradient;
-import javafx.scene.paint.Stop;
-import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
@@ -111,7 +107,8 @@ public final class ChambyrinthApp extends GameApplication {
     private static final boolean ROOM_STUDY = Boolean.getBoolean("demo.roomStudy");
     private final List<MeadowStudyRoom> studyRooms = new ArrayList<>();
     private final Map<Integer,MeadowFerry> studyFerries = new java.util.HashMap<>();
-    private Label ferryHint;
+    private static final String INTERACT_HINT = "按e交互";
+    private Label ferryHint, ferryPrompt;
     private MeadowStudyLayout studyCheckpoint = MeadowStudyLayout.THRESHING_YARD;
     private boolean triggerHeld;
     private boolean workshop;
@@ -136,9 +133,7 @@ public final class ChambyrinthApp extends GameApplication {
     private ReflectShield reflect = new ReflectShield(weapons);
     private final Canvas shieldView = new Canvas(60,60);
     private final javafx.scene.transform.Rotate shieldAngle = new javafx.scene.transform.Rotate(0,30,30);
-    private static final double PERFECT_PARRY_FLASH = .1;
-    private final Circle parryGlow = new Circle(32);
-    private double parryGlowTime;
+    private final ParryFeedback parryFeedback = new ParryFeedback();
     private Label heartText, shieldText, coinsText, waveText;
     private HBox heartMeter, shieldMeter;
     private CombatHudLayout combatHud;
@@ -299,7 +294,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         bindWeapon("开发者清房", KeyCode.Z, this::completeCurrentRoom);
         getInput().addAction(new UserAction("Interact") {
-            @Override protected void onActionBegin() { if (mode == RunMode.PLAYING && !vineBinding.active()) tryInteract(); }
+            @Override protected void onActionBegin() { tryInteract(); }
         }, KeyCode.E);
         getInput().addAction(new UserAction("Toggle map") {
             @Override protected void onActionBegin() { if (mode == RunMode.PLAYING || mode == RunMode.MAP) toggleMap(); }
@@ -392,10 +387,11 @@ public final class ChambyrinthApp extends GameApplication {
     private void setMode(RunMode next) {
         triggerHeld = false;
         reflect.release();
-        parryGlowTime = 0;
+        parryFeedback.clear();
         updateShieldView();
         if (next != RunMode.PLAYING) shootingCamera.reset();
         mode = next;
+        if (next != RunMode.PLAYING) updateInteractionHints(1);
         if (bossIntroduction != null) bossIntroduction.setPaused(next != RunMode.PLAYING);
         updateDepthOfField();
         updateMusic();
@@ -484,7 +480,6 @@ public final class ChambyrinthApp extends GameApplication {
             }
         }
         double energyBeforeTick = weapons.remainingEnergy();
-        parryGlowTime = Math.max(0, parryGlowTime - dt);
         if (meadowLighting != null) meadowLighting.update(dt);
         if (practiceMeter != null) {
             practiceMeter.advance(dt);
@@ -527,6 +522,7 @@ public final class ChambyrinthApp extends GameApplication {
             player.setZIndex(depth(playerY));
             checkRoomTransition();
         }
+        parryFeedback.update(dt, playerX, playerY, settingsStore.visuals().get(VisualOptions.Channel.FLASH));
         equippedGun.recover(dt);
         shootingCamera.advance(dt);
         playerSprite.setEffect(bound ? vineBindTint : frozen ? frostTint : null);
@@ -570,11 +566,7 @@ public final class ChambyrinthApp extends GameApplication {
         reflect.advance(dt);
         noticeTime=Math.max(0,noticeTime-dt);
         noticeText.setVisible(noticeTime>0);
-        if (ferryHint!=null) {
-            String hint = ferry==null ? "" : ferry.hint(playerX,playerY);
-            ferryHint.setText(hint);
-            ferryHint.setVisible(!hint.isEmpty());
-        }
+        updateInteractionHints(dt);
         if(injuryTime>0){
             injuryTime=Math.max(0,injuryTime-dt);
             playerSprite.setImage(hurtSheet);
@@ -633,9 +625,6 @@ public final class ChambyrinthApp extends GameApplication {
     private void updateShieldView() {
         shieldView.setVisible(reflect.raised());
         shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
-        double glowOpacity = parryGlowTime / PERFECT_PARRY_FLASH * settingsStore.visuals().flashProperty().get();
-        parryGlow.setVisible(glowOpacity > 0);
-        parryGlow.setOpacity(glowOpacity);
     }
 
     private void fireWeapon() {
@@ -717,6 +706,7 @@ public final class ChambyrinthApp extends GameApplication {
         int shieldLost=Math.max(0,shieldBefore-vitals.shield);
         int healthLost=Math.max(0,healthBefore-vitals.health);
         if(shieldLost+healthLost==0) return;
+        reflect.breakStreak();
         shots.showPlayerDamage(new Point2D(playerX,playerY-30),shieldLost,healthLost);
         if(healthLost>0) shots.effects.playHud("ui/heart-lost",42,34,48,1.5);
         injuryTime=.24;
@@ -918,13 +908,15 @@ public final class ChambyrinthApp extends GameApplication {
             public void sound(GameSound cue) { cue.play(); }
             public void enemyDefeated() { economy.enemyDefeated(); }
             public void reflected(Point2D at, ReflectShield.ContactResult result) {
-                GameSound.REFLECT.play();
-                if (settingsStore.visuals().get(VisualOptions.Channel.PARTICLES)>0) {
+                (result.perfect() ? GameSound.PERFECT_PARRY : GameSound.REFLECT).play();
+                var visuals = settingsStore.visuals();
+                double particles = visuals.get(VisualOptions.Channel.PARTICLES);
+                parryFeedback.show(result, visuals.get(VisualOptions.Channel.FLASH), playerX, playerY);
+                if (particles > 0) {
                     shots.effects.play("impacts/parry",at.getX(),at.getY(),32,.28);
                 }
                 boolean recovered = result.perfect() && vitals.health>0 && vitals.shield<vitals.shieldCapacity();
                 if (recovered) vitals.shield++;
-                if (result.perfect()) parryGlowTime = PERFECT_PARRY_FLASH;
                 String message = result.perfect() ? "完美弹反" : "弹反成功";
                 if (result.energyRestored() > 0) message += "  能量 +" + DamageNumbers.format(result.energyRestored());
                 else if (!result.perfect() && reflect.normalParryEnergyRemaining() == 0)
@@ -1019,7 +1011,6 @@ public final class ChambyrinthApp extends GameApplication {
     private void prepareFloor() {
         dash.thaw();playerSprite.setEffect(null);
         removeWorldEntities();
-        interactables.clear();
         solidBounds.clear();
         shots = new ShotField(solidBounds, ROOM_STUDY ? new Random(MeadowStudyRoom.SEED) : RandomGenerator.getDefault(), uiLayer);
         shots.setOneHitKill(developer.oneHitKill);
@@ -1049,7 +1040,8 @@ public final class ChambyrinthApp extends GameApplication {
     private void removeWorldEntities() {
         studyRooms.clear();
         studyFerries.clear();
-        ferryHint = null;
+        interactables.clear();
+        ferryHint = ferryPrompt = null;
         if(bossIntroduction!=null) {
             bossIntroduction.cancel();
             uiLayer.getChildren().remove(bossIntroduction.view());
@@ -1282,7 +1274,6 @@ public final class ChambyrinthApp extends GameApplication {
         double width = object.getFitWidth();
         caption.setTranslateY(object.getFitHeight() + 1);
         if (id.equals("商店")) {
-            caption.setText("[E] " + title);
             caption.translateYProperty().bind(caption.heightProperty().negate().subtract(2));
         }
         caption.translateXProperty().bind(caption.widthProperty().multiply(-0.5).add(width / 2));
@@ -1291,13 +1282,14 @@ public final class ChambyrinthApp extends GameApplication {
             WorkshopPanel.circuit(fixture,width,object.getFitHeight(),weapons);
         settingsStore.visuals().lightFixture(fixture,id,width,object.getFitHeight());
         double top = y - object.getFitHeight() + (portal ? 0 : 6);
-        Entity captionEntity = null;
-        if (!id.equals("试射靶")) {
-            // Keep the label legible when the world-space foliage canopy passes
-            // over the fixture sprite.
-            captionEntity = addWorldNode(caption, null, x - width / 2, top, false);
-            captionEntity.setZIndex(39000);
-        }
+        Label prompt = interactionPrompt(11);
+        prompt.translateXProperty().bind(prompt.widthProperty().multiply(-.5).add(width / 2));
+        prompt.translateYProperty().bind(caption.translateYProperty().add(caption.heightProperty()).add(1));
+        // Keep both lines above the foliage, including the live readout on the practice target.
+        Group captions = new Group(caption, prompt);
+        captions.setMouseTransparent(true);
+        Entity captionEntity = addWorldNode(captions, null, x - width / 2, top, false);
+        captionEntity.setZIndex(39000);
         Entity entity = addWorldNode(fixture, EntityType.INTERACTABLE, x - width / 2, top, false);
         if (portal) {
             entity.setZIndex(15000);
@@ -1320,7 +1312,6 @@ public final class ChambyrinthApp extends GameApplication {
             caption.setId("practice-readout");
             caption.setTranslateY(object.getFitHeight()-23);
             caption.setMouseTransparent(true);
-            addWorldNode(new Group(caption),null,x-width/2,top,false).setZIndex(39000);
             SolidBounds plate=new SolidBounds(x-28,top+2,56,42);
             entity.setProperty("damage",0);
             entity.setProperty("practiceDamage",0.0);
@@ -1340,7 +1331,7 @@ public final class ChambyrinthApp extends GameApplication {
             addSolidShape(x-width/2+3,top+4,width-6,object.getFitHeight()-5,Color.TRANSPARENT);
             entity.setZIndex(depth(y));
         }
-        interactables.add(new Fixture(id, x, y, title, description, object,entity,captionEntity));
+        interactables.add(new Fixture(id, x, y, title, description, object,entity,captionEntity,prompt));
     }
 
     private void addFurnishing(String id, double x, double y) {
@@ -1404,16 +1395,11 @@ public final class ChambyrinthApp extends GameApplication {
                     : radius > ReflectShield.RADIUS - 1 ? outerRim : shieldFace);
             brush.fillRect(30+x,30+y,1,1);
         }
-        parryGlow.setCenterX(PLAYER_FRAME_SIZE / 2);
-        parryGlow.setCenterY(PLAYER_FRAME_SIZE * .625 - 10);
-        parryGlow.setFill(new RadialGradient(0, 0, .5, .5, .5, true, CycleMethod.NO_CYCLE,
-                new Stop(0, Color.web("#fffbd6", .78)), new Stop(.6, Color.web("#b8fff1", .48)),
-                new Stop(1, Color.TRANSPARENT)));
-        parryGlow.setMouseTransparent(true);
-        parryGlow.setViewOrder(-3);
-        parryGlowTime = 0;
-        parryGlow.setVisible(false);
-        view.getChildren().addAll(equippedGun,equippedGun.spillLight(),shieldView,parryGlow);
+        parryFeedback.clear();
+        parryFeedback.glow.setCenterX(PLAYER_FRAME_SIZE / 2);
+        parryFeedback.glow.setCenterY(PLAYER_FRAME_SIZE * .625 - 10);
+        view.getChildren().addAll(equippedGun,equippedGun.spillLight(),shieldView,parryFeedback.glow);
+        shots.layer.getChildren().add(parryFeedback.badge);
         poisonPulse=new MeadowFx("status/poisoned",36);
         poisonPulse.view.relocate(PLAYER_FRAME_SIZE*.5-18,PLAYER_FRAME_SIZE*.625-18);
         poisonPulse.view.setViewOrder(1);
@@ -1510,7 +1496,9 @@ public final class ChambyrinthApp extends GameApplication {
             ferryHint = label("", 16, "#f3de9e", true);
             ferryHint.setVisible(false);
             ferryHint.managedProperty().bind(ferryHint.visibleProperty());
-            lowerLeft.getChildren().add(1,ferryHint);
+            ferryPrompt = interactionPrompt(14);
+            ferryPrompt.managedProperty().bind(ferryPrompt.visibleProperty());
+            lowerLeft.getChildren().add(1, new VBox(1, ferryHint, ferryPrompt));
         }
 
         miniMap.setWidth(200);
@@ -1652,17 +1640,67 @@ public final class ChambyrinthApp extends GameApplication {
         drawRoomMap();
     }
 
+    private Label interactionPrompt(int size) {
+        Label prompt = label(INTERACT_HINT, size, "#ffe4a0", true);
+        prompt.setStyle("-fx-background-color: rgba(24,26,25,.90); -fx-padding: 1 4;");
+        prompt.setMouseTransparent(true);
+        prompt.setOpacity(0);
+        prompt.setVisible(false);
+        return prompt;
+    }
+
+    private record InteractionTarget(Fixture fixture, MeadowFerry.Status ferryStatus) {
+        static final InteractionTarget NONE = new InteractionTarget(null, MeadowFerry.Status.NONE);
+    }
+
+    private InteractionTarget interactionTarget() {
+        if (mode != RunMode.PLAYING || player == null || floorTransfer != null
+                || bossIntroduction != null || vineBinding.active()) return InteractionTarget.NONE;
+        MeadowFerry ferry = studyFerries.get(currentRoomId);
+        var status = ferry == null ? MeadowFerry.Status.NONE : ferry.statusAt(playerX, playerY);
+        Fixture closest = null;
+        double best = Double.POSITIVE_INFINITY;
+        if (!inBattle()) {
+            for (Fixture fixture : interactables) {
+                double distance = Math.hypot(fixture.x() - playerX, fixture.y() - playerY);
+                if (distance < best && distance < (fixture.id().equals("harvest-mark") ? 51 : 84)) {
+                    best = distance;
+                    closest = fixture;
+                }
+            }
+        }
+        if (status.actionable()) {
+            if (best >= 48) return new InteractionTarget(null, status);
+            status = MeadowFerry.Status.NONE;
+        }
+        return new InteractionTarget(closest, status);
+    }
+
+    private void updateInteractionHints(double dt) {
+        InteractionTarget target = interactionTarget();
+        for (Fixture fixture : interactables)
+            fadePrompt(fixture.prompt(), fixture == target.fixture(), dt);
+        if (ferryHint == null) return;
+        var status = target.ferryStatus();
+        fadePrompt(ferryPrompt, status.actionable(), dt);
+        if (status != MeadowFerry.Status.NONE) ferryHint.setText(status.caption);
+        ferryHint.setVisible(status != MeadowFerry.Status.NONE || ferryPrompt.isVisible());
+        ferryHint.setOpacity(status == MeadowFerry.Status.NONE ? ferryPrompt.getOpacity() : 1);
+    }
+
+    private static void fadePrompt(Label prompt, boolean active, double dt) {
+        double opacity = Math.clamp(prompt.getOpacity() + (active ? dt / .12 : -dt / .24), 0, 1);
+        prompt.setOpacity(opacity);
+        prompt.setVisible(opacity > 0);
+    }
+
     private void tryInteract() {
-        var ferry = studyFerries.get(currentRoomId);
-        if (inBattle()) {
-            if (ferry!=null) ferry.interact(playerX,playerY);
+        var target = interactionTarget();
+        if (target.ferryStatus().actionable()) {
+            studyFerries.get(currentRoomId).interact(playerX, playerY);
             return;
         }
-        Fixture closest = interactables.stream().filter(fixture -> Math.hypot(fixture.x() - playerX, fixture.y() - playerY)
-                        < (fixture.id().equals("harvest-mark") ? 51 : 84))
-                .min(java.util.Comparator.comparingDouble(fixture -> Math.hypot(fixture.x() - playerX, fixture.y() - playerY))).orElse(null);
-        if (ferry!=null && (closest==null || Math.hypot(closest.x()-playerX,closest.y()-playerY)>=48)
-                && ferry.interact(playerX,playerY)) return;
+        Fixture closest = target.fixture();
         if (closest == null) return;
         switch (closest.id()) {
             case "宝箱" -> {
@@ -1743,7 +1781,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void startMimic(Fixture fixture) {
         interactables.remove(fixture);combatWorld.remove(fixture.entity());
-        if (fixture.captionEntity() != null) combatWorld.remove(fixture.captionEntity());
+        combatWorld.remove(fixture.captionEntity());
         // Detach the chest's static plinth before the first hop.
         var box=ArenaGrid.chestFootprint(fixture.x(),fixture.y());
         solidBounds.remove(box);
@@ -1856,6 +1894,7 @@ public final class ChambyrinthApp extends GameApplication {
             if (RoomEntryTrigger.entered(room, next, playerCenter)) {
                 currentRoomId = neighborId;
                 reflect.enterRoom(stageNumber,neighborId);
+                parryFeedback.clear();
                 exploration.enter(neighborId);
                 if(stageNumber==5 && next.kind()==RoomKind.EXIT && !bossDefeated) beginBossIntroduction(next);
                 if (battle!=null) {
@@ -2235,5 +2274,5 @@ public final class ChambyrinthApp extends GameApplication {
     public static void main(String[] args) { launch(args); }
 
     private record Fixture(String id, double x, double y, String title, String description,
-                           ImageView sprite, Entity entity, Entity captionEntity) { }
+                           ImageView sprite, Entity entity, Entity captionEntity, Label prompt) { }
 }
