@@ -12,9 +12,10 @@
 }
 
 .cover-action:selected-row {
-    -fx-text-fill: #fff6de;
+    -fx-text-fill: #fff6d6;
     -fx-background-color: linear-gradient(to right, transparent, rgba(7,22,56,.75) 30%, rgba(7,22,56,.75) 70%, transparent);
-    -fx-border-color: linear-gradient(to right, transparent, rgba(132,183,217,.48), transparent);
+    -fx-border-width: 2 0;
+    -fx-border-color: linear-gradient(to right, transparent 8%, rgba(132,183,217,.34) 32%, rgba(166,244,255,.54) 50%, rgba(132,183,217,.34) 68%, transparent 92%);
 }
 
 .cover-action:armed {
@@ -22,6 +23,7 @@
 }
 
 .cover-action .text,
-.cover-caption .text {
+.cover-caption .text,
+.cover-marker {
     -fx-effect: dropshadow(one-pass-box, rgba(4, 10, 26, 0.92), 0, 0, 2, 2);
 }

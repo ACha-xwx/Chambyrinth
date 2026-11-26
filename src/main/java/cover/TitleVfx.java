@@ -12,7 +12,6 @@ import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
 import javafx.scene.paint.RadialGradient;
 import javafx.scene.paint.Stop;
-import javafx.scene.shape.Ellipse;
 import javafx.scene.transform.Affine;
 import javafx.stage.Stage;
 
@@ -26,7 +25,7 @@ public final class TitleVfx {
     private static final RadialGradient CRYSTAL = new RadialGradient(0, 0, .5, .5, .5, true,
             CycleMethod.NO_CYCLE, new Stop(0, STAR_CREAM), new Stop(.38, STAR_ICE), new Stop(1, Color.TRANSPARENT));
 
-    private final ImageView logo;
+    private final ImageView logo, subtitle, marker;
     private final TitleHeroAnimator hero;
     private final Affine stageToScreen = new Affine(BACKGROUND_SCALE, 0, 0, 0, BACKGROUND_SCALE, 0);
     private final Canvas back = layer(), front = layer();
@@ -53,9 +52,12 @@ public final class TitleVfx {
         }
     };
 
-    TitleVfx(ImageView background, TitleHeroAnimator hero, Ellipse shadow, ImageView logo) {
+    TitleVfx(ImageView background, TitleHeroAnimator hero, ImageView shadow, ImageView logo,
+             ImageView subtitle, ImageView marker) {
         this.hero = hero;
         this.logo = logo;
+        this.subtitle = subtitle;
+        this.marker = marker;
         // All three nodes use artwork coordinates, so one transform keeps the boots planted.
         background.getTransforms().add(stageToScreen);
         shadow.getTransforms().add(stageToScreen);
@@ -144,6 +146,8 @@ public final class TitleVfx {
         back.setTranslateY(-py * 8);
         logo.setTranslateX(-px * 5);
         logo.setTranslateY(5.5 * Math.sin(elapsed * 1.85) - py * 3);
+        subtitle.setTranslateX(Math.round(logo.getTranslateX()));
+        marker.setTranslateX(elapsed % 1.4 < .7 ? 0 : 2);
         front.setTranslateX(-px * 24);
         front.setTranslateY(-py * 13);
 
@@ -163,7 +167,7 @@ public final class TitleVfx {
         hero.drawLight(fg);
         fg.restore();
         drawCrystal(fg, 664 + logo.getTranslateX() - front.getTranslateX(),
-                         105 + logo.getTranslateY() - front.getTranslateY());
+                         logo.getY() + 63 + logo.getTranslateY() - front.getTranslateY());
     }
 
     private void applyStageTransform(GraphicsContext gc, Canvas layer) {
