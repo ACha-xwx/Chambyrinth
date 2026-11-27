@@ -52,6 +52,8 @@ class SlimeBattleTest {
             var model=model(battle);
             assertFalse(battle.active());
             assertEquals(3,model.bodies.size());
+            assertEquals(SlimeEncounter.Formation.STACK,model.formation);
+            assertTrue(model.bodies.stream().allMatch(body->body.stacked));
             assertNotEquals(model.bodies.get(0).feet,model.bodies.get(1).feet);
             assertNotEquals(model.bodies.get(1).feet,model.bodies.get(2).feet);
             var before=model.bodies.stream().map(body->body.feet).toList();
@@ -72,6 +74,14 @@ class SlimeBattleTest {
             battle.dispose();
             return null;
         });
+    }
+
+    @Test void attackAnimationUsesItsFullLoopForUnequalSpriteSheetLengths() {
+        for(int columns:new int[]{9,10,11}) {
+            assertEquals(0,SlimeBattle.attackFrame(columns,0));
+            assertEquals(columns-1,SlimeBattle.attackFrame(columns,(columns-1)/12.0));
+            assertEquals(0,SlimeBattle.attackFrame(columns,columns/12.0));
+        }
     }
 
     @Test void developerOneHitKillBypassesSweepImmunity() throws Exception {

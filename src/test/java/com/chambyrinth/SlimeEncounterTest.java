@@ -24,6 +24,15 @@ class SlimeEncounterTest {
         for(int i=0;i<ticks;i++)e.update(1./60,player,r);
     }
 
+    @Test void formationTitlesExplainHowStackCrossAndSplitAttacksDiffer() {
+        var encounter=new SlimeEncounter(17);
+        assertEquals("叠阵·双环弹幕",encounter.title());
+        encounter.formation=SlimeEncounter.Formation.CROSS;
+        assertEquals("夹击·交叉弹幕",encounter.title());
+        encounter.formation=SlimeEncounter.Formation.SPLIT;
+        assertEquals("散阵·各自出招",encounter.title());
+    }
+
     static SlimeEncounter.Body live(SlimeEncounter boss) {
         return boss.bodies.stream().filter(SlimeEncounter.Body::alive).findFirst().orElseThrow();
     }

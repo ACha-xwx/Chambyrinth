@@ -129,6 +129,9 @@ final class SlimeEncounter {
             aim=delta.magnitude()<1?new Point2D(1,0):delta.normalize();
             mark=clampArena(player,EDGE-22);
         }
+        double warning() {
+            return switch(move) {case SLAM->.61;case FAN->.52;default->.65;};
+        }
     }
 
     private static final Point2D[] STATIONS={
@@ -430,7 +433,7 @@ final class SlimeEncounter {
         for(var action:independentAttacks) {
             action.age+=dt;
             double elapsed=action.age-action.delay;
-            double warning=switch(action.move) {case SLAM->.61;case FAN->.52;default->.65;};
+            double warning=action.warning();
             if(elapsed<warning) continue;
             double active=elapsed-warning;
             if(action.move==Move.SLAM) {
@@ -782,7 +785,12 @@ final class SlimeEncounter {
     }
 
     String title() {
-        return switch(formation) {case STACK->"叠阵";case CROSS->"夹击";case SPLIT->"散阵";
-            case GIANT->"巨型";case CLEARED->"平息";};
+        return switch(formation) {
+            case STACK -> "叠阵·双环弹幕";
+            case CROSS -> "夹击·交叉弹幕";
+            case SPLIT -> "散阵·各自出招";
+            case GIANT -> "巨型·扫射与专属招式";
+            case CLEARED -> "平息";
+        };
     }
 }

@@ -795,7 +795,9 @@ class GrassRulesTest {
                     Point2D.ZERO,new Random(1));
             lily.facing=directions.get(row);
             var corpse=art.createSprite(lily);
+            assertNull(corpse.getEffect());
             assertFalse(art.death(corpse,lily,.29));
+            assertNull(corpse.getEffect());
             assertTrue(corpse.getViewport().getHeight()<62);
 
             assertTrue(art.death(corpse,lily,.59));
@@ -804,6 +806,7 @@ class GrassRulesTest {
             assertEquals(exposedHeight*.95,corpse.getFitHeight(),1e-9);
             assertEquals(-exposedHeight*.95,corpse.getY(),1e-9);
             assertEquals(.78,corpse.getOpacity());
+            assertEquals(-.34,((javafx.scene.effect.ColorAdjust)corpse.getEffect()).getBrightness(),1e-9);
 
             int opaque=0;
             for(int y=0;y<exposedHeight;y++) {
