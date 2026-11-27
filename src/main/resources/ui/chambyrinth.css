@@ -29,3 +29,177 @@
 .game-panel .check-box .box { -fx-background-color: #354e44; -fx-border-color: #839888; -fx-background-radius: 0; }
 .game-panel .check-box:selected .mark { -fx-background-color: #fff0ba; }
 .game-veil { -fx-background-color: rgba(7,15,12,.76); }
+
+/* Workshop V6.1 keeps its pixel frame on a Canvas and rounds only its controls. */
+.workshop-panel .workshop-pill {
+    -fx-background-color: #0d1a25;
+    -fx-text-fill: #eef2e8;
+    -fx-border-color: #52739b;
+    -fx-border-width: 2;
+    -fx-background-insets: 0;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-padding: 2 9;
+}
+.workshop-panel .workshop-tickets {
+    -fx-background-color: #201d13;
+    -fx-border-color: #d6a03e;
+    -fx-text-fill: #ffe080;
+}
+.workshop-panel .workshop-pill.workshop-jackpot {
+    -fx-background-color: #3b301c;
+    -fx-text-fill: #ffe080;
+    -fx-border-color: #ffda5c;
+}
+.workshop-panel .game-action.workshop-tab {
+    -fx-background-color: #14252e;
+    -fx-text-fill: #b9d0ca;
+    -fx-border-color: #365280;
+    -fx-background-radius: 10 10 0 0;
+    -fx-border-radius: 10 10 0 0;
+    -fx-padding: 3 14;
+}
+.workshop-panel .game-action.workshop-tab.game-primary {
+    -fx-background-color: #182b32;
+    -fx-text-fill: #eef2e8;
+    -fx-border-color: #d6a03e;
+    -fx-border-width: 2 2 0 2;
+}
+.workshop-panel .workshop-scroll {
+    -fx-background-color: #0b161b;
+    -fx-background: #0b161b;
+    -fx-border-color: #845a20;
+    -fx-border-width: 2;
+    -fx-background-radius: 0 10 10 10;
+    -fx-border-radius: 0 10 10 10;
+    -fx-padding: 0;
+}
+.workshop-panel .workshop-scroll > .viewport {
+    -fx-background-color: #0b161b;
+    -fx-background-radius: 0 8 8 8;
+}
+.workshop-panel .workshop-scroll .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 8;
+    -fx-padding: 4 1;
+}
+.workshop-panel .workshop-scroll .scroll-bar:vertical .track {
+    -fx-background-color: transparent;
+    -fx-background-radius: 4;
+}
+.workshop-panel .workshop-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: #6e94c6;
+    -fx-background-radius: 4;
+}
+.workshop-panel .workshop-scroll .scroll-bar .increment-button,
+.workshop-panel .workshop-scroll .scroll-bar .decrement-button {
+    -fx-padding: 0;
+    -fx-pref-height: 0;
+    -fx-pref-width: 0;
+}
+.workshop-panel .workshop-part-card {
+    -fx-background-color: #15282e;
+    -fx-border-color: -workshop-card-accent;
+    -fx-background-radius: 10;
+    -fx-border-width: 2;
+    -fx-border-radius: 10;
+    -fx-padding: 6 8;
+}
+.workshop-panel .workshop-prize-latest { -fx-border-color: #d6a03e; }
+.workshop-panel .workshop-part-card:hover {
+    -fx-background-color: #1a3034;
+}
+.workshop-panel .workshop-quality {
+    -fx-background-color: #0d1a25;
+    -fx-border-width: 2;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 1 6;
+}
+.workshop-panel .workshop-card-separator { -fx-background-color: #536c70; }
+.workshop-panel .game-action.workshop-card-action {
+    -fx-background-color: #244c3e;
+    -fx-text-fill: #eef2e8;
+    -fx-border-color: #d6a03e;
+    -fx-border-width: 2;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-padding: 2 9;
+}
+.workshop-panel .game-action.workshop-card-secondary {
+    -fx-background-color: #14252e;
+    -fx-text-fill: #d4e2ec;
+    -fx-border-color: #52739b;
+    -fx-border-width: 2;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-padding: 2 9;
+}
+.workshop-panel .game-action.workshop-spin {
+    -fx-background-color: #244c3e;
+    -fx-text-fill: #eef2e8;
+    -fx-border-color: #845a20, #d6a03e;
+    -fx-border-insets: 0, 3;
+    -fx-border-width: 2;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-padding: 3 16;
+}
+.workshop-panel .game-action.workshop-spin:hover { -fx-background-color: #315b49; }
+.workshop-panel .workshop-rivet {
+    -fx-background-color: #171a16, #c69546, #ffe080;
+    -fx-background-insets: 0, 1, 2;
+}
+.workshop-panel .game-action.workshop-close {
+    -fx-background-color: #14252e;
+    -fx-text-fill: #eef2e8;
+    -fx-border-color: #6e94c6;
+    -fx-border-width: 2;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+.workshop-panel .workshop-loadout {
+    -fx-background-color: #101e2a;
+    -fx-border-color: #365280;
+    -fx-border-width: 2;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+}
+.workshop-panel .workshop-weapon {
+    -fx-background-color: #17333a;
+    -fx-border-color: #58e6ff;
+    -fx-border-width: 2;
+    -fx-background-radius: 9;
+    -fx-border-radius: 9;
+    -fx-padding: 5 4;
+}
+.workshop-panel .game-action.workshop-slot-chip {
+    -fx-background-color: #14232b;
+    -fx-text-fill: #eef2e8;
+    -fx-border-color: -workshop-slot-accent;
+    -fx-border-width: 2;
+    -fx-background-radius: 9;
+    -fx-border-radius: 9;
+    -fx-padding: 2 6;
+}
+.workshop-panel .workshop-slot-marker {
+    -fx-background-color: -workshop-slot-accent;
+    -fx-shape: "M 3 0 L 6 3 L 3 6 L 0 3 Z";
+}
+.workshop-panel .game-action.workshop-slot-chip:hover { -fx-background-color: #20363d; }
+.workshop-panel .game-action.workshop-card-action:hover { -fx-background-color: #315b49; }
+.workshop-panel .game-action.workshop-tab:hover,
+.workshop-panel .game-action.workshop-card-secondary:hover,
+.workshop-panel .game-action.workshop-close:hover { -fx-background-color: #213a45; }
+.workshop-panel .game-action.workshop-spin:pressed,
+.workshop-panel .game-action.workshop-card-action:pressed { -fx-background-color: #15372b; }
+.workshop-panel .game-action.workshop-tab:pressed,
+.workshop-panel .game-action.workshop-card-secondary:pressed,
+.workshop-panel .game-action.workshop-close:pressed,
+.workshop-panel .game-action.workshop-slot-chip:pressed { -fx-background-color: #0d1a25; }
+.workshop-panel .game-action:focused {
+    -fx-border-color: #fff8d4;
+    -fx-border-style: dashed;
+    -fx-border-width: 2;
+}
+.workshop-panel .game-action.workshop-tab:focused { -fx-border-color: #fff8d4; }

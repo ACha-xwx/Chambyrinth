@@ -42,6 +42,13 @@ final class SlotMachine {
     }
     int cell(int i) { return cells[i]; }
     List<Integer> winningLines() { return winningLines; }
+    boolean isJackpot() { return winningLines.size() == LINES.length; }
+
+    static boolean isJackpot(int[] cells) {
+        if (cells.length != 9 || cells[0] < 0) return false;
+        for (int i = 1; i < cells.length; i++) if (cells[i] != cells[0]) return false;
+        return true;
+    }
     List<Prize> prizes() { return List.copyOf(pending); }
     String title() { return theme==null?"工坊改枪机":theme.name+"改枪机"; }
     String pool() { return theme==null?"棱镜 · 镜面 · 电弧 · 磁枢 · 燃点 · 蜂群":theme.name+"专属"; }
