@@ -3,7 +3,10 @@ package com.chambyrinth;
 import com.almasb.fxgl.entity.Entity;
 import javafx.application.Platform;
 import javafx.geometry.Point2D;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.Node;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.paint.Color;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -82,6 +85,44 @@ class SlimeBattleTest {
             assertEquals(columns-1,SlimeBattle.attackFrame(columns,(columns-1)/12.0));
             assertEquals(0,SlimeBattle.attackFrame(columns,columns/12.0));
         }
+    }
+
+    @Test void sharedDamageChipCrossesTheFrameInFrontAndTheEdgeFlashesOnce() throws Exception {
+        onFx(() -> {
+            var shots = new ShotField(List.of());
+            var battle = new SlimeBattle(Point2D.ZERO, shots, new World(), () -> {});
+            var hud = (SlimeBossHud) battle.hud("System");
+            var canvas = (Canvas) hud.getChildren().getFirst();
+            var params = new SnapshotParameters();
+            params.setFill(Color.TRANSPARENT);
+            var player = new Point2D(0, 160);
+            try {
+                battle.activate();
+                var model = model(battle);
+                var body = model.bodies.getFirst();
+                var volley = new VolleyBudget(ShotSpec.plain(WeaponState.Profile.SHOTGUN), 200);
+                model.damage(body, 120, volley);
+                battle.update(.03, player);
+                model.damage(body, 80, volley);
+                battle.update(.03, player);
+
+                // 700 HP ends at x=494. The white chip starts there and covers the full lost span.
+                var impact = canvas.snapshot(params, null).getPixelReader();
+                assertEquals(0xfffff6f8, impact.getArgb(493, 32), "edge flash sits above the top rail");
+                assertEquals(0xfffff8e8, impact.getArgb(575, 40), "the earlier hit has not begun falling");
+                int rail = impact.getArgb(530, 56);
+
+                battle.update(SlimeMeterMotion.HOLD + .25, player);
+                var falling = canvas.snapshot(params, null).getPixelReader();
+                assertNotEquals(0xfffff6f8, falling.getArgb(493, 32), "edge goes dark at the end of the burst");
+                assertNotEquals(rail, falling.getArgb(530, 56), "the falling chip covers the bottom rail");
+                assertEquals(falling.getArgb(530, 56), falling.getArgb(575, 56),
+                        "both hits fall by the same distance in one span");
+            } finally {
+                battle.dispose();
+            }
+            return null;
+        });
     }
 
     @Test void developerOneHitKillBypassesSweepImmunity() throws Exception {

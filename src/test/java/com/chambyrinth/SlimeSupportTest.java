@@ -13,62 +13,79 @@ class SlimeSupportTest {
     };
     private void step(SlimeEncounter boss) { boss.update(1./60,new Point2D(0,120),events); }
 
-    @Test void everyPelletCreatesItsOwnSpanAndArmorBreakCarriesIntoHealth() {
+    @Test void shieldBreakAndHealthLossShareOneFallingSpan() {
         var boss=new SlimeEncounter(5);
         var bar=new SlimeMeterMotion();
         var slime=boss.bodies.getFirst();
+        var volley=new VolleyBudget(ShotSpec.plain(WeaponState.Profile.SHOTGUN),10);
         boss.onVitalsChanged(bar);
         boss.damage(slime,20);
         boss.shield=5;
-        boss.damage(slime,2);
+        boss.damage(slime,2,volley);
         assertEquals(880,boss.total());
         assertEquals(3,boss.shield);
-        boss.damage(slime,7);
+        var absorbed=bar.activeBurst();
+        assertEquals(883,absorbed.left);
+        assertEquals(885,absorbed.right);
+        assertEquals(883,absorbed.shieldFrom);
+        boss.damage(slime,7,volley);
         assertEquals(876,boss.total());
         assertEquals(0,boss.shield);
         assertEquals(876,bar.red);
-        assertEquals(883,bar.chips[1].left);
-        assertEquals(885,bar.chips[1].right);
-        assertEquals(880,bar.chips[2].left);
-        assertTrue(bar.chips[2].shield);
-        assertEquals(876,bar.chips[3].left);
-        assertEquals(880,bar.chips[3].right);
-        assertFalse(bar.chips[3].shield);
-        bar.advance(.1);
-        assertEquals(0,bar.chips[3].fall());
+        assertSame(absorbed,bar.activeBurst());
+        assertEquals(876,absorbed.left);
+        assertEquals(885,absorbed.right);
+        assertEquals(880,absorbed.shieldFrom);
+        bar.advance(.04);
+        assertEquals(0,absorbed.fall());
         bar.advance(.2);
-        assertTrue(bar.chips[3].fall()>0 && bar.chips[3].visible());
+        assertNull(bar.activeBurst());
+        assertTrue(absorbed.fall()>0 && absorbed.visible());
         bar.advance(.5);
-        assertFalse(bar.chips[3].visible());
+        assertFalse(absorbed.visible());
     }
 
     @Test void aHealLeadsWithGreenThenRedCatchesUpAndBurstDamageCancelsTheTween() {
         var bar=new SlimeMeterMotion();
-        bar.changed(400,378,0,0);
-        bar.changed(378,390,0,0);
+        bar.changed(400,378,0,0,null);
+        var previousLoss=bar.activeBurst();
+        bar.changed(378,390,0,0,null);
+        assertNull(bar.activeBurst());
         assertEquals(390,bar.health);
         bar.advance(.1);assertEquals(378,bar.red);
         bar.advance(.1);assertTrue(bar.red>378 && bar.red<390);
-        bar.changed(390,381,0,0);
+        bar.changed(390,381,0,0,null);
+        assertNotSame(previousLoss,bar.activeBurst());
+        assertEquals(390,bar.activeBurst().right);
         assertEquals(381,bar.red);
         bar.advance(2);assertEquals(381,bar.red);
     }
 
-    @Test void shotgunPelletsShareOneContinuousBossMeterFlashUntilTheBurstEnds() {
+    @Test void shotgunPelletsExtendOneSpanAndKeepItsEdgeLitUntilTheBurstEnds() {
         var bar=new SlimeMeterMotion();
+        var volley=new VolleyBudget(ShotSpec.plain(WeaponState.Profile.SHOTGUN),10);
         double hp=SlimeEncounter.MAX_TOTAL_HEALTH;
-        for(int pellet=0;pellet<5;pellet++) {
+        bar.changed(hp,hp-2,0,0,volley);
+        var burst=bar.activeBurst();
+        hp-=2;
+        for(int pellet=1;pellet<5;pellet++) {
+            bar.advance(.06);
+            assertSame(burst,bar.activeBurst(),"edge turned off between pellets");
             double next=hp-2;
-            bar.changed(hp,next,0,0);
+            bar.changed(hp,next,0,0,volley);
             hp=next;
-            if(pellet<4) bar.advance(.025);
-            assertTrue(bar.flash>0,"burst edge turned off before pellet "+(pellet+1));
+            assertSame(burst,bar.activeBurst());
+            assertEquals(hp,burst.left);
+            assertEquals(0,burst.fall());
         }
-        bar.advance(SlimeMeterMotion.HIT_BURST_FLASH+.01);
-        assertEquals(0,bar.flash);
-        bar.changed(hp,hp-2,0,0);
-        assertEquals(SlimeMeterMotion.HIT_BURST_FLASH,bar.flash,
-                "a separate volley should start a new edge flash");
+        assertEquals(SlimeEncounter.MAX_TOTAL_HEALTH,burst.right);
+        assertEquals(1,java.util.Arrays.stream(bar.chips).filter(SlimeMeterMotion.Chip::visible).count());
+        bar.advance(SlimeMeterMotion.HOLD+.01);
+        assertNull(bar.activeBurst());
+        assertTrue(burst.fall()>0);
+        bar.changed(hp,hp-2,0,0,volley);
+        assertNotSame(burst,bar.activeBurst(),"a separate volley should start a new span and edge flash");
+        assertEquals(hp,bar.activeBurst().right);
     }
 
     @Test void noSupportAtFullHealthAndBothSkillsResolveThroughTheCombatLoop() {

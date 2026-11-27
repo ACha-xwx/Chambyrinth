@@ -42,6 +42,10 @@ final class ShotField {
     interface HitReceiver {
         double hit(double amount, Point2D direction, boolean critical);
     }
+    @FunctionalInterface
+    interface VolleyHitReceiver {
+        double hit(double amount, Point2D direction, boolean critical, VolleyBudget volley);
+    }
     private final DamageNumbers numbers = new DamageNumbers(layer);
     void showDamage(Point2D topOfBody, double amount, boolean critical) {
         numbers.emit(topOfBody, amount, critical);
@@ -121,19 +125,19 @@ final class ShotField {
     private final class Target {
         final Object owner;
         final Supplier<SolidBounds> box;
-        final HitReceiver receiver;
+        final VolleyHitReceiver receiver;
         final boolean enemy;
         final BooleanSupplier fullHealth;
         VolleyBudget burn;
         double burnAt;
         boolean overheated;
-        Target(Object owner,Supplier<SolidBounds> box,HitReceiver receiver,boolean enemy,BooleanSupplier fullHealth) {
+        Target(Object owner,Supplier<SolidBounds> box,VolleyHitReceiver receiver,boolean enemy,BooleanSupplier fullHealth) {
             this.owner=owner; this.box=box; this.receiver=receiver; this.enemy=enemy; this.fullHealth=fullHealth;
         }
-        double apply(double value, Point2D direction, boolean critical) {
+        double apply(double value, Point2D direction, boolean critical, VolleyBudget volley) {
             if(value<=0) return 0;
             SolidBounds bounds=box.get();
-            double actual=receiver.hit(oneHitKill?1_000_000:value,direction,critical);
+            double actual=receiver.hit(oneHitKill?1_000_000:value,direction,critical,volley);
             if(enemy && actual>0) feedback.hit(actual,critical);
             showDamage(new Point2D(bounds.x()+bounds.width()/2,bounds.y()),actual,critical);
             return actual;
@@ -162,10 +166,13 @@ final class ShotField {
         trackHit(owner,box,()->true,receiver);
     }
     void trackHit(Object owner,Supplier<SolidBounds> box,BooleanSupplier fullHealth,HitReceiver receiver) {
+        trackVolleyHit(owner,box,fullHealth,(amount,direction,critical,volley)->receiver.hit(amount,direction,critical));
+    }
+    void trackVolleyHit(Object owner,Supplier<SolidBounds> box,BooleanSupplier fullHealth,VolleyHitReceiver receiver) {
         targets.add(new Target(owner,box,receiver,true,fullHealth));
     }
     void trackPracticeHit(Object owner,Supplier<SolidBounds> box,HitReceiver receiver) {
-        targets.add(new Target(owner,box,receiver,false,()->true));
+        targets.add(new Target(owner,box,(amount,direction,critical,volley)->receiver.hit(amount,direction,critical),false,()->true));
     }
     void untrack(Object owner) {
         targets.removeIf(t->t.owner==owner);
@@ -176,7 +183,7 @@ final class ShotField {
         damageOwner(owner,amount,Point2D.ZERO);
     }
     void damageOwner(Object owner,double amount,Point2D direction) {
-        for(Target t:targets) if(t.owner==owner) { t.apply(amount*(t.overheated?1.20:1),direction,false); return; }
+        for(Target t:targets) if(t.owner==owner) { t.apply(amount*(t.overheated?1.20:1),direction,false,null); return; }
     }
     void clearPellets() {
         for(Pellet p:pellets) layer.getChildren().remove(p.sprite);
@@ -551,7 +558,7 @@ final class ShotField {
         if(!targets.contains(target)) return 0;
         if(volley.spec.impact()==WeaponMod.FOCUS_HEAT && isolated(target)) damage*=1.20;
         if(target.overheated) damage*=1.20;
-        double actual=target.apply(volley.allocate(target.owner,damage),direction,critical);
+        double actual=target.apply(volley.allocate(target.owner,damage),direction,critical,volley);
         if(actual>0 && targets.contains(target)) {
             if(volley.spec.impact()==WeaponMod.OVERHEAT_STRIKE) {
                 if(heatTarget!=target) { heatTarget=target; heatStreak=0; }

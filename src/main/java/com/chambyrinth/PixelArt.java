@@ -156,18 +156,6 @@ final class PixelArt {
                 int y = horizontal ? cross : end;
                 g.drawImage(masonry, 112, 64, 16, 16, x, y, 16, 16);
             }
-            // Cap both rail ends with stone shoulders across the full wall footprint.
-            for (int cross : new int[]{0, 56}) {
-                int x = horizontal ? end : cross, y = horizontal ? cross : end;
-                int w = horizontal ? 16 : 8;
-                int h = !horizontal ? 16 : cross == 0 ? HORIZONTAL_BRIDGE_DECK_TOP : 8;
-                g.setFill(Color.web("#817e70"));
-                g.fillRect(x, y, w, h);
-                g.setFill(Color.web("#aaa58d"));
-                g.fillRect(x + 1, y + 1, w - 2, h - 3);
-                g.setFill(Color.web("#d3caae"));
-                g.fillRect(x + 1, y + 1, w - 2, 1);
-            }
         }
         for (int offset = 16; offset < length - 16; offset += 32) {
             int span = Math.min(32, length - 16 - offset);

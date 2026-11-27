@@ -41,7 +41,9 @@ final class SlimeBossHud extends Pane {
     private static final Color REGEN_TOP = Color.web("#B6FFD4");
     private static final Color REGEN_MID = Color.web("#69ED98");
     private static final Color REGEN_BASE = Color.web("#2A9E62");
-    private static final Color HEALTH_EDGE = Color.web("#FFF6F8");
+    private static final Color HEALTH_EDGE = Color.web("#FF94A8");
+    private static final Color HIT_EDGE = Color.web("#FFF6F8");
+    private static final Color HIT_SPILL = Color.web("#FF6687");
     private static final Color SHEEN_TOP = Color.web("#FFC8D6");
     private static final Color SHEEN_BASE = Color.web("#F85E78");
     private static final Color ARMOR_STRIPE = Color.web("#FFE8A8");
@@ -103,6 +105,7 @@ final class SlimeBossHud extends Pane {
         if (energyRise > 0) {
             fill(ENERGY_GLINT, TRACK_X, 58, snap2((1 - energyRise / .72) * TRACK_WIDTH), 2);
         }
+        drawDamage(bar);
         drawText(model, superArmor, activeCaster);
     }
 
@@ -148,29 +151,45 @@ final class SlimeBossHud extends Pane {
             }
             fill(SHIELD_EDGE, TRACK_X + shieldEnd - 2, TRACK_Y, 2, TRACK_HEIGHT);
         }
+    }
 
+    private void drawDamage(SlimeMeterMotion bar) {
         for (var chip : bar.chips) {
             if (!chip.visible()) continue;
             int left = hpPixels(chip.left), right = hpPixels(chip.right);
-            if (left == right && chip.left < chip.right) {
-                // Keep individual low-damage hits readable on the coarser track grid.
-                left = Math.min(left, TRACK_WIDTH - 2);
-                right = left + 2;
+            if (left == right) {
+                // A fractional hit still needs one pixel of feedback.
+                left = Math.min(left, TRACK_WIDTH - 1);
+                right = left + 1;
             }
-            if (right <= left) continue;
+            int shieldFrom = hpPixels(chip.shieldFrom);
+            if (chip.shieldFrom == chip.left) shieldFrom = left;
+            if (chip.shieldFrom == chip.right) shieldFrom = right;
             double t = chip.fall();
             int x = TRACK_X + left, y = TRACK_Y + (int) Math.round(22 * t * t);
-            g.setGlobalAlpha(1 - t);
-            fill(TEXT_SHADOW, x - 1, y - 1, right - left + 2, TRACK_HEIGHT + 2);
-            fill(chip.shield ? SHIELD_CHIP : LIFE_CHIP, x, y, right - left, TRACK_HEIGHT);
-            if (!chip.shield) fill(LIFE_CHIP_BASE, x, y + 9, right - left, 9);
+            g.setGlobalAlpha(1 - t * t);
+            fill(TEXT_SHADOW, x, y - 1, right - left, TRACK_HEIGHT + 2);
+            if (shieldFrom > left) {
+                fill(LIFE_CHIP, x, y, shieldFrom - left, TRACK_HEIGHT);
+                fill(LIFE_CHIP_BASE, x, y + 9, shieldFrom - left, 9);
+            }
+            if (right > shieldFrom) {
+                fill(SHIELD_CHIP, TRACK_X + shieldFrom, y, right - shieldFrom, TRACK_HEIGHT);
+            }
         }
         g.setGlobalAlpha(1);
-        if (bar.flash > 0) {
-            int x = TRACK_X + (int) Math.round(HP_SCALE * bar.edge);
-            fill(SHIELD_EDGE, x - 1, TRACK_Y - 4, 2, 26);
-            fill(SHIELD_EDGE, x - 3, TRACK_Y + 8, 6, 2);
-        }
+        var burst = bar.activeBurst();
+        if (burst == null) return;
+        int edge = hpPixels(burst.left);
+        int x = TRACK_X + edge;
+        boolean shieldOnly = burst.shieldFrom == burst.left;
+        Color core = shieldOnly ? SHIELD_EDGE : HIT_EDGE;
+        Color spill = shieldOnly ? SHIELD_MID : HIT_SPILL;
+        int spillWidth = Math.min(7, edge);
+        fill(spill, x - spillWidth, TRACK_Y, spillWidth, TRACK_HEIGHT);
+        fill(core, x - 2, TRACK_Y - 4, 3, TRACK_HEIGHT + 8);
+        fill(core, x - 4, TRACK_Y - 4, 7, 2);
+        fill(core, x - 4, TRACK_Y + TRACK_HEIGHT + 2, 7, 2);
     }
 
     private void drawHealthSheen(int red, double clock) {
@@ -191,7 +210,7 @@ final class SlimeBossHud extends Pane {
     }
 
     private static int hpPixels(double hp) {
-        return snap2(hp * HP_SCALE);
+        return (int) Math.clamp(Math.round(hp * HP_SCALE), 0, TRACK_WIDTH);
     }
 
     private static int snap2(double pixels) {

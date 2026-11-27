@@ -52,6 +52,27 @@ class ModifiedShotTest {
         for(int i=0;i<30;i++) f.update(1./60,null);
         assertEquals(5.5,hit[0],1e-8);
     }
+    @Test void realSplitProjectilesMergeByTriggerPullEvenWhenTwoShotsLandOnTheSameUpdate() {
+        var field = field();
+        var bar = new SlimeMeterMotion();
+        var boss = new SlimeEncounter(17);
+        var body = boss.bodies.getFirst();
+        boss.onVitalsChanged(bar);
+        field.trackVolleyHit(body, () -> new SolidBounds(25, -20, 8, 40), () -> true,
+                (amount, direction, critical, volley) -> boss.damage(body, amount, volley));
+        var spec = new ShotSpec(WeaponState.Profile.PISTOL, SPLITTER, null, 1, 440, false);
+        field.fire(spec, false, ORIGIN, ORIGIN, 0, null);
+        field.fire(spec, false, ORIGIN, ORIGIN, 0, null);
+        field.update(.08, null);
+
+        assertEquals(892, boss.total());
+        assertEquals(2, Arrays.stream(bar.chips).filter(SlimeMeterMotion.Chip::visible).count());
+        assertEquals(896, bar.chips[0].left);
+        assertEquals(900, bar.chips[0].right);
+        assertSame(bar.chips[1], bar.activeBurst());
+        assertEquals(892, bar.chips[1].left);
+        assertEquals(896, bar.chips[1].right);
+    }
     @Test void oneHitKillAppliesImmediatelyAndCanBeTurnedOff() {
         var f=field();Object enemy=new Object();double[] damage=target(f,enemy,0,0,8,8);
         f.setOneHitKill(true);

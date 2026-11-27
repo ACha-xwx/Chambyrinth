@@ -172,8 +172,10 @@ final class SlimeEncounter {
     private double supportCooldown=5;
     private final Random supportRolls;
     private final Random retirements;
-    interface VitalListener { void changed(double previousHp,double hp,double previousShield,double shield); }
-    private VitalListener vitalListener=(before,after,oldShield,newShield)->{};
+    interface VitalListener {
+        void changed(double previousHp,double hp,double previousShield,double shield,VolleyBudget volley);
+    }
+    private VitalListener vitalListener=(before,after,oldShield,newShield,volley)->{};
     void onVitalsChanged(VitalListener listener) { vitalListener=listener; }
 
     interface Events {
@@ -212,6 +214,9 @@ final class SlimeEncounter {
         bodies.forEach(b->{b.stacked=true;b.formationId=this;});
     }
     double damage(Body body,double amount) {
+        return damage(body,amount,null);
+    }
+    double damage(Body body,double amount,VolleyBudget volley) {
         if(body==null || !body.alive() || phaseChanging || hasSuperArmor(body) || !(amount>0)) return 0;
         double previousHp=total(), previousShield=shield;
         double absorbed=Math.min(shield,amount);
@@ -232,7 +237,7 @@ final class SlimeEncounter {
         }
         if(absorbed>0) body.flash=.12;
         double hp=total();
-        if(previousHp!=hp || absorbed>0) vitalListener.changed(previousHp,hp,previousShield,shield);
+        if(previousHp!=hp || absorbed>0) vitalListener.changed(previousHp,hp,previousShield,shield,volley);
         return previousHp-hp+absorbed;
     }
     boolean hasSuperArmor(Body body) { return move==Move.SWEEP && body==attacker; }
@@ -242,7 +247,7 @@ final class SlimeEncounter {
 
     double defeat() {
         double remaining=health+shield;
-        vitalListener.changed(health,0,shield,0);
+        vitalListener.changed(health,0,shield,0,null);
         health=0;
         shield=0;
         for(Body body:bodies) body.retired=true;
@@ -280,7 +285,7 @@ final class SlimeEncounter {
             double room=Math.max(0,alive*PHASE_HEALTH-hp-shield);
             if(support==Support.WARD) shield+=Math.min(WARD_POINTS,room);
             else health+=Math.min(MEND_POINTS,room);
-            vitalListener.changed(hp,total(),oldShield,shield);
+            vitalListener.changed(hp,total(),oldShield,shield,null);
         }
         cancelSupport();
     }
