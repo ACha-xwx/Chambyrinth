@@ -196,7 +196,11 @@ public final class UiDesignPlaythrough {
     }
     private static void verifyOtherScreens() throws Exception {
         step(()->press(KeyCode.Z));
-        step(()->use("宝箱"));
+        step(()->{
+            use("宝箱");
+            // Let the chest-opening effect finish before checking the reward panel.
+            tick(24);
+        });
         capture("chest",true);
         step(GrassPlaythrough::esc);
         step(()->{
@@ -217,13 +221,13 @@ public final class UiDesignPlaythrough {
         capture("shop-parts",true);
         step(()->{
             int coins=((PlayerVitals)state("vitals")).coins;
-            actionMatching("12 金币"::equals).fire();
+            actionMatching("30 金币"::equals).fire();
             check(((PlayerVitals)state("vitals")).coins==coins,"part payment before confirmation");
-            actionMatching("支付 12 金币"::equals).fire();
-            check(((PlayerVitals)state("vitals")).coins==coins-12,"stage 1-3 part price");
+            actionMatching("支付 30 金币"::equals).fire();
+            check(((PlayerVitals)state("vitals")).coins==coins-30,"stage 1-3 part price");
         });
         click("药水");
-        step(()->check(actionMatching("6 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
+        step(()->check(actionMatching("24 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
         step(GrassPlaythrough::esc);
         step(()->call("result",new Class<?>[]{boolean.class},true));
         capture("result",true);
