@@ -503,7 +503,7 @@ public class RewardChestPlaythrough {
         if (Boolean.getBoolean("play.enemyPassage")) { verifyEnemyPassage(); return; }
         if (Boolean.getBoolean("play.developerCommands")) { verifyDeveloperCommands(); return; }
         app=FXGL.getAppCast();button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
-        move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
+        move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
         long s=1;
         while(!scenarioReady() && s<30)call("startLevel",new Class<?>[]{long.class},s++);
         var mimicSite=position(fixture("id","拟态箱"));

@@ -116,7 +116,7 @@ public class MeadowMusicPlaythrough {
             check(transport() == null, "meadow music in house");
             move(KeyCode.D,60); press(KeyCode.E); finishTransfer();
             check(transport() == null, "music in workshop");
-            move(KeyCode.D,90); press(KeyCode.E); finishTransfer();
+            move(KeyCode.D,90); press(KeyCode.E); button(ChambyrinthApp.SKIP_TRAINING); finishTransfer();
             return transport();
         });
         check(music != null, "grass music missing");

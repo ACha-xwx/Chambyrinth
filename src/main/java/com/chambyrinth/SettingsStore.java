@@ -42,6 +42,8 @@ public final class SettingsStore {
     private static double clamp(double value,double fallback) {
         return Double.isFinite(value)?Math.clamp(value,0,1):fallback;
     }
+    boolean trainingSeen() { return preferences.getBoolean("workshop-training-seen",false); }
+    void markTrainingSeen() { preferences.putBoolean("workshop-training-seen",true); }
     VisualOptions visuals() { return visuals; }
 
     public double volume() { return master.get(); }

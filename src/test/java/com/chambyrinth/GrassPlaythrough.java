@@ -162,7 +162,7 @@ public class GrassPlaythrough {
             verifyPracticeFeedback();
             return;
         }
-        move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
+        move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
         var battle=(GrassBattle)field(app,"battle");var map=(GameMap)field(app,"gameMap");
         check(battle!=null,"normal portal route");
         verifyFullMap(map);

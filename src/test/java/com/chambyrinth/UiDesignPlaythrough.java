@@ -174,7 +174,7 @@ public final class UiDesignPlaythrough {
         });
         capture("workshop-installed",true);
         step(GrassPlaythrough::esc);
-        step(()->{use("workshopExit");finishTransfer();});
+        step(()->{use("workshopExit");button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();});
         if(!SAMPLES){
             step(GrassPlaythrough::esc);
             capture("pause",true);

@@ -22,6 +22,8 @@ final class DashState {
         return true;
     }
 
+    double cooldownRemaining() { return cooldown; }
+
     boolean active() { return elapsed < DURATION; }
     boolean immuneToDirectHit() { return elapsed < 0.16; }
     double directionX() { return dx; }

@@ -11,11 +11,14 @@ public final class PlaythroughPreferences implements PreferencesFactory {
     private final Preferences user = new MemoryNode(null, "");
     private final Preferences system = new MemoryNode(null, "");
 
-    static void isolate() {
+    // Campaign replays model a returning player. The tutorial replay starts with a fresh profile.
+    static void isolate() { isolate(true); }
+    static void isolate(boolean returningPlayer) {
         System.setProperty("java.util.prefs.PreferencesFactory", PlaythroughPreferences.class.getName());
         if (!(Preferences.userRoot() instanceof MemoryNode)) {
             throw new IllegalStateException("Playthrough must isolate settings before loading Preferences");
         }
+        if (returningPlayer) new SettingsStore().markTrainingSeen();
     }
 
     public Preferences userRoot() { return user; }

@@ -5,6 +5,7 @@ import javafx.geometry.Point2D;
 final class SeedBolt {
     static final double SPEED=380;
     final double turn;
+    final double speed;
     final int damage;
     final boolean freezes;
     Point2D position;
@@ -14,7 +15,11 @@ final class SeedBolt {
         this(start, facing, turn, damage, false);
     }
     SeedBolt(Point2D start, Point2D facing, double turn, int damage, boolean freezes) {
+        this(start,facing,turn,damage,freezes,SPEED);
+    }
+    SeedBolt(Point2D start, Point2D facing, double turn, int damage, boolean freezes, double speed) {
         position=start;
+        this.speed=speed;
         angle=Math.atan2(facing.getY(),facing.getX());
         this.turn=turn;
         this.damage=damage;
@@ -28,6 +33,6 @@ final class SeedBolt {
         }
         homing=Math.max(0,homing-dt);
         life-=dt;
-        return new Point2D(Math.cos(angle)*dt*SPEED,Math.sin(angle)*dt*SPEED);
+        return new Point2D(Math.cos(angle)*dt*speed,Math.sin(angle)*dt*speed);
     }
 }
