@@ -1784,7 +1784,7 @@ public final class ChambyrinthApp extends GameApplication {
                     refreshStats();
                     var group=(Group)closest.entity().getViewComponent().getChildren().getFirst();
                     WorkshopPanel.circuit(group,closest.sprite().getFitWidth(),closest.sprite().getFitHeight(),weapons);
-                },this::closeInteraction,pixelFontFamily));
+                },this::closeInteraction,pixelFontFamily,settingsStore.visuals()));
             }
             case "能力选择" -> showPassives();
             case "拟态箱" -> startMimic(closest);
