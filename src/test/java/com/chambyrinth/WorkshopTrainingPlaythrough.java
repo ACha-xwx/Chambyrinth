@@ -36,6 +36,8 @@ public class WorkshopTrainingPlaythrough {
         esc();button("返回标题");button("确认返回标题");
         button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         Object kit=state("weapons"), economy=state("economy");
+        Object workshopTheme=field(state("music"),"indoor");
+        check(workshopTheme!=null,"workshop theme loaded");
         var vitals=(PlayerVitals)state("vitals");
         move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.BEGIN_TRAINING);finishTransfer();
         esc();button("返回工坊");finishTransfer();
@@ -107,6 +109,7 @@ public class WorkshopTrainingPlaythrough {
                 "briefing waits for explicit confirmation with the yard paused");
         snapshot("training-briefing");
         button("知道了");
+        check(field(state("music"),"indoor")==workshopTheme,"combat lesson changed workshop theme");
         check(yard.step==WorkshopTraining.Step.FIGHT && battle.enemyFeet().size()==2,"one melee and one ranged enemy");
         snapshot("training-fight");
         move(KeyCode.S,11);
@@ -125,6 +128,8 @@ public class WorkshopTrainingPlaythrough {
         check(yard.step==WorkshopTraining.Step.EXIT,"opened the training chest, feet "+feet());
         move(KeyCode.W,8);move(KeyCode.D,20);press(KeyCode.E);finishTransfer();
         check(state("gameMap")!=null,"training exit leads straight into 1-1");
+        check(field(state("music"),"indoor")==null && field(state("music"),"meadow")!=null,
+                "finishing training switches to meadow theme");
         check(state("weapons")==kit && state("economy")==economy && state("vitals")==vitals,"training preserved run state");
         System.out.println("PASS portal options, early return, dash waypoints and cooldown, block/retry/overheat, perfect parry, confirmed briefing, mixed fight and 1-1");
     }

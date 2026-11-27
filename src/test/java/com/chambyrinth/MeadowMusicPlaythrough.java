@@ -152,8 +152,21 @@ public class MeadowMusicPlaythrough {
         await("fade finishes in workshop at meadow level", () -> indoor.getCurrentTime().toSeconds()>=1 &&
                 Math.abs(indoor.getVolume()-((SettingsStore)field(app,"settingsStore")).musicGainProperty().get()
                         *GameMusic.MEADOW_MIX_GAIN)<1e-6);
+        double beforeTraining = fx(() -> {
+            move(KeyCode.D,90); press(KeyCode.E);
+            double before = indoor.getCurrentTime().toMillis();
+            button(ChambyrinthApp.BEGIN_TRAINING); finishTransfer();
+            check(field(app,"training") != null && field(field(app,"music"),"indoor") == indoor
+                    && indoor.getStatus()==MediaPlayer.Status.PLAYING && indoor.getCurrentTime().toMillis()>=before,
+                    "tutorial portal interrupted the workshop theme");
+            return before;
+        });
+        await("workshop theme advances during training", () -> indoor.getCurrentTime().toMillis()>beforeTraining+300);
         var music = fx(() -> {
-            move(KeyCode.D,90); press(KeyCode.E); button(ChambyrinthApp.SKIP_TRAINING); finishTransfer();
+            esc(); button("返回工坊"); finishTransfer();
+            check(field(field(app,"music"),"indoor")==indoor && indoor.getCurrentTime().toMillis()>=beforeTraining+300,
+                    "returning to workshop restarted its theme");
+            press(KeyCode.E); button(ChambyrinthApp.SKIP_TRAINING); finishTransfer();
             check(indoor.getStatus()==MediaPlayer.Status.DISPOSED, "indoor theme leaked onto the meadow");
             return transport();
         });

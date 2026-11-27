@@ -506,10 +506,19 @@ public class RewardChestPlaythrough {
         move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
         long s=1;
         while(!scenarioReady() && s<30)call("startLevel",new Class<?>[]{long.class},s++);
-        var mimicSite=position(fixture("id","拟态箱"));
+        var dormant=fixture("id","拟态箱");
+        var mimicSite=position(dormant);
         var chest=map().rooms().stream().filter(r->r.kind()==RoomKind.CHEST).findFirst().orElseThrow();
         System.out.println("MIMIC seed="+map().seed());
-        enter(chest,mimicSite.add(0,30));press(KeyCode.E);
+        enter(chest,mimicSite.add(0,30));
+        var prompt=(Label)field(dormant,"prompt");
+        var captions=(javafx.scene.Group)prompt.getParent();
+        check(captions.getChildren().stream().anyMatch(node -> node instanceof Label label
+                && label.getText().equals("普通宝箱")), "dormant mimic caption revealed its identity");
+        check(prompt.getText().equals("按E交互") && field(dormant,"description").equals("打开箱盖，查看里面的物品。"),
+                "dormant mimic should use ordinary chest interaction text");
+        check(state("mimic")==null,"approaching the disguised chest woke it early");
+        press(KeyCode.E);
         var mimic=(MimicFight)state("mimic");check(mimic!=null,"E did not start mimic");
         check(Math.abs(mimic.healthFill.getWidth()-24)<.01,"mimic health bar missing at full health");
         teleport(mimic.feet());killTargets();
