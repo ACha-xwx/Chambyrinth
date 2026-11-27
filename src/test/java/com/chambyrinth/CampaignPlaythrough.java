@@ -70,7 +70,8 @@ public final class CampaignPlaythrough {
             if(state("mode")==RunMode.INTERACTION)esc();
         }
         move(KeyCode.D,90);press(KeyCode.E);
-        if(!initial) {
+        if(initial) button(ChambyrinthApp.SKIP_TRAINING);
+        else {
             named("选择能力"::equals).fire();
             named("领取"::equals).fire();
             check(!economy.passivePending(stage),"passive still pending");
@@ -327,7 +328,7 @@ public final class CampaignPlaythrough {
         button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         String expectedRoom = System.getProperty("play.firstAuthoredRoom");
         if(Boolean.getBoolean("play.firstReward") || expectedRoom!=null) {
-            move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
+            move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
             var map=(GameMap)state("gameMap");
             var start=map.room(map.entranceId());
             var next=map.room(map.adjacency().get(start.id()).getFirst());
@@ -504,7 +505,7 @@ public final class CampaignPlaythrough {
         named(text->text.startsWith("中奖配件")).fire();
         named("放弃"::equals).fire();
         check(machine.prizes().isEmpty(),"resolve lines");
-        esc();move(KeyCode.D,90);press(KeyCode.E);finishTransfer();
+        esc();move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
         visitFloor(1);visitFloor(2);
         check((int)state("tickets")==4,"two floor-exit tickets");
         move(KeyCode.D,17);press(KeyCode.E);

@@ -64,6 +64,7 @@ final class ReflectShield {
     }
 
     boolean raised() { return raised && weapons.hasEnergy(); }
+    double holdRemaining() { return raised() ? Math.max(0,MAX_HOLD-heldTime) : 0; }
     boolean overheated() { return overheated; }
 
     void release() {

@@ -18,6 +18,7 @@ final class GrassBattle {
         void remove(Entity e);
         void hurt(int damage);
         default void sound(GameSound cue) {}
+        default void absorbed() {}
         default void reflected(Point2D at, ReflectShield.ContactResult result) {}
         default void slamImpact() {}
         default void freeze(double duration) {}
@@ -150,7 +151,7 @@ final class GrassBattle {
             attackRolls=new Random(seed ^ 0x4f1bbcdc6762c1a9L);
             tuning = STAGES.get(stage-1);
             eliteRoom = grid.room.kind() == RoomKind.ELITE;
-            total = eliteRoom ? spawn.nextInt(1, 4) : tuning.waves(spawn.nextInt(tuning.rollBound(limit==4)));
+            total = limit==1 ? 1 : eliteRoom ? spawn.nextInt(1, 4) : tuning.waves(spawn.nextInt(tuning.rollBound(limit==4)));
         }
         int groupSize() {
             return eliteRoom ? eliteGroupSize(stage) : tuning.groupSize(spawn);
@@ -174,6 +175,39 @@ final class GrassBattle {
             spawnWave(room,null);
         }
     }
+    GrassBattle(RoomNode yard, List<SolidBounds> solids, ShotField shots, World world, BattleDoors doors) {
+        this.world=world;
+        this.shots=shots;
+        this.solids=solids;
+        this.doors=doors;
+        rooms.put(yard.id(),new Room(new ArenaGrid(yard,solids),0,1,1));
+    }
+
+    void startTrainingFight(int id, Point2D meleeSite, Point2D rangedSite, Point2D player) {
+        active=rooms.get(id);
+        placeEnemy(active,new GrassEnemy(EnemyKind.SCOUT,false,meleeSite),player);
+        placeEnemy(active,new GrassEnemy(EnemyKind.RED_BUD,false,rangedSite),player);
+    }
+
+    void launchTrainingSeed(Point2D start, double speed) {
+        placeSeed(new SeedBolt(start,new Point2D(-1,0),0,1,false,speed));
+    }
+
+    double trainingSeedTimeToShield(Point2D feet) {
+        if (missiles.isEmpty()) return Double.POSITIVE_INFINITY;
+        SeedBolt bolt=missiles.getFirst().bolt;
+        double offsetY=bolt.position.getY()-(feet.getY()-10);
+        if (bolt.reflected || Math.abs(offsetY)>=ReflectShield.RADIUS) return Double.POSITIVE_INFINITY;
+        double shieldEdge=Math.sqrt(ReflectShield.RADIUS*ReflectShield.RADIUS-offsetY*offsetY);
+        double distance=bolt.position.getX()-feet.getX()-shieldEdge;
+        return distance>=0 ? distance/bolt.speed : Double.POSITIVE_INFINITY;
+    }
+
+    boolean updateTrainingSeeds(int id, double dt, Point2D feet) {
+        updateSeeds(rooms.get(id),dt,feet.add(0,-10));
+        return !missiles.isEmpty();
+    }
+
     private static Rectangle rect(double x,double y,double w,double h,String color) {
         var r=new Rectangle(x,y,w,h);r.setFill(Color.web(color));return r;
     }
@@ -186,20 +220,24 @@ final class GrassBattle {
         if (layout!=null) r.sites = layout.opening(r.grid,kinds,r.sites,r.spawn,preview);
         for (int i=0;i<r.sites.size();i++) {
             GrassEnemy m=new GrassEnemy(kinds.get(i),eliteTypes[i],r.sites.get(i),r.attackRolls);
-            var sprite=art.createSprite(m);
-            var buffMarker=art.createSupportMarker(m,sprite);
-            var group=new Group(sprite,buffMarker);
-            var cue=rect(-5,m.elite?-78:-37,10,2,"#ffac66");cue.setVisible(false);
-            var hp=rect(-8,m.elite?-84:-33,16,2,m.elite?"#ffd067":"#a9d28d");hp.setVisible(m.elite);
-            group.getChildren().addAll(hp,cue);
-            Entity e=world.place(group,m.feet,depth(m.feet));
-            Actor a=new Actor(m,e,sprite,buffMarker,cue,hp);
-            r.actors.add(a);
-            if(player!=null) {
-                m.arrival=EMERGENCE_SECONDS;
-                updateEmergence(a);
-                wake(a,r,player);
-            }
+            placeEnemy(r,m,player);
+        }
+    }
+
+    private void placeEnemy(Room r, GrassEnemy m, Point2D player) {
+        var sprite=art.createSprite(m);
+        var buffMarker=art.createSupportMarker(m,sprite);
+        var group=new Group(sprite,buffMarker);
+        var cue=rect(-5,m.elite?-78:-37,10,2,"#ffac66");cue.setVisible(false);
+        var hp=rect(-8,m.elite?-84:-33,16,2,m.elite?"#ffd067":"#a9d28d");hp.setVisible(m.elite);
+        group.getChildren().addAll(hp,cue);
+        Entity e=world.place(group,m.feet,depth(m.feet));
+        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp);
+        r.actors.add(a);
+        if(player!=null) {
+            m.arrival=EMERGENCE_SECONDS;
+            updateEmergence(a);
+            wake(a,r,player);
         }
     }
 
@@ -389,9 +427,13 @@ final class GrassBattle {
         finishRoom(room, player);
     }
 
-    private void clearWaveShots() {
+    void clearSeeds() {
         missiles.forEach(m -> world.remove(m.entity));
         missiles.clear();
+    }
+
+    private void clearWaveShots() {
+        clearSeeds();
         axeMissiles.forEach(m -> world.remove(m.entity));
         axeMissiles.clear();
         thunderStrikes.clear();
@@ -510,6 +552,11 @@ final class GrassBattle {
             a.entity.setPosition(mob.feet);a.entity.setZIndex(depth(mob.feet));
         }
         Point2D chest=p.add(0,-10);
+        updateSeeds(r,dt,chest);
+        axeMissiles.removeIf(m->advanceAxe(m,dt,chest,r));
+    }
+
+    private void updateSeeds(Room r,double dt,Point2D chest) {
         missiles.removeIf(m->{
             SeedBolt b=m.bolt;
             Point2D step=b.step(dt,chest,!b.reflected && r.grid.sight(b.position,chest));
@@ -522,6 +569,7 @@ final class GrassBattle {
                 if (t<=1 && t<wall && t<=hit) {
                     var result = shield.intercept(dt*t,true);
                     if (result.type() == ReflectShield.Interception.ABSORBED) {
+                        world.absorbed();
                         world.remove(m.entity);
                         return true;
                     }
@@ -554,7 +602,6 @@ final class GrassBattle {
             if(hit<=1 || wall<=1 || b.life<=0){world.remove(m.entity);return true;}
             b.position=b.position.add(step);m.entity.setPosition(b.position);return false;
         });
-        axeMissiles.removeIf(m->advanceAxe(m,dt,chest,r));
     }
 
     private void updateSpikes(Room room,double dt,Point2D player) {
@@ -717,11 +764,15 @@ final class GrassBattle {
             double angle=Math.atan2(m.facing.getY(),m.facing.getX())+spread;
             Point2D direction=new Point2D(Math.cos(angle),Math.sin(angle));
             var bolt=new SeedBolt(p,direction,m.kind.turnRate,m.attackDamage(),m.freezesRangedAttack());
-            ImageView seed=new ImageView(bolt.freezes?frozenSeed:hostileSeed);
-            seed.setSmooth(false);
-            seed.setX(-5);seed.setY(-5);
-            missiles.add(new Missile(bolt,world.place(seed,p,39000),seed));
+            placeSeed(bolt);
         }
+    }
+
+    private void placeSeed(SeedBolt bolt) {
+        ImageView seed=new ImageView(bolt.freezes?frozenSeed:hostileSeed);
+        seed.setSmooth(false);
+        seed.setX(-5);seed.setY(-5);
+        missiles.add(new Missile(bolt,world.place(seed,bolt.position,39000),seed));
     }
 
     private static Image seedImage(boolean reflected,boolean freezing) {
