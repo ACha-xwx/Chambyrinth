@@ -6,25 +6,20 @@ import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.control.Label;
 import javafx.scene.effect.ColorAdjust;
 import javafx.scene.image.Image;
-import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
 import java.util.ArrayList;
 import java.util.List;
 
 /** FXGL presentation and hit-box adapter for the final grassland encounter. */
 final class SlimeBattle {
     private static final int SIDE=480, HALF=SIDE/2;
-    static final int TRACK_WIDTH=760, TRACK_HEIGHT=18, HUD_WIDTH=TRACK_WIDTH+20;
+    static final int TRACK_WIDTH = SlimeBossHud.TRACK_WIDTH, TRACK_HEIGHT = SlimeBossHud.TRACK_HEIGHT;
+    static final int HUD_WIDTH = SlimeBossHud.HUD_WIDTH, HUD_HEIGHT = SlimeBossHud.HUD_HEIGHT;
     private static final Color[] COLORS={Color.web("#7bdbb2"),Color.web("#bb91e8"),Color.web("#f9ad62")};
     private static final Color INK=Color.web("#263331"), CREAM=Color.web("#ffedba"), HOT=Color.web("#ff9d6d");
-    private static final Color METER_BG=Color.web("#152824",.97), BORDER=Color.web("#afab75"),
-            EMPTY=Color.web("#414c40"), HEAL=Color.web("#69ed98"), HP_SHADOW=Color.web("#a6374e"),
-            HP_RED=Color.web("#e35459"), HP_LIGHT=Color.web("#ff967a"), WARD=Color.web("#bcdce5"),
-            WARD_CHIP=Color.web("#d6f6ff"), HP_CHIP=Color.web("#fff5dd"), HEAL_GLINT=Color.web("#a4ffae");
+    private static final Color HEAL_GLINT = Color.web("#a4ffae");
     private static final Point2D[] INTRO_STATIONS = {
             new Point2D(-76, 20), new Point2D(0, -62), new Point2D(76, 20)
     };
@@ -45,18 +40,15 @@ final class SlimeBattle {
     private final int[] facingRow=new int[3], deathFrame={-1,-1,-1};
     private final ColorAdjust corpseGray=new ColorAdjust(0,-.85,-.16,-.08);
     private final ColorAdjust amethystTint=new ColorAdjust(.32,.22,.03,0);
-    private final Canvas ground=new Canvas(SIDE,SIDE), air=new Canvas(SIDE,SIDE), meter=new Canvas(HUD_WIDTH,26+TRACK_HEIGHT+22);
-    private final Label title=new Label(), value=new Label();
-    private final Pane panel=new Pane(meter,title,value);
+    private final Canvas ground=new Canvas(SIDE,SIDE), air=new Canvas(SIDE,SIDE);
+    private final SlimeBossHud panel;
     private final SlimeEncounter.Events events;
     private boolean engaged, disposed, rewarded;
     private final Group energyTrail = new Group();
+    private Node energyGauge;
     private Point2D trailStart=Point2D.ZERO;
     private double clock, energyRise, contactCooldown;
-    private int hpShown=-1;
-    private int shieldShown=-1;
     private double victoryDelay=SlimeMeterMotion.HOLD+SlimeMeterMotion.FALL;
-    private String phaseShown="";
 
     SlimeBattle(Point2D center,ShotField shots,GrassBattle.World world,Runnable onVictory) {
         this.center=center;this.shots=shots;this.world=world;this.victory=onVictory;
@@ -99,6 +91,7 @@ final class SlimeBattle {
             actors[i]=world.place(new Group(sprites[i]),center.add(b.feet),20000);
             entities.add(actors[i]);
         }
+        panel = new SlimeBossHud(new Image[]{sheets[0][0], sheets[1][0], sheets[2][0]});
         for(int i=0;i<6;i++) {
             var pixel=new javafx.scene.shape.Rectangle(i==0?7:4,i==0?7:4,i%2==0?CREAM:COLORS[0]);
             energyTrail.getChildren().add(pixel);
@@ -106,11 +99,6 @@ final class SlimeBattle {
         energyTrail.setManaged(false);
         energyTrail.setVisible(false);
         panel.getChildren().add(energyTrail);
-        panel.setMouseTransparent(true);panel.setPrefSize(HUD_WIDTH,38+TRACK_HEIGHT);panel.setMaxSize(HUD_WIDTH,38+TRACK_HEIGHT);
-        title.relocate(13,4);value.setLayoutY(4);
-        value.layoutXProperty().bind(value.widthProperty().negate().add(HUD_WIDTH-13));
-        title.setTextFill(CREAM);value.setTextFill(Color.web("#f1e5c2"));
-        panel.setVisible(false);
         ground.setVisible(false);
         air.setVisible(false);
         model.bodies.forEach(this::drawBody);
@@ -138,9 +126,10 @@ final class SlimeBattle {
         return new Image(java.util.Objects.requireNonNull(getClass().getResource(path),path).toExternalForm());
     }
     Node hud(String pixelFontFamily) {
-        title.setFont(Font.font(pixelFontFamily,15)); value.setFont(Font.font(pixelFontFamily,14));
+        panel.setFontFamily(pixelFontFamily);
         return panel;
     }
+    void aimEnergyTrailAt(Node gauge) { energyGauge = gauge; }
     boolean finished() { return model.formation==SlimeEncounter.Formation.CLEARED; }
     void completeRoom(Point2D player) {
         if (!active()) return;
@@ -259,15 +248,20 @@ final class SlimeBattle {
             if(b.marked)diamond(fx,p.getX(),p.getY(),2,b.friendly?CREAM:Color.web("#a54651"));
         }
         fx.setGlobalAlpha(1);
-        renderMeter();
+        panel.render(model, bar, clock, energyRise);
         energyTrail.setVisible(energyRise>0);
         if(energyRise>0) {
-            Point2D target=new Point2D(302-panel.getLayoutX()-panel.getTranslateX(),33-panel.getLayoutY());
+            // Use the center of the full track, even when the energy fill shrinks.
+            Point2D target = energyGauge != null && energyGauge.getScene() != null
+                    ? panel.sceneToLocal(energyGauge.localToScene(31, 2)) : null;
+            if (target == null) target = panel.parentToLocal(230, 54);
+            if (target == null) return;
             int i=0;
             for(Node pixel:energyTrail.getChildren()) {
                 double t=Math.clamp((1-energyRise/.72)*1.3-i*.045,0,1);
                 Point2D q=trailStart.interpolate(target,t*t);
-                pixel.relocate(Math.rint(q.getX()),Math.rint(q.getY()-32*Math.sin(Math.PI*t)));
+                pixel.relocate(Math.rint(q.getX() - pixel.getLayoutBounds().getWidth() / 2),
+                        Math.rint(q.getY() - 32 * Math.sin(Math.PI * t) - pixel.getLayoutBounds().getHeight() / 2));
                 pixel.setOpacity(1-t*.45);
                 i++;
             }
@@ -570,64 +564,6 @@ final class SlimeBattle {
             var at=cast.marks.get(i);
             ring(g,at,cast.skill.radius,1,tint);
             ring(g,at,Math.max(3,cast.skill.radius*(1-Math.clamp((cast.age-i*.43)/SlimeSpecials.WARNING,0,1))),2,CREAM);
-        }
-    }
-    private void renderMeter() {
-        String text=SlimeIntroduction.NAME+"   ·   "+switch(model.support) {
-            case MEND -> "凝胶再生"; case WARD -> "结晶护盾"; default -> model.specials.skill==null?model.title():model.specials.skill.title;
-        };
-        if(!phaseShown.equals(text)) {phaseShown=text;title.setText(text);}
-        int hp=(int)Math.ceil(model.total());
-        int shield=(int)Math.ceil(model.shield);
-        if(hpShown!=hp || shieldShown!=shield) {
-            hpShown=hp;shieldShown=shield;
-            value.setText(hp+" / "+SlimeEncounter.MAX_TOTAL_HEALTH+(shield>0?"   ◇"+shield:""));
-        }
-        var g=meter.getGraphicsContext2D();g.clearRect(0,0,HUD_WIDTH,meter.getHeight());
-        g.setFill(METER_BG);g.fillRect(2,0,HUD_WIDTH-4,35+TRACK_HEIGHT);g.fillRect(0,2,HUD_WIDTH,31+TRACK_HEIGHT);
-        g.setFill(BORDER);g.fillRect(3,0,HUD_WIDTH-6,1);g.fillRect(3,34+TRACK_HEIGHT,HUD_WIDTH-6,1);
-        g.setFill(EMPTY);g.fillRect(9,25,TRACK_WIDTH+2,TRACK_HEIGHT+2);
-        double scale=(double)TRACK_WIDTH/SlimeEncounter.MAX_TOTAL_HEALTH;
-        double red=Math.round(scale*bar.red), health=Math.round(scale*bar.health);
-        g.setFill(HEAL);g.fillRect(10,26,health,TRACK_HEIGHT);
-        g.setFill(HP_SHADOW);g.fillRect(10,26,red,TRACK_HEIGHT);
-        g.setFill(HP_RED);g.fillRect(10,27,red,TRACK_HEIGHT/2);
-        g.setFill(HP_LIGHT);g.fillRect(10,26,red,1);
-        double armor=Math.round(scale*(bar.health+bar.shield))-health;
-        if(armor>0) {
-            g.setFill(WARD);g.fillRect(10+health,26,armor,TRACK_HEIGHT);
-            g.setFill(Color.WHITE);g.fillRect(10+health,26,armor,3);
-        }
-        for(var chip:bar.chips) if(chip.visible()) {
-            double t=chip.fall(), left=10+scale*chip.left;
-            int dy=(int)Math.round(22*t*t);
-            g.setGlobalAlpha(1-t);
-            g.setFill(chip.shield?WARD_CHIP:HP_CHIP);
-            g.fillRect(left,26+dy,scale*(chip.right-chip.left),TRACK_HEIGHT);
-        }
-        g.setGlobalAlpha(1);
-        // Phase gates stay visible above and below the bar, including during chip and ward animations.
-        g.setFill(CREAM);
-        for(int gate=1;gate<=2;gate++) {
-            int x=10+TRACK_WIDTH*gate/3;
-            g.fillRect(x-1,23,3,2);g.fillRect(x,25,1,2);
-            g.fillRect(x,25+TRACK_HEIGHT,1,2);g.fillRect(x-1,27+TRACK_HEIGHT,3,2);
-        }
-        if(bar.flash>0) {
-            int x=10+(int)Math.round(scale*bar.edge);
-            g.setFill(Color.WHITE);
-            g.fillRect(x-1,24,2,TRACK_HEIGHT+4);g.fillRect(x-3,25+TRACK_HEIGHT/2,6,2);
-        }
-        for(int i=0;i<model.bodies.size();i++) {
-            var body=model.bodies.get(i);
-            g.setFill(body.alive()?COLORS[i]:EMPTY);
-            g.fillRect(13+i*12,30+TRACK_HEIGHT,7,3);
-            if(body.alive() && body.enraged) {
-                g.setFill(HOT);g.fillRect(15+i*12,29+TRACK_HEIGHT,3,1);
-            }
-        }
-        if(energyRise>0) {
-            g.setFill(Color.web("#fff2a7",Math.min(1,energyRise*2)));g.fillRect(10,31+TRACK_HEIGHT,(1-energyRise/.72)*TRACK_WIDTH,2);
         }
     }
 }
