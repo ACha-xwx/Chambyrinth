@@ -30,7 +30,7 @@
 .game-panel .check-box:selected .mark { -fx-background-color: #fff0ba; }
 .game-veil { -fx-background-color: rgba(7,15,12,.76); }
 
-/* Workshop V6.1 keeps its pixel frame on a Canvas and rounds only its controls. */
+/* Workshop control and drawer styles. The frame is drawn on a Canvas. */
 .workshop-panel .workshop-pill {
     -fx-background-color: #0d1a25;
     -fx-text-fill: #eef2e8;
@@ -46,7 +46,12 @@
     -fx-border-color: #d6a03e;
     -fx-text-fill: #ffe080;
 }
-.workshop-panel .workshop-pill.workshop-jackpot {
+.workshop-panel .workshop-pill:winning-beat {
+    -fx-background-color: #14313a;
+    -fx-text-fill: #e5fbff;
+    -fx-border-color: #58e6ff;
+}
+.workshop-panel .workshop-pill:jackpot-beat {
     -fx-background-color: #3b301c;
     -fx-text-fill: #ffe080;
     -fx-border-color: #ffda5c;
@@ -62,20 +67,20 @@
 .workshop-panel .game-action.workshop-tab.game-primary {
     -fx-background-color: #182b32;
     -fx-text-fill: #eef2e8;
-    -fx-border-color: #d6a03e;
+    -fx-border-color: #365280;
     -fx-border-width: 2 2 0 2;
 }
 .workshop-panel .workshop-scroll {
-    -fx-background-color: #0b161b;
-    -fx-background: #0b161b;
-    -fx-border-color: #845a20;
+    -fx-background-color: #0d1820;
+    -fx-background: #0d1820;
+    -fx-border-color: #365280;
     -fx-border-width: 2;
     -fx-background-radius: 0 10 10 10;
     -fx-border-radius: 0 10 10 10;
     -fx-padding: 0;
 }
 .workshop-panel .workshop-scroll > .viewport {
-    -fx-background-color: #0b161b;
+    -fx-background-color: #0d1820;
     -fx-background-radius: 0 8 8 8;
 }
 .workshop-panel .workshop-scroll .scroll-bar:vertical {
@@ -98,16 +103,23 @@
     -fx-pref-width: 0;
 }
 .workshop-panel .workshop-part-card {
-    -fx-background-color: #15282e;
-    -fx-border-color: -workshop-card-accent;
+    -fx-background-color: #13232a;
+    -fx-border-color: #324c56;
     -fx-background-radius: 10;
     -fx-border-width: 2;
     -fx-border-radius: 10;
     -fx-padding: 6 8;
 }
-.workshop-panel .workshop-prize-latest { -fx-border-color: #d6a03e; }
 .workshop-panel .workshop-part-card:hover {
-    -fx-background-color: #1a3034;
+    -fx-background-color: #192c33;
+}
+.workshop-panel .workshop-prize-card:winning-beat {
+    -fx-background-color: #163039;
+    -fx-border-color: #58e6ff;
+}
+.workshop-panel .workshop-prize-card:jackpot-beat {
+    -fx-background-color: #29271e;
+    -fx-border-color: #ffda5c;
 }
 .workshop-panel .workshop-quality {
     -fx-background-color: #0d1a25;
@@ -116,7 +128,7 @@
     -fx-background-radius: 10;
     -fx-padding: 1 6;
 }
-.workshop-panel .workshop-card-separator { -fx-background-color: #536c70; }
+.workshop-panel .workshop-card-separator { -fx-background-color: #324c56; }
 .workshop-panel .game-action.workshop-card-action {
     -fx-background-color: #244c3e;
     -fx-text-fill: #eef2e8;

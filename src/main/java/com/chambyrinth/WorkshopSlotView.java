@@ -1,6 +1,7 @@
 package com.chambyrinth;
 
 import javafx.animation.AnimationTimer;
+import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.Cursor;
@@ -10,6 +11,7 @@ import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
@@ -21,22 +23,35 @@ import javafx.scene.text.Font;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
+import java.util.function.DoubleConsumer;
 
 /** Stage-one meadow cabinet and its presentation clock. The machine owns all outcomes. */
 final class WorkshopSlotView extends Canvas {
-    static final int WIDTH = 396, HEIGHT = 462;
-    private static final int SCALE = 3, COL = 60, STEP = 63, ICON = 48;
-    private static final int WINDOW_X = 78, WINDOW_Y = 174, WINDOW_H = 198;
-    private static final int COLUMN_STRIDE = 63, STRIP_SIZE = 16;
+    static final int SCALE = 4;
+    private static final int ART_WIDTH = 128, ART_HEIGHT = 138;
+    static final int WIDTH = ART_WIDTH * SCALE, HEIGHT = ART_HEIGHT * SCALE;
+    private static final int WOOD_X = 5, WOOD_Y = 31, WOOD_HEIGHT = 105;
+    static final int WOOD_WIDTH = 99;
+    static final double WOOD_CENTER_X = (WOOD_X + WOOD_WIDTH / 2.0) * SCALE;
+    private static final int CABINET_CENTER_X = 54, MILL_Y = 17;
+    private static final int BOARD_X = 23, BOARD_Y = 47, BOARD_W = 62, BOARD_H = 66;
+    private static final int LEVER_WALL_X = 104, LEVER_PIVOT_Y = 99;
+    private static final int COL = 20 * SCALE, STEP = 21 * SCALE, ICON = 16 * SCALE;
+    private static final int WINDOW_X = BOARD_X * SCALE, WINDOW_Y = BOARD_Y * SCALE, WINDOW_H = BOARD_H * SCALE;
+    private static final int STRIP_SIZE = 16;
     private static final int[] STOPS = {4, 6, 9};
     private static final int[] INITIAL_SYMBOLS = {0,1,3,2,0,4,4,5,1};
     private static final int[] AIM_LINES = {0,1,2,6,7};
+    private static final int ALL_ROWS = 0b111;
     private static final double[] LAUNCH = {.06,.10,.14};
     private static final double[] ARRIVE = {.42,.62};
     private static final double[] LATCH = {.51,.71};
-    private static final double ANTICIPATION = .05, TURBO_TIME = .09;
+    private static final double ANTICIPATION = .05;
     private static final double SETTLEMENT_PULSE_MARGIN = .046;
     private static final double DRAG_TRAVEL = 41 * SCALE, DRAG_THRESHOLD = .45;
+    private static final double CLICK_SLOP = 3;
+    private static final PseudoClass WINNING_BEAT = PseudoClass.getPseudoClass("winning-beat");
+    private static final PseudoClass JACKPOT_BEAT = PseudoClass.getPseudoClass("jackpot-beat");
     private static final Color[] LIP_SHADOWS = {
             Color.web("#24170e", .59), Color.web("#36271e", .37),
             Color.web("#3e2f23", .22), Color.web("#4b3926", .096)
@@ -67,24 +82,26 @@ final class WorkshopSlotView extends Canvas {
             if (previous == 0) return;
             double elapsed = (current - previous) / 1e9;
             // Reserve a pulse for publishing the final reel positions and the enabled prize controls.
-            if (spinning && turboAge < 0 && spinAge + elapsed + SETTLEMENT_PULSE_MARGIN >= limit) {
+            if (spinning && spinAge + elapsed + SETTLEMENT_PULSE_MARGIN >= limit) {
                 elapsed = Math.max(elapsed, limit - spinAge);
             }
             advance(elapsed);
         }
     };
     private Runnable spinAction = () -> {};
+    private DoubleConsumer revealProgress = age -> {};
     private Runnable settled;
     private Canvas overlay, beamOverlay;
-    private Node prizeArea;
+    private Node prizeArea, prizeStatus;
+    private List<Node> highlightedPrizes = List.of();
+    private boolean highlightedJackpot;
     private List<Integer> winning = List.of();
     private long lastPulse;
     private boolean running, spinning, visualDemo, jackpot;
     private boolean canSpin, hovering, pressing, dragged;
     private int tickets, locked, aimMask, suspense, dropY;
-    private double pressY, dragLever, leverStart, rebound, reboundStart;
+    private double pressX, pressY, dragLever, leverStart, rebound, reboundStart;
     private double spinAge, limit, rightArrival, celebration = -1;
-    private double turboAge = -1, turboStart;
     private double wheelAngle, wheelSpeed;
 
     WorkshopSlotView(SlotMachine machine, VisualOptions options, String fontFamily) {
@@ -124,13 +141,20 @@ final class WorkshopSlotView extends Canvas {
 
     void setSpinAction(Runnable action) { spinAction = action; }
 
+    void setRevealProgress(DoubleConsumer progress) { revealProgress = progress; }
+
     void bindOverlay(Canvas canvas, Node prizes, Canvas beamCanvas) {
+        bindOverlay(canvas, prizes, beamCanvas, null);
+    }
+
+    void bindOverlay(Canvas canvas, Node prizes, Canvas beamCanvas, Node status) {
         overlay = canvas;
         beamOverlay = beamCanvas;
         beamOverlay.getGraphicsContext2D().setImageSmoothing(false);
         overlay.setMouseTransparent(true);
         overlay.getGraphicsContext2D().setImageSmoothing(false);
         prizeArea = prizes;
+        prizeStatus = status;
     }
 
     void refresh(int tickets, boolean canSpin) {
@@ -158,6 +182,7 @@ final class WorkshopSlotView extends Canvas {
 
     private void beginReveal(int[] before, int[] after, List<Integer> lines, Runnable onSettled) {
         clearCelebration();
+        rules.hide();
         leverStart = dragLever;
         dragLever = 0;
         System.arraycopy(before, 0, showing, 0, showing.length);
@@ -182,11 +207,11 @@ final class WorkshopSlotView extends Canvas {
         rightArrival = suspense == 6 ? .98 : suspense == 2 ? .95 : .84;
         limit = suspense == 6 ? 1.08 : suspense == 2 ? 1.05 : .93;
         spinAge = 0;
-        turboAge = -1;
-        pressing = false;
+        hovering = pressing = false;
         rebound = 0;
         settled = onSettled;
         spinning = true;
+        updateCursor(false);
         wheelSpeed = 12;
         GameSound.WORKSHOP_FEED.play();
         if (running) lastPulse = System.nanoTime();
@@ -215,12 +240,6 @@ final class WorkshopSlotView extends Canvas {
     }
 
     boolean isSpinning() { return spinning; }
-
-    void turbo() {
-        if (!spinning || turboAge >= 0) return;
-        turboAge = 0;
-        turboStart = spinAge;
-    }
 
     void previewJackpotForTest() {
         previewJackpotForTest(() -> {});
@@ -258,6 +277,7 @@ final class WorkshopSlotView extends Canvas {
         effects.reset();
         clear(overlay);
         clear(beamOverlay);
+        updatePrizeHighlights(List.of(), false);
     }
 
     private static void clear(Canvas canvas) {
@@ -275,12 +295,8 @@ final class WorkshopSlotView extends Canvas {
     void advance(double dt) {
         boolean wasSpinning = spinning;
         if (spinning) {
-            if (turboAge >= 0) {
-                turboAge += dt;
-                spinAge = turboStart + (limit - turboStart) * Math.min(1, turboAge / TURBO_TIME);
-            } else {
-                spinAge = Math.min(limit, spinAge + dt);
-            }
+            spinAge = Math.min(limit, spinAge + dt);
+            revealProgress.accept(spinAge);
             int next = (spinAge + 1e-9 >= LATCH[0] ? 1 : 0)
                     + (spinAge + 1e-9 >= LATCH[1] ? 1 : 0)
                     + (spinAge + 1e-9 >= limit ? 1 : 0);
@@ -336,17 +352,22 @@ final class WorkshopSlotView extends Canvas {
         return .5 * Math.max(0, 1 - (t - .24) / .10);
     }
 
+    static int artX(int x) { return x * SCALE; }
+    static int artY(int y) { return y * SCALE; }
+    static int cellCenterX(int cell) { return artX(SlotEffects.cellX(cell)); }
+    static int cellCenterY(int cell) { return artY(SlotEffects.cellY(cell)); }
+
     private static boolean book(double x, double y) {
-        return x >= 74 * SCALE && x < 87 * SCALE && y >= 45 * SCALE && y < 55 * SCALE;
+        return x >= artX(71) && x < artX(85) && y >= artY(35) && y < artY(45);
     }
 
     private static boolean leverArea(double x, double y) {
-        return x >= 93 * SCALE && x < 125 * SCALE && y >= 78 * SCALE && y < 143 * SCALE;
+        return x >= artX(LEVER_WALL_X - 1) && x < WIDTH && y >= artY(66) && y < artY(132);
     }
 
     private void mouseMoved(MouseEvent event) {
-        boolean book = book(event.getX(), event.getY());
-        hovering = leverArea(event.getX(), event.getY()) && (canSpin || spinning);
+        boolean book = !spinning && book(event.getX(), event.getY());
+        hovering = leverArea(event.getX(), event.getY()) && canSpin && !spinning;
         updateCursor(book);
         if (book && !rules.isShowing()) showRules(event);
         if (!book) rules.hide();
@@ -354,7 +375,7 @@ final class WorkshopSlotView extends Canvas {
     }
 
     private void updateCursor(boolean book) {
-        setCursor(hovering || book || spinning ? Cursor.HAND : Cursor.DEFAULT);
+        setCursor(hovering || book ? Cursor.HAND : Cursor.DEFAULT);
     }
 
     private void showRules(MouseEvent event) {
@@ -370,14 +391,13 @@ final class WorkshopSlotView extends Canvas {
     void setRemainingStock(int count) { remainingStock = count; }
 
     private void mousePressed(MouseEvent event) {
-        if (!event.isPrimaryButtonDown()) return;
-        if (book(event.getX(), event.getY())) {
-            if (!rules.isShowing()) showRules(event);
+        if (event.getButton() != MouseButton.PRIMARY) return;
+        if (spinning) {
             event.consume();
             return;
         }
-        if (spinning) {
-            turbo();
+        if (book(event.getX(), event.getY())) {
+            if (!rules.isShowing()) showRules(event);
             event.consume();
             return;
         }
@@ -388,15 +408,16 @@ final class WorkshopSlotView extends Canvas {
         requestFocus();
         pressing = true;
         dragged = false;
+        pressX = event.getX();
         pressY = event.getY();
         dragLever = 0;
         event.consume();
     }
 
     private void mouseDragged(MouseEvent event) {
-        if (!pressing) return;
+        if (!pressing || !event.isPrimaryButtonDown()) return;
         double delta = event.getY() - pressY;
-        dragged |= Math.abs(delta) > 3;
+        dragged |= movedBeyondClick(event);
         dragLever = Math.clamp(delta / DRAG_TRAVEL, 0, 1);
         if (dragLever > DRAG_THRESHOLD) {
             dragLever = DRAG_THRESHOLD;
@@ -408,9 +429,9 @@ final class WorkshopSlotView extends Canvas {
     }
 
     private void mouseReleased(MouseEvent event) {
-        if (!pressing) return;
+        if (!pressing || event.getButton() != MouseButton.PRIMARY) return;
         pressing = false;
-        if (!dragged) {
+        if (!dragged && !movedBeyondClick(event) && leverArea(event.getX(), event.getY())) {
             spinAction.run();
         } else {
             reboundStart = dragLever;
@@ -420,6 +441,10 @@ final class WorkshopSlotView extends Canvas {
             draw();
         }
         event.consume();
+    }
+
+    private boolean movedBeyondClick(MouseEvent event) {
+        return Math.abs(event.getX() - pressX) > CLICK_SLOP || Math.abs(event.getY() - pressY) > CLICK_SLOP;
     }
 
     private double intensity(VisualOptions.Channel channel) {
@@ -436,6 +461,7 @@ final class WorkshopSlotView extends Canvas {
         int jackpotShake = celebrated && jackpot && celebration < .14
                 ? (int) Math.round(2 * shake * Math.sin(celebration * 175)) : 0;
         double electricShake = celebrated && !jackpot ? effects.electricShake(celebration, shake) : 0;
+        int aimRows = warning == 6 ? ALL_ROWS : warning == 2 ? aimMask & ALL_ROWS : 0;
 
         effects.drawBehind(brush, celebration, jackpot, warning);
         brush.save();
@@ -444,7 +470,9 @@ final class WorkshopSlotView extends Canvas {
                 machine.theme == null ? null : accent,
                 celebrated ? 3 : locked, warning, celebrated ? celebration : spinAge,
                 celebrated && jackpot, celebrated, tickets, machine.freeMachine(),
-                machine.freeSpinsLeft(), machine.guaranteed(), intensity(VisualOptions.Channel.FLASH));
+                machine.freeSpinsLeft(), machine.guaranteed(), intensity(VisualOptions.Channel.FLASH),
+                aimRows, effects.winningRows(celebration, jackpot), spinning ? spinAge : -1,
+                intensity(VisualOptions.Channel.LIGHT));
         brush.restore();
 
         brush.save();
@@ -461,7 +489,7 @@ final class WorkshopSlotView extends Canvas {
 
     private void drawReels(boolean iconsOnly) {
         for (int col = 0; col < 3; col++) {
-            int x = WINDOW_X + col * COLUMN_STRIDE;
+            int x = WINDOW_X + col * STEP;
             double offset = spinning ? reelOffset(col) : 0;
             int aligned = SCALE * (int) Math.round(offset / SCALE);
             int whole = Math.floorDiv(aligned, STEP);
@@ -476,15 +504,15 @@ final class WorkshopSlotView extends Canvas {
                 brush.setFill(PAPER);
                 brush.fillRect(x, WINDOW_Y, COL, WINDOW_H);
                 brush.setFill(PAPER_EDGE);
-                brush.fillRect(x, WINDOW_Y, 3, WINDOW_H);
-                brush.fillRect(x + COL - 3, WINDOW_Y, 3, WINDOW_H);
+                brush.fillRect(x, WINDOW_Y, SCALE, WINDOW_H);
+                brush.fillRect(x + COL - SCALE, WINDOW_Y, SCALE, WINDOW_H);
             }
             for (int row = -1; row < 4; row++) {
-                int y = WINDOW_Y + 3 + row * STEP + yShift;
+                int y = WINDOW_Y + SCALE + row * STEP + yShift;
                 int cell = row * 3 + col;
                 if (!iconsOnly) {
                     brush.setFill(PAPER_SEAM);
-                    brush.fillRect(x, y + STEP - 3, COL, 3);
+                    brush.fillRect(x, y + STEP - SCALE, COL, SCALE);
                 }
                 if ((!spinning && (row < 0 || row > 2)) || (celebration >= 0 && !iconsOnly)) continue;
                 int symbol = spinning ? strips[col][Math.floorMod(row - whole, STRIP_SIZE)] : showing[cell];
@@ -493,17 +521,17 @@ final class WorkshopSlotView extends Canvas {
                 if (moving) {
                     brush.setFill(accentForSymbol(symbol));
                     brush.setGlobalAlpha(.28);
-                    brush.fillRect(x + 9, y - 12, 3, 39);
-                    brush.fillRect(x + 42, y + 3, 3, 51);
+                    brush.fillRect(x + 3 * SCALE, y - 4 * SCALE, SCALE, 13 * SCALE);
+                    brush.fillRect(x + 14 * SCALE, y + SCALE, SCALE, 17 * SCALE);
                     brush.setGlobalAlpha(1);
                 }
-                brush.drawImage(icons[symbol], x + 6, y + 6 - lift, ICON, ICON);
+                brush.drawImage(icons[symbol], x + 2 * SCALE, y + 2 * SCALE - lift, ICON, ICON);
             }
             if (!iconsOnly) {
                 for (int i = 0; i < LIP_SHADOWS.length; i++) {
                     brush.setFill(LIP_SHADOWS[i]);
-                    brush.fillRect(x, WINDOW_Y + i * 6, COL, 6);
-                    brush.fillRect(x, WINDOW_Y + WINDOW_H - 6 - i * 6, COL, 6);
+                    brush.fillRect(x, WINDOW_Y + i * 2 * SCALE, COL, 2 * SCALE);
+                    brush.fillRect(x, WINDOW_Y + WINDOW_H - (i + 1) * 2 * SCALE, COL, 2 * SCALE);
                 }
                 if (spinning && col < locked) {
                     double end = col == 2 ? limit : LATCH[col];
@@ -525,7 +553,7 @@ final class WorkshopSlotView extends Canvas {
     private double reelOffset(int col) {
         double t = spinAge - LAUNCH[col];
         if (t <= 0) return 0;
-        if (t < ANTICIPATION) return -9 * Math.sin(Math.PI * t / ANTICIPATION);
+        if (t < ANTICIPATION) return -3 * SCALE * Math.sin(Math.PI * t / ANTICIPATION);
         int distance = STOPS[col] * STEP;
         double arrival = col == 2 ? rightArrival : ARRIVE[col];
         if (spinAge < arrival) {
@@ -539,54 +567,96 @@ final class WorkshopSlotView extends Canvas {
         }
         double end = col == 2 ? limit : LATCH[col];
         double settle = Math.clamp((spinAge - arrival) / (end - arrival), 0, 1);
-        return distance + 9 * Math.sin(settle * Math.PI) * (1 - .16 * settle);
+        return distance + 3 * SCALE * Math.sin(settle * Math.PI) * (1 - .16 * settle);
     }
 
     private void drawOverlay() {
         if (celebration < 0 || overlay == null || overlay.getScene() == null || prizeArea == null) return;
-        Point2D slot = overlay.sceneToLocal(localToScene(0, 0));
+        Point2D origin = localToScene(0, 0);
+        Point2D slot = origin == null ? null : overlay.sceneToLocal(origin);
+        clear(beamOverlay);
+        // A resize or window close can temporarily make the scene transform non-invertible.
+        if (slot == null) {
+            clear(overlay);
+            updatePrizeHighlights(List.of(), false);
+            return;
+        }
         effects.drawOverlay(overlay.getGraphicsContext2D(), overlay.getWidth(), overlay.getHeight(),
                 slot.getX(), slot.getY(), celebration, jackpot);
 
-        clear(beamOverlay);
         if (!effects.hasBeam(celebration, jackpot) || !prizeArea.isVisible()
-                || intensity(VisualOptions.Channel.LIGHT) == 0) return;
+                || intensity(VisualOptions.Channel.LIGHT) == 0) {
+            updatePrizeHighlights(List.of(), false);
+            return;
+        }
         Node viewport = prizeArea instanceof ScrollPane ? prizeArea.lookup(".viewport") : prizeArea;
         if (viewport == null) viewport = prizeArea;
         Bounds visible = viewport.localToScene(viewport.getLayoutBounds());
-        if (visible.isEmpty() || visible.getHeight() <= 0) return;
+        if (visible == null || visible.isEmpty() || visible.getHeight() <= 0) {
+            updatePrizeHighlights(List.of(), false);
+            return;
+        }
         List<Node> cards = prizeArea.lookupAll(".workshop-prize-card").stream()
                 .filter(Node::isVisible)
+                .filter(card -> card.getUserData() instanceof SlotMachine.Prize prize
+                        && prize.spin() == machine.spins())
                 .sorted(Comparator.comparingDouble(card -> card.localToScene(card.getLayoutBounds()).getMinY()))
                 .toList();
         Color theme = machine.theme == null ? null : accent;
         GraphicsContext beam = beamOverlay.getGraphicsContext2D();
-        if (jackpot) {
-            Point2D target = cards.isEmpty() ? null : prizeTarget(cards.getFirst(), visible);
-            // The F9 preview may have no real prize cards to illuminate.
-            if (target == null) target = beamOverlay.sceneToLocal(visible.getCenterX(), visible.getMinY() + 75);
+        var active = new java.util.ArrayList<Node>();
+        if (jackpot && visualDemo) {
+            Point2D target = beamOverlay.sceneToLocal(visible.getCenterX(), visible.getMinY() + 75);
+            if (target == null) {
+                updatePrizeHighlights(List.of(), false);
+                return;
+            }
             effects.drawJackpotBeam(beam, target, celebration, theme);
+        } else if (jackpot) {
+            for (Node card : cards) {
+                Point2D target = prizeTarget(card, visible);
+                if (target == null) continue;
+                effects.drawJackpotBeam(beam, target, celebration, theme);
+                active.add(card);
+                break;
+            }
         } else {
             for (Node card : cards) {
-                if (!(card.getUserData() instanceof SlotMachine.Prize prize) || prize.spin() != machine.spins()) {
-                    continue;
-                }
+                var prize = (SlotMachine.Prize) card.getUserData();
                 int beat = winning.indexOf(prize.line());
                 if (beat < 0 || !effects.beamAt(celebration, beat)) continue;
                 Point2D target = prizeTarget(card, visible);
-                if (target != null) effects.drawPrizeBeam(beam, target, celebration, beat, theme);
+                if (target == null) continue;
+                effects.drawPrizeBeam(beam, target, celebration, beat, theme);
+                active.add(card);
             }
         }
+        if (prizeStatus != null && (!active.isEmpty() || visualDemo)) active.add(prizeStatus);
+        updatePrizeHighlights(active, jackpot);
+    }
+
+    private void updatePrizeHighlights(List<Node> active, boolean jackpot) {
+        var previous = highlightedJackpot ? JACKPOT_BEAT : WINNING_BEAT;
+        var next = jackpot ? JACKPOT_BEAT : WINNING_BEAT;
+        for (Node node : highlightedPrizes) {
+            if (previous != next || !active.contains(node)) node.pseudoClassStateChanged(previous, false);
+        }
+        for (Node node : active) {
+            if (previous != next || !highlightedPrizes.contains(node)) node.pseudoClassStateChanged(next, true);
+        }
+        highlightedPrizes = active;
+        highlightedJackpot = jackpot;
     }
 
     private Point2D prizeTarget(Node node, Bounds viewport) {
         Bounds card = node.localToScene(node.getLayoutBounds());
+        if (card == null) return null;
         double top = Math.max(card.getMinY(), viewport.getMinY());
         double bottom = Math.min(card.getMaxY(), viewport.getMaxY());
         return top < bottom ? beamOverlay.sceneToLocal(card.getCenterX(), (top + bottom) / 2) : null;
     }
 
-    /** The meadow machine is laid out in whole art pixels. The parent scales its canvas by three. */
+    /** The meadow machine is laid out in whole art pixels, then drawn at an integer scale. */
     private static final class Cabinet {
         private static final Color OUT = Color.web("#1E1410");
         private static final Color WD0 = Color.web("#342218");
@@ -626,16 +696,15 @@ final class WorkshopSlotView extends Canvas {
         private static final Color GLD1 = Color.web("#EEB026");
         private static final Color GLD2 = Color.web("#FFE262");
         private static final Color GLD3 = Color.web("#FFFCD6");
+        private static final Color ELECTRIC = Color.web("#58E6FF");
         private static final Color BOOK = Color.web("#FAF8EE");
         private static final Color SOCKET = Color.web("#100E0D");
-        private static final Color IDLE_SOCKET = Color.web("#232320");
         private static final Color[] ROPE = {ROPE2, ROPE0, ROPE1, ROPE1};
         private static final Color[] FOIL = {
                 RIV2, Color.web("#94F9B8"), GLD2, Color.web("#FFA7D0"), Color.web("#BC9FFF")
         };
         private static final Color[] BALL = {RUB0, RUB1, RUB2, RUB3, RUB4};
         private static final int[] BALL_EDGE = {5, 3, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 3, 5};
-        private static final int CX = 56, CY = 27, PIVOT_Y = 110;
 
         private final javafx.scene.text.Font type;
         private final int[][] wheelPixels = new int[32][];
@@ -649,26 +718,29 @@ final class WorkshopSlotView extends Canvas {
 
         void draw(GraphicsContext g, double shakeX, int dropY, double wheelAngle, double lever,
                   boolean hover, Color accent, int locked, int suspense, double age, boolean jackpot,
-                  boolean win, int tickets, boolean free, int freeLeft, boolean guaranteed, double flash) {
+                  boolean win, int tickets, boolean free, int freeLeft, boolean guaranteed, double flash,
+                  int aimRows, int winningRows, double spinAge, double light) {
             Color themed = accent == null ? RIV1 : accent;
             int beat = (int) (age * 15);
-            drawRope(g, 26, shakeX, dropY);
-            drawRope(g, 85, shakeX, dropY);
+            drawRope(g, 19, shakeX, dropY);
+            drawRope(g, 88, shakeX, dropY);
             g.save();
             g.translate(shakeX, dropY);
             Color axle = accent != null ? themed : jackpot ? GLD2
                     : win ? FOIL[Math.floorMod(beat / 2, FOIL.length)] : suspense > 0 ? WHT2 : RIV1;
             drawWheel(g, wheelAngle, axle, jackpot, win, suspense > 0);
-            drawWood(g, jackpot, beat);
+            drawWood(g, jackpot, beat, dropY);
             drawTopControls(g, axle, themed, beat, suspense, jackpot, win, tickets, free, freeLeft, guaranteed);
+            drawRowLamps(g, aimRows, winningRows, spinAge, jackpot, suspense > 0, flash, light);
             drawLatches(g, locked, accent, suspense, beat, jackpot, win);
             drawLever(g, lever, hover, jackpot, flash);
             g.restore();
         }
 
         private static void drawRope(GraphicsContext g, int x, double shake, int drop) {
-            for (int y = 0; y < 36 + drop; y++) {
-                int at = x + (int) Math.round(shake * y / (36.0 + drop));
+            int bottom = 23 + drop;
+            for (int y = 0; y <= bottom; y++) {
+                int at = x + (int) Math.round(shake * y / bottom);
                 px(g, at, y, 2, 1, ROPE[y % ROPE.length]);
                 if (y % 6 == 4) px(g, at + 1, y, 1, 1, ROPE0);
             }
@@ -711,100 +783,125 @@ final class WorkshopSlotView extends Canvas {
                     int index = mask[y * 33 + x];
                     int end = x + 1;
                     while (end < 33 && mask[y * 33 + end] == index) end++;
-                    if (index != 0) px(g, CX - 16 + x, CY - 16 + y, end - x, 1, tones[index]);
+                    if (index != 0) px(g, CABINET_CENTER_X - 16 + x, MILL_Y - 16 + y, end - x, 1, tones[index]);
                     x = end;
                 }
             }
             for (int direction = -1; direction <= 1; direction += 2) {
-                for (int i = 0; i < 8; i++) {
-                    int x = CX + direction * (11 + i);
-                    int y = CY + 4 - (i + 1) / 2;
-                    px(g, x, y, 1, 1, WHT0);
-                    if (i % 2 == 0) {
-                        px(g, x - direction, y - 1, 2, 1, alert || jackpot ? GLD2 : WHT1);
-                        px(g, x, y - 2, 1, 1, WHT2);
-                    } else {
-                        px(g, x + direction, y + 1, 1, 1, WHT1);
+                Color wheat = alert || jackpot ? GLD2 : WHT1;
+                for (int stalk = 0; stalk < 3; stalk++) {
+                    int base = CABINET_CENTER_X + direction * (15 + 6 * stalk);
+                    for (int grain = 0; grain < 8; grain++) {
+                        int x = base + direction * (grain * 3 / 4);
+                        int y = MILL_Y + 5 - grain + stalk;
+                        px(g, x, y, 1, 2, WHT0);
+                        if (grain % 2 == 0) {
+                            px(g, Math.min(x, x + direction), y - 1, 2, 2, wheat);
+                            px(g, x + direction, y - 1, 1, 1, WHT2);
+                        } else {
+                            px(g, x - direction, y, 1, 1, WHT1);
+                        }
                     }
                 }
             }
-            px(g, CX - 6, CY - 5, 12, 13, OUT);
-            px(g, CX - 5, CY - 4, 10, 11, jackpot ? GLD0 : IRN0);
-            px(g, CX - 4, CY - 4, 8, 1, jackpot ? GLD2 : IRN2);
-            px(g, CX - 3, CY - 2, 7, 7, jackpot ? GLD1 : RIV0);
-            px(g, CX - 2, CY - 2, 5, 6, axle);
-            px(g, CX - 2, CY - 1, 3, 2, jackpot ? GLD3 : RIV2);
-            px(g, CX + 2, CY + 1, 1, 3, axle.deriveColor(0, 1, .78, 1));
+            px(g, CABINET_CENTER_X - 6, MILL_Y - 5, 12, 13, OUT);
+            px(g, CABINET_CENTER_X - 5, MILL_Y - 4, 10, 11, jackpot ? GLD0 : IRN0);
+            px(g, CABINET_CENTER_X - 4, MILL_Y - 4, 8, 1, jackpot ? GLD2 : IRN2);
+            px(g, CABINET_CENTER_X - 3, MILL_Y - 2, 7, 7, jackpot ? GLD1 : RIV0);
+            px(g, CABINET_CENTER_X - 2, MILL_Y - 2, 5, 6, axle);
+            px(g, CABINET_CENTER_X - 2, MILL_Y - 1, 3, 2, jackpot ? GLD3 : RIV2);
+            px(g, CABINET_CENTER_X + 2, MILL_Y + 1, 1, 3, axle.deriveColor(0, 1, .78, 1));
             if (win) {
                 int length = jackpot ? 9 : 5;
-                px(g, CX - length, CY, 2 * length + 1, 1, GLD3);
-                px(g, CX, CY - length, 1, 2 * length + 1, GLD3);
-                px(g, CX - 1, CY - 1, 3, 3, Color.WHITE);
+                px(g, CABINET_CENTER_X - length, MILL_Y, 2 * length + 1, 1, GLD3);
+                px(g, CABINET_CENTER_X, MILL_Y - length, 1, 2 * length + 1, GLD3);
+                px(g, CABINET_CENTER_X - 1, MILL_Y - 1, 3, 3, Color.WHITE);
                 if (jackpot) {
                     for (int i = -4; i <= 4; i++) {
-                        px(g, CX + i, CY + i, 1, 1, GLD2);
-                        px(g, CX + i, CY - i, 1, 1, GLD2);
+                        px(g, CABINET_CENTER_X + i, MILL_Y + i, 1, 1, GLD2);
+                        px(g, CABINET_CENTER_X + i, MILL_Y - i, 1, 1, GLD2);
                     }
                 }
             }
         }
 
-        private static void drawWood(GraphicsContext g, boolean jackpot, int beat) {
-            // Walnut planks and their broad dark chamfers frame the lighter linen.
-            px(g, 21, 41, 71, 107, OUT);
-            px(g, 22, 42, 69, 105, WD1);
-            px(g, 24, 43, 65, 90, WD2);
-            px(g, 24, 43, 65, 1, WD3);
-            px(g, 24, 52, 65, 1, WD3);
-            px(g, 22, 98, 2, 24, WD0);
-            px(g, 89, 98, 2, 24, WD0);
-            px(g, 24, 124, 65, 2, WD3);
-            px(g, 24, 136, 65, 4, WD2);
-            px(g, 24, 142, 65, 2, WD0);
-            px(g, 68, 145, 18, 1, WD0);
-            px(g, 23, 144, 14, 1, WD0);
-            px(g, 25, 57, 64, 68, OUT);
+        private static void drawWood(GraphicsContext g, boolean jackpot, int beat, int drop) {
+            int innerWidth = WOOD_WIDTH - 2;
+            int innerHeight = WOOD_HEIGHT - 2 - drop;
+            int baseY = WOOD_Y + innerHeight;
+            px(g, WOOD_X, WOOD_Y, WOOD_WIDTH, WOOD_HEIGHT - drop, OUT);
+            px(g, WOOD_X + 1, WOOD_Y + 1, innerWidth, innerHeight, WD1);
+            px(g, 8, 33, 93, 12, WD2);
+            px(g, 8, 33, 93, 1, WD3);
+            px(g, 8, 126, 93, 3, WD2);
+            px(g, 9, 131, 16, 1, WD0);
+            px(g, 79, baseY - 2, 20, 1, WD0);
+            drawWing(g, 8, 20, false, jackpot);
+            drawWing(g, 89, 87, true, jackpot);
+
+            px(g, BOARD_X - 1, BOARD_Y - 1, BOARD_W + 2, BOARD_H + 2, OUT);
             for (int col = 0; col < 3; col++) {
-                int x = 26 + 21 * col;
-                px(g, x, 58, 20, 66, PPR1);
-                px(g, x + 2, 58, 16, 66, PPR2);
-                for (int row = 1; row <= 2; row++) px(g, x, 59 + row * 21, 20, 1, PPR0);
+                int x = BOARD_X + 21 * col;
+                px(g, x, BOARD_Y, 20, BOARD_H, PPR1);
+                px(g, x + 2, BOARD_Y, 16, BOARD_H, PPR2);
+                for (int row = 1; row <= 2; row++) px(g, x, BOARD_Y + 1 + row * 21, 20, 1, PPR0);
             }
-            for (int dy = 0; dy < 2; dy++) {
-                sideTie(g, 19, 53 + 14 * dy, false);
-                sideTie(g, 93, 53 + 14 * dy, true);
-            }
-            for (int x = 24; x <= 88; x += 64) {
-                px(g, x, 43, 1, 1, IRN2);
-                px(g, x, 138, 1, 1, x == 24 ? GRS2 : IRN1);
-            }
-            px(g, 24, 137, 3, 1, GRS0);
-            px(g, 24, 139, 3, 1, GRS1);
+
             if (jackpot) {
-                px(g, 22, 42, 69, 1, GLD2);
-                px(g, 22, 146, 69, 1, GLD2);
-                px(g, 22, 42, 1, 105, GLD1);
-                px(g, 90, 42, 1, 105, GLD1);
+                int left = WOOD_X + 1, right = WOOD_X + WOOD_WIDTH - 2;
+                px(g, left, WOOD_Y + 1, innerWidth, 1, GLD2);
+                px(g, left, baseY, innerWidth, 1, GLD2);
+                px(g, left, WOOD_Y + 1, 1, innerHeight, GLD1);
+                px(g, right, WOOD_Y + 1, 1, innerHeight, GLD1);
                 for (int i = 0; i < 5; i++) {
-                    int x = 22 + Math.floorMod(beat + 13 * i, 68);
-                    px(g, x, 42, 2, 1, GLD3);
-                    px(g, 90 - (x - 22), 146, 1, 1, GLD3);
+                    int offset = Math.floorMod(beat + 19 * i, innerWidth - 1);
+                    px(g, left + offset, WOOD_Y + 1, 2, 1, GLD3);
+                    px(g, right - offset, baseY, 1, 1, GLD3);
                 }
             }
-            // The beam sits in front of the top of the box and hides the wheel's lower half.
-            px(g, 18, 30, 77, 11, OUT);
-            px(g, 20, 31, 73, 9, WD2);
-            px(g, 22, 31, 69, 1, jackpot ? GLD2 : WD4);
-            px(g, 22, 32, 69, 1, WD3);
-            px(g, 23, 34, 26, 1, WD1);
-            px(g, 55, 34, 34, 1, WD1);
-            px(g, 36, 36, 12, 1, WD1);
-            px(g, 68, 37, 19, 1, WD1);
-            px(g, 22, 39, 69, 1, WD0);
-            ironCap(g, 14, 31, jackpot);
-            ironCap(g, 89, 31, jackpot);
-            vine(g, 30, 31, 1);
-            vine(g, 79, 31, -1);
+
+            px(g, 3, 21, 103, 10, OUT);
+            px(g, 5, 22, 99, 8, WD2);
+            px(g, 6, 22, 97, 1, jackpot ? GLD2 : WD4);
+            px(g, 6, 23, 97, 1, WD3);
+            px(g, 11, 25, 28, 1, WD1);
+            px(g, 42, 26, 23, 1, WD1);
+            px(g, 70, 25, 23, 1, WD1);
+            px(g, 14, 28, 27, 1, WD1);
+            px(g, 73, 28, 18, 1, WD1);
+            px(g, 6, 29, 97, 1, WD0);
+            ironCap(g, 1, 22, jackpot);
+            ironCap(g, 98, 22, jackpot);
+            vine(g, 19, 22, 1);
+            vine(g, 36, 22, 1);
+            vine(g, 73, 22, -1);
+            vine(g, 89, 22, -1);
+        }
+
+        private static void drawWing(GraphicsContext g, int sideX, int pillarX, boolean right, boolean jackpot) {
+            px(g, sideX, 46, 12, 80, WD0);
+            px(g, sideX + 1, 47, 10, 77, WD1);
+            px(g, sideX + 1, 47, 1, 77, WD2);
+            px(g, sideX + 10, 48, 1, 75, OUT);
+            px(g, pillarX - 1, 44, 4, 85, WD0);
+            px(g, pillarX, 45, 2, 83, WD2);
+            px(g, pillarX + (right ? 1 : 0), 46, 1, 81, WD3);
+            int bandX = right ? 89 : 8;
+            for (int y = 46; y <= 124; y += 78) {
+                px(g, bandX - 1, y, 14, 4, OUT);
+                px(g, bandX, y + 1, 12, 2, jackpot ? GLD0 : IRN1);
+                px(g, bandX + 1, y + 1, 10, 1, jackpot ? WHT2 : IRN2);
+                px(g, bandX + 2, y + 1, 1, 1, jackpot ? GLD3 : IRN3);
+                px(g, bandX + 10, y + 1, 1, 1, jackpot ? GLD3 : IRN3);
+            }
+            int ropeX = right ? 105 : 3;
+            sideTie(g, ropeX, 42, right);
+            sideTie(g, ropeX, 57, right);
+            sideTie(g, ropeX, 108, right);
+            int mossX = right ? 97 : 9;
+            px(g, mossX, 125, 2, 2, GRS0);
+            px(g, mossX + 1, 125, 2, 1, GRS2);
+            px(g, mossX + 2, 126, 2, 1, GRS1);
         }
 
         private static void sideTie(GraphicsContext g, int x, int y, boolean flip) {
@@ -837,40 +934,89 @@ final class WorkshopSlotView extends Canvas {
             }
         }
 
+        private static void drawRowLamps(GraphicsContext g, int aimRows, int winningRows, double spinAge,
+                                         boolean jackpot, boolean warning, double flash, double light) {
+            int chase = spinAge < 0 ? -1 : (int) (spinAge * 10) % 3;
+            double glow = Math.clamp(light / VisualOptions.Channel.LIGHT.initial, 0, 1);
+            for (int row = 0; row < 3; row++) {
+                int bit = 1 << row;
+                Color core = RIV1, shine = RIV2;
+                if ((winningRows & bit) != 0) {
+                    core = jackpot ? GLD2 : ELECTRIC;
+                    shine = jackpot ? GLD3 : Color.WHITE;
+                } else if ((aimRows & bit) != 0) {
+                    boolean bright = ((int) (spinAge * 24) & 1) == 0;
+                    core = GLD2.interpolate(GLD3, bright ? Math.clamp(flash, 0, 1) : 0);
+                    shine = GLD3;
+                } else if (row == chase && !warning) {
+                    core = GLD1;
+                    shine = GLD2;
+                }
+                int y = 53 + 21 * row;
+                Color litCore = RIV1.interpolate(core, glow);
+                Color litShine = RIV2.interpolate(shine, glow);
+                drawRowLamp(g, 11, y, litCore, litShine);
+                drawRowLamp(g, 92, y, litCore, litShine);
+            }
+        }
+
+        private static void drawRowLamp(GraphicsContext g, int x, int y, Color core, Color shine) {
+            px(g, x + 1, y, 7, 11, OUT);
+            px(g, x, y + 1, 9, 9, OUT);
+            px(g, x + 1, y + 1, 7, 9, IRN0);
+            px(g, x + 1, y + 1, 7, 1, IRN2);
+            px(g, x + 2, y + 2, 1, 7, IRN1);
+            px(g, x + 3, y + 2, 3, 7, RIV0);
+            px(g, x + 3, y + 3, 3, 5, core);
+            px(g, x + 3, y + 3, 2, 2, shine);
+            px(g, x + 5, y + 6, 1, 3, core.deriveColor(0, 1, .8, 1));
+            px(g, x + 4, y + 1, 1, 1, WHT2);
+            px(g, x + 4, y + 9, 1, 1, WHT0);
+        }
+
         private void drawTopControls(GraphicsContext g, Color axle, Color accent, int beat,
                                      int suspense, boolean jackpot, boolean win, int tickets,
                                      boolean free, int freeLeft, boolean guaranteed) {
-            px(g, 26, 45, 17, 10, OUT);
-            px(g, 27, 46, 15, 8, WD0);
-            px(g, 29, 48, 5, 4, WHT1);
-            px(g, 30, 49, 3, 2, WHT0);
+            topRivet(g, 12, 36);
+            topRivet(g, 92, 36);
+            px(g, 23, 35, 17, 10, OUT);
+            px(g, 24, 36, 15, 8, WD0);
+            px(g, 26, 38, 5, 4, WHT1);
+            px(g, 27, 39, 3, 2, WHT0);
             int count = free ? freeLeft : Math.clamp(tickets, 0, 999);
             String number = Integer.toString(count);
-            text(g, number, number.length() > 2 ? 35 : 36, 53.2, BOOK, 6.5);
+            text(g, number, number.length() > 2 ? 32 : 33, 43.2, BOOK, 6.5);
 
-            px(g, 47, 48, 19, 10, OUT);
-            px(g, 48, 49, 17, 9, SOCKET);
+            px(g, 44, 36, 19, 10, OUT);
+            px(g, 45, 37, 17, 8, SOCKET);
             if (jackpot || win || suspense > 0) {
                 Color light = jackpot ? GLD2 : win ? axle : accent == RIV1 ? WHT1 : accent;
-                px(g, 50, 51, 13, 5, light);
+                px(g, 47, 38, 13, 5, light);
                 boolean hot = jackpot || suspense > 0 && (beat & 1) == 0;
-                px(g, 52, 52, 9, 3, hot ? GLD3 : RIV2);
-                if (jackpot) px(g, 52 + Math.floorMod(beat, 8), 52, 2, 2, Color.WHITE);
+                px(g, 49, 39, 9, 3, hot ? GLD3 : RIV2);
+                if (jackpot) px(g, 49 + Math.floorMod(beat, 8), 39, 2, 2, Color.WHITE);
             } else {
-                text(g, free ? "免×" + freeLeft : "1券", free ? 48.5 : 51,
-                        55.5, guaranteed ? GLD2 : WHT2, free ? 16 : 11);
+                text(g, free ? "免×" + freeLeft : "1券", free ? 45.5 : 48,
+                        43.5, guaranteed ? GLD2 : WHT2, free ? 16 : 11);
             }
 
-            // A drawn two-page book keeps the control in the same pixel vocabulary as the machine.
-            px(g, 74, 45, 13, 10, OUT);
-            px(g, 75, 46, 5, 8, BOOK);
-            px(g, 81, 46, 5, 8, BOOK);
-            px(g, 75, 53, 5, 1, GRS1);
-            px(g, 81, 53, 5, 1, GRS1);
-            for (int y = 48; y <= 50; y += 2) {
-                px(g, 76, y, 3, 1, WD1);
-                px(g, 82, y, 3, 1, WD1);
+            px(g, 71, 35, 14, 10, OUT);
+            px(g, 72, 36, 5, 8, BOOK);
+            px(g, 78, 36, 5, 8, BOOK);
+            px(g, 72, 43, 5, 1, GRS1);
+            px(g, 78, 43, 5, 1, GRS1);
+            for (int y = 38; y <= 40; y += 2) {
+                px(g, 73, y, 3, 1, WD1);
+                px(g, 79, y, 3, 1, WD1);
             }
+        }
+
+        private static void topRivet(GraphicsContext g, int x, int y) {
+            px(g, x, y, 7, 7, OUT);
+            px(g, x + 1, y + 1, 5, 5, IRN0);
+            px(g, x + 1, y + 1, 5, 1, IRN2);
+            px(g, x + 2, y + 2, 3, 3, WHT1);
+            px(g, x + 2, y + 2, 2, 1, WHT2);
         }
 
         private void text(GraphicsContext g, String value, double x, double y, Color color, double maxWidth) {
@@ -885,11 +1031,12 @@ final class WorkshopSlotView extends Canvas {
 
         private static void drawLatches(GraphicsContext g, int locked, Color accent, int suspense,
                                         int beat, boolean jackpot, boolean win) {
+            int latchY = BOARD_Y + BOARD_H + 2;
             for (int col = 0; col < 3; col++) {
-                int x = 26 + col * 21;
-                px(g, x, 127, 20, 10, OUT);
-                px(g, x + 1, 128, 18, 8, jackpot ? GLD0 : WD1);
-                px(g, x + 1, 128, 18, 1, jackpot ? WHT1 : WD2);
+                int x = BOARD_X + col * 21;
+                px(g, x, latchY, 20, 10, OUT);
+                px(g, x + 1, latchY + 1, 18, 8, jackpot ? GLD0 : WD1);
+                px(g, x + 1, latchY + 1, 18, 1, jackpot ? WHT1 : WD2);
                 Color mark = WD0;
                 if (jackpot) {
                     Color base = accent == null ? WHT2 : accent;
@@ -899,39 +1046,41 @@ final class WorkshopSlotView extends Canvas {
                     Color base = accent == null ? RIV1 : accent;
                     mark = suspense >= 2 && (beat & 1) == 0 ? base.interpolate(GLD3, .64) : base;
                 }
-                for (int y = 0; y < 4; y++) px(g, x + 6 + y, 130 + y, 8 - y * 2, 1, mark);
+                for (int y = 0; y < 4; y++) px(g, x + 6 + y, latchY + 3 + y, 8 - y * 2, 1, mark);
             }
-            for (int x = 0; x < 65; x++) {
+            for (int x = 9; x <= 99; x++) {
                 for (int y = 0; y < 2; y++) {
-                    Color wool = (x + y) % 2 == 0 ? ROPE1 : WD0;
+                    Color wool = (x + y) % 2 == 0 ? WD0 : ROPE1;
                     if (jackpot) wool = Math.floorMod(x + y + beat, 5) < 2 ? GLD3 : GLD1;
-                    px(g, 24 + x, 140 + y, 1, 1, wool);
+                    px(g, x, 129 + y, 1, 1, wool);
                 }
             }
         }
 
         private static void drawLever(GraphicsContext g, double progress, boolean hover, boolean jackpot, double flash) {
             double p = Math.clamp(progress, 0, 1);
-            int y = PIVOT_Y + (int) Math.round(p < .5 ? -25 + 26 * p : -12 + 56 * (p - .5));
-            int x = 103 - (int) Math.round(2 * Math.sin(Math.PI * p));
+            int y = LEVER_PIVOT_Y + (int) Math.round(p < .5 ? -25 + 26 * p : -12 + 56 * (p - .5));
+            int x = LEVER_WALL_X + 10 - (int) Math.round(2 * Math.sin(Math.PI * p));
             int bx = x - 4, by = y - 7;
-            int tubeY = Math.min(y, PIVOT_Y - 1);
-            int tubeH = Math.max(y, PIVOT_Y + 3) - tubeY + 1;
+            int tubeY = Math.min(y, LEVER_PIVOT_Y - 1);
+            int tubeH = Math.max(y, LEVER_PIVOT_Y + 3) - tubeY + 1;
+            int elbowX = LEVER_WALL_X + 3;
+            int elbowWidth = x + 4 - elbowX;
             final Color rim = hover ? Color.WHITE : OUT;
-            px(g, 91, PIVOT_Y - 4, 5, 12, OUT);
-            px(g, 92, PIVOT_Y - 3, 3, 10, PIPE0);
-            px(g, 92, PIVOT_Y - 2, 1, 8, IRN2);
+            px(g, LEVER_WALL_X - 1, LEVER_PIVOT_Y - 4, 5, 12, OUT);
+            px(g, LEVER_WALL_X, LEVER_PIVOT_Y - 3, 3, 10, PIPE0);
+            px(g, LEVER_WALL_X, LEVER_PIVOT_Y - 2, 1, 8, IRN2);
             // Paint the outside silhouette first so the white hover outline never crosses the joint.
-            px(g, 94, PIVOT_Y - 2, x - 90, 7, rim);
+            px(g, elbowX - 1, LEVER_PIVOT_Y - 2, elbowWidth + 1, 7, rim);
             px(g, x - 1, tubeY - 1, 7, tubeH + 2, rim);
             for (int row = 0; row < BALL_EDGE.length; row++) {
                 int edge = BALL_EDGE[row];
                 px(g, bx + edge - 1, by + row - 1, 16 - 2 * edge, 3, rim);
             }
-            px(g, 95, PIVOT_Y - 1, x - 91, 5, PIPE0);
-            px(g, 95, PIVOT_Y - 1, x - 92, 2, PIPE3);
-            px(g, 95, PIVOT_Y + 1, x - 91, 1, PIPE2);
-            px(g, 95, PIVOT_Y + 2, x - 91, 1, PIPE1);
+            px(g, elbowX, LEVER_PIVOT_Y - 1, elbowWidth, 5, PIPE0);
+            px(g, elbowX, LEVER_PIVOT_Y - 1, elbowWidth - 1, 2, PIPE3);
+            px(g, elbowX, LEVER_PIVOT_Y + 1, elbowWidth, 1, PIPE2);
+            px(g, elbowX, LEVER_PIVOT_Y + 2, elbowWidth, 1, PIPE1);
             px(g, x, tubeY, 5, tubeH, PIPE0);
             px(g, x + 1, tubeY, 3, tubeH - 1, PIPE2);
             px(g, x + 1, tubeY, 1, tubeH - 1, PIPE3);
@@ -964,8 +1113,6 @@ final class WorkshopSlotView extends Canvas {
     }
 
     private static final class SlotEffects {
-        private static final int BOARD_X = 26, BOARD_Y = 58, BOARD_W = 62, BOARD_H = 66;
-        private static final int MILL_X = 56, MILL_Y = 27;
         private static final double LINE_BEAT = .24, PILLAR_TIME = .45;
         private static final double ELECTRIC_SHAKE_TIME = .10;
         private static final double[] JACKPOT_BEATS = {.14, .26, .38};
@@ -987,7 +1134,7 @@ final class WorkshopSlotView extends Canvas {
                 Color.web("#3F78CC"), Color.web("#55D6E8"), Color.web("#9AFFC6"), Color.web("#E5FF9A"),
                 Color.web("#FFAAF0"), Color.web("#EE72DB"), Color.web("#AC6DFF")
         };
-        // Coarse seven-row capitals for the 3px arcade marquee.
+        // Seven-row pixel capitals for the arcade marquee.
         private static final int[][] JACKPOT_LETTERS = {
                 {7, 2, 2, 2, 18, 18, 12}, {14, 17, 17, 31, 17, 17, 17},
                 {15, 16, 16, 16, 16, 16, 15}, {17, 18, 20, 24, 20, 18, 17},
@@ -1114,8 +1261,8 @@ final class WorkshopSlotView extends Canvas {
         private void fountain(double at, int count, Kind kind) {
             for (int i = 0; i < count; i++) {
                 boolean fromMill = i % 2 == 0;
-                int x = fromMill ? MILL_X : i % 4 == 1 ? 18 : 98;
-                int y = fromMill ? MILL_Y : 127;
+                int x = fromMill ? CABINET_CENTER_X : i % 4 == 1 ? WOOD_X + 7 : WOOD_X + WOOD_WIDTH - 7;
+                int y = fromMill ? MILL_Y : WOOD_Y + WOOD_HEIGHT - 12;
                 emit(x, y, at + .22 * i / Math.max(1, count - 1), kind, !fromMill);
             }
         }
@@ -1123,7 +1270,7 @@ final class WorkshopSlotView extends Canvas {
         private void emit(int x, int y, double at, Kind kind, boolean fountain) {
             double spread = kind == Kind.COIN ? 68 : 112;
             double vx = effectsRandom.nextDouble(-spread, spread);
-            if (fountain) vx += x < MILL_X ? -24 : 30;
+            if (fountain) vx += x < CABINET_CENTER_X ? -24 : 30;
             double upward = fountain ? 155 : 116;
             particles.add(new Confetti(x, y, vx, -effectsRandom.nextDouble(44, upward),
                     at, effectsRandom.nextDouble(.82, 1.62), effectsRandom.nextDouble(Math.TAU),
@@ -1134,14 +1281,14 @@ final class WorkshopSlotView extends Canvas {
             if (age < 0) return 0;
             if (jackpot) {
                 double t = age - .38 - (cell % 3 + cell / 3) * .065;
-                return t < 0 ? 0 : 3 * (int) Math.round(2 * Math.pow(Math.max(0, Math.sin(t * 8)), 2));
+                return t < 0 ? 0 : SCALE * (int) Math.round(2 * Math.pow(Math.max(0, Math.sin(t * 8)), 2));
             }
             for (int i = 0; i < lines.size(); i++) {
                 double t = age - i * LINE_BEAT;
                 if (t < 0 || t > .18) continue;
                 for (int lineCell : SlotMachine.LINES[lines.get(i)]) {
                     if (lineCell == cell && Math.sin(Math.PI * t / .18) > .45)
-                        return Math.max(3, crosspointLift(cell, age));
+                        return Math.max(SCALE, crosspointLift(cell, age));
                 }
             }
             return crosspointLift(cell, age);
@@ -1157,6 +1304,18 @@ final class WorkshopSlotView extends Canvas {
 
         private int litLineCount(double age) {
             return Math.min(lines.size(), 1 + (int) (age / LINE_BEAT));
+        }
+
+        int winningRows(double age, boolean jackpot) {
+            if (age < 0) return 0;
+            if (jackpot) return age >= JACKPOT_BEATS[0] ? ALL_ROWS : 0;
+            int rows = 0;
+            int lit = litLineCount(age);
+            for (int i = 0; i < lit; i++) {
+                int line = lines.get(i);
+                if (line < 3) rows |= 1 << line;
+            }
+            return rows;
         }
 
         private int crosspointBeat(int cell, int lit) {
@@ -1241,18 +1400,18 @@ final class WorkshopSlotView extends Canvas {
                 double opacity = (suspense == 6 ? .10 : .24) * light * (i % 2 == 0 ? 1 : .58);
                 if (age >= 2.4) opacity *= .52;
                 if (spotlightOff >= 0) opacity *= .38 + .62 * spotlight(age);
-                wedge(g, 56, 92, theta, 100, .10, opacity(hue, opacity));
-                wedge(g, 56, 92, theta, 65, .10, opacity(hue, opacity * .58));
+                wedge(g, cellX(4), cellY(4), theta, 100, .10, opacity(hue, opacity));
+                wedge(g, cellX(4), cellY(4), theta, 65, .10, opacity(hue, opacity * .58));
             }
         }
 
-        // Rasterize each ray as 3px row spans so rotating edges stay on the art grid.
+        // Rasterize each ray in row spans so rotating edges stay on the art grid.
         private static void wedge(GraphicsContext g, int cx, int cy, double a, int range,
                                   double spread, Color hue) {
             double x1 = cx + Math.cos(a - spread) * range, y1 = cy + Math.sin(a - spread) * range;
             double x2 = cx + Math.cos(a + spread) * range, y2 = cy + Math.sin(a + spread) * range;
             int first = Math.max(0, (int) Math.ceil(Math.min(cy, Math.min(y1, y2))));
-            int last = Math.min(154, (int) Math.ceil(Math.max(cy, Math.max(y1, y2))));
+            int last = Math.min(ART_HEIGHT, (int) Math.ceil(Math.max(cy, Math.max(y1, y2))));
             g.setFill(hue);
             for (int y = first; y < last; y++) {
                 double row = y + .5;
@@ -1262,9 +1421,9 @@ final class WorkshopSlotView extends Canvas {
                 if (Double.isNaN(firstEdge)) firstEdge = thirdEdge;
                 if (Double.isNaN(secondEdge)) secondEdge = thirdEdge;
                 if (Double.isNaN(firstEdge) || Double.isNaN(secondEdge)) continue;
-                int lo = Math.clamp((int) Math.round(Math.min(firstEdge, secondEdge)), 0, 132);
-                int hi = Math.clamp((int) Math.round(Math.max(firstEdge, secondEdge)), 0, 132);
-                if (hi > lo) g.fillRect(lo * 3, y * 3, (hi - lo) * 3, 3);
+                int lo = Math.clamp((int) Math.round(Math.min(firstEdge, secondEdge)), 0, ART_WIDTH);
+                int hi = Math.clamp((int) Math.round(Math.max(firstEdge, secondEdge)), 0, ART_WIDTH);
+                if (hi > lo) g.fillRect(lo * SCALE, y * SCALE, (hi - lo) * SCALE, SCALE);
             }
         }
 
@@ -1282,7 +1441,7 @@ final class WorkshopSlotView extends Canvas {
             if (fade <= 0) return;
             g.save();
             g.beginPath();
-            g.rect(BOARD_X * 3, BOARD_Y * 3, BOARD_W * 3, BOARD_H * 3);
+            g.rect(BOARD_X * SCALE, BOARD_Y * SCALE, BOARD_W * SCALE, BOARD_H * SCALE);
             g.clip();
             drawFoil(g, age, fade * (.36 + .64 * light), jackpot);
             int energized = 0;
@@ -1320,7 +1479,7 @@ final class WorkshopSlotView extends Canvas {
                     int start = Math.floorMod(shift - y + band * 14, 70) - 14;
                     for (int x = start; x < BOARD_W; x += 70) {
                         int lo = Math.max(0, x), hi = Math.min(BOARD_W, x + 14);
-                        if (hi > lo) g.rect((BOARD_X + lo) * 3, (BOARD_Y + y) * 3, (hi - lo) * 3, 3);
+                        if (hi > lo) g.rect((BOARD_X + lo) * SCALE, (BOARD_Y + y) * SCALE, (hi - lo) * SCALE, SCALE);
                     }
                 }
                 g.fill();
@@ -1362,16 +1521,17 @@ final class WorkshopSlotView extends Canvas {
                 }
                 if (age >= .31) {
                     marquee(g, age);
-                    star(g, MILL_X, MILL_Y, 7 + (int) (2 * (.5 + .5 * Math.sin(age * 17))),
+                    star(g, CABINET_CENTER_X, MILL_Y, 7 + (int) (2 * (.5 + .5 * Math.sin(age * 17))),
                             opacity(WHITE, .42 + .58 * light));
-                    box(g, 20, 40, 73, 109, opacity(GOLD, .72 + .28 * Math.sin(age * 8)));
+                    box(g, WOOD_X, WOOD_Y, WOOD_WIDTH, WOOD_HEIGHT, opacity(GOLD, .72 + .28 * Math.sin(age * 8)));
                     if (fixture > 0) {
-                        star(g, 110, 76, 2 + (int) (2 * (.5 + .5 * Math.sin(age * 18))), GOLD);
+                        star(g, LEVER_WALL_X + 12, LEVER_PIVOT_Y - 29,
+                                2 + (int) (2 * (.5 + .5 * Math.sin(age * 18))), GOLD);
                     }
                 }
             } else if (age < 1) {
                 double t = age % LINE_BEAT;
-                star(g, MILL_X, MILL_Y, 2 + (int) (4 * (1 - t / LINE_BEAT) * (1 - age)), WHITE);
+                star(g, CABINET_CENTER_X, MILL_Y, 2 + (int) (4 * (1 - t / LINE_BEAT) * (1 - age)), WHITE);
             }
         }
 
@@ -1384,41 +1544,40 @@ final class WorkshopSlotView extends Canvas {
                 double launch = angle - speed * t + i * Math.PI / 4;
                 double dx = Math.cos(launch), dy = Math.sin(launch);
                 double power = Math.clamp(speed, -45, 45) * 2.1;
-                int x = MILL_X + (int) Math.round(dx * 12 - dy * power * t);
+                int x = CABINET_CENTER_X + (int) Math.round(dx * 12 - dy * power * t);
                 int y = MILL_Y + (int) Math.round(dy * 12 + dx * power * t + 108 * t * t);
-                if (y > 42) continue;
+                if (y > WOOD_Y + 1) continue;
                 Color base = jackpot && i % 3 == 0 ? GOLD : i % 2 == 0 ? SILVER : accent;
                 rect(g, x, y, i % 4 == 0 ? 2 : 1, 1, opacity(base, .83 * (1 - a)));
             }
         }
 
         private static void marquee(GraphicsContext g, double age) {
-            double t = Math.clamp((age - .31) / .22, 0, 1);
-            int y = 4 - (int) Math.round(16 * Math.pow(1 - t, 2) * Math.cos(t * 9));
-            rect(g, 1, y + 6, 112, 7, Color.web("#791E20"));
-            rect(g, 3, y + 7, 108, 5, Color.web("#A8302C"));
-            rect(g, 8, y, 98, 19, Color.web("#351714"));
-            rect(g, 10, y + 1, 94, 17, GOLD_SHADOW);
-            rect(g, 10, y + 1, 94, 2, GOLD);
-            rect(g, 10, y + 16, 94, 2, GOLD_MID);
-            rect(g, 12, y + 4, 90, 11, Color.web("#711721"));
-            rect(g, 12, y + 4, 90, 1, Color.web("#CA332A"));
+            int x = CABINET_CENTER_X, y = 2;
+            rect(g, x - 53, y + 6, 106, 7, Color.web("#791E20"));
+            rect(g, x - 51, y + 7, 102, 5, Color.web("#A8302C"));
+            rect(g, x - 49, y, 98, 19, Color.web("#351714"));
+            rect(g, x - 47, y + 1, 94, 17, GOLD_SHADOW);
+            rect(g, x - 47, y + 1, 94, 2, GOLD);
+            rect(g, x - 47, y + 16, 94, 2, GOLD_MID);
+            rect(g, x - 45, y + 4, 90, 11, Color.web("#711721"));
+            rect(g, x - 45, y + 4, 90, 1, Color.web("#CA332A"));
             int chase = (int) (age * 20);
             for (int i = 0; i < 23; i++) {
                 Color lamp = Math.floorMod(i - chase, 4) < 2 ? WHITE : GOLD_MID;
-                rect(g, 13 + i * 4, y + 2, 1, 1, lamp);
-                rect(g, 13 + i * 4, y + 16, 1, 1, lamp);
+                rect(g, x - 44 + i * 4, y + 2, 1, 1, lamp);
+                rect(g, x - 44 + i * 4, y + 16, 1, 1, lamp);
             }
             Color title = ((int) (age * 7) & 1) == 0 ? WHITE : GOLD;
-            star(g, 29, y + 9, 3, title);
-            star(g, 85, y + 9, 3, title);
+            star(g, x - 28, y + 9, 3, title);
+            star(g, x + 28, y + 9, 3, title);
             for (int i = 0; i < JACKPOT_LETTERS.length; i++) {
-                int x = 36 + 6 * i;
+                int letterX = x - 21 + 6 * i;
                 int[] glyph = JACKPOT_LETTERS[i];
                 for (int row = 0; row < 7; row++) {
                     for (int col = 0; col < 5; col++) {
                         if ((glyph[row] & 1 << (4 - col)) != 0) {
-                            rect(g, x + col, y + 6 + row, 1, 1, title);
+                            rect(g, letterX + col, y + 6 + row, 1, 1, title);
                         }
                     }
                 }
@@ -1435,7 +1594,7 @@ final class WorkshopSlotView extends Canvas {
                 double dim = spot * (.14 + .44 * flash);
                 dim *= strength(VisualOptions.Channel.LIGHT);
                 Color vignette = Color.color(.024, .055, .047, dim);
-                g.setFill(new RadialGradient(0, 0, slotX + 198, slotY + 231,
+                g.setFill(new RadialGradient(0, 0, slotX + cellCenterX(4), slotY + cellCenterY(4),
                         Math.max(width, height) * .74, false, CycleMethod.NO_CYCLE,
                         new Stop(0, Color.TRANSPARENT),
                         new Stop(.50, opacity(vignette, .34)),
@@ -1446,7 +1605,7 @@ final class WorkshopSlotView extends Canvas {
                     g.fillRect(0, 0, width, height);
                 }
             }
-            for (Confetti p : particles) drawParticle(g, p, slotX / 3, slotY / 3, age);
+            for (Confetti p : particles) drawParticle(g, p, slotX / SCALE, slotY / SCALE, age);
         }
 
         private double spotlight(double age) {
@@ -1584,13 +1743,13 @@ final class WorkshopSlotView extends Canvas {
         private static void star(GraphicsContext g, int x, int y, int radius, Color color) {
             g.setFill(color);
             g.beginPath();
-            g.rect((x - radius) * 3, y * 3, (2 * radius + 1) * 3, 3);
-            g.rect(x * 3, (y - radius) * 3, 3, (2 * radius + 1) * 3);
+            g.rect((x - radius) * SCALE, y * SCALE, (2 * radius + 1) * SCALE, SCALE);
+            g.rect(x * SCALE, (y - radius) * SCALE, SCALE, (2 * radius + 1) * SCALE);
             for (int i = 1; i <= radius / 2; i++) {
-                g.rect((x - i) * 3, (y - i) * 3, 3, 3);
-                g.rect((x + i) * 3, (y - i) * 3, 3, 3);
-                g.rect((x - i) * 3, (y + i) * 3, 3, 3);
-                g.rect((x + i) * 3, (y + i) * 3, 3, 3);
+                g.rect((x - i) * SCALE, (y - i) * SCALE, SCALE, SCALE);
+                g.rect((x + i) * SCALE, (y - i) * SCALE, SCALE, SCALE);
+                g.rect((x - i) * SCALE, (y + i) * SCALE, SCALE, SCALE);
+                g.rect((x + i) * SCALE, (y + i) * SCALE, SCALE, SCALE);
             }
             g.fill();
         }
@@ -1619,7 +1778,7 @@ final class WorkshopSlotView extends Canvas {
                 double t = distance == 0 ? 0 : (double) i / distance;
                 int px = x + (int) Math.round((x1 - x) * t) - inset;
                 int py = y + (int) Math.round((y1 - y) * t) - inset;
-                g.rect(px * 3, py * 3, width * 3, width * 3);
+                g.rect(px * SCALE, py * SCALE, width * SCALE, width * SCALE);
             }
             g.fill();
         }
@@ -1631,8 +1790,8 @@ final class WorkshopSlotView extends Canvas {
             rect(g, x + w - 1, y + 1, 1, h - 2, color);
         }
 
-        private static int cellX(int cell) { return 36 + cell % 3 * 21; }
-        private static int cellY(int cell) { return 69 + cell / 3 * 21; }
+        private static int cellX(int cell) { return BOARD_X + COL / (2 * SCALE) + cell % 3 * (STEP / SCALE); }
+        private static int cellY(int cell) { return BOARD_Y + 11 + cell / 3 * (STEP / SCALE); }
 
         private static Color opacity(Color color, double amount) {
             return Color.color(color.getRed(), color.getGreen(), color.getBlue(), Math.clamp(amount, 0, 1));
@@ -1640,7 +1799,7 @@ final class WorkshopSlotView extends Canvas {
 
         private static void rect(GraphicsContext g, int x, int y, int w, int h, Color color) {
             g.setFill(color);
-            g.fillRect(x * 3, y * 3, w * 3, h * 3);
+            g.fillRect(x * SCALE, y * SCALE, w * SCALE, h * SCALE);
         }
     }
 }

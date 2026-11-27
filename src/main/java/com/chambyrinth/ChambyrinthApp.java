@@ -2067,7 +2067,7 @@ public final class ChambyrinthApp extends GameApplication {
         modalOverlay=centeredOverlay(content);
         modalOverlay.setStyle("-fx-background-color: rgba(8,16,15,.76);");
         uiLayer.getChildren().add(modalOverlay);
-        GameUi.navigation(modalOverlay);
+        GameUi.navigation(modalOverlay, !WorkshopPanel.ID.equals(content.getId()));
     }
     private void showPassives() {
         panel(EconomyPanel.passives(economy,stageNumber,this::refreshStats,this::closeInteraction,pixelFontFamily));
