@@ -1,8 +1,10 @@
 package com.chambyrinth;
 
+import javafx.beans.value.ChangeListener;
+import javafx.event.EventHandler;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -18,6 +20,7 @@ import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.TextAlignment;
+import javafx.stage.Window;
 
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -25,9 +28,10 @@ import java.util.function.IntSupplier;
 
 /** A physical machine keeps its result; this view only animates the reveal. */
 final class WorkshopPanel {
+    static final String ID="workshop-panel";
     private static final String BRASS="#ffe080", PAPER="#eef2e8", MUTED="#9ab4ae";
     private static final String DEFAULT_RECEIPT="点击拉杆或踏板摇奖  ·  悬停机顶书本查看奖池  ·  返回后可到工坊试射靶测试";
-    private static final double PANEL_WIDTH=1024, PANEL_HEIGHT=640;
+    private static final double PANEL_WIDTH=1120, PANEL_HEIGHT=672;
 
     private final SlotMachine machine;
     private final WeaponState weapons;
@@ -39,12 +43,21 @@ final class WorkshopPanel {
     private final HBox slots=new HBox(6);
     private final VBox choices=new VBox(8);
     private final ScrollPane rewardScroll=new ScrollPane(choices);
-    private final Region turboCapture=new Region();
+    private final EnumSet<KeyCode> heldActivationKeys=EnumSet.noneOf(KeyCode.class);
+    private final EventHandler<KeyEvent> releaseActivation=event->{
+        if(heldActivationKeys.remove(event.getCode())) event.consume();
+    };
+    private final ChangeListener<Boolean> windowFocus=(property,previous,focused)->{
+        if(!focused) heldActivationKeys.clear();
+    };
+    private final ChangeListener<Window> windowChanged=(property,previous,window)->observeWindow(previous,window);
+    private final ChangeListener<Node> rewardFocus=(property,previous,focused)->revealFocusedReward(focused,false);
     private final Button prizesTab, inventoryTab;
     private boolean inventoryOpen, pendingSettlement, jackpotBadge;
     private final Label status,ticketCount,spinCount,badge,weaponLabel,receipt;
     private final Button spin,closeButton;
     private final Canvas frameBg;
+    private final VBox right;
 
     static VBox create(SlotMachine machine,WeaponState weapons,IntSupplier tickets,Runnable spendTicket,
                        Runnable onChanged,Runnable close,String fontFamily) {
@@ -65,7 +78,7 @@ final class WorkshopPanel {
         this.changed=changed;
         this.font=font;
 
-        root.setId("workshop-panel");
+        root.setId(ID);
         GameUi.theme(root);
         root.getStyleClass().add("workshop-panel");
         root.setPrefSize(PANEL_WIDTH,PANEL_HEIGHT);
@@ -73,13 +86,14 @@ final class WorkshopPanel {
 
         badge=label("",13,BRASS);
         badge.getStyleClass().add("workshop-pill");
+        badge.setMouseTransparent(true);
         ticketCount=label("",13,PAPER);
         ticketCount.getStyleClass().addAll("workshop-pill","workshop-tickets");
         spinCount=label("",13,MUTED);
         spinCount.getStyleClass().add("workshop-pill");
-        var header=new HBox(8,badge,gap(),ticketCount,spinCount);
-        header.setAlignment(Pos.CENTER_LEFT);
-        fixedHeight(header,24);
+        var header=new HBox(8,ticketCount,spinCount);
+        header.setAlignment(Pos.CENTER_RIGHT);
+        fixedHeight(header,26);
 
         slotView=new WorkshopSlotView(machine,visualOptions,font);
         slotView.setId("workshop-cabinet");
@@ -89,29 +103,23 @@ final class WorkshopPanel {
         spin=button(machine.spinLabel(),this::spin,true);
         spin.setId("workshop-spin");
         spin.getStyleClass().add("workshop-spin");
-        spin.setMinWidth(316);
-        spin.setMaxWidth(316);
+        int plateWidth=WorkshopSlotView.WOOD_WIDTH*WorkshopSlotView.SCALE;
+        fixedWidth(spin,plateWidth);
         fixedHeight(spin,44);
 
-        turboCapture.setPickOnBounds(true);
-        turboCapture.setCursor(Cursor.HAND);
-        turboCapture.setVisible(false);
-        turboCapture.setOnMousePressed(event->{
-            if(event.getButton()==MouseButton.PRIMARY && slotView.isSpinning()) {
-                slotView.turbo();
-                event.consume();
-            }
-        });
         var rivets=new HBox(rivet(),gap(),rivet());
         rivets.setPadding(new Insets(0,16,0,16));
         rivets.setAlignment(Pos.CENTER);
         rivets.setMouseTransparent(true);
-        var pressPlate=new StackPane(spin,rivets,turboCapture);
-        pressPlate.setMaxWidth(316);
+        var pressPlate=new StackPane(spin,rivets);
+        fixedWidth(pressPlate,plateWidth);
         fixedHeight(pressPlate,44);
-        var cabinet=new VBox(6,slotView,pressPlate);
+        pressPlate.setTranslateX(WorkshopSlotView.WOOD_CENTER_X-WorkshopSlotView.WIDTH/2.0);
+        var hangingMachine=new StackPane(slotView,badge);
+        StackPane.setAlignment(badge,Pos.TOP_LEFT);
+        var cabinet=new VBox(6,hangingMachine,pressPlate);
         cabinet.setAlignment(Pos.TOP_CENTER);
-        fixedWidth(cabinet,388);
+        fixedWidth(cabinet,552);
 
         status=label("",13,MUTED);
         status.getStyleClass().add("workshop-pill");
@@ -131,14 +139,14 @@ final class WorkshopPanel {
         weaponLabel=label("",13,PAPER);
         weaponLabel.setAlignment(Pos.CENTER);
         weaponLabel.getStyleClass().add("workshop-weapon");
-        fixedWidth(weaponLabel,86);
+        fixedWidth(weaponLabel,76);
         fixedHeight(weaponLabel,38);
         var assembly=new HBox(8,weaponLabel,slots);
         assembly.setId("workshop-loadout");
         assembly.getStyleClass().add("workshop-loadout");
         assembly.setAlignment(Pos.CENTER_LEFT);
         assembly.setPadding(new Insets(6));
-        fixedHeight(assembly,54);
+        fixedHeight(assembly,52);
 
         rewardScroll.setId("workshop-list");
         choices.setPadding(new Insets(6));
@@ -147,13 +155,14 @@ final class WorkshopPanel {
         rewardScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         rewardScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         rewardScroll.getStyleClass().add("workshop-scroll");
-        fixedHeight(rewardScroll,408);
+        fixedHeight(rewardScroll,458);
 
         var tabbedList=new VBox(-2,tabs,rewardScroll);
-        var right=new VBox(18,tabbedList,assembly);
-        fixedWidth(right,556);
-        var main=new HBox(24,cabinet,right);
-        fixedHeight(main,512);
+        right=new VBox(6,header,tabbedList,assembly);
+        VBox.setMargin(assembly,new Insets(22,0,0,0));
+        fixedWidth(right,498);
+        var main=new HBox(14,cabinet,right);
+        fixedHeight(main,602);
 
         receipt=label(defaultReceipt(),14,MUTED);
         receipt.setMinWidth(0);
@@ -165,8 +174,8 @@ final class WorkshopPanel {
         footer.setAlignment(Pos.CENTER_LEFT);
         fixedHeight(footer,30);
 
-        var body=new VBox(6,header,main,footer);
-        body.setPadding(new Insets(42,28,18,28));
+        var body=new VBox(2,main,footer);
+        body.setPadding(new Insets(28,28,6,28));
         body.setPrefSize(PANEL_WIDTH,PANEL_HEIGHT);
 
         frameBg=new Canvas();
@@ -185,42 +194,96 @@ final class WorkshopPanel {
         frameBg.heightProperty().bind(stage.heightProperty());
         frameBg.widthProperty().addListener((property,oldWidth,width)->drawFrame());
         frameBg.heightProperty().addListener((property,oldHeight,height)->drawFrame());
-        slotView.bindOverlay(overlay,rewardScroll,beamOverlay);
+        slotView.bindOverlay(overlay,rewardScroll,beamOverlay,status);
+        slotView.setRevealProgress(age->{
+            double fade=Math.min(1,age/.16);
+            right.setOpacity(1-.28*fade*(2-fade));
+        });
         VBox.setVgrow(stage,Priority.ALWAYS);
         root.getChildren().add(stage);
 
         root.addEventFilter(MouseEvent.MOUSE_PRESSED,event->{
-            if(event.getButton()==MouseButton.PRIMARY) {
-                slotView.dismissCelebration();
-                if(jackpotBadge) {
-                    jackpotBadge=false;
-                    renderStatus();
-                }
-            }
+            if(event.getButton()==MouseButton.PRIMARY) dismissCelebration();
         });
-        root.addEventFilter(KeyEvent.KEY_PRESSED,e->{
-            if(e.getCode()==KeyCode.F9 && Boolean.getBoolean("chambyrinth.demoJackpot")) {
-                slotView.previewJackpotForTest(()->{
-                    jackpotBadge=true;
-                    renderStatus();
-                });
-                slotView.requestFocus();
-                e.consume();
-            } else if(e.getCode()==KeyCode.SPACE && slotView.isSpinning()) {
-                slotView.turbo();
-                e.consume();
-            } else if(e.getTarget()==slotView && (e.getCode()==KeyCode.ENTER || e.getCode()==KeyCode.SPACE)) {
-                spin.fire();
-                e.consume();
-            }
-        });
+        root.addEventFilter(KeyEvent.KEY_PRESSED,this::activate);
         root.sceneProperty().addListener((o,old,next)->{
-            if(next==null) {
+            if(old!=null) {
+                old.removeEventFilter(KeyEvent.KEY_RELEASED,releaseActivation);
+                old.windowProperty().removeListener(windowChanged);
+                old.focusOwnerProperty().removeListener(rewardFocus);
+                observeWindow(old.getWindow(),null);
                 slotView.stop();
                 settleSpin();
             }
+            if(next!=null) {
+                next.addEventFilter(KeyEvent.KEY_RELEASED,releaseActivation);
+                next.windowProperty().addListener(windowChanged);
+                next.focusOwnerProperty().addListener(rewardFocus);
+                observeWindow(null,next.getWindow());
+            }
+            right.setOpacity(1);
+            if(next!=null) refresh();
         });
         refresh();
+    }
+
+    private void activate(KeyEvent event) {
+        var key=event.getCode();
+        boolean preview=key==KeyCode.F9 && Boolean.getBoolean("chambyrinth.demoJackpot");
+        if(!preview && key!=KeyCode.ENTER && key!=KeyCode.SPACE) return;
+        boolean busy=pendingSettlement || slotView.isSpinning();
+        var target=event.getTarget();
+        if(!busy && !preview && target instanceof Button button && !heldActivationKeys.contains(key)
+                && revealFocusedReward(button,true)) {
+            heldActivationKeys.add(key);
+            event.consume();
+            return;
+        }
+        if(key==KeyCode.SPACE && !busy && !heldActivationKeys.contains(key)
+                && target!=slotView && target!=spin && target!=closeButton) return;
+        event.consume();
+        // Auto-repeat can arrive after settlement with a different focused control.
+        if(!heldActivationKeys.add(key) || busy && (preview || target!=closeButton)) return;
+        if(preview) {
+            lockPedal();
+            slotView.previewJackpotForTest(()->{
+                right.setOpacity(1);
+                refreshSpinControls();
+                jackpotBadge=true;
+                renderStatus();
+            });
+            drawFrame();
+            slotView.requestFocus();
+        } else if(target==slotView) {
+            spin.fire();
+        } else if(target instanceof Button button) {
+            button.fire();
+        }
+    }
+
+    private void observeWindow(Window previous,Window window) {
+        heldActivationKeys.clear();
+        if(previous!=null) previous.focusedProperty().removeListener(windowFocus);
+        if(window!=null) window.focusedProperty().addListener(windowFocus);
+    }
+
+    private boolean revealFocusedReward(Node focused,boolean onlyIfActionClipped) {
+        Node card=focused;
+        while(card!=null && card.getParent()!=choices) card=card.getParent();
+        if(card==null) return false;
+        rewardScroll.layout();
+        double viewport=rewardScroll.getViewportBounds().getHeight();
+        double scrollRange=choices.getHeight()-viewport;
+        if(viewport<=0 || scrollRange<=0) return false;
+        double top=rewardScroll.getVvalue()*scrollRange;
+        if(onlyIfActionClipped) {
+            var action=choices.sceneToLocal(focused.localToScene(focused.getLayoutBounds()));
+            if(action.getMinY()>=top-1 && action.getMaxY()<=top+viewport+1) return false;
+        }
+        var bounds=card.getBoundsInParent();
+        if(bounds.getMinY()<top) rewardScroll.setVvalue(bounds.getMinY()/scrollRange);
+        else if(bounds.getMaxY()>top+viewport) rewardScroll.setVvalue((bounds.getMaxY()-viewport)/scrollRange);
+        return true;
     }
 
     private static void fixedHeight(Region region,double height) {
@@ -298,28 +361,23 @@ final class WorkshopPanel {
         return button;
     }
     private void spin() {
-        if(slotView.isSpinning()) {
-            slotView.turbo();
-            return;
-        }
-        if(spin.isDisabled()) return;
+        if(pendingSettlement || slotView.isSpinning() || spin.isDisabled()) return;
         int[] before=new int[9];
         for(int i=0;i<before.length;i++) before[i]=machine.cell(i);
         if(!machine.spin(weapons,tickets.getAsInt(),spend)) return;
         pendingSettlement=true;
         jackpotBadge=false;
+        spin.setText(machine.spinLabel());
         refreshBadge();
         inventoryOpen=false;
         rewardScroll.setVvalue(0);
         receipt.setText(defaultReceipt());
-        spin.setDisable(true);
-        turboCapture.setVisible(true);
+        lockPedal();
         choices.setDisable(true);
         prizesTab.setDisable(true);
         inventoryTab.setDisable(true);
         slots.setDisable(true);
         status.setText("转盘滚动中");
-        status.getStyleClass().remove("workshop-jackpot");
         drawFrame();
         refreshWallet();
         slotView.startSpin(before,this::settleSpin);
@@ -330,7 +388,7 @@ final class WorkshopPanel {
     private void settleSpin() {
         if(!pendingSettlement) return;
         pendingSettlement=false;
-        turboCapture.setVisible(false);
+        right.setOpacity(1);
         changed.run();
         if(root.getScene()!=null) {
             jackpotBadge=machine.isJackpot();
@@ -340,14 +398,14 @@ final class WorkshopPanel {
         }
     }
 
+    private void lockPedal() {
+        spin.disarm();
+        spin.setDisable(true);
+    }
+
     private void refresh() {
         refreshWallet();
-        spin.setText(machine.spinLabel());
-        int stock=remainingStock();
-        boolean canSpin=!machine.exhausted() && (machine.freeMachine() || tickets.getAsInt()>0) && stock>0;
-        spin.setDisable(!canSpin);
-        slotView.setRemainingStock(stock);
-        slotView.refresh(tickets.getAsInt(),canSpin);
+        refreshSpinControls();
         choices.setDisable(false);
         prizesTab.setDisable(false);
         inventoryTab.setDisable(false);
@@ -356,6 +414,16 @@ final class WorkshopPanel {
         refreshSlots();
         updateTabs();
         renderList();
+    }
+
+    private void refreshSpinControls() {
+        spin.setText(machine.spinLabel());
+        int stock=remainingStock();
+        boolean canSpin=!pendingSettlement && !slotView.isSpinning() && !machine.exhausted()
+                && (machine.freeMachine() || tickets.getAsInt()>0) && stock>0;
+        spin.setDisable(!canSpin);
+        slotView.setRemainingStock(stock);
+        slotView.refresh(tickets.getAsInt(),canSpin);
     }
     private void refreshWallet() {
         if(machine.freeMachine()) {
@@ -412,11 +480,11 @@ final class WorkshopPanel {
             marker.getStyleClass().add("workshop-slot-marker");
             fixedWidth(marker,6);
             fixedHeight(marker,6);
-            var title=label(slot.name,13,MUTED);
+            var title=label(slot.name,12,MUTED);
             title.setMinWidth(Region.USE_PREF_SIZE);
-            var part=label(mod==null?"空槽":mod.name,14,mod==null?MUTED:PAPER);
+            var part=label(mod==null?"空槽":mod.name,13,mod==null?MUTED:PAPER);
             part.setMinWidth(Region.USE_PREF_SIZE);
-            var content=new HBox(5,marker,title,gap(),part);
+            var content=new HBox(4,marker,title,gap(),part);
             content.setAlignment(Pos.CENTER_LEFT);
             content.setMaxWidth(Double.MAX_VALUE);
             chip.setGraphic(content);
@@ -472,24 +540,29 @@ final class WorkshopPanel {
         offers.stream().sorted(Comparator.comparingInt(SlotMachine.Prize::spin).reversed()
                         .thenComparingInt(SlotMachine.Prize::line))
                 .forEach(prize->choices.getChildren().add(prizeCard(prize)));
-        if(!offers.isEmpty()) choices.getChildren().getFirst().getStyleClass().add("workshop-prize-latest");
     }
     private void renderStatus() {
         boolean jackpot=jackpotBadge || machine.isJackpot();
-        String text=jackpot?"★ 九宫全同 · 八线豪礼 ★":inventoryOpen?
+        String text=pendingSettlement?"转盘滚动中":jackpot?"★ 九宫全同 · 八线豪礼 ★":inventoryOpen?
                 "当前装配  ·  "+profileName(weapons.equipped()):
                 machine.spins()==0?"等待摇奖":machine.winningLines().isEmpty()?"本转未形成三连":
                         "本转 "+machine.winningLines().size()+" 条三连";
-        if(!jackpot && !inventoryOpen && !machine.prizes().isEmpty())
+        if(!pendingSettlement && !jackpot && !inventoryOpen && !machine.prizes().isEmpty())
             text+="  ·  待领取 "+machine.prizes().size();
         status.setText(text);
-        status.getStyleClass().remove("workshop-jackpot");
-        if(jackpot) status.getStyleClass().add("workshop-jackpot");
         drawFrame();
     }
     private void drawFrame() {
+        boolean spinning=pendingSettlement || slotView.isSpinning();
         WorkshopFramePainter.draw(frameBg.getGraphicsContext2D(),frameBg.getWidth(),frameBg.getHeight(),
-                machine.title(),font,!pendingSettlement && (jackpotBadge || machine.isJackpot()));
+                machine.title(),font,spinning,!spinning && (jackpotBadge || machine.isJackpot()));
+    }
+    private void dismissCelebration() {
+        slotView.dismissCelebration();
+        if(jackpotBadge) {
+            jackpotBadge=false;
+            renderStatus();
+        }
     }
     private VBox prizeCard(SlotMachine.Prize prize) {
         var mod=prize.mod();
@@ -504,6 +577,7 @@ final class WorkshopPanel {
         pick.setDisable(required==null || weapons.installed(mod.slot)==mod);
         var skip=button("放弃",()->{
             machine.discard(prize);
+            dismissCelebration();
             receipt.setText("已放弃  "+mod.name);
             refresh();
             focusReward();
@@ -552,8 +626,8 @@ final class WorkshopPanel {
         icon.setFitHeight(32);
         icon.setSmooth(false);
         var iconSlot=new StackPane(WorkshopFramePainter.partBadge(Color.web(mod.theme.color)),icon);
-        fixedWidth(iconSlot,48);
-        fixedHeight(iconSlot,48);
+        fixedWidth(iconSlot,WorkshopFramePainter.PART_BADGE_SIZE);
+        fixedHeight(iconSlot,WorkshopFramePainter.PART_BADGE_SIZE);
 
         var name=label(mod.name,18,PAPER);
         var quality=label(mod.quality.label,12,qualityColor(mod.quality));
@@ -579,10 +653,10 @@ final class WorkshopPanel {
         var card=new VBox(4,head,separator);
         GameUi.card(card);
         card.getStyleClass().add("workshop-part-card");
-        card.setStyle("-workshop-card-accent: "+mod.theme.color+";");
         return card;
     }
     private void installed(WeaponMod mod,WeaponMod previous) {
+        dismissCelebration();
         GameSound.MOD_INSTALLED.play();
         receipt.setText("已安装  "+mod.name+(previous==null?"":"    已收纳  "+previous.name));
         changed.run();

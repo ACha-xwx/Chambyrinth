@@ -13,6 +13,8 @@ import javafx.scene.text.TextAlignment;
 
 /** Draws the workshop's Boss-V3-inspired pixel frame beneath its controls. */
 final class WorkshopFramePainter {
+    static final int PART_BADGE_SIZE = 44;
+
     private static final int PIXEL = 2;
     private static final Color K = Color.web("#050A14");
     private static final Color D = Color.web("#0C161E");
@@ -31,10 +33,25 @@ final class WorkshopFramePainter {
     private static final Color C = Color.web("#58E6FF");
     private static final Color I = Color.web("#DAFDFF");
     private static final Color PAPER = Color.web("#EEF2E8");
+    private static final int STAGE_X = 286;
+    private static final int STAGE_Y = 318;
+    private static final int SHADOW_X = 266;
+    private static final int OUTER_RADIUS = 270;
+    private static final int INNER_RADIUS = 185;
     private static final RadialGradient STAGE_GLOW = new RadialGradient(
-            0, 0, 210, 328, 191, false, CycleMethod.NO_CYCLE,
-            new Stop(0, Color.web("#376864", .48)),
-            new Stop(.52, Color.web("#25504B", .26)),
+            0, 0, STAGE_X, STAGE_Y, OUTER_RADIUS, false, CycleMethod.NO_CYCLE,
+            new Stop(0, Color.web("#3B777B", .66)),
+            new Stop(.58, Color.web("#275659", .37)),
+            new Stop(1, Color.TRANSPARENT));
+    private static final RadialGradient STAGE_WARMTH = new RadialGradient(
+            0, 0, STAGE_X, STAGE_Y, INNER_RADIUS, false, CycleMethod.NO_CYCLE,
+            new Stop(0, Color.web("#B98039", .29)),
+            new Stop(.52, Color.web("#886137", .17)),
+            new Stop(1, Color.TRANSPARENT));
+    private static final RadialGradient CABINET_SHADOW = new RadialGradient(
+            0, 0, .5, .5, .5, true, CycleMethod.NO_CYCLE,
+            new Stop(0, Color.web("#040B11", .67)),
+            new Stop(.55, Color.web("#040B11", .36)),
             new Stop(1, Color.TRANSPARENT));
 
     private static final String[] CORNER_FILIGREE = {
@@ -95,7 +112,8 @@ final class WorkshopFramePainter {
 
     private WorkshopFramePainter() {}
 
-    static void draw(GraphicsContext g, double width, double height, String title, String fontFamily, boolean jackpot) {
+    static void draw(GraphicsContext g, double width, double height, String title, String fontFamily,
+                     boolean spinning, boolean jackpot) {
         g.setImageSmoothing(false);
         g.clearRect(0, 0, width, height);
         if (width < 300 || height < 170) return;
@@ -104,7 +122,8 @@ final class WorkshopFramePainter {
         int right = gridFloor(width) - PIXEL;
         int bottom = gridFloor(height) - 4;
         drawFrame(g, right, bottom, jackpot);
-        drawDivider(g, 428, 104, bottom - 56);
+        drawStage(g, spinning);
+        drawDivider(g, 574, 40, bottom - 38);
         drawCorners(g, right, bottom);
         drawClasps(g, right, bottom);
         drawTitle(g, gridFloor(width / 2), title, fontFamily, jackpot);
@@ -112,18 +131,20 @@ final class WorkshopFramePainter {
     }
 
     static Canvas partBadge(Color accent) {
-        Canvas badge = new Canvas(48, 48);
+        int size = PART_BADGE_SIZE;
+        int center = size / 2;
+        Canvas badge = new Canvas(size, size);
         badge.setMouseTransparent(true);
         GraphicsContext g = badge.getGraphicsContext2D();
         g.setImageSmoothing(false);
-        fillOctagon(g, 0, 0, 48, 48, 8, K);
-        fillOctagon(g, 2, 2, 46, 46, 6, G);
-        fillOctagon(g, 4, 4, 44, 44, 6, N);
-        fillOctagon(g, 6, 6, 42, 42, 4, D);
-        drawDiamond(g, 24, 4, accent);
-        drawDiamond(g, 24, 44, accent);
-        drawDiamond(g, 4, 24, accent);
-        drawDiamond(g, 44, 24, accent);
+        fillOctagon(g, 0, 0, size, size, 8, K);
+        fillOctagon(g, 2, 2, size - 2, size - 2, 6, G);
+        fillOctagon(g, 4, 4, size - 4, size - 4, 6, N);
+        fillOctagon(g, 6, 6, size - 6, size - 6, 4, D);
+        drawDiamond(g, center, 4, accent);
+        drawDiamond(g, center, size - 4, accent);
+        drawDiamond(g, 4, center, accent);
+        drawDiamond(g, size - 4, center, accent);
         return badge;
     }
 
@@ -142,8 +163,19 @@ final class WorkshopFramePainter {
         g.fillRect(34, 20, right - 66, PIXEL);
         g.setFill(jackpot ? Y : L);
         g.fillRect(34, 22, right - 66, PIXEL);
+    }
+
+    private static void drawStage(GraphicsContext g, boolean spinning) {
+        g.save();
+        g.setGlobalAlpha(spinning ? 1 : .72);
         g.setFill(STAGE_GLOW);
-        g.fillOval(18, 134, Math.min(384, right - 34), Math.min(388, bottom - 154));
+        g.fillRect(STAGE_X - OUTER_RADIUS, STAGE_Y - OUTER_RADIUS, 2 * OUTER_RADIUS, 2 * OUTER_RADIUS);
+        g.setFill(STAGE_WARMTH);
+        g.fillRect(STAGE_X - INNER_RADIUS, STAGE_Y - INNER_RADIUS, 2 * INNER_RADIUS, 2 * INNER_RADIUS);
+        g.restore();
+        g.setFill(CABINET_SHADOW);
+        int shadowWidth = WorkshopSlotView.WOOD_WIDTH * WorkshopSlotView.SCALE;
+        g.fillOval(SHADOW_X - shadowWidth / 2.0, 548, shadowWidth, 42);
     }
 
     private static void fillOctagon(

@@ -50,8 +50,12 @@ final class GameUi {
         });
     }
     static void navigation(Parent scope) {
+        navigation(scope, true);
+    }
+
+    static void navigation(Parent scope, boolean activateOnEnter) {
         scope.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == KeyCode.ENTER && scope.getScene().getFocusOwner() instanceof Button b) {
+            if (activateOnEnter && e.getCode() == KeyCode.ENTER && scope.getScene().getFocusOwner() instanceof Button b) {
                 e.consume();
                 b.fire();
                 return;
@@ -61,7 +65,8 @@ final class GameUi {
             controls(scope, items);
             if (items.isEmpty()) return;
             int index = items.indexOf(scope.getScene().getFocusOwner());
-            items.get(Math.floorMod(index + (e.isShiftDown() ? -1 : 1), items.size())).requestFocus();
+            int next = e.isShiftDown() ? (index <= 0 ? items.size() - 1 : index - 1) : (index + 1) % items.size();
+            items.get(next).requestFocus();
             e.consume();
         });
         focusFirst(scope);
