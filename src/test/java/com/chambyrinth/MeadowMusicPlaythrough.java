@@ -108,6 +108,9 @@ public class MeadowMusicPlaythrough {
             check(field(app, "player") == null, "home loaded before the transfer closed");
             check(transfer.view.snapshot(null, null).getPixelReader().getColor(0, 0).getGreen() < .12,
                     "transfer did not draw its closing bands");
+            while (field(app, "player") == null && field(app,"floorTransfer") != null) tick(1);
+            check(field(app,"floorTransfer") != null && field(field(app,"music"),"indoor")==null,
+                    "home music scheduled while transfer curtain was still closed");
             finishTransfer();
             check(field(app, "mode") == RunMode.PLAYING && field(app, "activeFloor").equals("654184 角色之家"),
                     "opening transfer did not arrive at the house");
@@ -117,12 +120,23 @@ public class MeadowMusicPlaythrough {
             return (MediaPlayer)field(field(app,"music"), "indoor");
         });
         check(indoor != null && indoor.getMedia().getSource().endsWith("the-light-left-on.mp3"), "house theme");
-        await("house theme playing", () -> indoor.getCurrentTime().toMillis() > 450);
+        fx(() -> {
+            var delay = (javafx.animation.PauseTransition) field(field(app,"music"),"homeDelay");
+            check(delay != null && delay.getDuration().equals(Duration.seconds(1)), "home arrival delay");
+            return null;
+        });
+        Thread.sleep(650);
+        check(fx(() -> indoor.getVolume()==0 && indoor.getCurrentTime().equals(Duration.ZERO)),
+                "home theme played during its one-second delay");
+        await("house theme fading in", () -> indoor.getCurrentTime().toMillis() > 600);
         double atPortal = fx(() -> {
             check(indoor.getCycleCount() == MediaPlayer.INDEFINITE, "indoor theme loops");
             var settings = (SettingsStore)field(app,"settingsStore");
-            check(Math.abs(indoor.getVolume()-settings.musicGainProperty().get()*GameMusic.INDOOR_MIX_GAIN)<1e-6,
-                    "indoor mix gain");
+            double fraction = indoor.currentTimeProperty().get().toSeconds()/3;
+            check(fraction>0 && fraction<1 && Math.abs(indoor.getVolume()
+                    -settings.musicGainProperty().get()*GameMusic.MEADOW_MIX_GAIN*fraction)<1e-6,
+                    "three-second fade at " + fraction + ", volume " + indoor.getVolume()
+                    + ", gain " + settings.musicGainProperty().get() + ", loop " + indoor.getCurrentCount());
             move(KeyCode.D,60); press(KeyCode.E);
             double before = indoor.getCurrentTime().toMillis();
             finishTransfer();
@@ -132,6 +146,9 @@ public class MeadowMusicPlaythrough {
             return before;
         });
         await("same playhead advances in workshop", () -> indoor.getCurrentTime().toMillis() > atPortal+250);
+        await("fade finishes in workshop at meadow level", () -> indoor.getCurrentTime().toSeconds()>=3 &&
+                Math.abs(indoor.getVolume()-((SettingsStore)field(app,"settingsStore")).musicGainProperty().get()
+                        *GameMusic.MEADOW_MIX_GAIN)<1e-6);
         var music = fx(() -> {
             move(KeyCode.D,90); press(KeyCode.E); button(ChambyrinthApp.SKIP_TRAINING); finishTransfer();
             check(indoor.getStatus()==MediaPlayer.Status.DISPOSED, "indoor theme leaked onto the meadow");

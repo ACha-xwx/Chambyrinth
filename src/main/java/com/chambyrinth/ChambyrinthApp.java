@@ -427,7 +427,9 @@ public final class ChambyrinthApp extends GameApplication {
         if (onTitle) location = GameMusic.Location.TITLE;
         else if (player == null || training != null) location = GameMusic.Location.SILENT;
         else if (gameMap != null) location = GameMusic.Location.GRASS;
-        else location = GameMusic.Location.INDOORS;
+        else location = workshop ? GameMusic.Location.WORKSHOP : GameMusic.Location.HOME;
+        // Home is built behind the closed transfer curtain. Start its intro when the curtain opens.
+        if (location == GameMusic.Location.HOME && floorTransfer != null) return;
         music.update(location, bossMusicActive(), mode, settingsStore.musicGainProperty());
     }
 
@@ -480,6 +482,7 @@ public final class ChambyrinthApp extends GameApplication {
                 transferLayer.getChildren().clear();
                 floorTransfer = null;
                 mode = arrivalMode;
+                updateMusic();
             }
             return;
         }

@@ -1,6 +1,7 @@
 package com.chambyrinth;
 
 import javafx.animation.PauseTransition;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyDoubleProperty;
 import javafx.scene.media.Media;
 import javafx.scene.media.MediaException;
@@ -9,11 +10,12 @@ import javafx.util.Duration;
 
 /** Plays one soundtrack at a time and preserves the meadow playhead during boss fights. */
 final class GameMusic {
-    enum Location { TITLE, INDOORS, GRASS, SILENT }
+    enum Location { TITLE, HOME, WORKSHOP, GRASS, SILENT }
     static final double TITLE_MIX_GAIN = 0.32;
-    static final double INDOOR_MIX_GAIN = 0.14;
     private static final Duration TITLE_START_DELAY = Duration.seconds(1);
     static final double MEADOW_MIX_GAIN = 0.20;
+    private static final Duration HOME_START_DELAY = Duration.seconds(1);
+    private static final double HOME_FADE_SECONDS = 3;
     static final double BOSS_MIX_GAIN = 0.25;
     private static final System.Logger LOG = System.getLogger(GameMusic.class.getName());
     private MediaPlayer title;
@@ -21,11 +23,13 @@ final class GameMusic {
     private MediaPlayer meadow;
     private MediaPlayer boss;
     private PauseTransition titleDelay;
+    private PauseTransition homeDelay;
     private boolean firstTitle = true;
     private boolean silentAfterBoss;
 
     void update(Location location, boolean bossActive, RunMode mode, ReadOnlyDoubleProperty musicGain) {
-        if (location != Location.INDOORS || mode == RunMode.DEFEAT || mode == RunMode.DYING) closeIndoor();
+        boolean indoors = location == Location.HOME || location == Location.WORKSHOP;
+        if (!indoors || mode == RunMode.DEFEAT || mode == RunMode.DYING) closeIndoor();
         if (location == Location.TITLE) {
             closeGrass();
             if (title == null) {
@@ -53,11 +57,15 @@ final class GameMusic {
 
         boolean paused = mode == RunMode.PAUSED || mode == RunMode.SETTINGS || mode == RunMode.LOADOUT
                 || mode == RunMode.MOD_TEST;
-        if (location == Location.INDOORS) {
+        if (indoors) {
             closeGrass();
-            if (indoor == null && !paused)
-                indoor = open("the-light-left-on.mp3", musicGain, INDOOR_MIX_GAIN);
-            playOrPause(indoor, paused);
+            if (indoor == null && !paused) {
+                indoor = open("the-light-left-on.mp3", musicGain, MEADOW_MIX_GAIN);
+                if (indoor != null && location == Location.HOME) prepareHomeIntro(indoor, musicGain);
+            }
+            if (homeDelay == null) playOrPause(indoor, paused);
+            else if (paused) homeDelay.pause();
+            else homeDelay.play();
             return;
         }
         if (silentAfterBoss && !bossActive) return;
@@ -123,7 +131,24 @@ final class GameMusic {
         closeGrass();
     }
 
+    private void prepareHomeIntro(MediaPlayer player, ReadOnlyDoubleProperty musicGain) {
+        // Follow decoded playback time so pauses and decoder startup do not consume the fade.
+        var fade = Bindings.createDoubleBinding(() -> player.getCurrentCount() > 0 ? 1.0
+                        : Math.clamp(player.currentTimeProperty().get().toSeconds() / HOME_FADE_SECONDS, 0, 1),
+                player.currentTimeProperty(), player.currentCountProperty());
+        player.volumeProperty().bind(musicGain.multiply(MEADOW_MIX_GAIN).multiply(fade));
+        homeDelay = new PauseTransition(HOME_START_DELAY);
+        homeDelay.setOnFinished(event -> {
+            homeDelay = null;
+            player.play();
+        });
+    }
+
     private void closeIndoor() {
+        if (homeDelay != null) {
+            homeDelay.stop();
+            homeDelay = null;
+        }
         dispose(indoor);
         indoor = null;
     }
