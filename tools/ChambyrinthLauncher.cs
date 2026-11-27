@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 
@@ -16,11 +17,13 @@ internal static class ChambyrinthLauncher
         try
         {
             string executable = Process.GetCurrentProcess().MainModule.FileName;
-            string releaseName = Path.GetFileNameWithoutExtension(executable);
+            string buildId;
+            using (var hash = SHA256.Create())
+            using (var file = File.OpenRead(executable))
+                buildId = BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "");
             string installRoot = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Chambyrinth",
-                releaseName.Substring(releaseName.LastIndexOf('_') + 1));
+                "Chambyrinth", "builds", buildId);
             string gameExecutable = Path.Combine(installRoot, "Chambyrinth", "Chambyrinth.exe");
 
             if (!File.Exists(gameExecutable))
@@ -47,11 +50,26 @@ internal static class ChambyrinthLauncher
 
     private static void ExtractPayload(string executable, string installRoot)
     {
-        string stagingRoot = installRoot + ".extracting";
-        if (Directory.Exists(stagingRoot))
-            Directory.Delete(stagingRoot, true);
+        string stagingRoot = installRoot + ".extracting-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(stagingRoot);
+        try
+        {
+            Unpack(executable, stagingRoot);
+            try { Directory.Move(stagingRoot, installRoot); }
+            catch (IOException)
+            {
+                // Another launch can finish unpacking this exact build first.
+                if (!File.Exists(Path.Combine(installRoot, "Chambyrinth", "Chambyrinth.exe"))) throw;
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(stagingRoot)) Directory.Delete(stagingRoot, true);
+        }
+    }
 
+    private static void Unpack(string executable, string stagingRoot)
+    {
         using (FileStream file = File.OpenRead(executable))
         {
             if (file.Length < FooterSize)
@@ -96,9 +114,6 @@ internal static class ChambyrinthLauncher
         if (!File.Exists(Path.Combine(stagingRoot, "Chambyrinth", "Chambyrinth.exe")))
             throw new InvalidDataException("The embedded game files are incomplete.");
 
-        if (Directory.Exists(installRoot))
-            Directory.Delete(installRoot, true);
-        Directory.Move(stagingRoot, installRoot);
     }
 
     private static void ReadExactly(Stream stream, byte[] buffer, int offset, int count)
