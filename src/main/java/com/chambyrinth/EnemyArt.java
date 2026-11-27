@@ -112,7 +112,7 @@ final class EnemyArt {
             double progress=Math.clamp(age/.58,0,1);
             buriedSupportFrame(view,mob,progress);
             if(progress<1) return false;
-            view.setEffect(CORPSE_TINT);
+            view.setEffect(SUPPORT_CORPSE_TINT);
             view.setOpacity(.78);
             view.setCache(true);
             return true;
@@ -215,6 +215,8 @@ final class EnemyArt {
     }
     private static final javafx.scene.effect.ColorAdjust CORPSE_TINT =
             new javafx.scene.effect.ColorAdjust(0,-1,-.13,-.08);
+    private static final javafx.scene.effect.ColorAdjust SUPPORT_CORPSE_TINT =
+            new javafx.scene.effect.ColorAdjust(0,-1,-.34,-.08);
 
     private void frame(ImageView view,GrassEnemy mob,String action,int column) {
         String stem=mob.elite?"orc4":mob.kind.sheet;
