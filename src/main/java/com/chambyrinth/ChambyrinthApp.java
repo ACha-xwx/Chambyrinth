@@ -1786,6 +1786,7 @@ public final class ChambyrinthApp extends GameApplication {
         combatHud = new CombatHudLayout(getAppWidth(), getAppHeight(), topLeft, navigation, lowerLeft,
                 gameMap == null ? null : miniMap);
         uiLayer.getChildren().add(combatHud);
+        if (boss != null) boss.aimEnergyTrailAt(energyBar.getParent());
         lastHealth = lastShield = lastShieldCapacity = lastCoins = -1;
         refreshWeaponHud();
         updateCombatHud();
@@ -2174,7 +2175,7 @@ public final class ChambyrinthApp extends GameApplication {
             music.silenceAfterBoss();
         });
         bossHud=boss.hud(pixelFontFamily);
-        bossHud.relocate((getAppWidth()-SlimeBattle.HUD_WIDTH)/2.0,56);
+        bossHud.relocate((getAppWidth() - SlimeBattle.HUD_WIDTH) / 2.0, 10);
         uiLayer.getChildren().add(bossHud);
     }
 
