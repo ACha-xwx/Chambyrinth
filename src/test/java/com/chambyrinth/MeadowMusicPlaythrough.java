@@ -123,19 +123,22 @@ public class MeadowMusicPlaythrough {
         fx(() -> {
             var delay = (javafx.animation.PauseTransition) field(field(app,"music"),"homeDelay");
             check(delay != null && delay.getDuration().equals(Duration.seconds(1)), "home arrival delay");
+            var settings = (SettingsStore)field(app,"settingsStore");
+            check(Math.abs(indoor.getVolume()-.25*settings.musicGainProperty().get()*GameMusic.MEADOW_MIX_GAIN)<1e-6,
+                    "home theme starts at one quarter of its target volume");
             return null;
         });
         Thread.sleep(650);
-        check(fx(() -> indoor.getVolume()==0 && indoor.getCurrentTime().equals(Duration.ZERO)),
+        check(fx(() -> indoor.getStatus()!=MediaPlayer.Status.PLAYING && indoor.getCurrentTime().equals(Duration.ZERO)),
                 "home theme played during its one-second delay");
-        await("house theme fading in", () -> indoor.getCurrentTime().toMillis() > 600);
+        await("house theme fading in", () -> indoor.currentTimeProperty().get().toMillis() > 200);
         double atPortal = fx(() -> {
             check(indoor.getCycleCount() == MediaPlayer.INDEFINITE, "indoor theme loops");
             var settings = (SettingsStore)field(app,"settingsStore");
-            double fraction = indoor.currentTimeProperty().get().toSeconds()/3;
-            check(fraction>0 && fraction<1 && Math.abs(indoor.getVolume()
+            double fraction = .25 + .75 * indoor.currentTimeProperty().get().toSeconds();
+            check(fraction>.25 && fraction<1 && Math.abs(indoor.getVolume()
                     -settings.musicGainProperty().get()*GameMusic.MEADOW_MIX_GAIN*fraction)<1e-6,
-                    "three-second fade at " + fraction + ", volume " + indoor.getVolume()
+                    "one-second fade at " + fraction + ", volume " + indoor.getVolume()
                     + ", gain " + settings.musicGainProperty().get() + ", loop " + indoor.getCurrentCount());
             move(KeyCode.D,60); press(KeyCode.E);
             double before = indoor.getCurrentTime().toMillis();
@@ -146,7 +149,7 @@ public class MeadowMusicPlaythrough {
             return before;
         });
         await("same playhead advances in workshop", () -> indoor.getCurrentTime().toMillis() > atPortal+250);
-        await("fade finishes in workshop at meadow level", () -> indoor.getCurrentTime().toSeconds()>=3 &&
+        await("fade finishes in workshop at meadow level", () -> indoor.getCurrentTime().toSeconds()>=1 &&
                 Math.abs(indoor.getVolume()-((SettingsStore)field(app,"settingsStore")).musicGainProperty().get()
                         *GameMusic.MEADOW_MIX_GAIN)<1e-6);
         var music = fx(() -> {

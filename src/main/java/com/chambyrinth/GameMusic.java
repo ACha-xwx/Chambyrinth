@@ -15,7 +15,8 @@ final class GameMusic {
     private static final Duration TITLE_START_DELAY = Duration.seconds(1);
     static final double MEADOW_MIX_GAIN = 0.20;
     private static final Duration HOME_START_DELAY = Duration.seconds(1);
-    private static final double HOME_FADE_SECONDS = 3;
+    private static final double HOME_FADE_SECONDS = 1;
+    private static final double HOME_START_FRACTION = 0.25;
     static final double BOSS_MIX_GAIN = 0.25;
     private static final System.Logger LOG = System.getLogger(GameMusic.class.getName());
     private MediaPlayer title;
@@ -134,7 +135,8 @@ final class GameMusic {
     private void prepareHomeIntro(MediaPlayer player, ReadOnlyDoubleProperty musicGain) {
         // Follow decoded playback time so pauses and decoder startup do not consume the fade.
         var fade = Bindings.createDoubleBinding(() -> player.getCurrentCount() > 0 ? 1.0
-                        : Math.clamp(player.currentTimeProperty().get().toSeconds() / HOME_FADE_SECONDS, 0, 1),
+                        : HOME_START_FRACTION + (1 - HOME_START_FRACTION) * Math.clamp(
+                                player.currentTimeProperty().get().toSeconds() / HOME_FADE_SECONDS, 0, 1),
                 player.currentTimeProperty(), player.currentCountProperty());
         player.volumeProperty().bind(musicGain.multiply(MEADOW_MIX_GAIN).multiply(fade));
         homeDelay = new PauseTransition(HOME_START_DELAY);
