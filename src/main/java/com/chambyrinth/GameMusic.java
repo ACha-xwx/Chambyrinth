@@ -9,20 +9,24 @@ import javafx.util.Duration;
 
 /** Plays one soundtrack at a time and preserves the meadow playhead during boss fights. */
 final class GameMusic {
+    enum Location { TITLE, INDOORS, GRASS, SILENT }
     static final double TITLE_MIX_GAIN = 0.32;
+    static final double INDOOR_MIX_GAIN = 0.14;
     private static final Duration TITLE_START_DELAY = Duration.seconds(1);
     static final double MEADOW_MIX_GAIN = 0.20;
     static final double BOSS_MIX_GAIN = 0.25;
     private static final System.Logger LOG = System.getLogger(GameMusic.class.getName());
     private MediaPlayer title;
+    private MediaPlayer indoor;
     private MediaPlayer meadow;
     private MediaPlayer boss;
     private PauseTransition titleDelay;
     private boolean firstTitle = true;
     private boolean silentAfterBoss;
 
-    void update(boolean onTitle, boolean onGrass, boolean bossActive, RunMode mode, ReadOnlyDoubleProperty musicGain) {
-        if (onTitle) {
+    void update(Location location, boolean bossActive, RunMode mode, ReadOnlyDoubleProperty musicGain) {
+        if (location != Location.INDOORS || mode == RunMode.DEFEAT || mode == RunMode.DYING) closeIndoor();
+        if (location == Location.TITLE) {
             closeGrass();
             if (title == null) {
                 title = open("CH4M.bered.mp3", musicGain, TITLE_MIX_GAIN);
@@ -42,13 +46,20 @@ final class GameMusic {
         }
 
         closeTitle();
-        if (!onGrass || mode == RunMode.DEFEAT || mode == RunMode.DYING) {
+        if (location == Location.SILENT || mode == RunMode.DEFEAT || mode == RunMode.DYING) {
             closeGrass();
             return;
         }
 
         boolean paused = mode == RunMode.PAUSED || mode == RunMode.SETTINGS || mode == RunMode.LOADOUT
                 || mode == RunMode.MOD_TEST;
+        if (location == Location.INDOORS) {
+            closeGrass();
+            if (indoor == null && !paused)
+                indoor = open("the-light-left-on.mp3", musicGain, INDOOR_MIX_GAIN);
+            playOrPause(indoor, paused);
+            return;
+        }
         if (silentAfterBoss && !bossActive) return;
         if (bossActive) {
             silentAfterBoss = false;
@@ -72,7 +83,7 @@ final class GameMusic {
 
     void beginGrass(RunMode mode, ReadOnlyDoubleProperty musicGain) {
         silentAfterBoss = false;
-        update(false, true, false, mode, musicGain);
+        update(Location.GRASS, false, mode, musicGain);
     }
 
     private static MediaPlayer open(String filename, ReadOnlyDoubleProperty musicGain, double mixGain) {
@@ -108,7 +119,13 @@ final class GameMusic {
 
     void close() {
         closeTitle();
+        closeIndoor();
         closeGrass();
+    }
+
+    private void closeIndoor() {
+        dispose(indoor);
+        indoor = null;
     }
 
     private void closeTitle() {

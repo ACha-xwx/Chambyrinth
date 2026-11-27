@@ -46,7 +46,7 @@ public class MeadowMusicPlaythrough {
     private static void setBossMusic(boolean active) throws Exception {
         var music = (GameMusic) field(app, "music");
         var settings = (SettingsStore) field(app, "settingsStore");
-        music.update(false, true, active, RunMode.PLAYING, settings.musicGainProperty());
+        music.update(GameMusic.Location.GRASS, active, RunMode.PLAYING, settings.musicGainProperty());
     }
 
     private static void run() throws Exception {
@@ -99,7 +99,7 @@ public class MeadowMusicPlaythrough {
             return null;
         });
         await("title loop at end of recording", () -> title.getCurrentCount() > 0 && title.getCurrentTime().toSeconds() < 3);
-        var music = fx(() -> {
+        var indoor = fx(() -> {
             button("开始游戏");
             var transfer = (FloorTransfer) field(app, "floorTransfer");
             check(field(app, "mode") == RunMode.TRANSFER && transfer != null && transfer.view.getScene() != null,
@@ -114,9 +114,27 @@ public class MeadowMusicPlaythrough {
             check(titleTransport() == null && title.getStatus() == MediaPlayer.Status.DISPOSED,
                     "title music leaked into the house");
             check(transport() == null, "meadow music in house");
-            move(KeyCode.D,60); press(KeyCode.E); finishTransfer();
-            check(transport() == null, "music in workshop");
+            return (MediaPlayer)field(field(app,"music"), "indoor");
+        });
+        check(indoor != null && indoor.getMedia().getSource().endsWith("the-light-left-on.mp3"), "house theme");
+        await("house theme playing", () -> indoor.getCurrentTime().toMillis() > 450);
+        double atPortal = fx(() -> {
+            check(indoor.getCycleCount() == MediaPlayer.INDEFINITE, "indoor theme loops");
+            var settings = (SettingsStore)field(app,"settingsStore");
+            check(Math.abs(indoor.getVolume()-settings.musicGainProperty().get()*GameMusic.INDOOR_MIX_GAIN)<1e-6,
+                    "indoor mix gain");
+            move(KeyCode.D,60); press(KeyCode.E);
+            double before = indoor.getCurrentTime().toMillis();
+            finishTransfer();
+            check(field(app,"music") != null && field(field(app,"music"),"indoor")==indoor && transport()==null,
+                    "home portal replaced the indoor track");
+            check(indoor.getCurrentTime().toMillis() >= before, "home portal rewound the track");
+            return before;
+        });
+        await("same playhead advances in workshop", () -> indoor.getCurrentTime().toMillis() > atPortal+250);
+        var music = fx(() -> {
             move(KeyCode.D,90); press(KeyCode.E); button(ChambyrinthApp.SKIP_TRAINING); finishTransfer();
+            check(indoor.getStatus()==MediaPlayer.Status.DISPOSED, "indoor theme leaked onto the meadow");
             return transport();
         });
         check(music != null, "grass music missing");

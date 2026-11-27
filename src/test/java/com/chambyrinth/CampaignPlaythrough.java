@@ -154,7 +154,7 @@ public final class CampaignPlaythrough {
                     var music = (GameMusic)state("music");
                     check(field(music,"boss")==null && field(music,"meadow")==null,
                             "defeated boss must leave the arena silent");
-                    music.update(false,true,false,RunMode.PLAYING,
+                    music.update(GameMusic.Location.GRASS,false,RunMode.PLAYING,
                             com.almasb.fxgl.dsl.FXGL.getSettings().globalMusicVolumeProperty());
                     check(field(music,"meadow")==null,"meadow restarted before leaving the boss floor");
                 }

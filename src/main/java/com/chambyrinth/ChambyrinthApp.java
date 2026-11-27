@@ -423,7 +423,12 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void updateMusic() {
         boolean onTitle = mode == RunMode.TITLE || (mode == RunMode.SETTINGS && !settingsFromPause);
-        music.update(onTitle, gameMap != null, bossMusicActive(), mode, settingsStore.musicGainProperty());
+        GameMusic.Location location;
+        if (onTitle) location = GameMusic.Location.TITLE;
+        else if (player == null || training != null) location = GameMusic.Location.SILENT;
+        else if (gameMap != null) location = GameMusic.Location.GRASS;
+        else location = GameMusic.Location.INDOORS;
+        music.update(location, bossMusicActive(), mode, settingsStore.musicGainProperty());
     }
 
     private void bindMovement(String name, KeyCode key, Runnable start, Runnable stop) {
