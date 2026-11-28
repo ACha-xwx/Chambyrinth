@@ -9,6 +9,7 @@ final class GrassEnemy {
     static final double DOUBLE_SLASH_GAP = .18;
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
     private static final double MELEE_RECOVERY = .13;
+    static final double CASTER_RECOVERY = .32;
     final EnemyKind kind;
     final boolean elite;
     final boolean thunderElite;
@@ -196,7 +197,7 @@ final class GrassEnemy {
         }
         double recoveryDuration=MELEE_RECOVERY;
         if(rangedAttack) recoveryDuration=.28;
-        if(thunderElite || vineElite) recoveryDuration=.32;
+        if(thunderElite || vineElite) recoveryDuration=CASTER_RECOVERY;
         if(action==Action.RECOVER && time<recoveryDuration) return false;
         sensor-=dt;
         if (sensor<=0) {

@@ -97,7 +97,7 @@ class SlimeEncounterTest {
         var icePoison=new SlimeEncounter(41);var firstEvents=new Recorder();
         icePoison.bodies.get(2).retired=true;icePoison.alive=2;icePoison.formation=SlimeEncounter.Formation.SPLIT;
         for(int i=0;i<65;i++)icePoison.update(1./60,new Point2D(205,205),firstEvents);
-        assertEquals(8,icePoison.bolts.stream().filter(b->b.poisons&&!b.marked).count());
+        assertEquals(10,icePoison.bolts.stream().filter(b->b.poisons&&!b.marked).count());
         assertTrue(icePoison.bolts.stream().anyMatch(b->b.poisons&&b.marked));
         for(int i=0;i<35;i++)icePoison.update(1./60,new Point2D(-205,-205),firstEvents);
         assertEquals(1,firstEvents.slamLandings);
@@ -105,7 +105,7 @@ class SlimeEncounterTest {
         var finalPurple=new SlimeEncounter(44);finalPurple.bodies.get(0).retired=true;
         finalPurple.bodies.get(2).retired=true;finalPurple.alive=1;finalPurple.formation=SlimeEncounter.Formation.SPLIT;
         for(int i=0;i<65;i++)finalPurple.update(1./60,new Point2D(205,205),new Recorder());
-        assertEquals(13,finalPurple.bolts.stream().filter(b->b.poisons).count());
+        assertEquals(15,finalPurple.bolts.stream().filter(b->b.poisons).count());
 
         var orange=new SlimeEncounter(45);orange.bodies.get(0).retired=true;
         orange.bodies.get(1).retired=true;orange.alive=1;orange.formation=SlimeEncounter.Formation.SPLIT;
@@ -178,8 +178,10 @@ class SlimeEncounterTest {
         assertFalse(e.hasSuperArmor(survivor));
     }
 
-    @Test void stackAndSplitOfferACompleteIndependentRound() {
+    @Test void allThreeSlimesRestackAfterTheirIndependentAttacks() {
         var e=new SlimeEncounter();var r=new Recorder();
+        Point2D base=e.bodies.getFirst().feet;
+        var layerOffsets=e.bodies.stream().map(body->body.feet.subtract(base)).toList();
         var seen=EnumSet.noneOf(SlimeEncounter.Move.class);
         boolean split=false;
         for(int i=0;i<2000;i++) {
@@ -190,6 +192,13 @@ class SlimeEncounterTest {
         }
         assertEquals(1,e.cycle);
         assertTrue(seen.containsAll(EnumSet.of(SlimeEncounter.Move.SLAM,SlimeEncounter.Move.FAN,SlimeEncounter.Move.CHARGE)));
+        assertEquals(SlimeEncounter.Formation.STACK,e.formation);
+        for(int tick=0;tick<1200 && e.move!=SlimeEncounter.Move.RINGS;tick++) e.update(1./60,PLAYER,r);
+        assertEquals(SlimeEncounter.Move.RINGS,e.move);
+        for(var body:e.bodies) {
+            assertTrue(body.stacked);
+            assertEquals(layerOffsets.get(body.index),body.feet.subtract(e.bodies.getFirst().feet));
+        }
     }
 
     @Test void splitAttacksHaveIndependentTelegraphsAndOverlapInTime() {
@@ -224,7 +233,7 @@ class SlimeEncounterTest {
         var e=new SlimeEncounter();var r=new Recorder();
         while(e.move!=SlimeEncounter.Move.RINGS)e.update(1./60,PLAYER,r);
         while(e.pulseCount==0)e.update(1./60,PLAYER,r);
-        assertEquals(37,e.bolts.size());
+        assertEquals(45,e.bolts.size());
         assertTrue(e.bolts.stream().allMatch(b->Math.abs(b.velocity.magnitude()-136)<1e-9));
         assertEquals(0,r.hurt);
     }
@@ -303,7 +312,7 @@ class SlimeEncounterTest {
                     int pulses=e.pulseCount;
                     while(e.pulseCount<pulses+2)e.update(1./60,PLAYER,r);
                     var slow=e.bolts.stream().filter(b->b.velocity.magnitude()<120).toList();
-                    assertTrue(slow.size()>=20);
+                    assertTrue(slow.size()>=24);
                     assertTrue(slow.stream().allMatch(b->b.velocity.magnitude()>=82));
                     while(e.pulseCount<pulses+1+SlimeEncounter.ENRAGED_SLAM_HITS)
                         e.update(1./60,PLAYER,r);
@@ -400,9 +409,9 @@ class SlimeEncounterTest {
         var purple=e.independentAttacks.stream().filter(a->a.body.index==1).findFirst().orElseThrow();
         assertTrue(purple.released);
         assertTrue(purple.followupReleased);
-        assertEquals(11,e.bolts.size());
+        assertEquals(13,e.bolts.size());
         assertTrue(e.bolts.stream().allMatch(b->b.poisons));
-        assertEquals(8,e.bolts.stream().filter(b->!b.marked).count());
+        assertEquals(10,e.bolts.stream().filter(b->!b.marked).count());
         assertTrue(e.bolts.stream().anyMatch(b->b.marked));
     }
 

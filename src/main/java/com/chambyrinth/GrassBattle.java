@@ -35,7 +35,7 @@ final class GrassBattle {
         void cleared(Point2D chest);
     }
     private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, ImageView buffMarker,
-                         Rectangle cue, Rectangle health) {}
+                         Rectangle cue, Rectangle health, VineWhip whip) {}
     private record Missile(SeedBolt bolt, Entity entity, ImageView sprite) {}
     private record AxeMissile(AxeFlight flight, GrassEnemy owner, Entity entity, ThrownAxeSprite sprite) {}
     private static final class Drop {
@@ -228,11 +228,13 @@ final class GrassBattle {
         var sprite=art.createSprite(m);
         var buffMarker=art.createSupportMarker(m,sprite);
         var group=new Group(sprite,buffMarker);
+        var whip=m.vineElite ? new VineWhip() : null;
+        if(whip!=null) group.getChildren().add(whip);
         var cue=rect(-5,m.elite?-78:-37,10,2,"#ffac66");cue.setVisible(false);
         var hp=rect(-8,m.elite?-84:-33,16,2,m.elite?"#ffd067":"#a9d28d");hp.setVisible(m.elite);
         group.getChildren().addAll(hp,cue);
         Entity e=world.place(group,m.feet,depth(m.feet));
-        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp);
+        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip);
         r.actors.add(a);
         if(player!=null) {
             m.arrival=EMERGENCE_SECONDS;
@@ -526,8 +528,8 @@ final class GrassBattle {
             boolean strike=mob.isSupportElite()
                     ? mob.updateSupport(dt,r.grid,allyCenter,push,occupied)
                     : mob.update(dt,r.grid,p,push,occupied);
-            if(strike && mob.vineElite) {
-                vineStrike(mob,p,r.grid);
+            if(mob.vineElite) {
+                updateVineAttack(a,p,r.grid,strike);
             } else if(strike && mob.thunderElite) {
                 thunderStrike(mob,p);
             } else if(strike && mob.rangedAttack()) {
@@ -671,16 +673,24 @@ final class GrassBattle {
         if(mob.feet.distance(player)<=radius) world.hurt(mob.attackDamage());
     }
 
-    private void vineStrike(GrassEnemy mob,Point2D player,ArenaGrid grid) {
-        double distance=mob.feet.distance(player);
-        if(mob.rangedAttack()) {
-            if(distance>mob.attackRange() || !grid.sight(mob.feet,player)) return;
-            shots.effects.playVineWhip(mob.feet,player,.32);
-            world.poisonPlayer(2,mob.damageMultiplier());
-            return;
-        }
-        if(distance>mob.meleeAttackRange() || !grid.sight(mob.feet,player)) return;
-        world.bindPlayer(1.5);
+    private void updateVineAttack(Actor actor,Point2D player,ArenaGrid grid,boolean strike) {
+        GrassEnemy mob=actor.mob;
+        Point2D reach=player.subtract(mob.feet);
+        double distance=reach.magnitude();
+        if(!mob.rangedAttack()) {
+            actor.whip.cancel();
+            if(strike && distance<=mob.meleeAttackRange() && grid.sight(mob.feet,player)) world.bindPlayer(1.5);
+        } else if(strike) {
+            if(distance<=mob.attackRange() && grid.sight(mob.feet,player)) {
+                actor.whip.strike(reach);
+                world.poisonPlayer(2,mob.damageMultiplier());
+            } else actor.whip.cancel();
+        } else if(mob.action==GrassEnemy.Action.WINDUP) {
+            if(distance>mob.attackRange()) reach=reach.normalize().multiply(mob.attackRange());
+            actor.whip.windUp(reach,mob.time/mob.attackWindup(true));
+        } else if(mob.action==GrassEnemy.Action.RECOVER) {
+            actor.whip.recover(mob.time/GrassEnemy.CASTER_RECOVERY);
+        } else actor.whip.cancel();
     }
 
     private boolean advanceAxe(AxeMissile missile,double dt,Point2D chest,Room room) {

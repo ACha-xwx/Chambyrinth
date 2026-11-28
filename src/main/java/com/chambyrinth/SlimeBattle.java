@@ -183,7 +183,7 @@ final class SlimeBattle {
     private void render() {
         GraphicsContext floor=layer(ground), fx=layer(air);
         renderFloor(floor);
-        drawSpecial(fx);
+        drawSpecial(floor,fx);
         if(model.move==SlimeEncounter.Move.SWEEP)
             sweepView.draw(fx,model.sweepAxis,model.time-model.warning,model.warning);
         debris.draw(floor,fx);
@@ -379,15 +379,19 @@ final class SlimeBattle {
                 if(elapsed>.55) return;
                 Point2D c=(elapsed<0?model.attacker:model.partner).feet.add(0,-8);
                 Point2D dir=SlimeEncounter.rotate(model.aim,elapsed<0?0:45);
-                for(int i=0;i<SlimeEncounter.RING_BULLETS;i++) {
+                for(int i=SlimeEncounter.RING_FIRST_LANE;i<=SlimeEncounter.RING_BULLETS-SlimeEncounter.RING_FIRST_LANE;i++) {
                     Point2D v=SlimeEncounter.rotate(dir,i*360.0/SlimeEncounter.RING_BULLETS);
-                    if(v.dotProduct(dir)>.731) continue;
                     Point2D p=c.add(v.multiply(17*model.scale(model.attacker)));g.setFill(HOT);stamp(g,p.getX(),p.getY(),1);
                 }
-                for(int sign:new int[]{-1,1}) lane(g,c,SlimeEncounter.rotate(dir,sign*38),107,1);
+                for(int sign:new int[]{-1,1}) lane(g,c,SlimeEncounter.rotate(dir,sign*(SlimeEncounter.RING_FIRST_LANE-.5)*360.0/SlimeEncounter.RING_BULLETS),107,1);
             }
-            case CROSS -> {if(telegraph){lane(g,model.origin,model.aim,380,21);
-                lane(g,model.partner.feet,model.crossAim,380,21);}}
+            case CROSS -> {
+                if(telegraph) {
+                    double halfWidth=SlimeEncounter.CROSS_LANES_PER_SIDE*SlimeEncounter.CROSS_LANE_SPACING+1;
+                    lane(g,model.origin,model.aim,380,halfWidth);
+                    lane(g,model.partner.feet,model.crossAim,380,halfWidth);
+                }
+            }
             case SLAM -> {
                 Point2D p=model.mark;g.setFill(Color.web("#b75555",.25));
                 double radius=model.slamRadius();
@@ -423,7 +427,9 @@ final class SlimeBattle {
             }
             case FAN -> {
                 if(telegraph) {
-                    for(int sign:new int[]{-1,1}) lane(g,model.origin,SlimeEncounter.rotate(model.aim,sign*(model.attacker.enraged?30:22.5)),86,0);
+                    double spread=(model.fanCount(model.attacker.enraged)-1)*SlimeEncounter.FAN_STEP/2;
+                    double offset=model.second?SlimeEncounter.FAN_STEP/2:0;
+                    for(int sign:new int[]{-1,1}) lane(g,model.origin.add(0,-9),SlimeEncounter.rotate(model.aim,offset+sign*spread),86,0);
                 }
                 if(elapsed<SlimeEncounter.CRYSTAL_DELAY) {
                     for(int sign:new int[]{-1,1}) {
@@ -448,8 +454,9 @@ final class SlimeBattle {
         if(elapsed<0) return;
         if(action.move==SlimeEncounter.Move.FAN) {
             if(!action.released && elapsed<warning) {
+                double spread=(model.fanCount(false)-1)*SlimeEncounter.FAN_STEP/2;
                 for(int sign:new int[]{-1,1})
-                    lane(g,action.origin,SlimeEncounter.rotate(action.aim,sign*30),86,0);
+                    lane(g,action.origin.add(0,-9),SlimeEncounter.rotate(action.aim,sign*spread),86,0);
             } else if(action.released && !action.followupReleased) {
                 Point2D side=SlimeEncounter.rotate(action.aim,90);
                 for(int sign:new int[]{-1,1}) {
@@ -549,13 +556,13 @@ final class SlimeBattle {
         }
         g.setGlobalAlpha(1);
     }
-    private void drawSpecial(GraphicsContext g) {
+    private void drawSpecial(GraphicsContext floor,GraphicsContext g) {
         var cast=model.specials;
         if(cast.skill==null) return;
         Color tint=COLORS[cast.skill.ordinal()/2];
         double active=cast.age-SlimeSpecials.WARNING;
         if(cast.skill==SlimeSpecials.Skill.SPORES || cast.skill==SlimeSpecials.Skill.SHARDS) {
-            double spread=cast.skill==SlimeSpecials.Skill.SPORES?36:37;
+            double spread=SlimeSpecials.SPECIAL_HALF_ANGLE;
             if(active<0) for(int sign:new int[]{-1,1}) {
                 Point2D dir=SlimeEncounter.rotate(cast.aim,sign*spread);
                 for(int step=12;step<116;step+=6) {
@@ -564,12 +571,7 @@ final class SlimeBattle {
                 }
             }
         } else if(cast.skill==SlimeSpecials.Skill.FIRE_RING) {
-            double radius=active<0?16:SlimeSpecials.ringRadius(active);
-            for(int j=0;j<240;j++) {
-                double a=Math.PI*j/120;
-                var p=cast.origin.add(radius*Math.cos(a),radius*Math.sin(a));
-                if(p.magnitude()<SlimeEncounter.EDGE) diamond(g,p.getX(),p.getY(),active<0?2:4,tint);
-            }
+            SlimeFireRingView.draw(floor,g,cast.origin,active,world.particleStrength());
         } else for(int i=0;i<cast.marks.size();i++) {
             if(active>i*.43+.25) continue;
             var at=cast.marks.get(i);

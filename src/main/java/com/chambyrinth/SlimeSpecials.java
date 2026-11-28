@@ -13,6 +13,7 @@ final class SlimeSpecials {
         Skill(String title,int radius) { this.title=title;this.radius=radius; }
     }
     static final double WARNING=.95;
+    static final double SPECIAL_HALF_ANGLE=36;
     private final int[] casts=new int[3];
     private int nextColor, beats;
     private double cooldown=3.5;
@@ -63,10 +64,10 @@ final class SlimeSpecials {
         } else if(skill==Skill.SHARDS || skill==Skill.SPORES) {
             if(beats==0) {
                 boolean icy=skill==Skill.SPORES;
-                int count=icy?24:7;
+                int count=icy?28:9;
                 for(int i=0;i<count;i++) {
-                    double angle=icy?i*360./count:(i-3)*12;
-                    if(icy && (angle<36 || angle>324)) continue;
+                    double angle=icy?i*360./count:(2.0*i/(count-1)-1)*SPECIAL_HALF_ANGLE;
+                    if(icy && (angle<SPECIAL_HALF_ANGLE || angle>360-SPECIAL_HALF_ANGLE)) continue;
                     var dir=SlimeEncounter.rotate(aim,angle);
                     boss.bolts.add(new SlimeEncounter.Bolt(origin.add(dir.multiply(15)),dir.multiply(icy?115:187),
                             icy,1,icy,!icy));
