@@ -103,16 +103,16 @@ class ModifiedShotTest {
         fire(f,PIERCE,null,WeaponState.Profile.PISTOL,false);
         assertEquals(4,a[0]);assertEquals(0,b[0]);assertEquals(2,c[0],1e-8);assertEquals(0,d[0]);
     }
-    @Test void piercingDamageFollowsTheTrajectoryAndSharedVolleyBudget() {
+    @Test void superconductingPierceCarriesFullDamageThroughEveryTarget() {
         var f=field();
         var a=target(f,new Object(),18,-4,12,8);
         var b=target(f,new Object(),38,-4,12,8);
         var c=target(f,new Object(),58,-4,12,8);
         var d=target(f,new Object(),78,-4,12,8);
         fire(f,SUPER_PIERCE,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(4,a[0]);assertEquals(3.4,b[0],1e-8);assertEquals(0,c[0]);assertEquals(0,d[0]);
+        assertEquals(4,a[0]);assertEquals(4,b[0],1e-8);assertEquals(4,c[0],1e-8);assertEquals(4,d[0],1e-8);
         fire(f,LONG_BARREL,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(8,a[0]);assertEquals(5.4,b[0],1e-8);assertEquals(1,c[0]);assertEquals(.4,d[0],1e-8);
+        assertEquals(8,a[0]);assertEquals(6,b[0],1e-8);assertEquals(5,c[0]);assertEquals(4.4,d[0],1e-8);
         assertEquals(Integer.MAX_VALUE,new ShotSpec(WeaponState.Profile.PISTOL,SUPER_PIERCE,null,1,440,false)
                 .penetrations());
     }
