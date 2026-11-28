@@ -177,6 +177,8 @@
                 <directory>${project.basedir}/../Assets/craftpix-net-363992-free-top-down-orc-game-character-pixel-art/PNG</directory>
                 <targetPath>art/enemies</targetPath>
                 <includes><include>*/With_shadow/*_idle_with_shadow.png</include><include>*/With_shadow/*_walk_with_shadow.png</include><include>*/With_shadow/*_death_with_shadow.png</include><include>*/With_shadow/*_attack_with_shadow.png</include></includes>
+                <!-- The wizard's edited sheets are shipped in src/main/resources. -->
+                <excludes><exclude>Orc5/**</exclude></excludes>
             </resource>
             <resource>
                 <directory>${project.basedir}/../Assets/craftpix-net-788364-free-slime-mobs-pixel-art-top-down-sprite-pack/PNG</directory>

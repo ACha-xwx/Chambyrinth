@@ -5,12 +5,9 @@ import javafx.scene.Group;
 import javafx.scene.layout.Pane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.canvas.Canvas;
-import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
-import javafx.scene.transform.Rotate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -45,17 +42,10 @@ final class PixelFxLayer {
         double age;
         RingBurst(Circle view,double lifetime) { this.view=view;this.lifetime=lifetime; }
     }
-    private static final class VineBurst {
-        final Group view;
-        final double lifetime;
-        double age;
-        VineBurst(Group view,double lifetime) { this.view=view;this.lifetime=lifetime; }
-    }
     private final Group layer;
     private final Pane ui;
     private final ArrayList<Burst> active=new ArrayList<>();
     private final ArrayList<RingBurst> rings=new ArrayList<>();
-    private final ArrayList<VineBurst> vines=new ArrayList<>();
     PixelFxLayer(Group layer) { this(layer,null); }
     PixelFxLayer(Group layer,Pane ui) { this.layer=layer;this.ui=ui; }
 
@@ -105,49 +95,6 @@ final class PixelFxLayer {
         layer.getChildren().add(ring);
         rings.add(new RingBurst(ring,seconds));
     }
-    void playVineWhip(javafx.geometry.Point2D from,javafx.geometry.Point2D to,double seconds) {
-        double length=from.distance(to);
-        if(length<1 || seconds<=0) return;
-        var canvas=new Canvas(length+8,36);
-        canvas.setTranslateY(-18);
-        drawPixelVine(canvas.getGraphicsContext2D(),length);
-        var view=new Group(canvas);
-        view.setMouseTransparent(true);
-        view.setTranslateX(Math.rint(from.getX()));
-        view.setTranslateY(Math.rint(from.getY()));
-        view.getTransforms().add(new Rotate(
-                Math.toDegrees(Math.atan2(to.getY()-from.getY(),to.getX()-from.getX())),0,0));
-        layer.getChildren().add(view);
-        vines.add(new VineBurst(view,seconds));
-    }
-    private static void drawPixelVine(GraphicsContext graphics,double length) {
-        graphics.setImageSmoothing(false);
-        int segments=Math.max(2,(int)Math.ceil(length/8));
-        double[] centerX=new double[segments+1];
-        double[] centerY=new double[segments+1];
-        for(int i=0;i<=segments;i++) {
-            centerX[i]=length*i/segments;
-            centerY[i]=Math.sin(centerX[i]/length*Math.PI*2)*4;
-        }
-        double[] xPoints=new double[(segments+1)*2];
-        double[] yPoints=new double[xPoints.length];
-        for(int i=0;i<=segments;i++) {
-            int before=Math.max(0,i-1), after=Math.min(segments,i+1);
-            double dx=centerX[after]-centerX[before];
-            double dy=centerY[after]-centerY[before];
-            double normalLength=Math.hypot(dx,dy);
-            double normalX=-dy/normalLength;
-            double normalY=dx/normalLength;
-            double halfWidth=2.5+2.5*i/segments;
-            xPoints[i]=centerX[i]+normalX*halfWidth;
-            yPoints[i]=centerY[i]+normalY*halfWidth;
-            int opposite=2*segments+1-i;
-            xPoints[opposite]=centerX[i]-normalX*halfWidth;
-            yPoints[opposite]=centerY[i]-normalY*halfWidth;
-        }
-        graphics.setFill(Color.web("#557a3b"));
-        graphics.fillPolygon(xPoints,yPoints,xPoints.length);
-    }
     void collectCoins(double walletX,double walletY) {
         var strip=strip("ui/coin-collect");
         if(active.stream().anyMatch(b->b.strip==strip)) return;
@@ -186,14 +133,6 @@ final class PixelFxLayer {
             ring.view.setOpacity(1-progress);
             if(progress<1) return false;
             layer.getChildren().remove(ring.view);
-            return true;
-        });
-        vines.removeIf(vine->{
-            vine.age+=dt;
-            double progress=Math.clamp(vine.age/vine.lifetime,0,1);
-            vine.view.setOpacity(1-progress);
-            if(progress<1) return false;
-            layer.getChildren().remove(vine.view);
             return true;
         });
     }

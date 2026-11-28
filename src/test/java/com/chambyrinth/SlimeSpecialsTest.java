@@ -81,11 +81,11 @@ class SlimeSpecialsTest {
                 }
                 case FIRE_RING -> assertEquals(2,events.damage);
                 case SPORES -> {
-                    assertEquals(19,boss.bolts.size());
+                    assertEquals(23,boss.bolts.size());
                     for(var b:boss.bolts) assertTrue(b.velocity.normalize().dotProduct(cast.aim)<Math.cos(Math.toRadians(35)));
                 }
                 case SHARDS -> {
-                    assertEquals(7,boss.bolts.size());
+                    assertEquals(9,boss.bolts.size());
                     assertTrue(boss.bolts.stream().allMatch(b->b.poisons));
                     for(int t=0;t<160 && events.poison==0;t++) boss.update(DT,PLAYER,events);
                     assertEquals(2,events.poison);

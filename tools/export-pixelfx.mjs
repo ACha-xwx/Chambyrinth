@@ -8,7 +8,7 @@ const ids = [
     'critters/butterfly', 'fire/flame-pillar', 'ice/frost-nova',
     'impacts/bullet-impact', 'impacts/crit-hit', 'impacts/hit-spark', 'impacts/parry',
     'lightning/zap-hit', 'melee/sword-slash', 'nature/acid-splash', 'nature/earth-spike',
-    'nature/spore-burst', 'pickups/chest-open', 'pickups/coin-spin', 'pickups/collect-burst',
+    'nature/spore-burst', 'nature/vine-whip', 'pickups/chest-open', 'pickups/coin-spin', 'pickups/collect-burst',
     'projectiles/bullet-tracer', 'projectiles/muzzle-pistol', 'projectiles/muzzle-shotgun',
     'projectiles/muzzle-pistol-residue', 'projectiles/muzzle-shotgun-residue',
     'spawn/coin-drop', 'spawn/summon-rise', 'status/poisoned', 'status/slowed',

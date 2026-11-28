@@ -1,8 +1,7 @@
 package com.chambyrinth;
 
 import javafx.scene.Group;
-import javafx.scene.image.WritableImage;
-import javafx.scene.paint.Color;
+import javafx.geometry.Point2D;
 import javafx.scene.shape.Circle;
 import org.junit.jupiter.api.Test;
 
@@ -64,19 +63,25 @@ class MeadowFxTest {
         assertTrue(roots.getChildren().isEmpty());
     }
 
-    @Test void vineWhipDrawsAVisibleLashBetweenEnemyAndPlayerAndExpires() {
-        var roots=new Group();
-        var effects=new PixelFxLayer(roots);
-        effects.playVineWhip(new javafx.geometry.Point2D(10,20),
-                new javafx.geometry.Point2D(170,100),.32);
-
-        assertEquals(1,roots.getChildren().size());
-        var whip=(Group)roots.getChildren().getFirst();
-        assertEquals(1,whip.getChildren().size());
-        assertTrue(((javafx.scene.canvas.Canvas)whip.getChildren().getFirst()).getWidth()>150);
-        effects.update(.16);
-        assertEquals(.5,whip.getOpacity(),1e-9);
-        effects.update(.17);
-        assertTrue(roots.getChildren().isEmpty());
+    @Test void vineWhipPlantsItsRootAndCracksAtTheTargetBeforeRetracting() {
+        var whip=new VineWhip();
+        var frames=PixelFxLayer.strip("nature/vine-whip").frames();
+        assertFalse(whip.isVisible());
+        for(var target:java.util.List.of(new Point2D(110,-17),new Point2D(-48,35),new Point2D(0,75))) {
+            whip.windUp(target,.5);
+            assertTrue(whip.isVisible());
+            assertEquals(frames[8],whip.getViewport());
+            whip.strike(target);
+            assertEquals(frames[17],whip.getViewport());
+            assertEquals(0,whip.localToParent(Point2D.ZERO).magnitude(),1e-5);
+            assertEquals(0,whip.localToParent(70,-20).distance(target),1e-5);
+            whip.recover(.5);
+            assertEquals(frames[30],whip.getViewport());
+            whip.recover(1);
+            assertFalse(whip.isVisible());
+        }
+        whip.windUp(new Point2D(80,0),.6);
+        whip.recover(.1);
+        assertFalse(whip.isVisible(),"An interrupted windup must not show the impact");
     }
 }

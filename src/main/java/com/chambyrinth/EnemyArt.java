@@ -192,7 +192,7 @@ final class EnemyArt {
             }
             case RECOVER -> {
                 action=mob.rangedAttack()?"attack":"bind";
-                column=Math.min(7,4+(int)(mob.time/.32*4));
+                column=Math.min(7,4+(int)(mob.time/GrassEnemy.CASTER_RECOVERY*4));
             }
             default -> {action="idle";column=(int)(mob.time*5)%4;}
         }
