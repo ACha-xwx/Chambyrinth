@@ -117,7 +117,7 @@ public final class ChambyrinthApp extends GameApplication {
     private WorkshopTraining training;
     static final String BEGIN_TRAINING="我是新手，进入新手教程";
     static final String SKIP_TRAINING="我是大神，直接开打";
-    private Label trainingHint, trainingMarker, trainingMeterText;
+    private Label trainingHint, trainingDetail, trainingFeedback, trainingMarker, trainingMeterText;
     private static final double TRAINING_METER_WIDTH=180;
     private Rectangle trainingMeterFill;
     private VBox trainingMeterPanel;
@@ -279,7 +279,15 @@ public final class ChambyrinthApp extends GameApplication {
         bindWeapon("饮用药水",KeyCode.F,()->{
             var before=economy.carried();
             noticeText.setText(economy.drink());noticeTime=2;
-            if(before!=null && economy.carried()==null) GameSound.POTION.play();
+            if (before!=null && economy.carried()==null) {
+                GameSound.POTION.play();
+            }
+            if (training!=null && training.step==WorkshopTraining.Step.SUPPLY) {
+                if (economy.carried()==null) {
+                    training.potionDrunk();
+                    showTrainingExit();
+                } else training.potionStillFull();
+            }
             refreshWeaponHud();updateCombatHud();
         });
         bindWeapon("手枪", KeyCode.DIGIT1, () -> equip(WeaponState.Profile.PISTOL));
@@ -395,6 +403,7 @@ public final class ChambyrinthApp extends GameApplication {
         weapons.select(profile);
         equippedGun.equip(art.weapon(profile), profile, PLAYER_FRAME_SIZE / 64 * 0.8);
         refreshWeaponHud();
+        if (training!=null) training.weaponEquipped(profile);
     }
 
     private void setMode(RunMode next) {
@@ -565,6 +574,10 @@ public final class ChambyrinthApp extends GameApplication {
                 strideDistance %= RUN_FRAME_DISTANCE;
             }
             player.setZIndex(depth(playerY));
+            if (training!=null && training.passedEastDoor(playerX)) {
+                loadTrainingArea(training.area.next());
+                return;
+            }
             checkRoomTransition();
         }
         parryFeedback.update(dt, playerX, playerY, settingsStore.visuals().get(VisualOptions.Channel.FLASH));
@@ -617,7 +630,8 @@ public final class ChambyrinthApp extends GameApplication {
             if (!weapons.hasEnergy()) weapons.restore(weapons.capacity());
             var feet=new Point2D(playerX,playerY);
             training.update(dt,feet,dashing,reflect);
-            trainingHint.setText(training.hint(feet,dash,reflect));
+            if (training.step==WorkshopTraining.Step.PASSAGE) battleDoors.open();
+            updateTrainingPrompt();
             training.drawGuide(feet,dash,trainingMarker);
             updateTrainingMeter();
         }
@@ -943,8 +957,8 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void trainingMenu() {
         setMode(RunMode.INTERACTION);
-        showOverlay("前往草坪 1-1","出发前可以练习冲刺、格挡和弹反。",List.of(
-                button(BEGIN_TRAINING,()->transferTo("工坊试盾坪",this::enterTraining),true),
+        showOverlay("前往草坪 1-1","出发前练习改枪、冲刺和举盾，再打两场实战。",List.of(
+                button(BEGIN_TRAINING,()->transferTo("配枪坪",this::enterTraining),true),
                 button(SKIP_TRAINING,()->{
                     settingsStore.markTrainingSeen();
                     closeInteraction();
@@ -959,63 +973,59 @@ public final class ChambyrinthApp extends GameApplication {
         vitals=new PlayerVitals(weapons);
         reflect=new ReflectShield(weapons);
         economy=new RunEconomy(runSeed,vitals,weapons,n->{});
+        tickets=1;
+        machine=SlotMachine.training(runSeed);
+        loadTrainingArea(WorkshopTraining.Area.RANGE);
+    }
+
+    private void loadTrainingArea(WorkshopTraining.Area area) {
+        reflect.release();
+        reflect.enterRoom(0,area.room.id());
         uiLayer.getChildren().clear();
         prepareFloor();
-        currentRoomId=WorkshopTraining.ROOM.id();
-        activeFloor="工坊试盾坪";
-        var ground=RoomLandscape.meadow(352,224,false,java.util.Set.of(DoorSide.EAST,DoorSide.WEST),
-                art.grass,31,List.of());
-        WorkshopTraining.markGround(ground);
+        currentRoomId=area.room.id();
+        activeFloor=area.title;
+        var doors=area.room.doorSides();
+        var ground=RoomLandscape.meadow(352,224,false,doors,art.grass,31+area.ordinal(),List.of());
+        if (area==WorkshopTraining.Area.RANGE) WorkshopTraining.markGround(ground);
         addWorldNode(ground,null,-176,-112,false);
-        buildWalls(-176,-112,22,14,false,java.util.Set.of());
-        var wall=MeadowStudyRoom.image("weathered_wall");
-        wall.setFitWidth(61);wall.setFitHeight(28);
-        addWorldNode(wall,null,-124,3,false).setZIndex(depth(23));
-        solidBounds.add(new SolidBounds(-121,18,54,10));
-        var cover=MeadowStudyRoom.image("weathered_wall");
-        cover.setFitWidth(66);cover.setFitHeight(29);
-        addWorldNode(cover,null,11,16,false).setZIndex(depth(37));
-        solidBounds.add(WorkshopTraining.COVER);
-        var box=MeadowStudyRoom.image("crate");
-        box.setFitWidth(25);box.setFitHeight(26);
-        var crate=addWorldNode(box,null,-70,-17,false);
-        crate.setZIndex(depth(3));
-        solidBounds.add(WorkshopTraining.BOX);
-        var launcher=art.fixture("试射靶");
-        addWorldNode(launcher,null,119,-34,false).setZIndex(depth(8));
-        solidBounds.add(new SolidBounds(130,-1,36,8));
-        // A short metal barrel points back along the same line as the practice seed.
-        Canvas barrel=new Canvas(14,10);
-        var metal=barrel.getGraphicsContext2D();
-        metal.setFill(Color.web("#414b4c"));metal.fillRect(0,1,14,8);
-        metal.setFill(Color.web("#98a29a"));metal.fillRect(2,2,10,2);
-        metal.setFill(Color.web("#252d34"));metal.fillRect(0,3,3,4);
-        metal.setFill(Color.web("#d09d61"));metal.fillRect(5,1,2,8);
-        barrel.translateYProperty().bind(launcher.translateYProperty());
-        addWorldNode(barrel,null,119,-11,false).setZIndex(depth(9));
-        shots.onCrateHit(WorkshopTraining.BOX,()->{
-            solidBounds.remove(WorkshopTraining.BOX);
-            shots.forgetWall(WorkshopTraining.BOX);
-            combatWorld.remove(crate);
-            shots.effects.play("impacts/wood-crate-break",-57,-3,56,.48);
-            battle.refreshRoomWalls(currentRoomId,solidBounds);
-            training.boxBroken();
-        });
+        buildWalls(-176,-112,22,14,false,doors);
+        ImageView launcher=null;
+        switch (area) {
+            case RANGE -> {
+                addTrainingWall(-121,18,54);
+                addTrainingRange();
+            }
+            case MACHINE -> addFixture("改枪老虎机",0,0,"练习改枪机","",Color.GOLD);
+            case MELEE -> {
+                addTrainingWall(-109,-32,57);
+                addTrainingWall(25,32,65);
+            }
+            case SHIELD -> launcher=addTrainingLauncher();
+            case SUPPLIES -> addFixture("trainingChest",WorkshopTraining.CHEST.getX(),WorkshopTraining.CHEST.getY(),
+                    "练习宝箱","",Color.GOLD);
+        }
         combatWorld=createCombatWorld();
         battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving);
-        battle=new GrassBattle(WorkshopTraining.ROOM,solidBounds,shots,combatWorld,battleDoors);
-        training=new WorkshopTraining(launcher,battle);
+        battleDoors.close(area.room);
+        battle=new GrassBattle(area.room,solidBounds,shots,combatWorld,battleDoors);
+        training=new WorkshopTraining(area,launcher,battle);
         addWorldNode(training.guides,null,-176,-112,false).setZIndex(5);
         trainingMarker=label("",14,"#fff1c7",true);
         trainingMarker.setMouseTransparent(true);
         trainingMarker.translateXProperty().bind(trainingMarker.widthProperty().multiply(-.5));
         addWorldNode(trainingMarker,null,0,0,false).setZIndex(39500);
-        playerX=-147;playerY=55;
+        Point2D spawn=switch (area) {
+            case RANGE -> new Point2D(-147,55);
+            case MELEE -> WorkshopTraining.PAD;
+            case SHIELD -> new Point2D(-95,4);
+            case MACHINE, SUPPLIES -> new Point2D(-110,0);
+        };
+        playerX=spawn.getX();playerY=spawn.getY();
         attachPlayer();
         showHud();
-        var feet=new Point2D(playerX,playerY);
-        training.drawGuide(feet,dash,trainingMarker);
-        trainingHint=showTutorialHint(training.hint(feet,dash,reflect));
+        training.drawGuide(new Point2D(playerX,playerY),dash,trainingMarker);
+        showTrainingPrompt();
         trainingMeterText=label("",15,"#e6f2da",true);
         Rectangle meterTrack=new Rectangle(TRAINING_METER_WIDTH,6,Color.web("#32463e"));
         trainingMeterFill=new Rectangle(TRAINING_METER_WIDTH,6,Color.web("#82ccae"));
@@ -1040,58 +1050,149 @@ public final class ChambyrinthApp extends GameApplication {
         bindCameraToPlayer();
     }
 
-    private Label showTutorialHint(String text) {
+    private void addTrainingWall(double x,double y,int width) {
+        var wall=MeadowStudyRoom.image("weathered_wall");
+        wall.setFitWidth(width+7);wall.setFitHeight(28);
+        addWorldNode(wall,null,x-3,y-15,false).setZIndex(depth(y+5));
+        solidBounds.add(new SolidBounds(x,y,width,10));
+    }
+
+    private void addTrainingRange() {
+        shots.onPlateHit(WorkshopTraining.TARGET_PLATE, profile -> {
+            if (!training.targetHit(profile)) return;
+            shots.forgetPlate(WorkshopTraining.TARGET_PLATE);
+            shots.effects.play("impacts/parry",WorkshopTraining.TARGET.getX(),WorkshopTraining.TARGET.getY(),22,.28);
+        });
+        var box=MeadowStudyRoom.image("crate");
+        box.setFitWidth(25);box.setFitHeight(26);
+        var crate=addWorldNode(box,null,-70,-17,false);
+        crate.setZIndex(depth(3));
+        solidBounds.add(WorkshopTraining.BOX);
+        shots.onCrateHit(WorkshopTraining.BOX,()->{
+            solidBounds.remove(WorkshopTraining.BOX);
+            shots.forgetWall(WorkshopTraining.BOX);
+            combatWorld.remove(crate);
+            shots.effects.play("impacts/wood-crate-break",-57,-3,56,.48);
+            battle.refreshRoomWalls(currentRoomId,solidBounds);
+            weapons.unlock(WeaponState.Profile.SHOTGUN);
+            training.boxBroken();
+        });
+    }
+
+    private ImageView addTrainingLauncher() {
+        var launcher=art.fixture("试射靶");
+        addWorldNode(launcher,null,119,-34,false).setZIndex(depth(8));
+        solidBounds.add(new SolidBounds(130,-1,36,8));
+        // A short metal barrel points back along the same line as the practice seed.
+        Canvas barrel=new Canvas(14,10);
+        var metal=barrel.getGraphicsContext2D();
+        metal.setFill(Color.web("#414b4c"));metal.fillRect(0,1,14,8);
+        metal.setFill(Color.web("#98a29a"));metal.fillRect(2,2,10,2);
+        metal.setFill(Color.web("#252d34"));metal.fillRect(0,3,3,4);
+        metal.setFill(Color.web("#d09d61"));metal.fillRect(5,1,2,8);
+        barrel.translateYProperty().bind(launcher.translateYProperty());
+        addWorldNode(barrel,null,119,-11,false).setZIndex(depth(9));
+        return launcher;
+    }
+
+    private void showTutorialHint(String text) {
         Label cue=label(text,18,"#fff0c6",true);
         cue.setMouseTransparent(true);
         hudSurface(cue);
         cue.layoutXProperty().bind(cue.widthProperty().multiply(-.5).add(getAppWidth()/2.0));
         cue.setLayoutY(80);
         uiLayer.getChildren().add(cue);
-        return cue;
+    }
+
+    private void showTrainingPrompt() {
+        Label section=label(training.section(),16,"#b9ddc5",true);
+        trainingHint=label("",28,"#fff0c6",true);
+        trainingDetail=label("",16,"#e9e8d4",false);
+        trainingFeedback=label("",16,"#c2f4bf",true);
+        var prompt=new VBox(5,section,trainingHint,trainingDetail,trainingFeedback);
+        prompt.setAlignment(Pos.CENTER);
+        prompt.setMouseTransparent(true);
+        prompt.setMinWidth(440);
+        hudSurface(prompt);
+        prompt.layoutXProperty().bind(prompt.widthProperty().multiply(-.5).add(getAppWidth()/2.0));
+        prompt.setLayoutY(24);
+        uiLayer.getChildren().add(prompt);
+        updateTrainingPrompt();
+    }
+
+    private void updateTrainingPrompt() {
+        trainingHint.setText(training.hint());
+        trainingDetail.setText(training.detail());
+        trainingFeedback.setText(training.feedbackText());
+        trainingFeedback.setTextFill(Color.web(training.showAchievement() ? "#c2f4bf" : "#ffcf95"));
     }
 
     private void updateTrainingMeter() {
         var step=training.step;
-        boolean showShield=step==WorkshopTraining.Step.BLOCK || step==WorkshopTraining.Step.PARRY;
-        boolean showDash=step==WorkshopTraining.Step.DASH || step==WorkshopTraining.Step.FIGHT;
+        boolean showShield=step==WorkshopTraining.Step.BLOCK || step==WorkshopTraining.Step.PARRY
+                || step==WorkshopTraining.Step.RANGED;
+        boolean showDash=step==WorkshopTraining.Step.DASH || step==WorkshopTraining.Step.MELEE;
         trainingMeterPanel.setVisible(showShield || showDash);
         if (showShield) {
             double remaining=reflect.overheated() ? 0 :
                     reflect.raised() ? reflect.holdRemaining()/ReflectShield.MAX_HOLD : 1;
             trainingMeterFill.setWidth(TRAINING_METER_WIDTH*remaining);
-            trainingMeterText.setText(reflect.overheated() ? "盾已收起 · 松开右键即可复位"
-                    : step==WorkshopTraining.Step.PARRY ? "普通格挡耗 5 能量 · 弹反回 5 · 完美弹反回 20"
-                    : "举盾最多 1 秒 · 松开右键即可再举");
+            trainingMeterText.setText("举盾最多 1 秒 · 松开右键复位");
         }
         if (showDash) {
             double remaining=dash.cooldownRemaining();
             trainingMeterFill.setWidth(TRAINING_METER_WIDTH*Math.clamp(1-remaining/DashState.COOLDOWN,0,1));
-            trainingMeterText.setText(remaining>1e-9
-                    ? String.format(java.util.Locale.ROOT,"冲刺冷却  %.1f 秒",Math.ceil(remaining*10)/10)
-                    : "冲刺就绪 · 基础冷却 1.2 秒");
+            trainingMeterText.setText("冲刺冷却");
         }
+    }
+
+    private void showTrainingExit() {
+        addFixture("trainingExit",WorkshopTraining.EXIT.getX(),WorkshopTraining.EXIT.getY(),
+                "前往草坪","",Color.AQUAMARINE);
     }
 
     private void skipTrainingStep() {
         switch(training.step) {
-            case WALK, CRATE -> shots.breakEnemyHitCrate(WorkshopTraining.BOX);
-            case DASH, BLOCK -> training.skipDrill();
-            case PARRY -> showTrainingFightBriefing();
-            case FIGHT -> battle.completeRoom(new Point2D(playerX,playerY));
-            case CHEST, EXIT -> leaveTraining(false);
+            case WALK, CRATE, SWITCH_WEAPON -> {
+                if (!weapons.unlocked(WeaponState.Profile.SHOTGUN)) weapons.unlock(WeaponState.Profile.SHOTGUN);
+                training.passage("配枪坪已通过");
+            }
+            case MACHINE -> training.passage("改枪间已通过");
+            case DASH, BLOCK, PARRY -> {
+                training.skipToBriefing();
+                showTrainingFightBriefing();
+            }
+            case MELEE -> battle.completeRoom(new Point2D(playerX,playerY));
+            case RANGED, RANGED_RETRY -> {
+                training.passage("试盾场已通过");
+                battle.completeRoom(new Point2D(playerX,playerY));
+            }
+            case SUPPLY, CHEST -> {
+                training.step=WorkshopTraining.Step.EXIT;
+                showTrainingExit();
+            }
+            case PASSAGE, EXIT -> { }
         }
     }
 
     private void showTrainingFightBriefing() {
+        boolean melee=training.area==WorkshopTraining.Area.MELEE;
+        String instructions=melee ? """
+                绕墙　让矮墙挡住兽人，趁它绕路时换位。
+
+                冲刺　兽人贴近时按空格拉开距离，再回身射击。""" : """
+                格挡　鼠标对准来弹，按住右键耗 5 能量挡弹。
+
+                弹反　种弹近身时轻点右键，弹回去可回 5 能量。
+
+                完美弹反　贴近盾面时举盾，可回 20 能量。举盾最多 1 秒，松开即可再举。""";
         setMode(RunMode.INTERACTION);
-        showOverlay("实战准备", """
-                绕墙　用矮墙隔开你和近战兽人，趁它绕路时换位。
-
-                冲刺　兽人挥刀时拉开距离，子弹飞来时横向冲开。
-
-                举盾　鼠标指向来弹，按住右键挡下正面的子弹。""",
+        showOverlay(melee ? "近战实战" : "弹反实战",instructions,
                 List.of(button("知道了", () -> {
                     closeInteraction();
+                    shots.clearPellets();
+                    reflect.release();
+                    battleDoors.close(training.area.room);
                     training.startFight(new Point2D(playerX,playerY));
                 }, true)));
         modalOverlay=menuOverlay;
@@ -1255,8 +1356,9 @@ public final class ChambyrinthApp extends GameApplication {
             public void cleared(Point2D p) {
                 GameSound.CHEST.play();
                 if (training!=null) {
-                    training.step=WorkshopTraining.Step.CHEST;
-                    addFixture("trainingChest",WorkshopTraining.CHEST.getX(),WorkshopTraining.CHEST.getY(),"练习宝箱","",Color.GOLD);
+                    shots.clearPellets();
+                    if (training.step!=WorkshopTraining.Step.PASSAGE && !training.fightCleared())
+                        battleDoors.close(training.area.room);
                     return;
                 }
                 economy.clearBattle();
@@ -1301,7 +1403,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void removeWorldEntities() {
         training=null;
-        trainingHint=trainingMarker=trainingMeterText=null;
+        trainingHint=trainingDetail=trainingFeedback=trainingMarker=trainingMeterText=null;
         trainingMeterFill=null;
         trainingMeterPanel=null;
         studyRooms.clear();
@@ -1556,7 +1658,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         caption.translateXProperty().bind(caption.widthProperty().multiply(-0.5).add(width / 2));
         Group fixture = new Group(object);
-        if(id.equals("主题机") || workshop && id.equals("改枪老虎机"))
+        if(id.equals("主题机") || (workshop || training==null && currentRoomId==WorkshopTraining.Area.MACHINE.room.id()) && id.equals("改枪老虎机"))
             WorkshopPanel.circuit(fixture,width,object.getFitHeight(),weapons);
         settingsStore.visuals().lightFixture(fixture,id,width,object.getFitHeight());
         double top = y - object.getFitHeight() + (portal ? 0 : 6);
@@ -1943,7 +2045,7 @@ public final class ChambyrinthApp extends GameApplication {
         double best = Double.POSITIVE_INFINITY;
         if (!inBattle()) {
             for (Fixture fixture : interactables) {
-                if (training!=null && training.step==WorkshopTraining.Step.EXIT && fixture.id().equals("trainingChest")) continue;
+                if (training!=null && training.step!=WorkshopTraining.Step.CHEST && fixture.id().equals("trainingChest")) continue;
                 double distance = Math.hypot(fixture.x() - playerX, fixture.y() - playerY);
                 double reach = switch (fixture.id()) {
                     case "trainingChest", "trainingExit" -> 43;
@@ -1982,7 +2084,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void tryInteract() {
-        if (training!=null && training.step==WorkshopTraining.Step.PARRY && mode==RunMode.PLAYING
+        if (training!=null && training.readyForFight() && mode==RunMode.PLAYING
                 && floorTransfer==null) {
             showTrainingFightBriefing();
             return;
@@ -2024,19 +2126,26 @@ public final class ChambyrinthApp extends GameApplication {
                     art.showOpenedChest(closest.sprite());
                     GameSound.CHEST.play();
                     chestEffects.play("pickups/chest-open",closest.x(),closest.y()-28,72,3.7);
-                    training.step=WorkshopTraining.Step.EXIT;
-                    addFixture("trainingExit",WorkshopTraining.EXIT.getX(),WorkshopTraining.EXIT.getY(),"前往草坪","",Color.AQUAMARINE);
+                    economy.putInBelt(RunEconomy.Potion.ENERGY_SMALL);
+                    training.step=WorkshopTraining.Step.SUPPLY;
+                    fadePrompt(closest.prompt(),false,.24);
+                    updateCombatHud();
                 }
             }
             case "trainingExit" -> leaveTraining(true);
             case "改枪老虎机","主题机" -> {
                 GameSound.INTERACT.play();
-                if(!workshop && closest.id().equals("改枪老虎机")) {showInteraction("家用工作台","前往工坊可以安装改件。");break;}
-                var slot=workshop?machine:themeMachines.get(currentRoomId);
+                boolean practice=training!=null && training.area==WorkshopTraining.Area.MACHINE;
+                if (practice && training.step==WorkshopTraining.Step.MACHINE && machine.prizes().isEmpty()) tickets=1;
+                if(!workshop && !practice && closest.id().equals("改枪老虎机")) {showInteraction("家用工作台","前往工坊可以安装改件。");break;}
+                var slot=workshop || practice ? machine : themeMachines.get(currentRoomId);
                 panel(WorkshopPanel.create(slot,weapons,()->tickets,()->tickets--,()->{
                     refreshStats();
                     var group=(Group)closest.entity().getViewComponent().getChildren().getFirst();
                     WorkshopPanel.circuit(group,closest.sprite().getFitWidth(),closest.sprite().getFitHeight(),weapons);
+                    if (practice && training.step==WorkshopTraining.Step.MACHINE
+                            && java.util.Arrays.stream(WeaponMod.Slot.values()).anyMatch(part->weapons.installed(part)!=null))
+                        training.passage("改件已安装 · 东门开启");
                 },this::closeInteraction,pixelFontFamily,settingsStore.visuals()));
             }
             case "能力选择" -> showPassives();
@@ -2278,7 +2387,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void showPause() {
         setMode(RunMode.PAUSED);
         if (training!=null) {
-            showOverlay("练习暂停","可回工坊后再次进入试盾坪。",List.of(
+            showOverlay("练习暂停","可从工坊传送门再次开始练习。",List.of(
                     actionRow("继续练习",this::resume),
                     actionRow("跳过本站",()->{resume();skipTrainingStep();}),
                     actionRow("返回工坊",()->leaveTraining(false))));

@@ -187,7 +187,7 @@ final class RunEconomy {
         c.lastTaken=carried;
         return true;
     }
-    private Potion putInBelt(Potion next) {
+    Potion putInBelt(Potion next) {
         Potion previous=carried;
         carried=next;
         return previous;

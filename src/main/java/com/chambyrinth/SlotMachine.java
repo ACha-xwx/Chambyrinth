@@ -21,6 +21,7 @@ final class SlotMachine {
     private List<Integer> winningLines=List.of();
     private int spins;
     private boolean everWon;
+    private boolean training;
 
     SlotMachine(WeaponMod.Theme theme, boolean starter,long seed) {
         this(theme,starter,seed,0);
@@ -32,6 +33,12 @@ final class SlotMachine {
         random=new Random(seed);
         Arrays.fill(cells,-1);
     }
+    static SlotMachine training(long seed) {
+        var machine=new SlotMachine(null,false,seed);
+        machine.training=true;
+        return machine;
+    }
+
     int spins() { return spins; }
     boolean freeMachine() { return freeSpinLimit>0; }
     int freeSpinsLeft() { return Math.max(0,freeSpinLimit-spins); }
@@ -52,7 +59,7 @@ final class SlotMachine {
     List<Prize> prizes() { return List.copyOf(pending); }
     String title() { return theme==null?"工坊改枪机":theme.name+"改枪机"; }
     String pool() { return theme==null?"棱镜 · 镜面 · 电弧 · 磁枢 · 燃点 · 蜂群":theme.name+"专属"; }
-    boolean guaranteed() { return starter && spins==2 && !everWon; }
+    boolean guaranteed() { return training || starter && spins==2 && !everWon; }
     WeaponMod.Theme symbolTheme(int symbol) {
         return theme!=null?theme:WeaponMod.Theme.values()[Math.floorMod(symbol,WeaponMod.Theme.values().length)];
     }

@@ -16,6 +16,7 @@ import java.util.*;
 import java.util.function.DoubleConsumer;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
@@ -75,8 +76,11 @@ final class ShotField {
         ordinaryCrates.remove(wall);
         reactiveWalls.remove(wall);
     }
-    private final Map<SolidBounds,Runnable> shootablePlates = new LinkedHashMap<>();
-    void onPlateHit(SolidBounds plate, Runnable action) { shootablePlates.put(plate, action); }
+    private final Map<SolidBounds,Consumer<Profile>> shootablePlates = new LinkedHashMap<>();
+    void onPlateHit(SolidBounds plate, Runnable action) { onPlateHit(plate, shot -> action.run()); }
+    void onPlateHit(SolidBounds plate, Consumer<Profile> action) {
+        shootablePlates.put(plate, action);
+    }
     void forgetPlate(SolidBounds plate) { shootablePlates.remove(plate); }
     private final List<Target> targets=new ArrayList<>();
     private final List<Pellet> pellets=new ArrayList<>();
@@ -286,7 +290,7 @@ final class ShotField {
             total+=base[i];
         }
         VolleyBudget volley=new VolleyBudget(spec,total);
-        Contact barrel=trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius());
+        Contact barrel=trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),spec.profile());
         Point2D start=barrel.fraction<=1?feet.interpolate(muzzle,barrel.fraction):muzzle;
         for(int i=0;i<base.length;i++) for(int branch=0;branch<spec.branches();branch++) {
             double dir=angle+Math.toRadians(spec.direction(i,branch));
@@ -333,7 +337,7 @@ final class ShotField {
     private static SolidBounds padded(SolidBounds b,double r) {
         return r==0?b:new SolidBounds(b.x()-r,b.y()-r,b.width()+2*r,b.height()+2*r);
     }
-    private Contact trace(Point2D from,Point2D delta,boolean practice,SolidBounds door,Set<Object> skip,double r) {
+    private Contact trace(Point2D from,Point2D delta,boolean practice,SolidBounds door,Set<Object> skip,double r,Profile profile) {
         double x=from.getX(),y=from.getY(),dx=delta.getX(),dy=delta.getY();
         double nearest=practice?RANGE.exit(x,y,dx,dy):Double.POSITIVE_INFINITY;
         SolidBounds surface=null;
@@ -351,7 +355,11 @@ final class ShotField {
         }
         for (var plate : shootablePlates.entrySet()) {
             double t = padded(plate.getKey(),r).hit(x,y,dx,dy);
-            if (t < nearest) { nearest=t; surface=null; wallAction=plate.getValue(); }
+            if (t < nearest) {
+                nearest=t;
+                surface=null;
+                wallAction=() -> plate.getValue().accept(profile);
+            }
         }
         Target hit=null;
         for(Target target:targets) {
@@ -464,7 +472,7 @@ final class ShotField {
         double step=Math.min(p.remaining,p.speed*dt);
         while(step>EPS && p.remaining>EPS) {
             Point2D delta=p.direction.multiply(step);
-            Contact hit=trace(p.point,delta,p.practice,door,p.struck,p.radius());
+            Contact hit=trace(p.point,delta,p.practice,door,p.struck,p.radius(),p.volley.spec.profile());
             double travel=step*Math.min(1,hit.fraction);
             p.point=p.point.add(p.direction.multiply(travel));
             p.remaining-=travel; step-=travel; p.straightDistance+=travel;
