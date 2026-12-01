@@ -69,7 +69,7 @@ public final class ChambyrinthApp extends GameApplication {
     private RunEconomy economy;
     private SlotMachine machine;
     private MimicFight mimic;
-    private Label ticketText, beltText, defenseText, noticeText;
+    private Label noticeText;
     private double noticeTime;
     private final Map<Integer,SlotMachine> themeMachines=new java.util.HashMap<>();
     private final SettingsStore settingsStore = new SettingsStore();
@@ -85,7 +85,7 @@ public final class ChambyrinthApp extends GameApplication {
     private IndoorDoor indoorDoor;
     private final List<SolidBounds> solidBounds = new ArrayList<>();
     private final Pane uiLayer = new Pane();
-    private final Canvas miniMap = new Canvas(250, 160);
+    private Canvas miniMap;
     private final ImageView playerSprite = new ImageView();
     private PixelArt art;
     private Image idleSheet;
@@ -125,8 +125,6 @@ public final class ChambyrinthApp extends GameApplication {
                                ReflectShield shield, SlotMachine machine, int tickets) {}
     private WorkshopKit savedKit;
     private boolean mapHintShown, potionHintShown;
-    private Label energyLabel;
-    private Rectangle energyBar;
 
     private final java.util.Set<ImageView> openedChests = new java.util.HashSet<>();
     private PlayerVitals vitals = new PlayerVitals(weapons);
@@ -147,13 +145,15 @@ public final class ChambyrinthApp extends GameApplication {
     private final Canvas shieldView = new Canvas(60,60);
     private final javafx.scene.transform.Rotate shieldAngle = new javafx.scene.transform.Rotate(0,30,30);
     private final ParryFeedback parryFeedback = new ParryFeedback();
-    private Label heartText, shieldText, coinsText, waveText;
-    private HBox heartMeter, shieldMeter;
+    private Label waveText;
     private CombatHudLayout combatHud;
-    private final ImageView weaponHudIcon = new ImageView();
-    private int lastHealth=-1,lastShield=-1,lastShieldCapacity=-1,lastCoins=-1;
+    private CombatVitalsHud combatVitals;
+    private CombatLoadoutHud combatLoadout;
+    private CombatNavigationHud combatNavigation;
+    private CombatModHint combatModHint;
+    private double hudClock;
+    private int lastCoins, lastTickets;
     private int tickets, stageNumber=1, clearedRooms, chestsTaken;
-    private Label weaponLabel;
     private GameMap gameMap;
     private ExplorationState exploration;
     private RunMode mode = RunMode.TITLE;
@@ -178,7 +178,6 @@ public final class ChambyrinthApp extends GameApplication {
     private double windowedX = Double.NaN, windowedY = Double.NaN;
     private double windowedWidth = WINDOW_WIDTH, windowedHeight = WINDOW_HEIGHT;
     private int facingRow;
-    private Label activeFloorLabel;
     private static String pixelFontFamily = "System";
     private StackPane menuOverlay;
     private StackPane modalOverlay;
@@ -288,7 +287,7 @@ public final class ChambyrinthApp extends GameApplication {
                     showTrainingExit();
                 } else training.potionStillFull();
             }
-            refreshWeaponHud();updateCombatHud();
+            updateCombatHud(0);
         });
         bindWeapon("手枪", KeyCode.DIGIT1, () -> equip(WeaponState.Profile.PISTOL));
         bindWeapon("霰弹枪", KeyCode.DIGIT2, () -> equip(WeaponState.Profile.SHOTGUN));
@@ -402,7 +401,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (weapons.equipped() != profile) GameSound.SWITCH.play();
         weapons.select(profile);
         equippedGun.equip(art.weapon(profile), profile, PLAYER_FRAME_SIZE / 64 * 0.8);
-        refreshWeaponHud();
+        updateLoadoutHud(0);
         if (training!=null) training.weaponEquipped(profile);
     }
 
@@ -525,7 +524,6 @@ public final class ChambyrinthApp extends GameApplication {
                 player.setZIndex(depth(playerY));
             }
         }
-        double energyBeforeTick = weapons.remainingEnergy();
         if (meadowLighting != null) meadowLighting.update(dt);
         if (practiceMeter != null) {
             practiceMeter.advance(dt);
@@ -646,7 +644,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         playerSprite.setOpacity(vitals.recentlyHit() ? .75 : 1);
         if (vitals.health==0) {
-            updateCombatHud();
+            updateCombatHud(dt);
             setMode(RunMode.DYING);
             deathTime=0; playerSprite.setImage(deathSheet);equippedGun.setVisible(false);
             equippedGun.spillLight().setVisible(false);
@@ -654,9 +652,8 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         if (triggerHeld && bossIntroduction==null) fireWeapon();
-        if (energyBeforeTick != weapons.remainingEnergy()) refreshWeaponHud();
         updateShieldView();
-        updateCombatHud();
+        updateCombatHud(dt);
         dashTrail.setVisible(dash.active());
         if (dash.active()) {
             dashTrail.setImage(runSheet);
@@ -726,25 +723,13 @@ public final class ChambyrinthApp extends GameApplication {
         shots.fire(shot, practice, new Point2D(playerX, playerY), muzzle, angle, closedDoor());
         shots.emitMuzzleResidue(wide, muzzle, equippedGun.angleRadians());
         equippedGun.showFlash(wide);
-        refreshWeaponHud();
+        updateLoadoutHud(0);
     }
 
-    private void refreshWeaponHud() {
-        if (energyLabel == null || weaponLabel == null) return;
-        double remainingEnergy = weapons.remainingEnergy();
-        energyLabel.setText(DamageNumbers.format(remainingEnergy) + " / " + weapons.capacity());
-        energyBar.setWidth(62.0 * remainingEnergy / weapons.capacity());
-        String suffix = workshop ? "  ·  免费开火"
-                : !weapons.canAfford(economy.saving()) ? "  ·  应急弹"
-                : "  ·  每发 " + weapons.shotCostText(economy.saving()) + " 能量";
-        var profile = weapons.equipped();
-        Image gun = art.weaponIcon(profile);
-        if (weaponHudIcon.getImage() != gun) {
-            weaponHudIcon.setImage(gun);
-            weaponHudIcon.setFitWidth(gun.getWidth() * 2);
-            weaponHudIcon.setFitHeight(gun.getHeight() * 2);
-        }
-        weaponLabel.setText(profile.displayName + "   [Q] 换枪" + suffix);
+    private void updateLoadoutHud(double dt) {
+        if (combatLoadout == null) return;
+        combatLoadout.update(dt, weapons, reflect, dash, economy, vitals,
+                dash.frozen() || iceFreeze.active(), workshop, settingsStore.visuals());
     }
 
     private boolean tryMove(double dx, double dy) {
@@ -780,7 +765,6 @@ public final class ChambyrinthApp extends GameApplication {
         if(shieldLost+healthLost==0) return;
         reflect.breakStreak();
         shots.showPlayerDamage(new Point2D(playerX,playerY-30),shieldLost,healthLost);
-        if(healthLost>0) shots.effects.playHud("ui/heart-lost",42,34,48,1.5);
         injuryTime=.24;
         GameSound.PLAYER_HURT.play();
     }
@@ -1140,8 +1124,7 @@ public final class ChambyrinthApp extends GameApplication {
             trainingMeterText.setText("举盾最多 1 秒 · 松开右键复位");
         }
         if (showDash) {
-            double remaining=dash.cooldownRemaining();
-            trainingMeterFill.setWidth(TRAINING_METER_WIDTH*Math.clamp(1-remaining/DashState.COOLDOWN,0,1));
+            trainingMeterFill.setWidth(TRAINING_METER_WIDTH * dash.cooldownProgress());
             trainingMeterText.setText("冲刺冷却");
         }
     }
@@ -1351,7 +1334,7 @@ public final class ChambyrinthApp extends GameApplication {
             public void reward(int coins,int energy) {
                 vitals.coins+=coins;
                 weapons.restore(energy);
-                refreshWeaponHud();
+                updateLoadoutHud(0);
             }
             public void cleared(Point2D p) {
                 GameSound.CHEST.play();
@@ -1410,6 +1393,12 @@ public final class ChambyrinthApp extends GameApplication {
         studyFerries.clear();
         interactables.clear();
         ferryHint = ferryPrompt = null;
+        combatHud = null;
+        combatVitals = null;
+        combatLoadout = null;
+        combatNavigation = null;
+        combatModHint = null;
+        miniMap = null;
         if(bossIntroduction!=null) {
             bossIntroduction.cancel();
             uiLayer.getChildren().remove(bossIntroduction.view());
@@ -1833,94 +1822,39 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void showHud() {
-        HBox status = new HBox(16,
-                vital("♥", "生命", "#f08a79"),
-                vital("◆", "护盾", "#8bc9ec"),
-                vital("ϟ", "能量", "#edce83"));
-        status.setId("hud-vitals");
-        hudSurface(status);
-
-        waveText = label("", 16, "#edce83", true);
+        combatVitals = new CombatVitalsHud(pixelFontFamily, settingsStore.visuals());
+        combatLoadout = new CombatLoadoutHud(pixelFontFamily, art);
+        combatNavigation = new CombatNavigationHud(pixelFontFamily);
+        combatModHint = new CombatModHint(pixelFontFamily, weapons);
+        miniMap = combatNavigation.map();
+        hudClock = 0;
+        lastCoins = lastTickets = -1;
+        waveText = hudText(14, "#edce83");
         waveText.setId("hud-wave");
-        waveText.setVisible(false);
-        waveText.managedProperty().bind(waveText.visibleProperty());
-        VBox topLeft = new VBox(4, status, waveText);
-
-        coinsText = label("", 14, "#eef0de", false);
-        ticketText = label("", 14, "#eef0de", false);
-        walletIcon = hudIcon("◈");
-        HBox wallet = new HBox(8, walletIcon, coinsText, hudIcon("▣"), ticketText);
-        wallet.setAlignment(Pos.CENTER_RIGHT);
-        activeFloorLabel = label(activeFloor, 16, "#eef0de", true);
-        VBox navigation = new VBox(4, activeFloorLabel, wallet);
-        navigation.setAlignment(Pos.TOP_RIGHT);
-        navigation.setId("hud-navigation");
-        hudSurface(navigation);
-
-        weaponLabel = label("", 16, "#eef0de", true);
-        weaponHudIcon.setSmooth(false);
-        HBox weapon = new HBox(8, weaponHudIcon, weaponLabel);
-        weapon.setAlignment(Pos.CENTER_LEFT);
-        beltText = label("", 14, "#eef0de", false);
-        defenseText = label("", 14, "#bed0bf", false);
-        VBox equipment = new VBox(4, weapon, beltText, defenseText);
-        equipment.setId("hud-equipment");
-        hudSurface(equipment);
-
-        noticeText = label("", 16, "#edce83", true);
-        noticeText.setVisible(false);
-        noticeText.managedProperty().bind(noticeText.visibleProperty());
+        waveText.setStyle(waveText.getStyle() + " -fx-background-color: rgba(5,10,20,.80); -fx-padding: 0 6;");
+        noticeText = hudText(16, "#edce83");
         noticeTime = 0;
-        VBox lowerLeft = new VBox(4, noticeText, equipment);
+        VBox notices = new VBox(3, noticeText);
         if (!studyFerries.isEmpty()) {
-            ferryHint = label("", 16, "#f3de9e", true);
-            ferryHint.setVisible(false);
-            ferryHint.managedProperty().bind(ferryHint.visibleProperty());
+            ferryHint = hudText(16, "#f3de9e");
             ferryPrompt = interactionPrompt(14);
             ferryPrompt.managedProperty().bind(ferryPrompt.visibleProperty());
-            lowerLeft.getChildren().add(1, new VBox(1, ferryHint, ferryPrompt));
+            notices.getChildren().addAll(ferryHint, ferryPrompt);
         }
-
-        miniMap.setWidth(200);
-        miniMap.setHeight(116);
-        miniMap.setMouseTransparent(true);
         mapExpanded = false;
-        combatHud = new CombatHudLayout(getAppWidth(), getAppHeight(), topLeft, navigation, lowerLeft,
-                gameMap == null ? null : miniMap);
+        combatHud = new CombatHudLayout(getAppWidth(), getAppHeight(), combatVitals, combatLoadout,
+                miniMap, combatNavigation.wallet(), combatModHint, waveText, notices);
         uiLayer.getChildren().add(combatHud);
-        if (boss != null) boss.aimEnergyTrailAt(energyBar.getParent());
-        lastHealth = lastShield = lastShieldCapacity = lastCoins = -1;
-        refreshWeaponHud();
-        updateCombatHud();
-        drawRoomMap();
+        if (boss != null) boss.aimEnergyTrailAt(combatLoadout.energyAnchor());
+        updateCombatHud(0);
     }
 
-    private VBox vital(String symbol, String name, String color) {
-        Label value = label("", 16, "#eef0de", true);
-        ImageView icon = hudIcon(symbol);
-        var caption = label(name, 12, "#bed0bf", false);
-        HBox heading = new HBox(4, icon, caption);
-        heading.setAlignment(Pos.CENTER_LEFT);
-        HBox meter = new HBox(1);
-        if (symbol.equals("ϟ")) {
-            energyLabel = value;
-            energyBar = new Rectangle(62, 4, Color.web(color));
-            meter.getChildren().add(energyBar);
-            meter.setPrefWidth(62);
-        } else {
-            for (int i = 0; i < 6; i++) meter.getChildren().add(new Rectangle(9, 4, Color.web(color)));
-            if (symbol.equals("♥")) {heartText = value; heartMeter = meter;}
-            else {shieldText = value; shieldMeter = meter;}
-        }
-        return new VBox(2, heading, value, meter);
-    }
-
-    private ImageView hudIcon(String symbol) {
-        ImageView icon = art.icon(symbol);
-        icon.setFitWidth(16);
-        icon.setFitHeight(16);
-        icon.setSmooth(false);
-        return icon;
+    private Label hudText(double size, String color) {
+        Label text = label("", size, color, true);
+        text.setStyle("-fx-effect: dropshadow(one-pass-box, #050a14, 0, 1, 2, 2);");
+        text.setVisible(false);
+        text.managedProperty().bind(text.visibleProperty());
+        return text;
     }
 
     private void hudSurface(javafx.scene.layout.Region node) {
@@ -1928,93 +1862,37 @@ public final class ChambyrinthApp extends GameApplication {
         GameUi.panel(node);
     }
 
-    private ImageView walletIcon;
-    private void updateCombatHud() {
-        if (lastHealth!=vitals.health) {setMeter(heartText,heartMeter,vitals.health,vitals.maxHealth);lastHealth=vitals.health;}
-        int shieldCapacity=vitals.shieldCapacity();
-        if (lastShield!=vitals.shield || lastShieldCapacity!=shieldCapacity) {
-            setMeter(shieldText,shieldMeter,vitals.shield,shieldCapacity);
-            lastShield=vitals.shield;
-            lastShieldCapacity=shieldCapacity;
-        }
-        if (lastCoins!=vitals.coins) {
-            if(lastCoins>=0 && vitals.coins>lastCoins && shots!=null && walletIcon.getScene()!=null) {
-                var bounds=walletIcon.getBoundsInLocal();
-                var center=uiLayer.sceneToLocal(walletIcon.localToScene(bounds.getCenterX(),bounds.getCenterY()));
-                shots.effects.collectCoins(center.getX(),center.getY());
+    private void updateCombatHud(double dt) {
+        if (combatHud == null) return;
+        hudClock += dt;
+        combatVitals.render(dt, vitals, Math.max(dash.freezeRemaining(), iceFreeze.remaining()), economy);
+        combatModHint.update(dt, weapons);
+        updateLoadoutHud(dt);
+        if (lastCoins != vitals.coins || lastTickets != tickets) {
+            var wallet = combatNavigation.wallet();
+            if (lastCoins >= 0 && vitals.coins > lastCoins && shots != null && wallet.getScene() != null) {
+                var center = uiLayer.sceneToLocal(wallet.localToScene(combatNavigation.coinAnchor()));
+                shots.effects.collectCoins(center.getX(), center.getY(), settingsStore.visuals().get(VisualOptions.Channel.PARTICLES));
             }
-            coinsText.setText(vitals.coins+" 金币");lastCoins=vitals.coins;
+            combatNavigation.drawWallet(vitals.coins, tickets);
+            lastCoins = vitals.coins;
+            lastTickets = tickets;
         }
-        ticketText.setText(tickets+" 改枪券");
-        beltText.setText("随身药  [F]  "+economy.slotText()
-                +(economy.effectText().isEmpty()?"":"\n"+economy.effectText()));
-        String shieldState = reflect.overheated() ? "过热，松开右键" : !weapons.hasEnergy() ? "能量耗尽" :
-                reflect.raised() ? "展开中" : "长按格挡";
-        defenseText.setText("能量盾  [右键]  "+shieldState);
-        String state=battle==null?"":battle.status();
+        String state = battle == null ? "" : battle.status();
+        waveText.setText(state);
         waveText.setVisible(!state.isEmpty());
-        if (!waveText.getText().equals(state)) waveText.setText(state);
-    }
-    private void setMeter(Label text,HBox bar,int n,int max) {
-        text.setText(n+" / "+max);
-        while(bar.getChildren().size()<max) bar.getChildren().add(new Rectangle(9,4,((Rectangle)bar.getChildren().getFirst()).getFill()));
-        for(int i=0;i<max;i++) bar.getChildren().get(i).setOpacity(i<n?1:.18);
+        drawRoomMap();
     }
 
     private void drawRoomMap() {
-        if (gameMap == null || exploration == null || miniMap.getScene() == null) return;
-        GraphicsContext g = miniMap.getGraphicsContext2D();
-        double width = miniMap.getWidth();
-        double height = miniMap.getHeight();
-        g.clearRect(0, 0, width, height);
-        g.setImageSmoothing(false);
-        g.setFill(Color.color(0.08, 0.13, 0.12, 0.94));
-        g.fillRect(0, 0, width, height);
-        drawMapContents(g, 18, 23, width - 36, height - 45);
-    }
-
-    private void drawMapContents(GraphicsContext g, double left, double top, double width, double height) {
-        boolean fullMap = developer.showFullMap;
-        List<RoomNode> visible = fullMap ? gameMap.rooms()
-                : gameMap.rooms().stream().filter(room -> exploration.isRevealed(room.id())).toList();
-        if (visible.isEmpty()) return;
-        int minX = gameMap.rooms().stream().mapToInt(RoomNode::gridX).min().orElse(0);
-        int maxX = gameMap.rooms().stream().mapToInt(RoomNode::gridX).max().orElse(1);
-        int minY = gameMap.rooms().stream().mapToInt(RoomNode::gridY).min().orElse(0);
-        int maxY = gameMap.rooms().stream().mapToInt(RoomNode::gridY).max().orElse(1);
-        double unitX = width / Math.max(1, maxX - minX + 1);
-        double unitY = height / Math.max(1, maxY - minY + 1);
-        double unit = Math.min(unitX, unitY);
-        double offsetX = left + (width - (maxX - minX + 1) * unit) / 2;
-        double offsetY = top + (height - (maxY - minY + 1) * unit) / 2;
-        for (RoomNode room : visible) for (int neighborId : gameMap.adjacency().get(room.id())) {
-            if (room.id() > neighborId) continue;
-            if (!fullMap && (!exploration.isRevealed(neighborId)
-                    || (!exploration.isVisited(room.id()) && !exploration.isVisited(neighborId)))) continue;
-            RoomNode neighbor = gameMap.room(neighborId);
-            g.setStroke(Color.web("#a9b78d"));
-            g.setLineWidth(mapExpanded ? 5 : 2.5);
-            g.strokeLine(offsetX + (room.gridX() - minX + 0.5) * unit, offsetY + (room.gridY() - minY + 0.5) * unit,
-                    offsetX + (neighbor.gridX() - minX + 0.5) * unit, offsetY + (neighbor.gridY() - minY + 0.5) * unit);
-        }
-        for (RoomNode room : visible) {
-            double x = offsetX + (room.gridX() - minX + 0.5) * unit;
-            double y = offsetY + (room.gridY() - minY + 0.5) * unit;
-            double box = Math.min(mapExpanded ? 35 : 17, Math.floor(unit * .59));
-            boolean showKind = fullMap || exploration.isVisited(room.id());
-            g.setFill(showKind ? mapColor(room.kind()) : Color.web("#18221f"));
-            g.setStroke(room.id() == currentRoomId ? Color.WHITE : Color.web("#9baa89"));
-            g.setLineWidth(room.id() == currentRoomId ? 3 : 1.4);
-            if (room.template().shape() == RoomShape.CIRCLE) g.fillOval(x - box / 2, y - box / 2, box, box);
-            else g.fillRect(x - box / 2, y - box / 2, box, box);
-            if (room.template().shape() == RoomShape.CIRCLE) g.strokeOval(x - box / 2, y - box / 2, box, box);
-            else g.strokeRect(x - box / 2, y - box / 2, box, box);
-            if (showKind) art.mapMarker(g, room.kind(), x, y, Math.min(mapExpanded ? 16 : 8, (int)box - 2));
-        }
+        if (combatNavigation == null) return;
+        var visuals = settingsStore.visuals();
+        combatNavigation.drawMap(activeFloor, gameMap, exploration, currentRoomId,
+                developer.showFullMap, mapExpanded, inBattle(), hudClock, visuals.get(VisualOptions.Channel.LIGHT));
     }
 
     private void toggleMap() {
-        if (gameMap == null || inBattle()) return;
+        if (combatHud == null || gameMap == null || inBattle()) return;
         mapExpanded = !mapExpanded;
         setMode(mapExpanded ? RunMode.MAP : RunMode.PLAYING);
         combatHud.expandMap(mapExpanded);
@@ -2129,7 +2007,7 @@ public final class ChambyrinthApp extends GameApplication {
                     economy.putInBelt(RunEconomy.Potion.ENERGY_SMALL);
                     training.step=WorkshopTraining.Step.SUPPLY;
                     fadePrompt(closest.prompt(),false,.24);
-                    updateCombatHud();
+                    updateCombatHud(0);
                 }
             }
             case "trainingExit" -> leaveTraining(true);
@@ -2171,7 +2049,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
-    private void refreshStats() {equip(weapons.equipped());updateCombatHud();}
+    private void refreshStats() {equip(weapons.equipped());updateCombatHud(0);}
     private void panel(VBox content) {
         setMode(RunMode.INTERACTION);
         modalOverlay=centeredOverlay(content);
@@ -2333,7 +2211,6 @@ public final class ChambyrinthApp extends GameApplication {
                 var layout = MeadowStudyLayout.forRoom(next);
                 if (ROOM_STUDY && layout!=null) studyCheckpoint = layout;
                 activeFloor = "1-"+stageNumber+"  ·  " + (layout==null ? roomName(next.kind()) : layout.title);
-                if (activeFloorLabel != null) activeFloorLabel.setText(activeFloor);
                 drawRoomMap();
                 return;
             }
@@ -2680,17 +2557,6 @@ public final class ChambyrinthApp extends GameApplication {
         };
     }
 
-    private Color mapColor(RoomKind kind) {
-        return switch (kind) {
-            case ENTRANCE -> Color.web("#a5c67c");
-            case COMBAT -> Color.web("#8ea987");
-            case CHEST -> Color.web("#e5be68");
-            case SHOP -> Color.web("#7ed0a0");
-            case ELITE -> Color.web("#e47c63");
-            case EXIT -> Color.web("#83ded0");
-        };
-    }
-
     private String roomName(RoomKind kind) {
         return switch (kind) {
             case ENTRANCE -> "安全入口";
@@ -2698,7 +2564,7 @@ public final class ChambyrinthApp extends GameApplication {
             case CHEST -> "宝箱房";
             case SHOP -> "商店";
             case ELITE -> "精英房";
-            case EXIT -> stageNumber==5?"三史莱姆":"传送门";
+            case EXIT -> stageNumber==5?"失形之心":"传送门";
         };
     }
 

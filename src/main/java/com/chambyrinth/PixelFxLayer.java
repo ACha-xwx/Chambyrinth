@@ -96,17 +96,24 @@ final class PixelFxLayer {
         rings.add(new RingBurst(ring,seconds));
     }
     void collectCoins(double walletX,double walletY) {
+        collectCoins(walletX, walletY, 1);
+    }
+    void collectCoins(double walletX, double walletY, double particles) {
+        if (!(particles > 0)) return;
         var strip=strip("ui/coin-collect");
         if(active.stream().anyMatch(b->b.strip==strip)) return;
-        // The native 176x116 frame delivers the coins at (122,25).
-        playHud("ui/coin-collect",walletX+88-122,walletY+58-25,176,2.45);
+        // The native 176x116 frame lands at (122,25). Mirror the flight above the bottom wallet.
+        var nodes = ui == null ? layer.getChildren() : ui.getChildren();
+        var view = playOn(nodes, "ui/coin-collect", walletX + 88 - 122, walletY - 58 + 25, 176, 2.45, 0);
+        view.setScaleY(-1);
+        view.setOpacity(Math.min(1, particles));
     }
     private void remove(Burst b) {
         if(ui!=null && b.view.getParent()==ui) ui.getChildren().remove(b.view);
         else layer.getChildren().remove(b.view);
     }
-    private void playOn(javafx.collections.ObservableList<javafx.scene.Node> nodes,String id,double x,double y,double size,double seconds,double degrees) {
-        if(seconds<=0 || size<=0) return;
+    private ImageView playOn(javafx.collections.ObservableList<javafx.scene.Node> nodes,String id,double x,double y,double size,double seconds,double degrees) {
+        if(seconds<=0 || size<=0) return null;
         if(active.size()>=48) remove(active.removeFirst());
         var view=sprite(id);
         view.setFitWidth(size);view.setPreserveRatio(true);
@@ -116,6 +123,7 @@ final class PixelFxLayer {
         view.setMouseTransparent(true);
         nodes.add(view);
         active.add(new Burst(view,strips.get(id),seconds));
+        return view;
     }
     void update(double dt) {
         active.removeIf(b->{

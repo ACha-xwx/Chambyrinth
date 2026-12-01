@@ -6,7 +6,7 @@ final class DashState {
     static final double COOLDOWN = 1.20;
     static final double DISTANCE = 80;
     private double elapsed = DURATION;
-    private double cooldown;
+    private double cooldown, cooldownDuration;
     private double freezeRemaining;
     private double dx, dy, distance=DISTANCE;
 
@@ -18,11 +18,15 @@ final class DashState {
         dy = y / length;
         elapsed = 0;
         distance=DISTANCE*distanceScale;
-        cooldown = COOLDOWN*cooldownScale;
+        cooldownDuration = COOLDOWN * cooldownScale;
+        cooldown = cooldownDuration;
         return true;
     }
 
     double cooldownRemaining() { return cooldown; }
+    double cooldownProgress() {
+        return cooldown <= 1e-9 ? 1 : Math.clamp(1 - cooldown / cooldownDuration, 0, 1);
+    }
 
     boolean active() { return elapsed < DURATION; }
     boolean immuneToDirectHit() { return elapsed < 0.16; }
@@ -31,6 +35,7 @@ final class DashState {
     double progress() { return elapsed / DURATION; }
     void stopAtWall() { elapsed = DURATION; }
     boolean frozen() { return freezeRemaining > 1e-9; }
+    double freezeRemaining() { return freezeRemaining; }
     void freeze(double seconds) {
         freezeRemaining = Math.max(freezeRemaining, seconds);
         elapsed = DURATION;

@@ -242,10 +242,12 @@ final class SlimeBattle {
         panel.render(model, bar, clock, energyRise);
         energyTrail.setVisible(energyRise>0);
         if(energyRise>0) {
-            // Use the center of the full track, even when the energy fill shrinks.
-            Point2D target = energyGauge != null && energyGauge.getScene() != null
-                    ? panel.sceneToLocal(energyGauge.localToScene(31, 2)) : null;
-            if (target == null) target = panel.parentToLocal(230, 54);
+            Point2D target = null;
+            if (energyGauge != null && energyGauge.getScene() != null) {
+                var bounds = energyGauge.getBoundsInLocal();
+                target = panel.sceneToLocal(energyGauge.localToScene(bounds.getCenterX(), bounds.getCenterY()));
+            }
+            if (target == null) target = panel.parentToLocal(32, 454);
             if (target == null) return;
             int i=0;
             for(Node pixel:energyTrail.getChildren()) {

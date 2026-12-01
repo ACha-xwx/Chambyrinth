@@ -17,6 +17,9 @@ final class PlayerVitals {
     int shieldCapacity() { return maxShield+(weapons==null?0:weapons.shieldBonus()); }
     void clampShield() { shield=Math.min(shield,shieldCapacity()); }
 
+    boolean shieldRecharging() { return health > 0 && shield < shieldCapacity() && rechargeDelayLeft <= 0; }
+    double shieldRechargeFraction() { return shieldRecharging() ? rechargeProgress : 0; }
+
     boolean hit(int amount) {
         if (invulnerable > 0 || health == 0) return false;
         clampShield();
