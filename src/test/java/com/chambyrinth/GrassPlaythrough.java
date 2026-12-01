@@ -79,24 +79,25 @@ public class GrassPlaythrough {
         var state=(ExplorationState)field(app,"exploration");
         var canvas=(javafx.scene.canvas.Canvas)field(app,"miniMap");
         var pixels=canvas.snapshot(null,null).getPixelReader();
-        int background=pixels.getArgb(2,2);
-        var xs=map.rooms().stream().mapToInt(RoomNode::gridX).summaryStatistics();
-        var ys=map.rooms().stream().mapToInt(RoomNode::gridY).summaryStatistics();
-        int columns=xs.getMax()-xs.getMin()+1, rows=ys.getMax()-ys.getMin()+1;
-        double unit=Math.min((canvas.getWidth()-36)/columns,(canvas.getHeight()-45)/rows);
+        boolean expanded = (boolean)field(app,"mapExpanded");
+        var grid = CombatNavigationHud.mapGrid(map, canvas, expanded);
+        var blank = new CombatNavigationHud("System");
+        blank.map().setWidth(canvas.getWidth());
+        blank.map().setHeight(canvas.getHeight());
+        blank.drawMap("", map, new ExplorationState(map), -1, false, expanded, false, 0, 0);
+        var background = blank.map().snapshot(null, null).getPixelReader();
         for(var room:map.rooms()) {
-            double x=canvas.getWidth()/2+(room.gridX()-xs.getMin()+.5-columns*.5)*unit;
-            double y=(canvas.getHeight()+1)/2+(room.gridY()-ys.getMin()+.5-rows*.5)*unit;
-            check((pixels.getArgb((int)x,(int)y)!=background)==(fullMap || state.isRevealed(room.id())),
+            int x = grid.x(room), y = grid.y(room);
+            check((pixels.getArgb(x,y)!=background.getArgb(x,y))==(fullMap || state.isRevealed(room.id())),
                     "room visibility "+room.id());
             for(int id:map.adjacency().get(room.id())) {
                 if(id<=room.id()) continue;
                 var neighbor=map.room(id);
-                int mx=(int)(x+(neighbor.gridX()-room.gridX())*unit*.5);
-                int my=(int)(y+(neighbor.gridY()-room.gridY())*unit*.5);
+                int mx = (x + grid.x(neighbor)) / 2;
+                int my = (y + grid.y(neighbor)) / 2;
                 boolean connected=fullMap || state.isVisited(room.id()) || state.isVisited(id);
-                check((pixels.getArgb(mx,my)!=background)==connected,"link "+room.id()+" to "+id);
-                if(connected) check(pixels.getColor(mx,my).equals(javafx.scene.paint.Color.web("#a9b78d")),
+                check((pixels.getArgb(mx,my)!=background.getArgb(mx,my))==connected,"link "+room.id()+" to "+id);
+                if(connected) check(pixels.getColor(mx,my).equals(CombatNavigationHud.ROUTE),
                         "room marker covered corridor "+room.id()+" to "+id);
             }
         }
@@ -284,7 +285,7 @@ public class GrassPlaythrough {
                 false,false,false,false,false,false,false,false,false,false,null);
         javafx.event.Event.fireEvent(actionSlot,event);
         var effect=root.lookup("#loadout-effect");
-        check(effect instanceof Label && ((Label)effect).getText().contains("伤害 +15%"),
+        check(effect instanceof Label description && description.getText().equals(WeaponMod.POWER.description),
                 "hover details missing: "+(effect instanceof Label l?l.getText():"none"));
         snapshot("loadout-installed-mods");
         press(KeyCode.ESCAPE);

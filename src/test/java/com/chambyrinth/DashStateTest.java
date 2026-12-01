@@ -4,6 +4,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DashStateTest {
+    @Test void cooldownFillsAgainstTheDurationOfThisDash() {
+        var dash = new DashState();
+        assertEquals(1, dash.cooldownProgress());
+        assertTrue(dash.start(1, 0, 1, .55 * .75));
+        assertEquals(0, dash.cooldownProgress());
+        double quarter = DashState.COOLDOWN * .55 * .75 / 4;
+        dash.advance(quarter);
+        assertEquals(.25, dash.cooldownProgress(), 1e-9);
+        assertFalse(dash.start(1, 0));
+        dash.freeze(quarter * 4);
+        dash.advance(quarter);
+        assertEquals(.5, dash.cooldownProgress(), 1e-9);
+        dash.advance(quarter * 2);
+        assertEquals(1, dash.cooldownProgress());
+        assertTrue(dash.frozen());
+        assertFalse(dash.start(1, 0));
+        dash.thaw();
+        assertTrue(dash.start(1, 0));
+        assertEquals(0, dash.cooldownProgress());
+    }
+
     @Test void frozenInputNeitherStartsNorQueuesADash() {
         var dash = new DashState();
         dash.freeze(.70);

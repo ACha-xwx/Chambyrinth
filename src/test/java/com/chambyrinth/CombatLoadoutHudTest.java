@@ -1,0 +1,115 @@
+package com.chambyrinth;
+
+import javafx.application.Platform;
+import javafx.geometry.Point2D;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.image.WritableImage;
+import javafx.scene.paint.Color;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.prefs.Preferences;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CombatLoadoutHudTest {
+    @BeforeAll static void init() {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) { }
+    }
+
+    @Test void dashWipeFillsClockwiseAndCompletesUnderIceLock() throws Exception {
+        onFx(options -> {
+            var hud = new CombatLoadoutHud("System", new PixelArt());
+            var weapons = new WeaponState();
+            var vitals = new PlayerVitals(weapons);
+            var economy = new RunEconomy(0, vitals, weapons, amount -> {});
+            var reflect = new ReflectShield(weapons);
+            var dash = new DashState();
+            assertTrue(dash.start(1, 0));
+            assertTrue(reflect.start(new Point2D(1, 0), false));
+            double quarter = DashState.COOLDOWN / 4;
+
+            hud.update(0, weapons, reflect, dash, economy, vitals, false, false, options);
+            var start = dashFace(hud);
+            for (int step = 1; step <= 4; step++) {
+                dash.advance(quarter);
+                hud.update(quarter, weapons, reflect, dash, economy, vitals, false, false, options);
+                var now = dashFace(hud);
+                int[][] quadrants = {{86, 160}, {86, 168}, {70, 170}, {68, 160}};
+                for (int index = 0; index < quadrants.length; index++) {
+                    int x = quadrants[index][0], y = quadrants[index][1];
+                    int before = start.getPixelReader().getArgb(x, y);
+                    int current = now.getPixelReader().getArgb(x, y);
+                    if (index < step) assertNotEquals(before, current, "swept quadrant " + index);
+                    else assertEquals(before, current, "unreached quadrant " + index);
+                }
+            }
+
+            var ready = dashFace(hud);
+            assertTrue(hud.getAccessibleText().contains("右键盾 1.0s"));
+            assertTrue(hud.getAccessibleText().contains("冲刺 就绪"));
+            hud.update(0, weapons, reflect, dash, economy, vitals, true, false, options);
+            assertNotEquals(ready.getPixelReader().getArgb(74, 168), dashFace(hud).getPixelReader().getArgb(74, 168));
+            assertTrue(hud.getAccessibleText().contains("冰冻锁定"));
+            assertTrue(hud.getAccessibleText().contains("右键盾 1.0s"));
+        });
+    }
+
+    @Test void equipmentReadoutReportsRulesAndKeepsAStableEnergyAnchor() throws Exception {
+        onFx(options -> {
+            var hud = new CombatLoadoutHud("System", new PixelArt());
+            var weapons = new WeaponState();
+            var vitals = new PlayerVitals(weapons);
+            var economy = new RunEconomy(0, vitals, weapons, amount -> {});
+            var reflect = new ReflectShield(weapons);
+            var dash = new DashState();
+            var anchor = hud.energyAnchor().getBoundsInParent();
+            weapons.increaseCapacity();
+            economy.putInBelt(RunEconomy.Potion.ENERGY_SMALL);
+            hud.update(0, weapons, reflect, dash, economy, vitals, false, false, options);
+            assertTrue(hud.getAccessibleText().contains("340/340"));
+            assertTrue(hud.getAccessibleText().contains("小瓶能量药 已满"));
+            var readyShield = dashFace(hud).getPixelReader().getColor(42, 78);
+
+            assertTrue(weapons.spendEnergy(340));
+            hud.update(0, weapons, reflect, dash, economy, vitals, false, false, options);
+            assertTrue(hud.getAccessibleText().contains("0/340 应急弹"));
+            assertTrue(hud.getAccessibleText().contains("右键盾 缺能"));
+            assertTrue(hud.getAccessibleText().contains("小瓶能量药 ×1"));
+            var depletedShield = dashFace(hud).getPixelReader().getColor(42, 78);
+            assertTrue(readyShield.getGreen() > depletedShield.getGreen() + .2);
+            assertEquals(anchor, hud.energyAnchor().getBoundsInParent());
+            assertEquals(172, hud.getLayoutBounds().getWidth());
+            assertEquals(354, hud.getLayoutBounds().getHeight());
+
+            hud.update(0, weapons, reflect, dash, economy, vitals, false, true, options);
+            assertTrue(hud.getAccessibleText().contains("0/340 试射免费"));
+        });
+    }
+
+    private static void onFx(Consumer<VisualOptions> assertions) throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            var preferences = Preferences.userRoot().node("chambyrinth-tests/" + UUID.randomUUID());
+            try {
+                var options = new VisualOptions(preferences);
+                options.set(VisualOptions.Channel.FLASH, 0);
+                assertions.accept(options);
+            } finally {
+                preferences.removeNode();
+            }
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(10, TimeUnit.SECONDS);
+    }
+    private static WritableImage dashFace(CombatLoadoutHud hud) {
+        var parameters = new SnapshotParameters();
+        parameters.setFill(Color.TRANSPARENT);
+        return ((Canvas) hud.lookup("#hud-equipment-art")).snapshot(parameters, null);
+    }
+}

@@ -1,0 +1,324 @@
+package com.chambyrinth;
+
+import javafx.geometry.VPos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Group;
+import javafx.scene.Node;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.Image;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Font;
+
+import java.util.Locale;
+
+/** The left combat controls share a fixed 2px grid and the gameplay clock. */
+final class CombatLoadoutHud extends Group {
+    static final int WIDTH = 172, HEIGHT = 354;
+
+    private static final int CELL = 2;
+    private static final int ENERGY_X = 4, ENERGY_BOTTOM = 194;
+    private static final int ENERGY_DEPTH = 14;
+    private static final int REFLECT_X = 38, REFLECT_TOP = 24, REFLECT_BOTTOM = 190;
+    private static final int DASH_X = 78, DASH_Y = 164, DASH_RADIUS = 18;
+    private static final double TURN = Math.PI * 2;
+    private static final Color INK = Color.web("#050A14");
+    private static final Color NAVY = Color.web("#0C1728", .93);
+    private static final Color STEEL = Color.web("#375274");
+    private static final Color SILVER = Color.web("#A5C2DD");
+    private static final Color WHITE = Color.web("#EDF7FD");
+    private static final Color GOLD = Color.web("#F6BC50");
+    private static final Color GOLD_LIGHT = Color.web("#FFE49A");
+    private static final Color AMBER = Color.web("#BA612B");
+    private static final Color CYAN = Color.web("#4BE0F6");
+    private static final Color CYAN_DARK = Color.web("#16415A");
+    private static final Color REFLECT_STANDBY = Color.web("#327789");
+    private static final Color REFLECT_STANDBY_RIM = Color.web("#528C9F");
+    private static final Color ICE = Color.web("#8ADCFF");
+    private static final Color ICE_DARK = Color.web("#254D78");
+    private static final Color RED = Color.web("#FF7B92");
+    private static final Color MUTE = Color.web("#91A6C7");
+    private static final Color DIM = Color.web("#17253F");
+    private static final WeaponMod.Slot[] MOD_SLOTS = WeaponMod.Slot.values();
+    private static final Image POTIONS = new Image(CombatLoadoutHud.class
+            .getResource("/art/economy/stock.png").toExternalForm());
+
+    private final Canvas canvas = new Canvas(WIDTH, HEIGHT);
+    private final Rectangle energyAnchor = new Rectangle(14, 102, 4, 4);
+    private final GraphicsContext brush = canvas.getGraphicsContext2D();
+    private final PixelArt art;
+    private final Font energyFont;
+    private final Font labelFont;
+    private double clock;
+    private String readout = "";
+
+    CombatLoadoutHud(String fontFamily, PixelArt art) {
+        this.art = art;
+        energyFont = new Font(fontFamily, 16);
+        labelFont = new Font(fontFamily, 12);
+        setId("hud-equipment");
+        setMouseTransparent(true);
+        setAccessibleRole(AccessibleRole.TEXT);
+        energyAnchor.setId("hud-energy-anchor");
+        energyAnchor.setFill(Color.TRANSPARENT);
+        energyAnchor.setManaged(false);
+        canvas.setId("hud-equipment-art");
+        brush.setImageSmoothing(false);
+        brush.setFont(labelFont);
+        brush.setTextBaseline(VPos.TOP);
+        getChildren().addAll(canvas, energyAnchor);
+    }
+
+    Node energyAnchor() { return energyAnchor; }
+
+    void update(double dt, WeaponState weapons, ReflectShield reflect, DashState dash,
+                RunEconomy economy, PlayerVitals vitals, boolean frozen, boolean workshop,
+                VisualOptions options) {
+        clock = (clock + dt) % 2;
+        brush.clearRect(0, 0, WIDTH, HEIGHT);
+        double energy = weapons.remainingEnergy();
+        boolean emergency = !workshop && !weapons.canAfford(economy.saving());
+        String amount = DamageNumbers.format(energy) + "/" + weapons.capacity();
+        String cost = workshop ? "试射免费" : emergency ? "应急弹" : "耗能 " + weapons.shotCostText(economy.saving()) + "/发";
+        double flash = options.get(VisualOptions.Channel.FLASH);
+        drawEnergy(energy / weapons.capacity(), weapons.capacity() > WeaponState.CAPACITY, emergency, amount, cost, flash);
+
+        String shieldText = drawReflect(reflect, weapons.hasEnergy(), flash);
+        String dashText = drawDash(dash.cooldownProgress(), frozen);
+        String potionText = drawEquipment(weapons, economy, vitals);
+        String summary = "能量 " + amount + " " + cost + "，右键盾 " + shieldText + "，空格 "
+                + dashText + "，Q " + weapons.equipped().displayName + "，F " + potionText;
+        if (!summary.equals(readout)) {
+            readout = summary;
+            setAccessibleText(summary);
+        }
+    }
+
+    private void drawEnergy(double fraction, boolean extended, boolean emergency, String amount,
+                            String cost, double flash) {
+        int count = extended ? 10 : 8;
+        int pitch = extended ? 18 : 20;
+        boolean reserve = fraction <= .25;
+        Color crystal = emergency ? RED.interpolate(GOLD_LIGHT, pulse() * flash * .35)
+                : extended ? CYAN : reserve ? AMBER : GOLD;
+        Color shine = emergency ? RED : extended ? ICE : reserve ? GOLD : GOLD_LIGHT;
+        Color shade = crystal.interpolate(INK, .36);
+        for (int index = 0; index < count; index++) {
+            int y = ENERGY_BOTTOM - 30 - index * pitch;
+            double fill = Math.clamp(fraction * count - index, 0, 1);
+            for (int column = 0; column < 12; column++) {
+                int x = ENERGY_X + column * CELL;
+                int stepY = y + 22 - column * CELL;
+                rect(x, stepY, CELL, ENERGY_DEPTH, INK);
+                if (column == 0 || column == 11) continue;
+                boolean lit = column <= Math.ceil(fill * 10);
+                rect(x, stepY + 2, CELL, ENERGY_DEPTH - 4, lit ? crystal : DIM);
+                rect(x, stepY + 2, CELL, CELL, lit ? shine : STEEL);
+                if (lit) rect(x, stepY + ENERGY_DEPTH - 4, CELL, CELL, shade);
+            }
+        }
+        if (emergency) rect(ENERGY_X + 2, ENERGY_BOTTOM + 4, 8, CELL, crystal);
+        plaque(60, 6, 106, 44, emergency ? crystal : extended ? ICE : GOLD);
+        brush.setFont(energyFont);
+        words(amount, 68, 12, shine);
+        brush.setFont(labelFont);
+        words(cost, 68, 32, emergency ? crystal : extended ? ICE : GOLD_LIGHT);
+    }
+
+    private String drawReflect(ReflectShield reflect, boolean hasEnergy, double flash) {
+        boolean raised = reflect.raised();
+        boolean hot = reflect.overheated();
+        boolean standby = hasEnergy && !hot && !raised;
+        double remaining = reflect.holdRemaining();
+        Color reflectColor = hot ? RED.interpolate(WHITE, pulse() * flash * .3)
+                : raised ? CYAN : standby ? ICE : MUTE;
+        diamond(44, 10, 10, STEEL, NAVY);
+        rect(40, 6, 8, 6, raised ? ICE : standby ? REFLECT_STANDBY : CYAN_DARK);
+        rect(42, 12, 4, 2, raised ? WHITE : STEEL);
+        rect(REFLECT_X, REFLECT_TOP, 12, REFLECT_BOTTOM - REFLECT_TOP, INK);
+        rect(REFLECT_X + 2, REFLECT_TOP + 2, 8, REFLECT_BOTTOM - REFLECT_TOP - 4, DIM);
+        int inner = REFLECT_BOTTOM - REFLECT_TOP - 4;
+        int height = (int) Math.ceil(remaining / ReflectShield.MAX_HOLD * inner / CELL) * CELL;
+        if (raised && height > 0) {
+            int top = REFLECT_BOTTOM - height - 2;
+            rect(REFLECT_X + 4, top, 4, height, CYAN);
+            rect(REFLECT_X + 4, top, 2, height, ICE);
+            rect(REFLECT_X + 2, top, 8, CELL, WHITE);
+        } else if (hot) {
+            for (int y = REFLECT_TOP + 4; y < REFLECT_BOTTOM - 4; y += 8) {
+                rect(REFLECT_X + 4, y, 4, 4, reflectColor);
+            }
+        } else if (standby) {
+            int top = REFLECT_TOP + 18;
+            rect(REFLECT_X + 4, top, 4, REFLECT_BOTTOM - top - 2, REFLECT_STANDBY);
+            rect(REFLECT_X + 4, top, CELL, REFLECT_BOTTOM - top - 2, REFLECT_STANDBY_RIM);
+            rect(REFLECT_X + 2, top, 8, CELL, REFLECT_STANDBY_RIM);
+        }
+        rect(REFLECT_X + 2, REFLECT_BOTTOM - 2, 8, CELL,
+                standby ? REFLECT_STANDBY_RIM : hasEnergy || hot ? reflectColor : STEEL);
+        String state = hot ? "过热" : raised ? String.format(Locale.ROOT, "%.1fs", Math.ceil(remaining * 10) / 10)
+                : hasEnergy ? "就绪" : "缺能";
+        plaque(60, 76, 106, 40, raised || hot ? reflectColor : STEEL);
+        words("右键盾 " + state, 68, 83, reflectColor);
+        words(hot ? "松开右键" : raised ? "格挡倒计时" : hasEnergy ? "长按展开" : "补充能量", 68, 98, WHITE);
+        return state;
+    }
+
+    private String drawDash(double progress, boolean frozen) {
+        boolean ready = progress >= 1;
+        Color rim = frozen ? ICE : ready ? CYAN : STEEL;
+        double angle = progress * TURN;
+        double rayX = Math.sin(angle), rayY = -Math.cos(angle);
+        for (int dy = -DASH_RADIUS; dy <= DASH_RADIUS; dy += CELL) {
+            for (int dx = -DASH_RADIUS; dx <= DASH_RADIUS; dx += CELL) {
+                int radius = Math.abs(dx) + Math.abs(dy);
+                if (radius > DASH_RADIUS) continue;
+                Color pixel;
+                if (radius == DASH_RADIUS) {
+                    pixel = INK;
+                } else if (radius == DASH_RADIUS - CELL) {
+                    pixel = rim;
+                } else if (frozen) {
+                    pixel = (dx + dy) % 4 == 0 ? ICE_DARK : NAVY;
+                } else {
+                    boolean swept = ready || progress > 0 && clockAngle(dx, dy) <= angle;
+                    pixel = swept ? ((dx + dy) % 4 == 0 ? CYAN : CYAN_DARK) : NAVY;
+                    // Draw the single 2px-wide ray above the fill and under the fixed center glyph.
+                    if (!ready && dx * rayX + dy * rayY > 3 && Math.abs(dx * rayY - dy * rayX) < 1.1) {
+                        pixel = WHITE;
+                    }
+                }
+                rect(DASH_X + dx - 1, DASH_Y + dy - 1, CELL, CELL, pixel);
+            }
+        }
+        if (frozen) {
+            rect(DASH_X - 4, DASH_Y - 6, 8, 6, ICE);
+            rect(DASH_X - 2, DASH_Y - 4, 4, 4, INK);
+            rect(DASH_X - 6, DASH_Y, 12, 8, ICE);
+            rect(DASH_X, DASH_Y + 2, 2, 4, INK);
+        } else {
+            chevron(DASH_X - 8, DASH_Y, ready ? WHITE : CYAN);
+            chevron(DASH_X, DASH_Y, ready ? WHITE : CYAN);
+            rect(DASH_X, DASH_Y - 16, 2, 2, WHITE);
+        }
+        int percentage = Math.min(99, (int) (progress * 100 + 1e-9));
+        String state = frozen ? "冰冻锁定" : ready ? "冲刺 就绪"
+                : String.format(Locale.ROOT, "冲刺 %02d%%", percentage);
+        rect(100, 148, 68, 36, INK);
+        rect(98, 150, 72, 32, INK);
+        words(state, 102, 152, frozen ? ICE : WHITE);
+        words("[空格]", 102, 168, MUTE);
+        return state;
+    }
+
+    private static double clockAngle(double x, double y) {
+        double angle = Math.atan2(x, -y);
+        return angle < 0 ? angle + TURN : angle;
+    }
+
+    private void chevron(int x, int y, Color color) {
+        rect(x, y - 6, 4, 4, INK);
+        rect(x + 2, y - 4, 4, 4, INK);
+        rect(x + 4, y - 2, 4, 4, INK);
+        rect(x + 2, y, 4, 4, INK);
+        rect(x, y + 2, 4, 4, INK);
+        rect(x + 2, y - 4, CELL, CELL, color);
+        rect(x + 4, y - 2, CELL, CELL, color);
+        rect(x + 2, y, CELL, CELL, color);
+    }
+
+    private String drawEquipment(WeaponState weapons, RunEconomy economy, PlayerVitals vitals) {
+        var equipped = weapons.equipped();
+        int centerX = 46, centerY = 254;
+        diamond(centerX, centerY, 30, GOLD_LIGHT, NAVY);
+        rect(centerX - 1, centerY - 25, CELL, CELL, WHITE);
+        rect(centerX - 1, centerY + 23, CELL, CELL, AMBER);
+        words("[Q]", 5, 220, GOLD_LIGHT);
+        drawGun(equipped, centerX, centerY, true);
+        slotGem(66, 236, weapons.installed(MOD_SLOTS[0]), equipped);
+        slotGem(78, 254, weapons.installed(MOD_SLOTS[1]), equipped);
+        slotGem(66, 272, weapons.installed(MOD_SLOTS[2]), equipped);
+
+        int otherX = 20;
+        for (var profile : WeaponState.WEAPONS) {
+            if (profile == equipped) continue;
+            boolean unlocked = weapons.unlocked(profile);
+            diamond(otherX, 298, 18, STEEL, NAVY);
+            if (unlocked) drawGun(profile, otherX, 298, false);
+            else {
+                rect(otherX - 2, 296, 4, 4, DIM);
+                rect(otherX - 1, 297, CELL, CELL, STEEL);
+            }
+            otherX += 52;
+        }
+
+        var potion = economy.carried();
+        boolean blocked = potion != null && (potion.life() ? vitals.health == vitals.maxHealth && vitals.poison < 0
+                : potion.rooms == 0 && weapons.energy() == weapons.capacity());
+        boolean pending = potion != null && potion.rooms > 0 && !economy.inBattle();
+        Color potionColor = potion == null || blocked ? MUTE : pending ? SILVER : RED;
+        diamond(centerX, 330, 20, potionColor, NAVY);
+        words("[F]", 12, 332, potionColor);
+        if (potion != null) {
+            brush.setGlobalAlpha(blocked ? .5 : 1);
+            brush.drawImage(POTIONS, potion.icon * 24, 0, 24, 24, centerX - 12, 318, 24, 24);
+            brush.setGlobalAlpha(1);
+        }
+        String state = potion == null ? "空槽" : blocked ? "已满" : pending ? "×1 下一战" : "×1";
+        words(state, 67, 333, potionColor);
+        return potion == null ? state : potion.title + " " + state;
+    }
+
+    private void drawGun(WeaponState.Profile profile, int x, int y, boolean primary) {
+        Image sprite = art.weaponIcon(profile);
+        double scale = primary ? profile == WeaponState.Profile.SMG ? 1 : 2
+                : profile == WeaponState.Profile.SMG ? .5 : 1;
+        int width = (int) Math.ceil(sprite.getWidth() * scale);
+        int height = (int) Math.ceil(sprite.getHeight() * scale);
+        brush.drawImage(sprite, x - width / 2, y - height / 2, width, height);
+    }
+
+    private void slotGem(int x, int y, WeaponMod mod, WeaponState.Profile profile) {
+        Color jewel = mod == null ? STEEL : Color.web(mod.theme.color);
+        if (mod != null && !mod.supports(profile)) jewel = jewel.interpolate(INK, .5);
+        diamond(x, y, 8, jewel, mod == null ? DIM : jewel.interpolate(INK, .36));
+        if (mod != null) rect(x - 2, y - 3, CELL, CELL, jewel.interpolate(WHITE, .45));
+    }
+
+    private void diamond(int x, int y, int radius, Color rim, Color face) {
+        for (int offset = -radius; offset <= radius; offset += CELL) {
+            int half = radius - Math.abs(offset);
+            int left = x - 1 - half;
+            int rowWidth = half * 2 + CELL;
+            rect(left, y + offset - 1, rowWidth, CELL, INK);
+            if (half < CELL) continue;
+            rect(left + 2, y + offset - 1, rowWidth - 4, CELL, rim);
+            if (half >= 4) rect(left + 4, y + offset - 1, rowWidth - 8, CELL, face);
+        }
+    }
+
+    private void plaque(int x, int y, int width, int height, Color rim) {
+        rect(x + 2, y, width - 4, height, INK);
+        rect(x, y + 2, width, height - 4, INK);
+        rect(x + 2, y + 2, width - 4, height - 4, NAVY);
+        rect(x + 4, y + 2, width - 8, CELL, rim);
+        rect(x + 2, y + 4, CELL, height - 8, rim);
+        rect(x + width - 4, y + height - 14, CELL, 10, STEEL);
+        rect(x + 4, y + height - 4, width - 8, CELL, STEEL);
+    }
+
+    private double pulse() { return .5 + .5 * Math.sin(clock * TURN * 2); }
+
+    private void words(String text, double x, double y, Color color) {
+        brush.setFill(INK);
+        brush.fillText(text, x + 2, y + 2);
+        brush.setFill(color);
+        brush.fillText(text, x, y);
+    }
+
+    private void rect(int x, int y, int width, int height, Color color) {
+        brush.setFill(color);
+        brush.fillRect(x, y, width, height);
+    }
+}

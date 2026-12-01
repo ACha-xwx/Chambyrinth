@@ -49,6 +49,7 @@ final class RunEconomy {
     }
 
     enum ChestKind { NORMAL, ELITE, BOSS }
+    record HudDose(Potion potion, int battlesRemaining, boolean active) {}
     record RoomKey(int stage,int id) {}
     static final class Chest {
         final ChestKind kind;
@@ -91,6 +92,7 @@ final class RunEconomy {
     private Potion carried;
     private final EnumMap<Potion,Integer> doses=new EnumMap<>(Potion.class);
     private String doseReadout="";
+    private List<HudDose> hudDoses=List.of();
     private boolean fighting;
 
     RunEconomy(long seed,PlayerVitals vitals,WeaponState weapons,IntConsumer addTickets) {
@@ -247,18 +249,23 @@ final class RunEconomy {
     boolean owns(WeaponMod part) { return weapons.owns(part); }
     WeaponMod replacedBy(WeaponMod part) { return weapons.installed(part.slot); }
     Potion carried() { return carried; }
+    boolean inBattle() { return fighting; }
     String slotText() { return carried==null ? "空" : carried.title; }
     String effectText() { return doseReadout; }
+    List<HudDose> hudDoses() { return hudDoses; }
     private void refreshDoses() {
         var text=new StringBuilder();
+        var readout=new ArrayList<HudDose>(doses.size());
         int count=0;
         for(var entry:doses.entrySet()) {
             if(count==0) text.append(fighting ? "生效中" : "下一战");
             if(count==3) text.append('\n');
             text.append("  ").append(entry.getKey().title).append('·').append(entry.getValue()).append("战");
+            readout.add(new HudDose(entry.getKey(),entry.getValue(),fighting));
             count++;
         }
         doseReadout=text.toString();
+        hudDoses=List.copyOf(readout);
     }
     String passiveText() { return String.join(" · ",acquired.stream().map(p->p.title).toList()); }
     String drink() {

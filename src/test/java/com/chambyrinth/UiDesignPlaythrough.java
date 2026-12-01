@@ -37,7 +37,9 @@ import static com.chambyrinth.GrassPlaythrough.*;
 public final class UiDesignPlaythrough {
     private static final int WIDTH = Integer.getInteger("ui.width",1280);
     private static final int HEIGHT = WIDTH*9/16;
-    private static final Path OUT = Path.of("target","ui-review", WIDTH+"x"+HEIGHT);
+    private static final boolean COMBAT_HUD = Boolean.getBoolean("ui.combatHud");
+    private static final Path OUT = COMBAT_HUD ? Path.of("target", "combat-hud-qa")
+            : Path.of("target", "ui-review", WIDTH+"x"+HEIGHT);
     private static final boolean SAMPLES = Boolean.getBoolean("ui.samples");
     private static final List<String> defects = new ArrayList<>();
 
@@ -84,32 +86,35 @@ public final class UiDesignPlaythrough {
     private static void capture(String name,boolean modal) throws Exception {
         // Separate pulses allow layout, focus-on-show and window scaling to settle.
         Thread.sleep(160);
-        step(()->{
-            var scene=scene();scene.getRoot().applyCss();scene.getRoot().layout();
-            var root=modal?visibleUi():(Parent)state("uiLayer");
-            check(Math.abs(scene.getWidth()-WIDTH)<1 && Math.abs(scene.getHeight()-HEIGHT)<1,"unexpected client area "+scene.getWidth()+"x"+scene.getHeight());
-            if(modal && !inside(scene.getFocusOwner(),root)) defects.add(name+" focus outside top screen: "+scene.getFocusOwner());
-            for(Node node:root.lookupAll("*")) {
-                if(!drawn(node))continue;
-                if(node instanceof Labeled label && !label.getText().isBlank()) {
-                    var bounds=label.localToScene(label.getLayoutBounds());
-                    if(bounds.getMinX() < -1 || bounds.getMinY() < -1 || bounds.getMaxX()>WIDTH+1 || bounds.getMaxY()>HEIGHT+1)
-                        defects.add(name+" text outside scene: "+label.getText()+" "+bounds);
-                    if(label.isTextTruncated()) defects.add(name+" truncated: "+label.getText());
-                }
-                if(node instanceof ImageView sprite && sprite.isSmooth() && sprite.getImage()!=null)
-                    defects.add(name+" sprite filtering: "+sprite.getId()+" "+sprite.getImage().getUrl());
+        step(() -> snapshot(name, modal));
+    }
+
+    private static void snapshot(String name, boolean modal) throws Exception {
+        FXGL.getGameScene().getViewport().onUpdate(1. / 60);
+        var scene=scene();scene.getRoot().applyCss();scene.getRoot().layout();
+        var root=modal?visibleUi():(Parent)state("uiLayer");
+        check(Math.abs(scene.getWidth()-WIDTH)<1 && Math.abs(scene.getHeight()-HEIGHT)<1,"unexpected client area "+scene.getWidth()+"x"+scene.getHeight());
+        if(modal && !inside(scene.getFocusOwner(),root)) defects.add(name+" focus outside top screen: "+scene.getFocusOwner());
+        for(Node node:root.lookupAll("*")) {
+            if(!drawn(node))continue;
+            if(node instanceof Labeled label && !label.getText().isBlank()) {
+                var bounds=label.localToScene(label.getLayoutBounds());
+                if(bounds.getMinX() < -1 || bounds.getMinY() < -1 || bounds.getMaxX()>WIDTH+1 || bounds.getMaxY()>HEIGHT+1)
+                    defects.add(name+" text outside scene: "+label.getText()+" "+bounds);
+                if(label.isTextTruncated()) defects.add(name+" truncated: "+label.getText());
             }
-            var shot=scene.snapshot(null);
-            int w=(int)shot.getWidth(),h=(int)shot.getHeight();
-            check(w==WIDTH && h==HEIGHT,"snapshot size "+w+"x"+h);
-            int[] pixels=new int[w*h];
-            shot.getPixelReader().getPixels(0,0,w,h,PixelFormat.getIntArgbInstance(),pixels,0,w);
-            var out=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
-            out.setRGB(0,0,w,h,pixels,0,w);
-            ImageIO.write(out,"png",OUT.resolve(name+".png").toFile());
-            System.out.println("UI CAPTURE "+name+" "+w+"x"+h);
-        });
+            if(node instanceof ImageView sprite && sprite.isSmooth() && sprite.getImage()!=null)
+                defects.add(name+" sprite filtering: "+sprite.getId()+" "+sprite.getImage().getUrl());
+        }
+        var shot=scene.snapshot(null);
+        int w=(int)shot.getWidth(),h=(int)shot.getHeight();
+        check(w==WIDTH && h==HEIGHT,"snapshot size "+w+"x"+h);
+        int[] pixels=new int[w*h];
+        shot.getPixelReader().getPixels(0,0,w,h,PixelFormat.getIntArgbInstance(),pixels,0,w);
+        var out=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
+        out.setRGB(0,0,w,h,pixels,0,w);
+        ImageIO.write(out,"png",OUT.resolve(name+".png").toFile());
+        System.out.println("UI CAPTURE "+name+" "+w+"x"+h);
     }
     private static void sizeWindow() throws Exception {
         for(int attempt=0;attempt<6;attempt++) {
@@ -155,6 +160,11 @@ public final class UiDesignPlaythrough {
         }
         app=fx(FXGL::getAppCast);
         sizeWindow();
+        if (COMBAT_HUD) {
+            captureCombatHud();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
         if(!SAMPLES)capture("title",true);
         step(()->{actionMatching("开始游戏"::equals).fire();finishTransfer();});
         step(()->{use("homeExit");finishTransfer();});
@@ -194,6 +204,77 @@ public final class UiDesignPlaythrough {
         if(!SAMPLES)verifyOtherScreens();
         if(!defects.isEmpty())throw new AssertionError(String.join("\n",defects));
     }
+    private static void captureCombatHud() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            set("stageNumber", 1);
+            call("startLevel", new Class<?>[]{long.class}, 654184L);
+        });
+        capture("01-grass-exploration", false);
+        step(() -> {
+            press(KeyCode.TAB);
+            check(state("mode") == RunMode.MAP, "Tab opens exploration map");
+        });
+        capture("05-tab-map", false);
+        step(() -> {
+            press(KeyCode.TAB);
+            var dash = (DashState) state("dash");
+            check(dash.start(1, 0), "dash preview started");
+            tick(54);
+            check(Math.abs(dash.cooldownProgress() - .75) < 1e-9, "dash countdown at three quarters");
+            snapshot("06-dash-75-percent", false);
+            enter(RoomKind.COMBAT);
+            tick(24);
+            var vitals = (PlayerVitals) state("vitals");
+            vitals.enableLastStand();
+            vitals.coins = 120;
+            ((RunEconomy) state("economy")).putInBelt(RunEconomy.Potion.LIFE_SMALL);
+            set("tickets", 1);
+            vitals.health = 2;
+            vitals.shield = 2;
+            vitals.shortenRechargeDelay(0);
+            vitals.update(.52, false);
+            vitals.applyPoison();
+            var weapons = (WeaponState) state("weapons");
+            check(weapons.install(WeaponMod.SHIELD_RESONANCE), "shield resonance fixture");
+            tick(1);
+            check(vitals.shieldRecharging() && vitals.shieldRechargeFraction() > .5, "real shield charge progress");
+            snapshot("02-low-health-poison-recharge", false);
+
+            weapons.unlock(WeaponState.Profile.SHOTGUN);
+            press(KeyCode.Q);
+            check(weapons.equipped() == WeaponState.Profile.SHOTGUN, "switched to shotgun");
+            check(weapons.spendEnergy(weapons.energy() - 1) && !weapons.canAfford(false), "emergency ammo fixture");
+            var shield = (ReflectShield) state("reflect");
+            check(shield.start(new Point2D(1, 0), false), "reflect shield raised with reserve energy");
+            tick(19);
+            check(shield.raised() && shield.holdRemaining() < .75, "reflect shield countdown in progress");
+            snapshot("03-reflect-emergency", false);
+        });
+        step(() -> {
+            var vitals = (PlayerVitals) state("vitals");
+            vitals.health = vitals.maxHealth;
+            vitals.shield = vitals.shieldCapacity();
+            vitals.clearPoison();
+            var weapons = (WeaponState) state("weapons");
+            weapons.restore(weapons.capacity());
+            set("stageNumber", 5);
+            call("startLevel", new Class<?>[]{long.class}, 654188L);
+            enter(RoomKind.EXIT);
+            double x = (double) state("playerX");
+            double y = (double) state("playerY");
+            teleport(new Point2D(x - 86, y + 36));
+            ((SlimeIntroduction) state("bossIntroduction")).finish();
+            var shotField = (ShotField) state("shots");
+            shotField.feedback.hit(4, false);
+            shotField.feedback.hit(8, true);
+            tick(30);
+            check(((SlimeBattle) state("boss")).active(), "stage 1-5 boss active");
+            snapshot("04-boss-combo-crit", false);
+        });
+    }
+
     private static void verifyOtherScreens() throws Exception {
         step(()->press(KeyCode.Z));
         step(()->{
