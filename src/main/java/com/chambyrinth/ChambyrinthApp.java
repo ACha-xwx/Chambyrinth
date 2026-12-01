@@ -117,7 +117,7 @@ public final class ChambyrinthApp extends GameApplication {
     private WorkshopTraining training;
     static final String BEGIN_TRAINING="我是新手，进入新手教程";
     static final String SKIP_TRAINING="我是大神，直接开打";
-    private Label trainingHint, trainingDetail, trainingFeedback, trainingMarker, trainingMeterText;
+    private Label trainingHint, trainingFeedback, trainingMarker, trainingMeterText;
     private static final double TRAINING_METER_WIDTH=180;
     private Rectangle trainingMeterFill;
     private VBox trainingMeterPanel;
@@ -254,7 +254,8 @@ public final class ChambyrinthApp extends GameApplication {
         }, KeyCode.SPACE);
         getInput().addAction(new UserAction("开火") {
             @Override protected void onActionBegin() {
-                if (mode == RunMode.PLAYING && player != null && bossIntroduction==null) {
+                if (mode == RunMode.PLAYING && player != null && bossIntroduction==null
+                        && (training==null || training.step!=WorkshopTraining.Step.RANGED)) {
                     triggerHeld = true;
                     fireWeapon();
                 }
@@ -1091,9 +1092,9 @@ public final class ChambyrinthApp extends GameApplication {
     private void showTrainingPrompt() {
         Label section=label(training.section(),16,"#b9ddc5",true);
         trainingHint=label("",28,"#fff0c6",true);
-        trainingDetail=label("",16,"#e9e8d4",false);
         trainingFeedback=label("",16,"#c2f4bf",true);
-        var prompt=new VBox(5,section,trainingHint,trainingDetail,trainingFeedback);
+        trainingFeedback.managedProperty().bind(trainingFeedback.visibleProperty());
+        var prompt=new VBox(5,section,trainingHint,trainingFeedback);
         prompt.setAlignment(Pos.CENTER);
         prompt.setMouseTransparent(true);
         prompt.setMinWidth(440);
@@ -1105,16 +1106,16 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void updateTrainingPrompt() {
-        trainingHint.setText(training.hint());
-        trainingDetail.setText(training.detail());
-        trainingFeedback.setText(training.feedbackText());
+        trainingHint.setText(training.hint(new Point2D(playerX,playerY)));
+        String feedback=training.feedbackText(reflect);
+        trainingFeedback.setText(feedback);
+        trainingFeedback.setVisible(!feedback.isEmpty());
         trainingFeedback.setTextFill(Color.web(training.showAchievement() ? "#c2f4bf" : "#ffcf95"));
     }
 
     private void updateTrainingMeter() {
         var step=training.step;
-        boolean showShield=step==WorkshopTraining.Step.BLOCK || step==WorkshopTraining.Step.PARRY
-                || step==WorkshopTraining.Step.RANGED;
+        boolean showShield=step==WorkshopTraining.Step.BLOCK;
         boolean showDash=step==WorkshopTraining.Step.DASH || step==WorkshopTraining.Step.MELEE;
         trainingMeterPanel.setVisible(showShield || showDash);
         if (showShield) {
@@ -1125,7 +1126,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         if (showDash) {
             trainingMeterFill.setWidth(TRAINING_METER_WIDTH * dash.cooldownProgress());
-            trainingMeterText.setText("冲刺冷却");
+            trainingMeterText.setText("冲刺冷却 · 满了再冲");
         }
     }
 
@@ -1146,7 +1147,7 @@ public final class ChambyrinthApp extends GameApplication {
                 showTrainingFightBriefing();
             }
             case MELEE -> battle.completeRoom(new Point2D(playerX,playerY));
-            case RANGED, RANGED_RETRY -> {
+            case RANGED -> {
                 training.passage("试盾场已通过");
                 battle.completeRoom(new Point2D(playerX,playerY));
             }
@@ -1161,16 +1162,10 @@ public final class ChambyrinthApp extends GameApplication {
     private void showTrainingFightBriefing() {
         boolean melee=training.area==WorkshopTraining.Area.MELEE;
         String instructions=melee ? """
-                绕墙　让矮墙挡住兽人，趁它绕路时换位。
-
-                冲刺　兽人贴近时按空格拉开距离，再回身射击。""" : """
-                格挡　鼠标对准来弹，按住右键耗 5 能量挡弹。
-
-                弹反　种弹近身时轻点右键，弹回去可回 5 能量。
-
-                完美弹反　贴近盾面时举盾，可回 20 能量。举盾最多 1 秒，松开即可再举。""";
+                绕墙让兽人多跑几步。
+                被追近时，按空格拉开距离。""" : "鼠标对准来弹，种弹贴近时点右键。";
         setMode(RunMode.INTERACTION);
-        showOverlay(melee ? "近战实战" : "弹反实战",instructions,
+        showOverlay(melee ? "近战实战" : "用弹反击败吐籽花",instructions,
                 List.of(button("知道了", () -> {
                     closeInteraction();
                     shots.clearPellets();
@@ -1340,8 +1335,7 @@ public final class ChambyrinthApp extends GameApplication {
                 GameSound.CHEST.play();
                 if (training!=null) {
                     shots.clearPellets();
-                    if (training.step!=WorkshopTraining.Step.PASSAGE && !training.fightCleared())
-                        battleDoors.close(training.area.room);
+                    if (training.step!=WorkshopTraining.Step.PASSAGE) training.fightCleared();
                     return;
                 }
                 economy.clearBattle();
@@ -1386,7 +1380,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void removeWorldEntities() {
         training=null;
-        trainingHint=trainingDetail=trainingFeedback=trainingMarker=trainingMeterText=null;
+        trainingHint=trainingFeedback=trainingMarker=trainingMeterText=null;
         trainingMeterFill=null;
         trainingMeterPanel=null;
         studyRooms.clear();
@@ -1657,6 +1651,10 @@ public final class ChambyrinthApp extends GameApplication {
         // Keep both lines above the foliage, including the live readout on the practice target.
         Group captions = new Group(caption, prompt);
         captions.setMouseTransparent(true);
+        // Tutorial fixtures use the larger guide marker for their interaction cue.
+        if (id.equals("trainingChest") || id.equals("trainingExit")
+                || (id.equals("改枪老虎机") && currentRoomId==WorkshopTraining.Area.MACHINE.room.id()))
+            captions.setVisible(false);
         Entity captionEntity = addWorldNode(captions, null, x - width / 2, top, false);
         captionEntity.setZIndex(39000);
         Entity entity = addWorldNode(fixture, EntityType.INTERACTABLE, x - width / 2, top, false);
@@ -2023,7 +2021,7 @@ public final class ChambyrinthApp extends GameApplication {
                     WorkshopPanel.circuit(group,closest.sprite().getFitWidth(),closest.sprite().getFitHeight(),weapons);
                     if (practice && training.step==WorkshopTraining.Step.MACHINE
                             && java.util.Arrays.stream(WeaponMod.Slot.values()).anyMatch(part->weapons.installed(part)!=null))
-                        training.passage("改件已安装 · 东门开启");
+                        training.passage("改件已安装");
                 },this::closeInteraction,pixelFontFamily,settingsStore.visuals()));
             }
             case "能力选择" -> showPassives();
