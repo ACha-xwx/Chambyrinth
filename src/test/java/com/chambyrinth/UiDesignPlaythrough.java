@@ -11,6 +11,7 @@ import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -26,6 +27,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderStrokeStyle;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Text;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -50,7 +52,9 @@ public final class UiDesignPlaythrough {
     private static final boolean COMBAT_HUD = Boolean.getBoolean("ui.combatHud");
     private static final boolean PAUSE_MENU = Boolean.getBoolean("ui.pauseMenu");
     private static final boolean PAUSE_SUBMENUS = Boolean.getBoolean("ui.pauseSubmenus");
-    private static final Path OUT = PAUSE_MENU || PAUSE_SUBMENUS ? Path.of("target", "pause-menu-qa")
+    private static final boolean UI_DETAILS = Boolean.getBoolean("ui.details");
+    private static final Path OUT = UI_DETAILS ? Path.of("target", "ui-polish-qa")
+            : PAUSE_MENU || PAUSE_SUBMENUS ? Path.of("target", "pause-menu-qa")
             : COMBAT_HUD ? Path.of("target", "combat-hud-qa")
             : Path.of("target", "ui-review", WIDTH+"x"+HEIGHT);
     private static final boolean SAMPLES = Boolean.getBoolean("ui.samples");
@@ -178,6 +182,11 @@ public final class UiDesignPlaythrough {
         }
         app=fx(FXGL::getAppCast);
         sizeWindow();
+        if (UI_DETAILS) {
+            capturePolishDetails();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
         if (PAUSE_SUBMENUS) {
             capturePauseSubmenus();
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
@@ -232,6 +241,116 @@ public final class UiDesignPlaythrough {
         if(!SAMPLES)verifyOtherScreens();
         if(!defects.isEmpty())throw new AssertionError(String.join("\n",defects));
     }
+    private static void capturePolishDetails() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            use("homeExit");
+            finishTransfer();
+            use("改枪老虎机");
+        });
+        capture("01-workshop-footer", true);
+        step(() -> {
+            var ui = visibleUi();
+            var frame = (Canvas) ui.lookup("#workshop-frame");
+            var cabinet = (Canvas) ui.lookup("#workshop-cabinet");
+            var assembly = ui.lookup("#workshop-loadout");
+            var close = actionMatching("返回工坊"::equals);
+            check(frame.getWidth() == 1120 && frame.getHeight() == 688, "workshop frame size");
+            check(Math.abs(frame.localToScene(0, 0).getY() - 16) < .01, "workshop frame is centered");
+            check(cabinet.getWidth() == 512 && cabinet.getHeight() == 552
+                            && frame.sceneToLocal(cabinet.localToScene(0, 0)).getY() == 28,
+                    "workshop cabinet scale and local top remain fixed");
+            var button = frame.sceneToLocal(close.localToScene(close.getLayoutBounds()));
+            var loadout = frame.sceneToLocal(assembly.localToScene(assembly.getLayoutBounds()));
+            check(button.getHeight() == 36 && button.getMaxX() <= 1082 && button.getMaxY() <= 666
+                            && button.getMinY() > loadout.getMaxY(),
+                    "workshop footer clears equipment, bottom rule and right filigree: " + button);
+            var label = (Text) close.lookup(".text");
+            var caption = close.sceneToLocal(label.localToScene(label.getLayoutBounds()));
+            check(!close.isTextTruncated() && close.getText().equals(label.getText())
+                            && close.getLayoutBounds().contains(caption)
+                            && Math.abs(caption.getCenterY() - 18) <= 2,
+                    "workshop close text is complete and vertically centered: " + caption);
+            close.fire();
+            use("workshopExit");
+            actionMatching(ChambyrinthApp.SKIP_TRAINING::equals).fire();
+            finishTransfer();
+            enter(RoomKind.COMBAT);
+
+            var weapons = (WeaponState) state("weapons");
+            var shield = (ReflectShield) state("reflect");
+            tick(12);
+            check(weapons.capacity() == 240 && !shield.raised() && !shield.overheated(), "normal energy and standby shield");
+            checkEquipmentArt(8, "#FFFCE4", "#92B6D6");
+            snapshot("02-hud-eight-standby", false);
+
+            weapons.increaseCapacity();
+            tick(1);
+            check(weapons.capacity() == 340, "extended battery");
+            checkEquipmentArt(10, "#F4FEFF", "#92B6D6");
+            snapshot("03-hud-ten-extended", false);
+
+            check(weapons.spendEnergy(255), "set reserve at exactly 25%");
+            tick(1);
+            checkEquipmentArt(10, "#FFECBA", "#92B6D6");
+
+            weapons.unlock(WeaponState.Profile.SHOTGUN);
+            press(KeyCode.Q);
+            check(weapons.equipped() == WeaponState.Profile.SHOTGUN && weapons.spendEnergy(84)
+                            && weapons.remainingEnergy() == 1 && !weapons.canAfford(false),
+                    "one energy leaves enough for the shield and requires emergency ammo");
+            FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
+            tick(19);
+            check(shield.raised() && shield.holdRemaining() < .75, "right-click shield is counting down");
+            checkEquipmentArt(10, "#FFEEF2", "#F0FAFF");
+            snapshot("04-hud-emergency-raised", false);
+
+            tick(42);
+            check(shield.overheated() && !shield.raised(), "held shield overheats");
+            checkEquipmentArt(10, "#FFEEF2", null);
+            snapshot("05-hud-emergency-overheated", false);
+            FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
+            check(weapons.spendEnergy(1), "drain the final energy");
+            tick(1);
+            checkEquipmentArt(10, "#FFEEF2", "#405C7C");
+        });
+    }
+
+    private static void checkEquipmentArt(int count, String boltHighlight, String shieldRim) {
+        var sceneRoot = scene().getRoot();
+        var canvas = (Canvas) sceneRoot.lookup("#hud-equipment-art");
+        var anchor = sceneRoot.lookup("#hud-energy-anchor");
+        check(canvas.getWidth() == 172 && canvas.getHeight() == 354
+                        && anchor.getBoundsInParent().getMinX() == 14 && anchor.getBoundsInParent().getMinY() == 102,
+                "equipment canvas and energy anchor retain logical coordinates");
+        var params = new SnapshotParameters();
+        params.setFill(Color.TRANSPARENT);
+        var pixels = canvas.snapshot(params, null).getPixelReader();
+        var ink = Color.web("#050A14");
+        check(pixels.getColor(14, 2).equals(ink) && pixels.getColor(36, 2).equals(ink)
+                        && pixels.getColor(12, 20).equals(ink) && pixels.getColor(42, 20).equals(ink),
+                "both icons start at y=2 and end before y=22");
+        check(pixels.getColor(14, 4).equals(Color.web(boltHighlight)), "bolt highlight " + boltHighlight);
+        if (shieldRim != null) {
+            check(pixels.getColor(36, 4).equals(Color.web(shieldRim)), "shield rim " + shieldRim);
+        } else {
+            check(pixels.getColor(38, 4).equals(Color.web("#FFECF0"))
+                            && pixels.getColor(36, 4).equals(pixels.getColor(42, 28)),
+                    "hot shield highlight and synchronized pulsing rim");
+        }
+        for (int x = 6; x < 54; x++) {
+            check(pixels.getArgb(x, 22) == 0 && pixels.getArgb(x, 23) == 0, "two clear pixels above the bars");
+        }
+        int pitch = count == 8 ? 20 : 16;
+        int bottom = 24 + (count - 1) * pitch + 14;
+        for (int y = 24; y <= bottom; y++) {
+            boolean segment = y < bottom && (y - 24) % pitch < 14;
+            check(pixels.getColor(26, y).equals(segment ? ink : Color.TRANSPARENT),
+                    count + " energy tips start at y=24 with " + pitch + "px pitch at y=" + y);
+        }
+    }
+
     private static void capturePauseSubmenus() throws Exception {
         click("设置");
         step(() -> {

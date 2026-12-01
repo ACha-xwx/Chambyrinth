@@ -183,8 +183,9 @@
     -fx-text-fill: #eef2e8;
     -fx-border-color: #6e94c6;
     -fx-border-width: 2;
-    -fx-background-radius: 10;
-    -fx-border-radius: 10;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-padding: 0 16;
 }
 .workshop-panel .workshop-loadout {
     -fx-background-color: #101e2a;

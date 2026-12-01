@@ -31,7 +31,7 @@ final class WorkshopPanel {
     static final String ID="workshop-panel";
     private static final String BRASS="#ffe080", PAPER="#eef2e8", MUTED="#9ab4ae";
     private static final String DEFAULT_RECEIPT="点击拉杆或踏板摇奖  ·  悬停机顶书本查看奖池  ·  返回后可到工坊试射靶测试";
-    private static final double PANEL_WIDTH=1120, PANEL_HEIGHT=672;
+    private static final double PANEL_WIDTH=1120, PANEL_HEIGHT=688;
 
     private final SlotMachine machine;
     private final WeaponState weapons;
@@ -155,27 +155,27 @@ final class WorkshopPanel {
         rewardScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         rewardScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         rewardScroll.getStyleClass().add("workshop-scroll");
-        fixedHeight(rewardScroll,458);
+        fixedHeight(rewardScroll,446);
 
         var tabbedList=new VBox(-2,tabs,rewardScroll);
         right=new VBox(6,header,tabbedList,assembly);
-        VBox.setMargin(assembly,new Insets(22,0,0,0));
-        fixedWidth(right,498);
+        VBox.setMargin(assembly,new Insets(14,0,0,0));
+        fixedWidth(right,486);
         var main=new HBox(14,cabinet,right);
-        fixedHeight(main,602);
+        fixedHeight(main,600);
 
         receipt=label(defaultReceipt(),14,MUTED);
         receipt.setMinWidth(0);
         receipt.setMaxWidth(Double.MAX_VALUE);
         closeButton=button(machine.freeMachine()?"返回房间":"返回工坊",close,false);
         closeButton.getStyleClass().add("workshop-close");
-        fixedHeight(closeButton,30);
+        fixedHeight(closeButton,36);
         var footer=new HBox(12,receipt,gap(),closeButton);
         footer.setAlignment(Pos.CENTER_LEFT);
-        fixedHeight(footer,30);
+        fixedHeight(footer,36);
 
         var body=new VBox(2,main,footer);
-        body.setPadding(new Insets(28,28,6,28));
+        body.setPadding(new Insets(28,38,22,30));
         body.setPrefSize(PANEL_WIDTH,PANEL_HEIGHT);
 
         frameBg=new Canvas();

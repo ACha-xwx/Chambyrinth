@@ -20,7 +20,8 @@ final class CombatLoadoutHud extends Group {
     private static final int CELL = 2;
     private static final int ENERGY_X = 4, ENERGY_BOTTOM = 194;
     private static final int ENERGY_DEPTH = 14;
-    private static final int REFLECT_X = 38, REFLECT_TOP = 24, REFLECT_BOTTOM = 190;
+    private static final int REFLECT_X = 38, REFLECT_WIDTH = 12, REFLECT_TOP = 24, REFLECT_BOTTOM = 190;
+    private static final int BADGE_TOP = 2, BADGE_SIZE = 20;
     private static final int DASH_X = 78, DASH_Y = 164, DASH_RADIUS = 18;
     private static final double TURN = Math.PI * 2;
     private static final Color INK = Color.web("#050A14");
@@ -38,8 +39,45 @@ final class CombatLoadoutHud extends Group {
     private static final Color ICE = Color.web("#8ADCFF");
     private static final Color ICE_DARK = Color.web("#254D78");
     private static final Color RED = Color.web("#FF7B92");
+    private static final Color RESERVE_ORANGE = Color.web("#E07C2E");
     private static final Color MUTE = Color.web("#91A6C7");
     private static final Color DIM = Color.web("#17253F");
+    private static final String[] BOLT_ICON = {
+            "....KKKK..",
+            "...KWHFK..",
+            "..KWHFFK..",
+            ".KWHFFKKKK",
+            "KWHFFFFMDK",
+            "KKKKFFMDK.",
+            "...KFFDK..",
+            "..KFFDK...",
+            ".KMDKK....",
+            "..KK......"
+    };
+    private static final String[] SHIELD_ICON = {
+            ".KKKKKKKK.",
+            "KRWWWWWWRK",
+            "KRMHWWFMRK",
+            "KRMHWWFMRK",
+            "KRMHWWFMRK",
+            ".KRMFFMRK.",
+            ".KRMDDMRK.",
+            "..KRMMRK..",
+            "...KRRK...",
+            "....KK...."
+    };
+    private static final BadgeTones BOLT_NORMAL = new BadgeTones("#FFFCE4", "#FFE49A", "#CC802C", "#8A481A");
+    private static final BadgeTones BOLT_EXTENDED = new BadgeTones("#F4FEFF", "#B6F6FF", "#269CC6", "#165C86");
+    private static final BadgeTones BOLT_RESERVE = new BadgeTones("#FFECBA", "#FFBC5C", "#B05220", "#6E2C14");
+    private static final BadgeTones BOLT_EMERGENCY = new BadgeTones("#FFEEF2", "#FF92A6", "#A82444", "#68142E");
+    private static final BadgeTones SHIELD_STANDBY = new BadgeTones("#DEFAFF", "#70CCE0", "#225E78", "#143C56");
+    private static final BadgeTones SHIELD_RAISED = new BadgeTones("#FFFFFF", "#DAFDFF", "#2CB6E0", "#167AAC");
+    private static final BadgeTones SHIELD_HOT = new BadgeTones("#FFECF0", "#FF7B92", "#9C2244", "#60142E");
+    private static final BadgeTones SHIELD_DEPLETED = new BadgeTones("#7694B4", "#2C4460", "#122034", "#0C1626");
+    private static final Color SHIELD_STANDBY_FACE = Color.web("#3A8AA0"), SHIELD_STANDBY_EDGE = Color.web("#92B6D6");
+    private static final Color SHIELD_RAISED_FACE = Color.web("#58E6FF"), SHIELD_RAISED_EDGE = Color.web("#F0FAFF");
+    private static final Color SHIELD_HOT_FACE = Color.web("#D83E62");
+    private static final Color SHIELD_DEPLETED_FACE = Color.web("#1C2E46"), SHIELD_DEPLETED_EDGE = Color.web("#405C7C");
     private static final WeaponMod.Slot[] MOD_SLOTS = WeaponMod.Slot.values();
     private static final Image POTIONS = new Image(CombatLoadoutHud.class
             .getResource("/art/economy/stock.png").toExternalForm());
@@ -52,6 +90,12 @@ final class CombatLoadoutHud extends Group {
     private final Font labelFont;
     private double clock;
     private String readout = "";
+
+    private record BadgeTones(Color white, Color highlight, Color mid, Color dark) {
+        BadgeTones(String white, String highlight, String mid, String dark) {
+            this(Color.web(white), Color.web(highlight), Color.web(mid), Color.web(dark));
+        }
+    }
 
     CombatLoadoutHud(String fontFamily, PixelArt art) {
         this.art = art;
@@ -98,14 +142,17 @@ final class CombatLoadoutHud extends Group {
     private void drawEnergy(double fraction, boolean extended, boolean emergency, String amount,
                             String cost, double flash) {
         int count = extended ? 10 : 8;
-        int pitch = extended ? 18 : 20;
+        int pitch = extended ? 16 : 20;
+        int baseY = extended ? 198 : ENERGY_BOTTOM;
         boolean reserve = fraction <= .25;
         Color crystal = emergency ? RED.interpolate(GOLD_LIGHT, pulse() * flash * .35)
-                : extended ? CYAN : reserve ? AMBER : GOLD;
-        Color shine = emergency ? RED : extended ? ICE : reserve ? GOLD : GOLD_LIGHT;
+                : reserve ? RESERVE_ORANGE : extended ? CYAN : GOLD;
+        Color shine = emergency ? RED : reserve ? GOLD : extended ? ICE : GOLD_LIGHT;
+        BadgeTones badge = emergency ? BOLT_EMERGENCY : reserve ? BOLT_RESERVE : extended ? BOLT_EXTENDED : BOLT_NORMAL;
+        drawBadge(BOLT_ICON, ENERGY_X + 2, badge, crystal, INK);
         Color shade = crystal.interpolate(INK, .36);
         for (int index = 0; index < count; index++) {
-            int y = ENERGY_BOTTOM - 30 - index * pitch;
+            int y = baseY - 30 - index * pitch;
             double fill = Math.clamp(fraction * count - index, 0, 1);
             for (int column = 0; column < 12; column++) {
                 int x = ENERGY_X + column * CELL;
@@ -118,7 +165,7 @@ final class CombatLoadoutHud extends Group {
                 if (lit) rect(x, stepY + ENERGY_DEPTH - 4, CELL, CELL, shade);
             }
         }
-        if (emergency) rect(ENERGY_X + 2, ENERGY_BOTTOM + 4, 8, CELL, crystal);
+        if (emergency) rect(ENERGY_X + 2, baseY + 4, 8, CELL, crystal);
         plaque(60, 6, 106, 44, emergency ? crystal : extended ? ICE : GOLD);
         brush.setFont(energyFont);
         words(amount, 68, 12, shine);
@@ -133,10 +180,17 @@ final class CombatLoadoutHud extends Group {
         double remaining = reflect.holdRemaining();
         Color reflectColor = hot ? RED.interpolate(WHITE, pulse() * flash * .3)
                 : raised ? CYAN : standby ? ICE : MUTE;
-        diamond(44, 10, 10, STEEL, NAVY);
-        rect(40, 6, 8, 6, raised ? ICE : standby ? REFLECT_STANDBY : CYAN_DARK);
-        rect(42, 12, 4, 2, raised ? WHITE : STEEL);
-        rect(REFLECT_X, REFLECT_TOP, 12, REFLECT_BOTTOM - REFLECT_TOP, INK);
+        int badgeX = REFLECT_X + (REFLECT_WIDTH - BADGE_SIZE) / 2;
+        if (hot) {
+            drawBadge(SHIELD_ICON, badgeX, SHIELD_HOT, SHIELD_HOT_FACE, reflectColor);
+        } else if (raised) {
+            drawBadge(SHIELD_ICON, badgeX, SHIELD_RAISED, SHIELD_RAISED_FACE, SHIELD_RAISED_EDGE);
+        } else if (standby) {
+            drawBadge(SHIELD_ICON, badgeX, SHIELD_STANDBY, SHIELD_STANDBY_FACE, SHIELD_STANDBY_EDGE);
+        } else {
+            drawBadge(SHIELD_ICON, badgeX, SHIELD_DEPLETED, SHIELD_DEPLETED_FACE, SHIELD_DEPLETED_EDGE);
+        }
+        rect(REFLECT_X, REFLECT_TOP, REFLECT_WIDTH, REFLECT_BOTTOM - REFLECT_TOP, INK);
         rect(REFLECT_X + 2, REFLECT_TOP + 2, 8, REFLECT_BOTTOM - REFLECT_TOP - 4, DIM);
         int inner = REFLECT_BOTTOM - REFLECT_TOP - 4;
         int height = (int) Math.ceil(remaining / ReflectShield.MAX_HOLD * inner / CELL) * CELL;
@@ -163,6 +217,24 @@ final class CombatLoadoutHud extends Group {
         words("右键盾 " + state, 68, 83, reflectColor);
         words(hot ? "松开右键" : raised ? "格挡倒计时" : hasEnergy ? "长按展开" : "补充能量", 68, 98, WHITE);
         return state;
+    }
+
+    private void drawBadge(String[] pixels, int left, BadgeTones tones, Color face, Color edge) {
+        for (int row = 0; row < pixels.length; row++) {
+            for (int col = 0; col < pixels[row].length(); col++) {
+                Color fill = switch (pixels[row].charAt(col)) {
+                    case 'K' -> INK;
+                    case 'R' -> edge;
+                    case 'W' -> tones.white();
+                    case 'H' -> tones.highlight();
+                    case 'F' -> face;
+                    case 'M' -> tones.mid();
+                    case 'D' -> tones.dark();
+                    default -> null;
+                };
+                if (fill != null) rect(left + col * CELL, BADGE_TOP + row * CELL, CELL, CELL, fill);
+            }
+        }
     }
 
     private String drawDash(double progress, boolean frozen) {
