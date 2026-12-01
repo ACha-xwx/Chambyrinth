@@ -162,7 +162,7 @@ public final class CampaignPlaythrough {
                 return;
             }
         }
-        throw new AssertionError("Encounter failed to clear: "+battle.status());
+        throw new AssertionError("Encounter failed to clear: enemies="+battle.enemyFeet().size());
     }
     @SuppressWarnings("unchecked")
     static void go(int x,int y,int tolerance) throws Exception {

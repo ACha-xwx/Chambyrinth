@@ -61,14 +61,18 @@ final class GameUi {
                 return;
             }
             if (e.getCode() != KeyCode.TAB || e.isControlDown() || e.isAltDown()) return;
-            var items = new ArrayList<Node>();
-            controls(scope, items);
-            if (items.isEmpty()) return;
-            int index = items.indexOf(scope.getScene().getFocusOwner());
-            int next = e.isShiftDown() ? (index <= 0 ? items.size() - 1 : index - 1) : (index + 1) % items.size();
-            items.get(next).requestFocus();
-            e.consume();
+            if (moveFocus(scope, e.isShiftDown())) e.consume();
         });
         focusFirst(scope);
+    }
+
+    static boolean moveFocus(Parent scope, boolean backwards) {
+        var items = new ArrayList<Node>();
+        controls(scope, items);
+        if (items.isEmpty() || scope.getScene() == null) return false;
+        int index = items.indexOf(scope.getScene().getFocusOwner());
+        int next = backwards ? (index <= 0 ? items.size() - 1 : index - 1) : (index + 1) % items.size();
+        items.get(next).requestFocus();
+        return true;
     }
 }

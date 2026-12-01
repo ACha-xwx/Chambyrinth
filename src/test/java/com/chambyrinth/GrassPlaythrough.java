@@ -417,7 +417,8 @@ public class GrassPlaythrough {
             if(ticks==450)snapshot("grass-live-"+grid.room.id());
         }
         keys.forEach(getInput()::mockKeyRelease);release(0,0);
-        check(vitals.health>0 && !battle.locked(),"live clear hp="+vitals.health+" ticks="+ticks+" "+battle.status());
+        check(vitals.health>0 && !battle.locked(),"live clear hp="+vitals.health+" ticks="+ticks
+                +" enemies="+battle.enemyFeet().size());
         System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health+" ticks="+ticks);
     }
     private static void verifyWeaponGrantExpires() throws Exception {

@@ -83,25 +83,41 @@
     -fx-background-color: #0d1820;
     -fx-background-radius: 0 8 8 8;
 }
-.workshop-panel .workshop-scroll .scroll-bar:vertical {
+.workshop-panel .workshop-scroll .scroll-bar:vertical,
+.pause-mod-library .scroll-bar:vertical {
     -fx-background-color: transparent;
     -fx-pref-width: 8;
     -fx-padding: 4 1;
 }
-.workshop-panel .workshop-scroll .scroll-bar:vertical .track {
+.workshop-panel .workshop-scroll .scroll-bar:vertical .track,
+.pause-mod-library .scroll-bar:vertical .track {
     -fx-background-color: transparent;
     -fx-background-radius: 4;
 }
-.workshop-panel .workshop-scroll .scroll-bar:vertical .thumb {
+.workshop-panel .workshop-scroll .scroll-bar:vertical .thumb,
+.pause-mod-library .scroll-bar:vertical .thumb {
     -fx-background-color: #6e94c6;
     -fx-background-radius: 4;
 }
 .workshop-panel .workshop-scroll .scroll-bar .increment-button,
-.workshop-panel .workshop-scroll .scroll-bar .decrement-button {
+.workshop-panel .workshop-scroll .scroll-bar .decrement-button,
+.pause-mod-library .scroll-bar .increment-button,
+.pause-mod-library .scroll-bar .decrement-button {
     -fx-padding: 0;
     -fx-pref-height: 0;
     -fx-pref-width: 0;
 }
+.pause-mod-library {
+    -fx-background: #0B1522;
+    -fx-background-color: #0B1522;
+    -fx-border-color: #365280;
+    -fx-border-width: 2;
+    -fx-padding: 0 2 0 0;
+}
+.pause-mod-library > .viewport { -fx-background-color: #0B1522; }
+.pause-mod-library .scroll-bar:vertical .thumb { -fx-background-radius: 0; }
+.pause-mod-library .scroll-bar .increment-arrow,
+.pause-mod-library .scroll-bar .decrement-arrow { -fx-padding: 0; -fx-background-color: transparent; }
 .workshop-panel .workshop-part-card {
     -fx-background-color: #13232a;
     -fx-border-color: #324c56;

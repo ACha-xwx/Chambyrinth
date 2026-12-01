@@ -2,129 +2,164 @@ package com.chambyrinth;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 
-import java.util.function.Consumer;
+import static com.chambyrinth.PauseButton.Decoration.NONE;
+import static com.chambyrinth.PauseButton.Tier.INSTALL;
+import static com.chambyrinth.PauseButton.Tier.STANDARD;
 
 /** Developer-only inventory for trying every declared weapon modification. */
-final class ModTestPanel extends VBox {
-    private static final String PAPER = "#eef0de";
-    private static final String MUTED = "#b7c8bc";
-    private static final String BRASS = "#edce83";
+final class ModTestPanel extends PauseSubmenu {
+    private static final int CONTENT_X = 46, CONTENT_WIDTH = 828;
+    private static final int CARD_WIDTH = 268, CARD_HEIGHT = 64, ROW_HEIGHT = 66;
+    private static final String PAPER = "#E2EEF8", MUTED = "#A6BDD4", GOLD = "#FFE080";
+
     private final WeaponState weapons;
-    private final String font;
-    private final Consumer<WeaponState> changed;
-    private final VBox slots = new VBox(6);
+    private final Runnable changed;
+    private final Cursor hand;
+    private final HBox slots = new HBox(12);
     private final VBox parts = new VBox(6);
     private final Label status;
 
-    ModTestPanel(WeaponState weapons, String font, Runnable refresh, Button back, Button resume) {
+    ModTestPanel(WeaponState weapons, String font, Runnable refresh, Button back, Button resume, Cursor hand) {
+        super(920, 608, 100, "配件测试", font);
         this.weapons = weapons;
-        this.font = font;
-        this.changed = ignored -> refresh.run();
-        setSpacing(12);
-        setPadding(new Insets(24));
-        setPrefWidth(940);
-        setMaxWidth(940);
-        GameUi.panel(this);
+        this.changed = refresh;
+        this.hand = hand;
+        setId("pause-sub-modtest");
 
-        Label title = label("配件测试", 28, PAPER);
-        status = label("免费安装，不受奖池和改枪券限制", 14, MUTED);
-        HBox footer = new HBox(10, back, spacer(), resume);
-        footer.setAlignment(Pos.CENTER_LEFT);
-        getChildren().addAll(title, status, slots, label("已实装配件", 20, BRASS), buildParts(), footer);
+        recess(CONTENT_X, 58, CONTENT_WIDTH, 32);
+        status = label("", 14, "#BAD2E7");
+        status.setAlignment(Pos.CENTER);
+        place(status, CONTENT_X + 16, 58, CONTENT_WIDTH - 32, 32);
+        place(slots, CONTENT_X, 106, CONTENT_WIDTH, CARD_HEIGHT);
+        section("已实装配件库（可滚动）", CONTENT_X, 180, CONTENT_WIDTH, GOLD);
+
+        place(buildParts(), CONTENT_X, 210, CONTENT_WIDTH, 304);
+        place(back, CONTENT_X, 540, 182, 40);
+        guide("滚动浏览已实装配件  ·  点击即时生效", 352, 550, 280);
+        place(resume, 708, 540, 166, 40);
+
         refreshPanel();
+        focusArrows();
     }
 
     private ScrollPane buildParts() {
         for (WeaponMod mod : WeaponMod.values()) {
             if (!mod.availableInDemo()) continue;
-            Label name = label(mod.name + "  ·  " + mod.slot.name + "  ·  " + weaponLabel(mod), 16, PAPER);
-            Label effect = label(mod.description, 13, MUTED);
+            var name = label(mod.name, 16, PAPER);
+            String weapon = mod.weaponLabel().isEmpty() ? "通用" : mod.weaponLabel();
+            var details = label(mod.slot.name + "  ·  " + weapon, 12, mod.theme.color);
+            var caption = new HBox(14, name, details);
+            caption.setAlignment(Pos.CENTER_LEFT);
+            var effect = label(mod.description, 13, MUTED);
             effect.setWrapText(true);
-            VBox text = new VBox(3, name, effect);
-            boolean locked = weapons.compatibleProfile(mod) == null;
-            Button install = button(locked ? "武器未获得" : "安装", () -> install(mod), false);
-            install.setDisable(locked);
-            install.setMaxWidth(Double.MAX_VALUE);
+            var text = new VBox(3, caption, effect);
+            text.setMinWidth(0);
             HBox.setHgrow(text, Priority.ALWAYS);
-            HBox row = new HBox(10, text, install);
+
+            boolean locked = weapons.compatibleProfile(mod) == null;
+            var install = action(locked ? "武器未获得" : "安装", locked ? 110 : 80, 34, INSTALL, () -> install(mod));
+            install.setDisable(locked);
+            var tooltip = new Tooltip(mod.description);
+            tooltip.setFont(Font.font(font, 14));
+            install.setTooltip(tooltip);
+            var row = new HBox(12, partBadge(mod, 44), text, install);
+            row.setPadding(new Insets(6, 12, 6, 10));
             row.setAlignment(Pos.CENTER_LEFT);
-            row.setPadding(new Insets(7, 8, 7, 8));
-            row.setStyle("-fx-background-color: #243a34; -fx-border-color: #45594e;");
-            install.setTooltip(new javafx.scene.control.Tooltip(mod.description));
-            parts.getChildren().add(row);
+            parts.getChildren().add(card(row, install, ROW_HEIGHT, false));
         }
-        ScrollPane scroll = new ScrollPane(parts);
+        parts.setPadding(new Insets(8, 4, 8, 8));
+        var scroll = new ScrollPane(parts);
+        scroll.getStyleClass().add("pause-mod-library");
         scroll.setFitToWidth(true);
-        scroll.setPrefViewportHeight(330);
-        scroll.setMinViewportHeight(180);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setStyle("-fx-background: #172626; -fx-background-color: transparent; -fx-border-color: #45594e;");
-        VBox.setVgrow(scroll, Priority.ALWAYS);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setFocusTraversable(false);
+        GameUi.theme(this);
         return scroll;
     }
 
     private void refreshPanel() {
-        slots.getChildren().clear();
+        int index = 0;
         for (WeaponMod.Slot slot : WeaponMod.Slot.values()) {
-            WeaponMod installed = weapons.installed(slot);
-            String current = installed == null ? "空槽" : installed.name;
-            Button remove = button("卸下", () -> {
+            WeaponMod mod = weapons.installed(slot);
+            var titles = new VBox(2, label(slot.name + "槽", 12, MUTED),
+                    label(mod == null ? "空槽" : mod.name, 15, mod == null ? "#8196AD" : PAPER));
+            titles.setMinWidth(titles.prefWidth(-1));
+            HBox.setHgrow(titles, Priority.ALWAYS);
+
+            var remove = action("卸下", 64, 32, STANDARD, () -> {
                 if (weapons.uninstall(slot)) {
-                    changed.accept(weapons);
+                    changed.run();
                     refreshPanel();
+                    GameUi.focusFirst(this);
                 }
-            }, false);
-            remove.setDisable(installed == null);
-            HBox row = new HBox(10, label(slot.name + "槽", 16, MUTED), label(current, 17, PAPER), spacer(), remove);
+            });
+            remove.setDisable(mod == null);
+            var row = new HBox(8, partBadge(mod, 44), titles, remove);
+            row.setPadding(new Insets(6, 10, 6, 10));
             row.setAlignment(Pos.CENTER_LEFT);
-            row.setPadding(new Insets(4, 8, 4, 8));
-            row.setStyle("-fx-background-color: #243a34; -fx-border-color: #45594e;");
-            slots.getChildren().add(row);
+            var card = card(row, remove, CARD_HEIGHT, mod == null);
+            card.setMinWidth(CARD_WIDTH);
+            card.setPrefWidth(CARD_WIDTH);
+            card.setMaxWidth(CARD_WIDTH);
+            if (index == slots.getChildren().size()) slots.getChildren().add(card);
+            else slots.getChildren().set(index, card);
+            index++;
         }
-        status.setText("当前武器  " + weapons.equipped().displayName + "    " + weapons.loadoutText());
+        status.setText("当前武器  " + weapons.equipped().displayName + "    ·    免费安装，不受奖池和改枪券限制");
     }
 
     private void install(WeaponMod mod) {
-        WeaponMod previous = weapons.installed(mod.slot);
-        if (previous == mod) return;
-        if (weapons.installCompatible(mod)) {
-            changed.accept(weapons);
+        if (weapons.installed(mod.slot) != mod && weapons.installCompatible(mod)) {
+            changed.run();
             refreshPanel();
         }
     }
 
-    private Button button(String text, Runnable action, boolean primary) {
-        Button button = new Button(text);
-        button.setFont(Font.font(font, 15));
-        GameUi.button(button, primary);
-        button.setOnAction(event -> action.run());
+    private PauseButton action(String text, int width, int height, PauseButton.Tier tier, Runnable action) {
+        var button = new PauseButton(text, font, tier, width, height, NONE, weapons, action);
+        button.setFont(Font.font(font, 14));
+        button.setCursor(hand);
         return button;
     }
 
-    private Label label(String text, int size, String color) {
-        Label label = new Label(text);
-        label.setFont(Font.font(font, size));
-        label.setTextFill(Color.web(color));
-        return label;
-    }
-
-    private static Region spacer() {
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        return spacer;
-    }
-
-    private static String weaponLabel(WeaponMod mod) {
-        return mod.weaponLabel().isEmpty() ? "通用" : mod.weaponLabel();
+    private static StackPane card(HBox content, Button button, int height, boolean empty) {
+        var art = new Canvas(0, height);
+        art.setManaged(false);
+        art.setMouseTransparent(true);
+        art.getGraphicsContext2D().setImageSmoothing(false);
+        var card = new StackPane(art, content);
+        card.setMinHeight(height);
+        card.setPrefHeight(height);
+        card.setMaxHeight(height);
+        Runnable paint = () -> {
+            int width = (int) card.getWidth() & ~1;
+            if (width < 16) return;
+            art.setWidth(width);
+            var g = art.getGraphicsContext2D();
+            g.clearRect(0, 0, width, height);
+            boolean focused = button.isFocused();
+            String rim = focused ? GOLD : empty ? "#24354A" : "#365277";
+            String face = focused ? "#162B3F" : empty ? "#0D1722" : "#101E2C";
+            WorkshopFramePainter.fillOctagon(g, 0, 0, width, height, 6, Color.web("#050A14"));
+            WorkshopFramePainter.fillOctagon(g, 2, 2, width - 2, height - 2, 4, Color.web(rim));
+            WorkshopFramePainter.fillOctagon(g, 4, 4, width - 4, height - 4, 2, Color.web(face));
+        };
+        card.widthProperty().addListener(observable -> paint.run());
+        button.focusedProperty().addListener(observable -> paint.run());
+        return card;
     }
 }

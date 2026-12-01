@@ -8,6 +8,7 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -93,21 +94,23 @@ public final class BorderlessWindowPlaythrough {
         });
     }
 
+    private static void awaitTitle() throws Exception {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            try {
+                if (fx(() -> FXGL.getPrimaryStage().getScene().getRoot().lookup(".cover-action") != null)) return;
+            } catch (IllegalStateException | ExecutionException starting) {
+                // FXGL may still be installing the title scene.
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Title scene did not finish loading before the fullscreen check");
+    }
+
     public static void main(String[] args) {
         PlaythroughPreferences.isolate();
         var driver = new Thread(() -> {
             try {
-                for (int attempt = 0; attempt < 100; attempt++) {
-                    try {
-                        boolean ready = fx(() -> FXGL.getAppCast() != null
-                                && FXGL.getPrimaryStage().getScene().getRoot().lookupAll(".button").stream()
-                                .map(javafx.scene.control.Button.class::cast)
-                                .anyMatch(button -> button.getText().equals("开始游戏")));
-                        if (ready) break;
-                    } catch (Exception starting) {
-                        Thread.sleep(100);
-                    }
-                }
+                awaitTitle();
                 verify();
                 Platform.runLater(() -> FXGL.getGameController().exit());
             } catch (Throwable failure) {

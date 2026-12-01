@@ -267,7 +267,8 @@ final class RunEconomy {
         doseReadout=text.toString();
         hudDoses=List.copyOf(readout);
     }
-    String passiveText() { return String.join(" · ",acquired.stream().map(p->p.title).toList()); }
+    List<String> passiveNames() { return acquired.stream().map(passive -> passive.title).toList(); }
+    String passiveText() { return String.join(" · ", passiveNames()); }
     String drink() {
         if(carried==null) return "药槽为空";
         var used=carried;

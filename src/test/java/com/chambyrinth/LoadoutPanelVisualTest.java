@@ -55,7 +55,7 @@ public final class LoadoutPanelVisualTest {
                         1, 1, 1, 1, MouseButton.NONE, 0,
                         false, false, false, false, false, false, false, false, false, false, null));
                 var effect = root.lookup("#loadout-effect");
-                if (!(effect instanceof Label label) || !label.getText().contains("伤害 +15%")) {
+                if (!(effect instanceof Label label) || !label.getText().equals(WeaponMod.POWER.description)) {
                     throw new AssertionError("hover detail does not show the installed mod description");
                 }
 

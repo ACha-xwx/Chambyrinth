@@ -2,118 +2,174 @@ package com.chambyrinth;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.skin.ButtonSkin;
+import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
 
-final class LoadoutPanel extends VBox {
-    private static final String GOLD = "#edce83", PAPER = "#e9ebd7", MUTED = "#a9baad";
-    private final String font;
-    private final VBox details = new VBox(12);
+final class LoadoutPanel extends PauseSubmenu {
+    private static final String PAPER = "#E2EEF8", MUTED = "#8AA6C2", GOLD = "#FFE080";
+    private static final int LEFT = 46, RIGHT = 356, RIGHT_WIDTH = 362;
+    private final VBox details = new VBox(10);
     private final WeaponState.Profile gun;
-    private Button selected;
+    private SlotCard selected;
 
     LoadoutPanel(WeaponState weapons, String font, Button back) {
-        super(16);
-        this.font = font;
-        this.gun = weapons.equipped();
-        setPrefWidth(700);
-        setPadding(new Insets(24));
-        setStyle("-fx-background-color: #172626; -fx-border-color: #a28755, #46564a;"
-                + "-fx-border-insets: 0,4; -fx-border-width: 3,1;");
-        Region gap = new Region();
-        HBox.setHgrow(gap, Priority.ALWAYS);
-        HBox header = new HBox(12, label("已安装配件", 26, GOLD), gap, label("当前持枪  " + gun.displayName, 15, MUTED));
-        header.setAlignment(Pos.CENTER_LEFT);
+        this(weapons, font, back, new PixelArt().weaponIcon(weapons.equipped()));
+    }
 
-        VBox slots = new VBox(6);
-        slots.setPrefWidth(235);
-        details.setPrefWidth(365);
-        details.setPadding(new Insets(8, 0, 8, 18));
-        details.setStyle("-fx-border-color: #526558; -fx-border-width: 0 0 0 2;");
-        details.setAlignment(Pos.CENTER_LEFT);
+    LoadoutPanel(WeaponState weapons, String font, Button back, Image weaponIcon) {
+        super(760, 468, 100, "已安装配件", font);
+        gun = weapons.equipped();
+        setId("pause-sub-loadout");
+
+        recess(LEFT, 60, 672, 40);
+        var icon = new ImageView(weaponIcon);
+        icon.setPreserveRatio(true);
+        icon.setFitWidth(30);
+        icon.setFitHeight(22);
+        icon.setSmooth(false);
+        place(icon, 62, 70, 30, 22);
+        place(label("当前持枪", 13, MUTED), 102, 60, 62, 40);
+        place(label(gun.displayName, 16, GOLD), 166, 60, 250, 40);
+
+        int used = 0;
         for (var slot : WeaponMod.Slot.values()) {
-            var part = weapons.installed(slot);
-            Button row = slotRow(slot, part);
-            slots.getChildren().add(row);
-            if (part != null && selected == null) inspect(row, part);
+            if (weapons.installed(slot) != null) used++;
+        }
+        place(label("已装配  " + used + " / 3 槽", 13, "#BAD2E7"), 526, 60, 124, 40);
+        PauseButton.drawSlots(g, weapons, 662, 80);
+
+        verticalRule(334, 118, 382);
+        recess(RIGHT, 118, RIGHT_WIDTH, 264);
+        details.setPadding(new Insets(16, 18, 16, 18));
+        place(details, RIGHT, 118, RIGHT_WIDTH, 264);
+        int y = 118;
+        for (var slot : WeaponMod.Slot.values()) {
+            WeaponMod part = weapons.installed(slot);
+            var card = new SlotCard(slot, part);
+            place(card, LEFT, y, 274, 80);
+            if (selected == null && part != null) inspect(card, part);
+            y += 92;
         }
         if (selected == null) {
-            details.getChildren().addAll(label("尚未安装配件", 21, PAPER),
-                    label("在改枪机获得配件后即可安装。", 15, MUTED));
+            details.setAlignment(Pos.CENTER);
+            details.getChildren().addAll(partBadge(null, 56), label("尚未安装配件", 20, PAPER),
+                    label("在改枪机获得配件后即可安装。", 14, MUTED));
         }
-        HBox body = new HBox(16, slots, details);
-        HBox footer = new HBox(back);
-        footer.setAlignment(Pos.CENTER_RIGHT);
-        getChildren().addAll(header, body, footer);
+        guide("↑↓ 切换槽位  ·  ESC 返回暂停", LEFT, 418, 360);
+        place(back, 524, 406, 194, 40);
+        focusArrows();
     }
 
-    private Button slotRow(WeaponMod.Slot slot, WeaponMod part) {
-        var row = new Button();
-        row.setId("loadout-" + slot.name());
-        row.setPrefSize(235, 64);
-        row.setAlignment(Pos.CENTER_LEFT);
-        row.setStyle(rowStyle(false));
-        var titles = new VBox(2, label(slot.name, 12, MUTED),
-                label(part == null ? "空槽" : part.name, 18, part == null ? MUTED : PAPER));
-        HBox content = new HBox(10);
-        content.setAlignment(Pos.CENTER_LEFT);
-        if (part != null) {
-            content.getChildren().add(icon(part, 40));
-            row.setOnMouseEntered(event -> inspect(row, part));
-            row.setOnAction(event -> inspect(row, part));
-            row.focusedProperty().addListener((o, old, focus) -> { if (focus) inspect(row, part); });
-        } else {
-            row.setDisable(true);
-        }
-        content.getChildren().add(titles);
-        row.setGraphic(content);
-        row.setAccessibleText(slot.name + "  " + (part == null ? "空槽" : part.name));
-        return row;
-    }
+    private void inspect(SlotCard card, WeaponMod part) {
+        if (selected == card) return;
+        SlotCard previous = selected;
+        selected = card;
+        if (previous != null) previous.paint();
+        card.paint();
 
-    private void inspect(Button row, WeaponMod part) {
-        if (selected == row) return;
-        if (selected != null) selected.setStyle(rowStyle(false));
-        selected = row;
-        row.setStyle(rowStyle(true));
-        var title = label(part.name, 24, PAPER);
-        var kind = label(part.theme.name + "  ·  " + part.quality.label + "  ·  " + part.slot.name, 14, part.theme.color);
-        var head = new HBox(12, icon(part, 48), new VBox(3, title, kind));
+        var theme = chip(part.theme.name, part.theme.color);
+        var quality = chip(part.quality.label, GOLD);
+        var slot = chip(part.slot.name + "槽", "#9CBCD9");
+        var head = new HBox(14, partBadge(part, 56),
+                new VBox(6, label(part.name, 22, "#FFF8E0"), new HBox(8, theme, quality, slot)));
         head.setAlignment(Pos.CENTER_LEFT);
-        var effect = label(part.description, 17, PAPER);
-        effect.setWrapText(true);
+
+        var line = new Canvas(326, 2);
+        line.getGraphicsContext2D().setImageSmoothing(false);
+        PauseFramePainter.drawRule(line.getGraphicsContext2D(), 0, 0, 326);
+        VBox.setMargin(line, new Insets(6, 0, 0, 0));
+        var effect = label(part.description, 16, PAPER);
         effect.setId("loadout-effect");
-        var compatible = part.weaponLabel().isEmpty() ? "通用" : part.weaponLabel();
-        var state = label(compatible + "  ·  " + (part.supports(gun) ? "已生效" : "休眠中"), 14,
-                part.supports(gun) ? "#91e7cc" : GOLD);
-        details.getChildren().setAll(head, effect, state);
+        effect.setWrapText(true);
+        effect.setLineSpacing(3);
+        effect.setMinHeight(Label.USE_PREF_SIZE);
+
+        boolean active = part.supports(gun);
+        String weapon = part.weaponLabel().isEmpty() ? "通用配件" : part.weaponLabel();
+        var state = label("✦ " + weapon + "  ·  " + (active ? "已生效" : "休眠中"), 14, active ? "#B0F8E0" : GOLD);
+        state.setPadding(new Insets(2, 10, 2, 10));
+        state.setMaxWidth(Double.MAX_VALUE);
+        state.setStyle("-fx-background-color: " + (active ? "#102E28" : "#2A2114")
+                + "; -fx-border-width: 2; -fx-border-color: " + (active ? "#4ABA9A" : "#D6A03E") + ";");
+        var gap = new javafx.scene.layout.Region();
+        VBox.setVgrow(gap, Priority.ALWAYS);
+        details.getChildren().setAll(head, line, effect, gap, state);
     }
 
-    private static String rowStyle(boolean selected) {
-        return "-fx-background-radius: 0; -fx-background-color: " + (selected ? "#344b43" : "#233630")
-                + "; -fx-border-color: " + (selected ? GOLD : "#45594e") + "; -fx-border-width: 0 0 0 3;"
-                + "-fx-padding: 4 12; -fx-opacity: 1;";
-    }
-
-    private Label label(String text, int size, String color) {
-        var label = new Label(text);
-        label.setFont(Font.font(font, size));
-        label.setTextFill(Color.web(color));
+    private Label chip(String text, String color) {
+        var label = label(text, 12, color);
+        label.setPadding(new Insets(0, 4, 0, 4));
+        label.setStyle("-fx-background-color: #111D29; -fx-border-width: 2; -fx-border-color: " + color + ";");
         return label;
     }
 
-    private static ImageView icon(WeaponMod part, int size) {
-        var view = new ImageView(ModArt.icon(part));
-        view.setFitWidth(size);
-        view.setFitHeight(size);
-        view.setSmooth(false);
-        return view;
+    private final class SlotCard extends Button {
+        private final Canvas art = new Canvas(274, 80);
+        private final boolean empty;
+
+        SlotCard(WeaponMod.Slot slot, WeaponMod part) {
+            empty = part == null;
+            setId("loadout-" + slot.name());
+            setAccessibleText(slot.name + "  " + (empty ? "空槽" : part.name));
+            setAlignment(Pos.CENTER_LEFT);
+            setStyle("-fx-background-color: transparent; -fx-border-width: 0; -fx-opacity: 1;"
+                    + " -fx-focus-color: transparent; -fx-faint-focus-color: transparent; -fx-padding: 0 24 0 14;");
+            var title = new VBox(1, label(slot.name + "槽", 12, MUTED),
+                    label(empty ? "空槽" : part.name, 18, empty ? MUTED : PAPER),
+                    label(empty ? "未安装配件" : part.theme.name + "  ·  " + part.quality.label, 12,
+                            empty ? "#8196AD" : part.theme.color));
+            title.setAlignment(Pos.CENTER_LEFT);
+            var row = new HBox(10, partBadge(part, 44), title);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.setMouseTransparent(true);
+            setGraphic(row);
+            art.setManaged(false);
+            art.setMouseTransparent(true);
+            art.getGraphicsContext2D().setImageSmoothing(false);
+            setSkin(new ButtonSkin(this) {
+                @Override protected void updateChildren() {
+                    super.updateChildren();
+                    getChildren().addFirst(art);
+                }
+            });
+            setDisable(empty);
+            if (!empty) {
+                setOnAction(event -> inspect(this, part));
+                addEventHandler(MouseEvent.MOUSE_ENTERED, event -> {
+                    requestFocus();
+                    inspect(this, part);
+                });
+                focusedProperty().addListener((observable, wasFocused, focused) -> {
+                    if (focused) inspect(this, part);
+                    paint();
+                });
+            }
+            paint();
+        }
+
+        private void paint() {
+            boolean highlighted = selected == this;
+            var brush = art.getGraphicsContext2D();
+            brush.clearRect(0, 0, 274, 80);
+            WorkshopFramePainter.fillOctagon(brush, 0, 0, 274, 80, 6, Color.web("#050A14"));
+            WorkshopFramePainter.fillOctagon(brush, 2, 2, 272, 78, 4,
+                    Color.web(highlighted ? GOLD : empty ? "#263C55" : "#365280"));
+            WorkshopFramePainter.fillOctagon(brush, 4, 4, 270, 76, 2,
+                    Color.web(highlighted ? "#172C41" : empty ? "#0D1823" : "#112131"));
+            if (highlighted) {
+                brush.setFill(Color.web("#D6A03E"));
+                brush.fillRect(8, 4, 258, 2);
+            }
+            if (isFocused()) PauseButton.drawCursor(brush, 252, 32, Color.web(GOLD), Color.web("#D6A03E"));
+        }
     }
 }

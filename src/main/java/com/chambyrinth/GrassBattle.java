@@ -451,10 +451,6 @@ final class GrassBattle {
                 .min(Comparator.comparingDouble(q -> q.distance(center))).orElse(center);
         world.cleared(chest);
     }
-    String status() {
-        if(active==null) return "";
-        return "第 "+active.wave+" / "+active.total+" 波  ·  "+(active.intermission>=0?"增援将至":"余 "+active.actors.size());
-    }
     void enter(int id, Point2D p) {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;

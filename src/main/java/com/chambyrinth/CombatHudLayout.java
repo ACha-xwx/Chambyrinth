@@ -10,13 +10,13 @@ final class CombatHudLayout extends AnchorPane {
     private final Canvas map;
 
     CombatHudLayout(double width, double height, Node vitals, Node equipment, Canvas map,
-                    Node wallet, Node modHint, Node wave, Node notices) {
+                    Node wallet, Node modHint, Node notices) {
         this.map = map;
         setId("combat-hud");
         setPrefSize(width, height);
         setMinSize(width, height);
         setMouseTransparent(true);
-        getChildren().addAll(vitals, equipment, wallet, modHint, wave, notices, map);
+        getChildren().addAll(vitals, equipment, wallet, modHint, notices, map);
         setTopAnchor(vitals, EDGE);
         setLeftAnchor(vitals, EDGE);
         setBottomAnchor(equipment, EDGE);
@@ -25,8 +25,6 @@ final class CombatHudLayout extends AnchorPane {
         setRightAnchor(wallet, EDGE);
         setTopAnchor(modHint, 110.0);
         setLeftAnchor(modHint, EDGE);
-        setTopAnchor(wave, 86.0);
-        setLeftAnchor(wave, 322.0);
         setLeftAnchor(notices, 196.0);
         setBottomAnchor(notices, 24.0);
         expandMap(false);

@@ -331,17 +331,21 @@ public class RewardChestPlaythrough {
         tick(300);
         check(vitals.shield == 2, "shield recovered during five-second delay");
         Point2D start=feet();
-        move(KeyCode.D,18);
+        // move() advances four pixels per tick; use half-second legs at the current speed.
+        int halfSecond = (int) Math.ceil(ChambyrinthApp.PLAYER_SPEED / 8);
+        move(KeyCode.D,halfSecond);
         check(feet().distance(start)>71, "walking test path blocked");
-        move(KeyCode.A,18);
+        move(KeyCode.A,halfSecond);
         check(vitals.shield == 2, "walking recovered a whole point in one second");
-        move(KeyCode.D,18); move(KeyCode.A,18);
+        move(KeyCode.D,halfSecond); move(KeyCode.A,halfSecond);
         check(vitals.shield == 3, "two seconds walking");
         tick(60);
         check(vitals.shield == 4, "one second standing");
         System.out.println("SHIELD PASS normal input: 5s delay, 2s walking, 1s standing");
         press(KeyCode.Z);
         for (int stage : List.of(2,4,1,3)) warp(stage);
+        // The floor-three fixture used by verifyEliteFloor always has elite reinforcements.
+        call("startLevel", new Class<?>[]{long.class}, 3L);
         int before = (int)state("clearedRooms");
         press(KeyCode.Z);
         check((int)state("clearedRooms")==before, "safe room cleared");
@@ -374,13 +378,14 @@ public class RewardChestPlaythrough {
         warp(5);
         RoomNode boss=map().room(map().exitId());
         enter(boss,center(boss));
-        press(KeyCode.Z); press(KeyCode.Z);
+        if (state("bossIntroduction") != null) press(KeyCode.SPACE);
+        press(KeyCode.Z);
         check((boolean)state("bossDefeated") && (int)state("clearedRooms")==before+3, "boss Z");
         fixture("id","传送门");
         inspect("developer-boss","首领宝箱",boss);
         warp(1);
         for(boolean awakened : List.of(false,true)) {
-            call("startLevel",new Class<?>[]{long.class},654184L);
+            call("startLevel",new Class<?>[]{long.class},1L);
             var chest=map().rooms().stream().filter(r->r.kind()==RoomKind.CHEST).findFirst().orElseThrow();
             enter(chest,position(fixture("id","拟态箱")).add(0,30));
             if(awakened) press(KeyCode.E);
