@@ -147,13 +147,16 @@ class WorkshopSlotAnimationTest {
         }
     }
 
-    @Test void pedalAlignsWithTheWoodenCabinetAndAssembly() throws Exception {
+    @Test void pedalStaysAlignedWithTheCabinetAndFooterClearsTheFrame() throws Exception {
         onFx(() -> {
             var panel = new SpinPanel(1, 0);
             try {
                 var pedalBounds = panel.pedal.localToScene(panel.pedal.getLayoutBounds());
+                var cabinetBounds = panel.view.localToScene(panel.view.getLayoutBounds());
                 var assembly = panel.host.lookup("#workshop-loadout");
                 var assemblyBounds = assembly.localToScene(assembly.getLayoutBounds());
+                var close = (Button) panel.host.lookup(".workshop-close");
+                var closeBounds = panel.host.sceneToLocal(close.localToScene(close.getLayoutBounds()));
                 assertEquals(512, panel.view.getWidth(), .01);
                 assertEquals(552, panel.view.getHeight(), .01);
                 double woodLeft = panel.view.localToScene(WorkshopSlotView.artX(5), 0).getX();
@@ -162,7 +165,11 @@ class WorkshopSlotAnimationTest {
                 assertEquals(woodRight, pedalBounds.getMaxX(), .01);
                 assertEquals(396, pedalBounds.getWidth(), .01);
                 assertEquals(44, pedalBounds.getHeight(), .01);
-                assertEquals(assemblyBounds.getMaxY(), pedalBounds.getMaxY(), .01);
+                assertEquals(cabinetBounds.getMaxY() + 6, pedalBounds.getMinY(), .01);
+                assertEquals(20, pedalBounds.getMaxY() - assemblyBounds.getMaxY(), .01);
+                assertEquals(36, closeBounds.getHeight(), .01);
+                assertTrue(closeBounds.getMaxX() <= 1082 && closeBounds.getMaxY() <= 666);
+                assertFalse(close.isTextTruncated());
             } finally {
                 panel.close();
             }

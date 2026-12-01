@@ -6,17 +6,28 @@ import com.chambyrinth.map.GameMap;
 import com.chambyrinth.map.RoomKind;
 import com.chambyrinth.map.RoomNode;
 import javafx.application.Platform;
+import javafx.event.Event;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.BorderStrokeStyle;
 import javafx.scene.layout.Pane;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Text;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -24,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -38,7 +50,12 @@ public final class UiDesignPlaythrough {
     private static final int WIDTH = Integer.getInteger("ui.width",1280);
     private static final int HEIGHT = WIDTH*9/16;
     private static final boolean COMBAT_HUD = Boolean.getBoolean("ui.combatHud");
-    private static final Path OUT = COMBAT_HUD ? Path.of("target", "combat-hud-qa")
+    private static final boolean PAUSE_MENU = Boolean.getBoolean("ui.pauseMenu");
+    private static final boolean PAUSE_SUBMENUS = Boolean.getBoolean("ui.pauseSubmenus");
+    private static final boolean UI_DETAILS = Boolean.getBoolean("ui.details");
+    private static final Path OUT = UI_DETAILS ? Path.of("target", "ui-polish-qa")
+            : PAUSE_MENU || PAUSE_SUBMENUS ? Path.of("target", "pause-menu-qa")
+            : COMBAT_HUD ? Path.of("target", "combat-hud-qa")
             : Path.of("target", "ui-review", WIDTH+"x"+HEIGHT);
     private static final boolean SAMPLES = Boolean.getBoolean("ui.samples");
     private static final List<String> defects = new ArrayList<>();
@@ -80,7 +97,12 @@ public final class UiDesignPlaythrough {
         return false;
     }
     private static boolean drawn(Node child) {
-        for(Node current=child;current!=null;current=current.getParent()) if(!current.isVisible() || current.getOpacity()==0)return false;
+        var bounds = child.localToScene(child.getLayoutBounds());
+        for (Node current = child; current != null; current = current.getParent()) {
+            if (!current.isVisible() || current.getOpacity() == 0) return false;
+            if (current.getStyleClass().contains("viewport") && current.getParent() instanceof ScrollPane
+                    && !current.localToScene(current.getLayoutBounds()).intersects(bounds)) return false;
+        }
         return true;
     }
     private static void capture(String name,boolean modal) throws Exception {
@@ -160,6 +182,21 @@ public final class UiDesignPlaythrough {
         }
         app=fx(FXGL::getAppCast);
         sizeWindow();
+        if (UI_DETAILS) {
+            capturePolishDetails();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
+        if (PAUSE_SUBMENUS) {
+            capturePauseSubmenus();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
+        if (PAUSE_MENU) {
+            capturePauseMenu();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
         if (COMBAT_HUD) {
             captureCombatHud();
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
@@ -204,6 +241,448 @@ public final class UiDesignPlaythrough {
         if(!SAMPLES)verifyOtherScreens();
         if(!defects.isEmpty())throw new AssertionError(String.join("\n",defects));
     }
+    private static void capturePolishDetails() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            use("homeExit");
+            finishTransfer();
+            use("改枪老虎机");
+        });
+        capture("01-workshop-footer", true);
+        step(() -> {
+            var ui = visibleUi();
+            var frame = (Canvas) ui.lookup("#workshop-frame");
+            var cabinet = (Canvas) ui.lookup("#workshop-cabinet");
+            var assembly = ui.lookup("#workshop-loadout");
+            var close = actionMatching("返回工坊"::equals);
+            check(frame.getWidth() == 1120 && frame.getHeight() == 688, "workshop frame size");
+            check(Math.abs(frame.localToScene(0, 0).getY() - 16) < .01, "workshop frame is centered");
+            check(cabinet.getWidth() == 512 && cabinet.getHeight() == 552
+                            && frame.sceneToLocal(cabinet.localToScene(0, 0)).getY() == 28,
+                    "workshop cabinet scale and local top remain fixed");
+            var button = frame.sceneToLocal(close.localToScene(close.getLayoutBounds()));
+            var loadout = frame.sceneToLocal(assembly.localToScene(assembly.getLayoutBounds()));
+            check(button.getHeight() == 36 && button.getMaxX() <= 1082 && button.getMaxY() <= 666
+                            && button.getMinY() > loadout.getMaxY(),
+                    "workshop footer clears equipment, bottom rule and right filigree: " + button);
+            var label = (Text) close.lookup(".text");
+            var caption = close.sceneToLocal(label.localToScene(label.getLayoutBounds()));
+            check(!close.isTextTruncated() && close.getText().equals(label.getText())
+                            && close.getLayoutBounds().contains(caption)
+                            && Math.abs(caption.getCenterY() - 18) <= 2,
+                    "workshop close text is complete and vertically centered: " + caption);
+            close.fire();
+            use("workshopExit");
+            actionMatching(ChambyrinthApp.SKIP_TRAINING::equals).fire();
+            finishTransfer();
+            enter(RoomKind.COMBAT);
+
+            var weapons = (WeaponState) state("weapons");
+            var shield = (ReflectShield) state("reflect");
+            tick(12);
+            check(weapons.capacity() == 240 && !shield.raised() && !shield.overheated(), "normal energy and standby shield");
+            checkEquipmentArt(8, "#FFFCE4", "#92B6D6");
+            snapshot("02-hud-eight-standby", false);
+
+            weapons.increaseCapacity();
+            tick(1);
+            check(weapons.capacity() == 340, "extended battery");
+            checkEquipmentArt(10, "#F4FEFF", "#92B6D6");
+            snapshot("03-hud-ten-extended", false);
+
+            check(weapons.spendEnergy(255), "set reserve at exactly 25%");
+            tick(1);
+            checkEquipmentArt(10, "#FFECBA", "#92B6D6");
+
+            weapons.unlock(WeaponState.Profile.SHOTGUN);
+            press(KeyCode.Q);
+            check(weapons.equipped() == WeaponState.Profile.SHOTGUN && weapons.spendEnergy(84)
+                            && weapons.remainingEnergy() == 1 && !weapons.canAfford(false),
+                    "one energy leaves enough for the shield and requires emergency ammo");
+            FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
+            tick(19);
+            check(shield.raised() && shield.holdRemaining() < .75, "right-click shield is counting down");
+            checkEquipmentArt(10, "#FFEEF2", "#F0FAFF");
+            snapshot("04-hud-emergency-raised", false);
+
+            tick(42);
+            check(shield.overheated() && !shield.raised(), "held shield overheats");
+            checkEquipmentArt(10, "#FFEEF2", null);
+            snapshot("05-hud-emergency-overheated", false);
+            FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
+            check(weapons.spendEnergy(1), "drain the final energy");
+            tick(1);
+            checkEquipmentArt(10, "#FFEEF2", "#405C7C");
+        });
+    }
+
+    private static void checkEquipmentArt(int count, String boltHighlight, String shieldRim) {
+        var sceneRoot = scene().getRoot();
+        var canvas = (Canvas) sceneRoot.lookup("#hud-equipment-art");
+        var anchor = sceneRoot.lookup("#hud-energy-anchor");
+        check(canvas.getWidth() == 172 && canvas.getHeight() == 354
+                        && anchor.getBoundsInParent().getMinX() == 14 && anchor.getBoundsInParent().getMinY() == 102,
+                "equipment canvas and energy anchor retain logical coordinates");
+        var params = new SnapshotParameters();
+        params.setFill(Color.TRANSPARENT);
+        var pixels = canvas.snapshot(params, null).getPixelReader();
+        var ink = Color.web("#050A14");
+        check(pixels.getColor(14, 2).equals(ink) && pixels.getColor(36, 2).equals(ink)
+                        && pixels.getColor(12, 20).equals(ink) && pixels.getColor(42, 20).equals(ink),
+                "both icons start at y=2 and end before y=22");
+        check(pixels.getColor(14, 4).equals(Color.web(boltHighlight)), "bolt highlight " + boltHighlight);
+        if (shieldRim != null) {
+            check(pixels.getColor(36, 4).equals(Color.web(shieldRim)), "shield rim " + shieldRim);
+        } else {
+            check(pixels.getColor(38, 4).equals(Color.web("#FFECF0"))
+                            && pixels.getColor(36, 4).equals(pixels.getColor(42, 28)),
+                    "hot shield highlight and synchronized pulsing rim");
+        }
+        for (int x = 6; x < 54; x++) {
+            check(pixels.getArgb(x, 22) == 0 && pixels.getArgb(x, 23) == 0, "two clear pixels above the bars");
+        }
+        int pitch = count == 8 ? 20 : 16;
+        int bottom = 24 + (count - 1) * pitch + 14;
+        for (int y = 24; y <= bottom; y++) {
+            boolean segment = y < bottom && (y - 24) % pitch < 14;
+            check(pixels.getColor(26, y).equals(segment ? ink : Color.TRANSPARENT),
+                    count + " energy tips start at y=24 with " + pitch + "px pitch at y=" + y);
+        }
+    }
+
+    private static void capturePauseSubmenus() throws Exception {
+        click("设置");
+        step(() -> {
+            verifySettings();
+            esc();
+            check(state("mode") == RunMode.TITLE, "title Settings returns to the title");
+        });
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            set("stageNumber", 1);
+            call("startLevel", new Class<?>[]{long.class}, 654184L);
+            var weapons = (WeaponState) state("weapons");
+            check(weapons.install(WeaponMod.SPLITTER), "install trajectory fixture");
+            check(weapons.install(WeaponMod.POWER), "install action fixture");
+            call("refreshStats", new Class<?>[0]);
+            esc();
+        });
+        click("已安装配件");
+        capture("05-pause-sub-loadout", true);
+        step(() -> {
+            var panel = visibleUi().lookup("#pause-sub-loadout");
+            var trajectory = panel.lookup("#loadout-TRAJECTORY");
+            var action = panel.lookup("#loadout-ACTION");
+            check(scene().getFocusOwner() == trajectory, "first occupied slot is focused");
+            menuKey(KeyCode.DOWN, false);
+            check(scene().getFocusOwner() == action, "slot arrow navigation skips the empty slot");
+            check(((Labeled) panel.lookup("#loadout-effect")).getText().equals(WeaponMod.POWER.description),
+                    "keyboard focus updates the selected detail");
+            Event.fireEvent(trajectory, new MouseEvent(MouseEvent.MOUSE_ENTERED,
+                    1, 1, 1, 1, MouseButton.NONE, 0,
+                    false, false, false, false, false, false, false, false, false, false, null));
+            check(scene().getFocusOwner() == trajectory, "slot hover follows keyboard focus");
+            esc();
+        });
+        click("设置");
+        step(UiDesignPlaythrough::verifySettings);
+        capture("06-pause-sub-settings", true);
+        step(() -> {
+            esc();
+            check(visibleUi().lookup("#pause-menu") != null, "pause Settings returns to pause");
+        });
+        click("开发者选项");
+        capture("07-pause-sub-devtools", true);
+        step(() -> {
+            Parent panel = (Parent) visibleUi().lookup("#pause-sub-devtools");
+            check(panel.lookupAll(".check-box").size() == 6, "all six native developer toggles");
+            var first = (CheckBox) scene().getFocusOwner();
+            boolean wasOn = first.isSelected();
+            menuKey(KeyCode.SPACE, false);
+            check(first.isSelected() != wasOn, "Space toggles the actual developer setting");
+            menuKey(KeyCode.SPACE, false);
+            actionMatching("1-1"::equals).requestFocus();
+            menuKey(KeyCode.RIGHT, false);
+            checkFocused("1-2");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("1-5");
+            check(panel.lookupAll(".button").stream().map(Button.class::cast)
+                    .anyMatch(item -> item.getText().equals("完成当前房间") && item.isDisabled()),
+                    "clear-room action disabled outside combat");
+            esc();
+            check(visibleUi().lookup("#pause-menu") != null, "developer Escape returns to pause");
+        });
+        click("开发者选项");
+        click("配件测试");
+        step(() -> {
+            scene().getRoot().applyCss();
+            scene().getRoot().layout();
+            actionMatching("安装"::equals).requestFocus();
+        });
+        capture("08-pause-sub-modtest", true);
+        step(() -> {
+            var panel = (Parent) visibleUi().lookup("#pause-sub-modtest");
+            var library = (ScrollPane) panel.lookup(".pause-mod-library");
+            check(library.getContent().getBoundsInLocal().getHeight() > library.getViewportBounds().getHeight(),
+                    "developer library scrolls");
+            check(panel.lookupAll(".button").stream().map(Button.class::cast)
+                    .filter(item -> item.getText().equals("卸下")).count() == 3, "visible quick-uninstall controls");
+            check(panel.lookupAll(".button").stream().map(Button.class::cast)
+                    .anyMatch(item -> item.getText().equals("武器未获得") && item.isDisabled()), "locked library actions");
+            actionMatching("卸下"::equals).fire();
+            var weapons = (WeaponState) state("weapons");
+            int before = weapons.reserveMods().size();
+            check(before == 1, "quick-uninstall updates live reserve");
+            actionMatching("安装"::equals).fire();
+            check(weapons.installed(WeaponMod.Slot.TRAJECTORY) == WeaponMod.SPLITTER,
+                    "library installs the selected part");
+            actionMatching("返回开发者选项"::equals).fire();
+            actionMatching("配件测试"::equals).fire();
+            esc();
+            check(state("mode") == RunMode.PLAYING, "mod test ESC keycap resumes gameplay");
+            enter(RoomKind.COMBAT);
+            tick(12);
+            check(((GrassBattle) state("battle")).locked(), "combat is live and doors remain locked");
+            check(scene().getRoot().lookup("#hud-wave") == null, "wave label removed during combat");
+            check(scene().getRoot().lookup("#combat-hud") != null, "combat HUD still attached");
+            press(KeyCode.TAB);
+            check(!(boolean) state("mapExpanded"), "expanded map remains locked during battle");
+        });
+        capture("09-combat-no-wave-hud", false);
+    }
+
+    private static void verifySettings() throws Exception {
+        var panel = (Parent) visibleUi().lookup("#pause-sub-settings");
+        check(panel.lookup(".scroll-pane") == null, "Settings fits without a scrollbar");
+        var expected = new ArrayList<>(List.of("audio-master", "audio-actions", "audio-ui", "audio-music"));
+        for (var channel : VisualOptions.Channel.values()) expected.add(channel.key);
+        for (String id : expected) check(panel.lookup("#" + id) instanceof Slider, "native slider " + id);
+        check(panel.lookupAll(".check-box").stream().map(CheckBox.class::cast)
+                .anyMatch(check -> check.getText().equals("无边框全屏")), "native fullscreen toggle");
+        var slider = (Slider) panel.lookup("#audio-master");
+        slider.requestFocus();
+        double value = slider.getValue();
+        menuKey(value > .9 ? KeyCode.LEFT : KeyCode.RIGHT, false);
+        check(slider.getValue() != value, "left/right adjusts the native Slider");
+        slider.setValue(value);
+        menuKey(KeyCode.TAB, false);
+        check(scene().getFocusOwner() == panel.lookup("#audio-actions"), "Settings Tab advances native controls");
+        slider.requestFocus();
+    }
+
+    private static void capturePauseMenu() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            use("homeExit");
+            finishTransfer();
+            set("runSeed", Long.MIN_VALUE);
+            esc();
+        });
+        step(() -> {
+            checkPausePanel(462, "暂停", "继续游戏", "已安装配件", "设置", "开发者选项", "返回标题", "退出游戏");
+            check(visibleUi().lookup("#pause-passives") == null, "empty passives have no layout node");
+            check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
+                    .anyMatch(label -> label.getText().contains(Long.toString(Long.MIN_VALUE))),
+                    "full signed seed displayed");
+            checkFocused("继续游戏");
+            menuKey(KeyCode.TAB, true);
+            checkFocused("退出游戏");
+            menuKey(KeyCode.TAB, false);
+            checkFocused("继续游戏");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("已安装配件");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("设置");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("开发者选项");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("退出游戏");
+            menuKey(KeyCode.LEFT, false);
+            checkFocused("返回标题");
+            menuKey(KeyCode.RIGHT, false);
+            checkFocused("退出游戏");
+            menuKey(KeyCode.UP, false);
+            checkFocused("开发者选项");
+            var exit = actionMatching("退出游戏"::equals);
+            Event.fireEvent(exit, new MouseEvent(MouseEvent.MOUSE_ENTERED,
+                    8, 8, 8, 8, MouseButton.NONE, 0, false, false, false, false,
+                    false, false, false, false, false, false, null));
+            checkFocused("退出游戏");
+        });
+        capture("02-pause-danger-hover", true);
+        step(() -> menuKey(KeyCode.ENTER, false));
+        step(() -> {
+            checkPausePanel(266, "结束本局", "继续游戏", "确认退出");
+            checkFocused("继续游戏");
+        });
+        capture("04-pause-confirm-leave", true);
+        step(GrassPlaythrough::esc);
+        step(() -> {
+            check(state("mode") == RunMode.PAUSED, "Escape cancels confirmation to pause");
+            actionMatching("返回标题"::equals).fire();
+        });
+        step(() -> {
+            checkPausePanel(266, "结束本局", "继续游戏", "确认返回标题");
+            checkFocused("继续游戏");
+            menuKey(KeyCode.ENTER, false);
+            check(state("mode") == RunMode.PLAYING, "confirmation's continue resumes play");
+            use("workshopExit");
+            actionMatching(ChambyrinthApp.BEGIN_TRAINING::equals).fire();
+            finishTransfer();
+            esc();
+        });
+        step(() -> {
+            checkPausePanel(336, "练习暂停", "继续练习", "跳过本站", "返回工坊");
+            checkFocused("继续练习");
+        });
+        capture("03-pause-training", true);
+        step(() -> {
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("跳过本站");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("返回工坊");
+            menuKey(KeyCode.ENTER, false);
+            finishTransfer();
+            check(state("training") == null, "return action leaves training");
+            set("stageNumber", 1);
+            set("runSeed", 8059552144892023310L);
+            var economy = (RunEconomy) state("economy");
+            for (int stage : new int[]{3, 5}) {
+                var passive = economy.passives(stage).stream()
+                        .filter(option -> option != RunEconomy.Passive.SLOW_DRAW).findFirst().orElseThrow();
+                check(economy.choose(stage, passive), "fixture awards real passive");
+            }
+            var weapons = (WeaponState) state("weapons");
+            for (WeaponMod mod : List.of(WeaponMod.SPLITTER, WeaponMod.MIRROR_HIT, WeaponMod.ECONOMY)) {
+                check(weapons.install(mod), "fixture installs " + mod.name);
+            }
+            call("startLevel", new Class<?>[]{long.class}, 654184L);
+            tick(1);
+            esc();
+        });
+        step(() -> {
+            checkPausePanel(496, "暂停", "继续游戏", "已安装配件", "设置", "开发者选项", "返回标题", "退出游戏");
+            checkFocused("继续游戏");
+            var chips = visibleUi().lookup("#pause-passives");
+            check(chips != null, "acquired passives shown");
+            String text = ((RunEconomy) state("economy")).passiveText();
+            var names = chips.lookupAll(".label").stream().map(Labeled.class::cast).map(Labeled::getText).toList();
+            check(names.containsAll(List.of(text.split(" · "))), "all acquired passive names rendered");
+            checkInstalledSlotColors((WeaponState) state("weapons"));
+        });
+        capture("01-pause-default-passives", true);
+        step(() -> {
+            esc();
+            check(state("mode") == RunMode.PLAYING, "Escape resumes default pause");
+            seedWrappedPassives();
+            esc();
+        });
+        step(() -> {
+            checkPausePanel(0, "暂停", "继续游戏", "已安装配件", "设置", "开发者选项", "返回标题", "退出游戏");
+            var chips = visibleUi().lookup("#pause-passives");
+            var chipBounds = chips.localToScene(chips.getLayoutBounds());
+            var names = chips.lookupAll(".label").stream().map(Labeled.class::cast).toList();
+            check(names.size() == RunEconomy.Passive.values().length, "wrapped game archive shows every passive");
+            check(names.stream().map(Node::getLayoutY).distinct().count() > 1, "passives wrap across multiple rows");
+            for (var name : names) {
+                check(!name.isTextTruncated() && chipBounds.contains(name.localToScene(name.getLayoutBounds())),
+                        "wrapped passive fits the archive: " + name.getText());
+            }
+            esc();
+            check(state("mode") == RunMode.PLAYING, "Escape resumes pause with wrapped passives");
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void seedWrappedPassives() throws Exception {
+        // A campaign normally awards two passives. Exercise the archive with a larger model set.
+        var acquired = (EnumSet<RunEconomy.Passive>) field(state("economy"), "acquired");
+        acquired.addAll(EnumSet.allOf(RunEconomy.Passive.class));
+    }
+
+    private static void checkInstalledSlotColors(WeaponState weapons) throws Exception {
+        var art = (Canvas) actionMatching("已安装配件"::equals).lookup("#pause-mod-slots");
+        check(art != null, "mod lights canvas exists");
+        check(!art.getGraphicsContext2D().isImageSmoothing(), "mod lights use crisp Canvas rendering");
+        var image = art.snapshot(null, null);
+        var reader = image.getPixelReader();
+        for (WeaponMod.Slot slot : WeaponMod.Slot.values()) {
+            var theme = weapons.installed(slot).theme;
+            Color color = Color.web(theme.color);
+            boolean found = false;
+            for (int x = 280; x < image.getWidth() && !found; x++) {
+                for (int y = 12; y < 34 && !found; y++) found = color.equals(reader.getColor(x, y));
+            }
+            check(found, "installed slot uses its theme color " + theme.name);
+        }
+    }
+
+    private static void checkPausePanel(int height, String title, String... labels) throws Exception {
+        var overlay = visibleUi();
+        check("pause-menu".equals(overlay.getId()), "pause screens use the V1 overlay");
+        var panel = overlay.lookup("#pause-menu-panel");
+        check(panel != null, "pause V1 frame exists");
+        scene().getRoot().applyCss();
+        scene().getRoot().layout();
+        var bounds = panel.getLayoutBounds();
+        boolean expectedHeight = height == 0 ? bounds.getHeight() > 496 && bounds.getHeight() <= HEIGHT
+                : bounds.getHeight() == height;
+        check(bounds.getWidth() == 448 && expectedHeight,
+                "pause frame expected 448x" + (height == 0 ? "expanded" : height) + ", got " + bounds);
+        var buttons = overlay.lookupAll(".button").stream().map(Button.class::cast).toList();
+        check(buttons.size() == labels.length && buttons.stream().map(Button::getText).toList().containsAll(List.of(labels)),
+                "exact pause button labels " + buttons.stream().map(Button::getText).toList());
+        var texts = overlay.lookupAll(".label").stream().map(Labeled.class::cast).toList();
+        check(texts.stream().anyMatch(label -> label.getText().equals(title)), "pause title " + title);
+        var guide = texts.stream()
+                .filter(label -> label.getText().contains("ENTER 确认") || label.getText().equals("ESC 取消并返回"))
+                .findFirst().orElseThrow(() -> new AssertionError("missing pause navigation guide"));
+        var guideBounds = guide.localToScene(guide.getLayoutBounds());
+        for (Button button : buttons) {
+            var buttonBounds = button.localToScene(button.getLayoutBounds());
+            check(buttonBounds.getMaxY() <= guideBounds.getMinY(), "pause guide overlaps " + button.getText());
+            boolean halfWidth = labels.length == 6 && List.of("返回标题", "退出游戏").contains(button.getText());
+            int expectedHeightPx = switch (button.getText()) {
+                case "继续游戏", "继续练习" -> 46;
+                case "开发者选项" -> 40;
+                case "返回工坊" -> 42;
+                default -> 44;
+            };
+            check(button.getWidth() == (halfWidth ? 166 : 344) && button.getHeight() == expectedHeightPx,
+                    "pause action has exact dimensions: " + button.getText());
+            if (!"退出游戏".equals(button.getText())) {
+                check(button.getLayoutX() == 52, "left edge of " + button.getText() + " matches the content column");
+            }
+        }
+        if (labels.length == 6) {
+            var titleAction = actionMatching("返回标题"::equals);
+            var exitAction = actionMatching("退出游戏"::equals);
+            check(titleAction.getLayoutY() == exitAction.getLayoutY()
+                    && exitAction.getLayoutX() - titleAction.getLayoutX() - titleAction.getWidth() == 12,
+                    "danger actions align with a 12px gutter");
+        }
+    }
+
+    private static void checkFocused(String text) throws Exception {
+        Button expected = actionMatching(text::equals);
+        check(scene().getFocusOwner() == expected, "focus expected " + text + ", got " + scene().getFocusOwner());
+        var border = expected.getBorder();
+        check(border == null || border.getStrokes().stream().noneMatch(stroke ->
+                        List.of(stroke.getTopStyle(), stroke.getRightStyle(), stroke.getBottomStyle(), stroke.getLeftStyle())
+                                .contains(BorderStrokeStyle.DASHED)),
+                "focused pause action has a dashed border: " + text);
+    }
+
+    private static void menuKey(KeyCode code, boolean shift) {
+        var owner = scene().getFocusOwner();
+        check(owner != null, "pause menu has a key event target");
+        Event.fireEvent(owner, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, false, false, false));
+        Event.fireEvent(owner, new KeyEvent(KeyEvent.KEY_RELEASED, "", "", code, shift, false, false, false));
+    }
+
     private static void captureCombatHud() throws Exception {
         step(() -> {
             actionMatching("开始游戏"::equals).fire();

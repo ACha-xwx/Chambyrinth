@@ -210,7 +210,8 @@ final class CampaignLiveCombat {
                 minimumShield=Math.min(minimumShield,vitals.shield);
             }
             String status=id+" steps="+tickNo+" health="+vitals.health+" shield="+vitals.shield
-                    +" lowShield="+minimumShield+" energy="+initialEnergy+"->"+guns.energy()+" "+grass.status();
+                    +" lowShield="+minimumShield+" energy="+initialEnergy+"->"+guns.energy()
+                    +" enemies="+grass.enemyFeet().size();
             if(vitals.health==0||tickNo>=18000){
                 snapshot("campaign-live-"+System.getProperty("demo.seed","default")+"-stopped");
                 throw new AssertionError("LIVE STOP "+status+" feet="+feet()+" targets="+targets());

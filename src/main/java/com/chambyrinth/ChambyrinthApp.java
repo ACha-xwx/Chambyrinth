@@ -1,6 +1,8 @@
 package com.chambyrinth;
 
 import cover.TitleCover;
+import com.chambyrinth.PauseButton.Decoration;
+import com.chambyrinth.PauseButton.Tier;
 import com.chambyrinth.map.DoorSide;
 import com.chambyrinth.map.ExplorationState;
 import com.chambyrinth.map.GameMap;
@@ -29,12 +31,12 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Background;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -52,6 +54,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.random.RandomGenerator;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 
 import static com.almasb.fxgl.dsl.FXGL.*;
 
@@ -145,7 +148,6 @@ public final class ChambyrinthApp extends GameApplication {
     private final Canvas shieldView = new Canvas(60,60);
     private final javafx.scene.transform.Rotate shieldAngle = new javafx.scene.transform.Rotate(0,30,30);
     private final ParryFeedback parryFeedback = new ParryFeedback();
-    private Label waveText;
     private CombatHudLayout combatHud;
     private CombatVitalsHud combatVitals;
     private CombatLoadoutHud combatLoadout;
@@ -1827,9 +1829,6 @@ public final class ChambyrinthApp extends GameApplication {
         miniMap = combatNavigation.map();
         hudClock = 0;
         lastCoins = lastTickets = -1;
-        waveText = hudText(14, "#edce83");
-        waveText.setId("hud-wave");
-        waveText.setStyle(waveText.getStyle() + " -fx-background-color: rgba(5,10,20,.80); -fx-padding: 0 6;");
         noticeText = hudText(16, "#edce83");
         noticeTime = 0;
         VBox notices = new VBox(3, noticeText);
@@ -1841,7 +1840,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         mapExpanded = false;
         combatHud = new CombatHudLayout(getAppWidth(), getAppHeight(), combatVitals, combatLoadout,
-                miniMap, combatNavigation.wallet(), combatModHint, waveText, notices);
+                miniMap, combatNavigation.wallet(), combatModHint, notices);
         uiLayer.getChildren().add(combatHud);
         if (boss != null) boss.aimEnergyTrailAt(combatLoadout.energyAnchor());
         updateCombatHud(0);
@@ -1876,9 +1875,6 @@ public final class ChambyrinthApp extends GameApplication {
             lastCoins = vitals.coins;
             lastTickets = tickets;
         }
-        String state = battle == null ? "" : battle.status();
-        waveText.setText(state);
-        waveText.setVisible(!state.isEmpty());
         drawRoomMap();
     }
 
@@ -2244,12 +2240,22 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void handleEscape() {
         if (mode == RunMode.LOADOUT) { showPause(); return; }
-        if (mode == RunMode.MOD_TEST) { showDeveloperOptions(); return; }
+        if (mode == RunMode.MOD_TEST) { resume(); return; }
         if (mode == RunMode.SETTINGS) { closeSettings(); return; }
-        if (mode == RunMode.INTERACTION) { closeInteraction(); return; }
+        if (mode == RunMode.INTERACTION) {
+            if (modalOverlay instanceof PauseMenu) showPause();
+            else closeInteraction();
+            return;
+        }
         if (mode == RunMode.MAP) { toggleMap(); return; }
         if (mode == RunMode.PLAYING) showPause();
-        else if (mode == RunMode.PAUSED) resume();
+        else if (mode == RunMode.PAUSED) {
+            if (menuOverlay != null && menuOverlay.getChildren().getFirst() instanceof DeveloperPanel) {
+                showPause();
+            } else {
+                resume();
+            }
+        }
     }
 
     private StackPane centeredOverlay(VBox panel) {
@@ -2261,63 +2267,73 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void showPause() {
         setMode(RunMode.PAUSED);
-        if (training!=null) {
-            showOverlay("练习暂停","可从工坊传送门再次开始练习。",List.of(
-                    actionRow("继续练习",this::resume),
-                    actionRow("跳过本站",()->{resume();skipTrainingStep();}),
-                    actionRow("返回工坊",()->leaveTraining(false))));
+        if (training != null) {
+            showPauseMenu(PauseMenu.Kind.TRAINING, "可从工坊传送门再次开始练习。", List.of(), List.of(
+                    pauseButton("继续练习", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
+                    pauseButton("跳过本站", Tier.STANDARD, PauseMenu.CONTENT_WIDTH, 44, Decoration.NONE,
+                            () -> { resume(); skipTrainingStep(); }),
+                    pauseButton("返回工坊", Tier.DANGER, PauseMenu.CONTENT_WIDTH, 42, Decoration.NONE,
+                            () -> leaveTraining(false))));
             return;
         }
-        showOverlay("暂停", activeFloor+"  ·  种子 "+runSeed+"\n"+economy.passiveText(), List.of(
-                actionRow("继续游戏", this::resume),
-                actionRow("已安装配件", this::showLoadout),
-                actionRow("设置", () -> showSettings(true)),
-                actionRow("开发者选项", this::showDeveloperOptions),
-                actionRow("返回标题", ()->confirmLeave(false)),
-                actionRow("退出游戏", ()->confirmLeave(true))));
+        showPauseMenu(PauseMenu.Kind.NORMAL, activeFloor, economy.passiveNames(), List.of(
+                pauseButton("继续游戏", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
+                pauseButton("已安装配件", Tier.STANDARD, PauseMenu.CONTENT_WIDTH, 44, Decoration.MODS, this::showLoadout),
+                pauseButton("设置", Tier.STANDARD, PauseMenu.CONTENT_WIDTH, 44, Decoration.NONE, () -> showSettings(true)),
+                pauseButton("开发者选项", Tier.DEV, PauseMenu.CONTENT_WIDTH, 40, Decoration.DEV, this::showDeveloperOptions),
+                pauseButton("返回标题", Tier.DANGER, PauseMenu.HALF_WIDTH, 44, Decoration.NONE, () -> confirmLeave(false)),
+                pauseButton("退出游戏", Tier.DANGER, PauseMenu.HALF_WIDTH, 44, Decoration.NONE, () -> confirmLeave(true))));
+    }
+
+    private PauseButton pauseButton(String text, Tier tier, int width, int height, Decoration decoration, Runnable action) {
+        var button = new PauseButton(text, pixelFontFamily, tier, width, height, decoration, weapons, () -> {
+            GameSound.MENU.play();
+            action.run();
+        });
+        button.setCursor(art.hand);
+        return button;
+    }
+
+    private void showPauseMenu(PauseMenu.Kind kind, String context, List<String> passives, List<PauseButton> buttons) {
+        if (modalOverlay == menuOverlay) modalOverlay = null;
+        uiLayer.getChildren().remove(menuOverlay);
+        menuOverlay = new PauseMenu(getAppWidth(), getAppHeight(), pixelFontFamily, kind, context, runSeed, passives, buttons);
+        uiLayer.getChildren().add(menuOverlay);
     }
 
     private void showLoadout() {
         setMode(RunMode.LOADOUT);
-        uiLayer.getChildren().remove(menuOverlay);
-        var back = button("返回暂停菜单", this::showPause, false);
-        var panel = new LoadoutPanel(weapons, pixelFontFamily, back);
-        menuOverlay = centeredOverlay(panel);
-        menuOverlay.setStyle("-fx-background-color: rgba(7,12,10,0.78);");
-        uiLayer.getChildren().add(menuOverlay);
-        GameUi.navigation(menuOverlay);
+        var back = submenuButton("返回暂停菜单", Tier.STANDARD, 194, 40, Decoration.ESC, this::showPause);
+        showPauseSubmenu(new LoadoutPanel(weapons, pixelFontFamily, back, art.weaponIcon(weapons.equipped())));
     }
 
     private void showDeveloperOptions() {
         setMode(RunMode.PAUSED);
-        if(menuOverlay!=null) uiLayer.getChildren().remove(menuOverlay);
-        Label title=label("开发者选项",28,"#f2e9d0",true);
-        Label note=label("仅当前运行会话生效",13,"#aebcaf",false);
-        HBox floors = new HBox(6);
+        var floors = new ArrayList<PauseButton>();
         for (int stage = 1; stage <= 5; stage++) {
             final int destination = stage;
-            floors.getChildren().add(button("1-" + stage, () -> {
+            floors.add(submenuButton("1-" + stage, Tier.STANDARD, 94, 40, Decoration.NONE, () -> {
                 stageNumber = destination;
                 GameSound.TELEPORT.play();
                 startLevel(runSeed + destination - 1);
-            }, false));
+            }));
         }
-        floors.getChildren().add(button("改枪房", () -> {
+        floors.add(submenuButton("改枪房", Tier.BRASS, 94, 40, Decoration.NONE, () -> {
             GameSound.TELEPORT.play();
             showWorkshop();
-        }, false));
-        Button complete = button("完成当前房间", () -> {
+        }));
+        var complete = submenuButton("完成当前房间", Tier.STANDARD, 322, 40, Decoration.NONE, () -> {
             completeCurrentRoom();
             resume();
-        }, false);
+        });
         complete.setDisable(!inBattle() && dormantMimicInRoom() == null);
-        Button unlockWeapons = button("获得全部武器", () -> {
+        var unlockWeapons = submenuButton("获得全部武器", Tier.STANDARD, 322, 40, Decoration.NONE, () -> {
             weapons.unlockAll();
             refreshStats();
             showDeveloperOptions();
-        }, false);
+        });
         unlockWeapons.setDisable(weapons.unlockedWeapons().containsAll(WeaponState.WEAPONS));
-        VBox options=new VBox(12,title,note,
+        var toggles = List.of(
                 developerToggle("无限能量",developer.infiniteEnergy,value->developer.infiniteEnergy=value),
                 developerToggle("无限生命",developer.infiniteHealth,value->developer.infiniteHealth=value),
                 developerToggle("无视伤害判定",developer.ignoreDamage,value->developer.ignoreDamage=value),
@@ -2325,36 +2341,35 @@ public final class ChambyrinthApp extends GameApplication {
                     developer.oneHitKill=value;
                     if(shots!=null) shots.setOneHitKill(value);
                 }),
-                unlockWeapons,
                 developerToggle("显示全图所有房间", developer.showFullMap, value -> {
                     developer.showFullMap = value;
                     drawRoomMap();
                 }),
-                developerToggle("显示实时 FPS (F3)", developer.showFps, this::setFpsVisible),
-                button("配件测试", this::showModTest, false),
-                label("传送到草坪层", 18, "#f2e9d0", true),
-                label("重新载入所选层，从入口出发，保留随身物品。", 13, "#aebcaf", false),
-                floors, complete,
-                button("返回暂停菜单",this::showPause,true));
-        options.setAlignment(Pos.CENTER_LEFT);
-        options.setPadding(new Insets(30,40,30,40));
-        options.setStyle("-fx-background-color: rgba(24,35,31,0.98); -fx-border-color: #b7ba8b; -fx-border-width: 2;");
-        menuOverlay=centeredOverlay(options);
-        menuOverlay.setAlignment(Pos.CENTER);
-        menuOverlay.setStyle("-fx-background-color: rgba(7,12,10,0.78);");
-        uiLayer.getChildren().add(menuOverlay);
-        GameUi.navigation(menuOverlay);
+                developerToggle("显示实时 FPS (F3)", developer.showFps, this::setFpsVisible));
+        var lab = submenuButton("配件测试", Tier.DEV, 322, 40, Decoration.LAB, this::showModTest);
+        var back = submenuButton("返回暂停菜单", Tier.PRIMARY, 194, 42, Decoration.ESC, this::showPause);
+        showPauseSubmenu(new DeveloperPanel(pixelFontFamily, toggles, List.of(unlockWeapons, lab, complete), floors, back));
     }
 
     private void showModTest() {
         setMode(RunMode.MOD_TEST);
+        var back = submenuButton("返回开发者选项", Tier.STANDARD, 182, 40, Decoration.NONE, this::showDeveloperOptions);
+        var resume = submenuButton("继续游戏", Tier.PRIMARY, 166, 40, Decoration.ESC, this::resume);
+        showPauseSubmenu(new ModTestPanel(weapons, pixelFontFamily, this::refreshTestLoadout, back, resume, art.hand));
+    }
+
+    private PauseButton submenuButton(String text, Tier tier, int width, int height,
+                                      Decoration decoration, Runnable action) {
+        var button = pauseButton(text, tier, width, height, decoration, action);
+        button.setFont(Font.font(pixelFontFamily, 14));
+        return button;
+    }
+
+    private void showPauseSubmenu(PauseSubmenu content) {
         uiLayer.getChildren().remove(menuOverlay);
-        var test = new ModTestPanel(weapons, pixelFontFamily, this::refreshTestLoadout,
-                button("返回开发者选项", this::showDeveloperOptions, false),
-                button("继续游戏", this::resume, true));
-        menuOverlay = centeredOverlay(test);
-        menuOverlay.getStyleClass().add("game-veil");
-        GameUi.theme(menuOverlay);
+        menuOverlay = new StackPane(content);
+        menuOverlay.setPrefSize(getAppWidth(), getAppHeight());
+        menuOverlay.setBackground(Background.fill(Color.rgb(5, 10, 20, .74)));
         uiLayer.getChildren().add(menuOverlay);
         GameUi.navigation(menuOverlay);
     }
@@ -2412,11 +2427,15 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void confirmLeave(boolean exit) {
         setMode(RunMode.INTERACTION);
-        showOverlay("结束本局","本局探索会结束。",List.of(button("继续游戏",this::resume,true),
-                button(exit?"确认退出":"确认返回标题",exit?this::exitGame:this::showTitle,false)));
-        modalOverlay=menuOverlay;
+        showPauseMenu(PauseMenu.Kind.CONFIRM, "本局探索进度将会结束，是否离开？", List.of(), List.of(
+                pauseButton("继续游戏", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
+                pauseButton(exit ? "确认退出" : "确认返回标题", Tier.DANGER, PauseMenu.CONTENT_WIDTH, 44,
+                        Decoration.NONE, exit ? this::exitGame : this::showTitle)));
+        modalOverlay = menuOverlay;
     }
+
     private void resume() {
+        if (modalOverlay == menuOverlay) modalOverlay = null;
         uiLayer.getChildren().remove(menuOverlay);
         setMode(RunMode.PLAYING);
     }
@@ -2427,22 +2446,14 @@ public final class ChambyrinthApp extends GameApplication {
         getSettings().setGlobalSoundVolume(value);
     }
 
-    private void addAudioSlider(VBox controls,String title,double initial,
-                                java.util.function.DoubleConsumer update,String id) {
-        Label name=label(title,15,"#d9e3cf",false);
-        Label amount=label("",14,"#bbd5c2",false);
-        javafx.scene.layout.Region spacer=new javafx.scene.layout.Region();
-        HBox.setHgrow(spacer,javafx.scene.layout.Priority.ALWAYS);
-        HBox caption=new HBox(name,spacer,amount);
+    private Slider settingsSlider(String title, double initial, DoubleConsumer update, String id) {
         Slider slider=new Slider(0,1,initial);
         slider.setCursor(art.adjust);
         slider.setBlockIncrement(.05);
         slider.setAccessibleText(title);
         slider.setId(id);
-        amount.textProperty().bind(javafx.beans.binding.Bindings.createStringBinding(
-                ()->Math.round(slider.getValue()*100)+"%",slider.valueProperty()));
         slider.valueProperty().addListener((o,a,b)->update.accept(b.doubleValue()));
-        controls.getChildren().addAll(caption,slider);
+        return slider;
     }
 
     private void closeSettings() {
@@ -2453,57 +2464,23 @@ public final class ChambyrinthApp extends GameApplication {
     private void showSettings(boolean fromPause) {
         settingsFromPause = fromPause;
         setMode(RunMode.SETTINGS);
-        if (menuOverlay != null) uiLayer.getChildren().remove(menuOverlay);
-        Label title = label("设置", 30, "#f2e9d0", true);
         fullscreenToggle = new CheckBox("无边框全屏");
         fullscreenToggle.setCursor(art.hand);
-        fullscreenToggle.setFont(Font.font(pixelFontFamily, 16));
         fullscreenToggle.setSelected(fullscreen);
-        fullscreenToggle.setTextFill(Color.web("#e8e7d5"));
         fullscreenToggle.selectedProperty().addListener((obs, oldValue, selected) -> applyWindowMode(selected));
-        VBox controls = new VBox(9);
-        addAudioSlider(controls,"总音量",settingsStore.volume(),this::setVolume,"audio-master");
-        addAudioSlider(controls,"动作音效",settingsStore.actionVolume(),settingsStore::setActionVolume,"audio-actions");
-        addAudioSlider(controls,"界面音效",settingsStore.uiVolume(),settingsStore::setUiVolume,"audio-ui");
-        addAudioSlider(controls,"背景音乐",settingsStore.musicVolume(),settingsStore::setMusicVolume,"audio-music");
-        controls.getChildren().add(fullscreenToggle);
+        var audio = List.of(
+                settingsSlider("总音量", settingsStore.volume(), this::setVolume, "audio-master"),
+                settingsSlider("动作音效", settingsStore.actionVolume(), settingsStore::setActionVolume, "audio-actions"),
+                settingsSlider("界面音效", settingsStore.uiVolume(), settingsStore::setUiVolume, "audio-ui"),
+                settingsSlider("背景音乐", settingsStore.musicVolume(), settingsStore::setMusicVolume, "audio-music"));
+        var visuals = new ArrayList<Slider>();
         for (var channel:VisualOptions.Channel.values()) {
-            Label name=label(channel.label,15,"#d9e3cf",false);
-            Label amount=label("",14,"#bbd5c2",false);
-            javafx.scene.layout.Region spacer=new javafx.scene.layout.Region();
-            HBox.setHgrow(spacer,javafx.scene.layout.Priority.ALWAYS);
-            HBox caption=new HBox(name,spacer,amount);
-            Slider slider=new Slider(0,1,settingsStore.visuals().get(channel));
-            slider.setCursor(art.adjust);
-            slider.setBlockIncrement(.05);
-            slider.setAccessibleText(channel.label);
-            slider.setId(channel.key);
-            amount.textProperty().bind(javafx.beans.binding.Bindings.createStringBinding(
-                    ()->Math.round(slider.getValue()*100)+"%",slider.valueProperty()));
-            slider.valueProperty().addListener((o,a,b)->settingsStore.visuals().set(channel,b.doubleValue()));
-            controls.getChildren().addAll(caption,slider);
+            visuals.add(settingsSlider(channel.label, settingsStore.visuals().get(channel),
+                    value -> settingsStore.visuals().set(channel, value), channel.key));
         }
-        var scroll=new ScrollPane(controls);
-        scroll.setFitToWidth(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scroll.setPrefViewportHeight(460);
-        scroll.setMaxHeight(460);
-        scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
-        Button back = button("返回", this::closeSettings, true);
-        VBox panel = new VBox(16, title, scroll, back);
-        panel.setAlignment(Pos.CENTER_LEFT);
-        panel.setPadding(new Insets(34));
-        panel.setMinWidth(460);
-        GameUi.panel(panel);
-        menuOverlay = centeredOverlay(panel);
-        menuOverlay.setAlignment(Pos.CENTER);
-        menuOverlay.setStyle("-fx-background-color: rgba(7,12,10,0.78);");
-        uiLayer.getChildren().add(menuOverlay);
-        GameUi.navigation(menuOverlay);
+        var back = submenuButton("返回", Tier.PRIMARY, 158, 42, Decoration.ESC, this::closeSettings);
+        showPauseSubmenu(new SettingsPanel(pixelFontFamily, audio, visuals, fullscreenToggle, back));
     }
-
-    private Button actionRow(String text, Runnable action) { return button(text, action, false); }
 
     private void showOverlay(String titleText, String subtitleText, List<Button> buttons) {
         if (menuOverlay != null) uiLayer.getChildren().remove(menuOverlay);

@@ -5,6 +5,7 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.Paint;
 import javafx.scene.paint.RadialGradient;
 import javafx.scene.paint.Stop;
 import javafx.scene.text.Font;
@@ -121,26 +122,32 @@ final class WorkshopFramePainter {
         g.save();
         int right = gridFloor(width) - PIXEL;
         int bottom = gridFloor(height) - 4;
-        drawFrame(g, right, bottom, jackpot);
+        drawFrame(g, right, bottom, jackpot, INNER_RULE, V0);
         drawStage(g, spinning);
         drawDivider(g, 574, 40, bottom - 38);
-        drawCorners(g, right, bottom);
-        drawClasps(g, right, bottom);
+        drawOrnaments(g, right, bottom);
         drawTitle(g, gridFloor(width / 2), title, fontFamily, jackpot);
         g.restore();
     }
 
     static Canvas partBadge(Color accent) {
-        int size = PART_BADGE_SIZE;
+        return partBadge(accent, PART_BADGE_SIZE);
+    }
+
+    static Canvas partBadge(Color accent, int size) {
         int center = size / 2;
         Canvas badge = new Canvas(size, size);
         badge.setMouseTransparent(true);
         GraphicsContext g = badge.getGraphicsContext2D();
         g.setImageSmoothing(false);
         fillOctagon(g, 0, 0, size, size, 8, K);
-        fillOctagon(g, 2, 2, size - 2, size - 2, 6, G);
+        fillOctagon(g, 2, 2, size - 2, size - 2, 6, accent == null ? S : G);
         fillOctagon(g, 4, 4, size - 4, size - 4, 6, N);
         fillOctagon(g, 6, 6, size - 6, size - 6, 4, D);
+        if (accent == null) {
+            drawDiamond(g, center, center, S);
+            return badge;
+        }
         drawDiamond(g, center, 4, accent);
         drawDiamond(g, center, size - 4, accent);
         drawDiamond(g, 4, center, accent);
@@ -148,16 +155,17 @@ final class WorkshopFramePainter {
         return badge;
     }
 
-    private static void drawFrame(GraphicsContext g, int right, int bottom, boolean jackpot) {
+    static void drawFrame(GraphicsContext g, int right, int bottom, boolean jackpot,
+                          Color innerRule, Color lining) {
         fillOctagon(g, 2, 18, right, bottom, 16, K);
         fillOctagon(g, 4, 20, right - 2, bottom - 2, 14, jackpot ? JACKPOT_GOLD : G);
         fillOctagon(g, 6, 22, right - 4, bottom - 4, 12, S);
         fillOctagon(g, 8, 24, right - 6, bottom - 6, 10, N);
         fillOctagon(g, 10, 26, right - 8, bottom - 8, 8, D);
-        fillOctagon(g, 12, 28, right - 10, bottom - 10, 6, INNER_RULE);
+        fillOctagon(g, 12, 28, right - 10, bottom - 10, 6, innerRule);
         // Clear the underlying opaque border colors so the velvet retains its specified alpha.
         drawOctagonSpans(g, 14, 30, right - 12, bottom - 12, 6, true);
-        fillOctagon(g, 14, 30, right - 12, bottom - 12, 6, V0);
+        fillOctagon(g, 14, 30, right - 12, bottom - 12, 6, lining);
 
         g.setFill(jackpot ? JACKPOT_GOLD : Y);
         g.fillRect(34, 20, right - 66, PIXEL);
@@ -178,9 +186,9 @@ final class WorkshopFramePainter {
         g.fillOval(SHADOW_X - shadowWidth / 2.0, 548, shadowWidth, 42);
     }
 
-    private static void fillOctagon(
-            GraphicsContext g, int left, int top, int right, int bottom, int cut, Color color) {
-        g.setFill(color);
+    static void fillOctagon(
+            GraphicsContext g, int left, int top, int right, int bottom, int cut, Paint paint) {
+        g.setFill(paint);
         drawOctagonSpans(g, left, top, right, bottom, cut, false);
     }
 
@@ -206,6 +214,11 @@ final class WorkshopFramePainter {
         drawDiamond(g, x, bottom, G);
     }
 
+    static void drawOrnaments(GraphicsContext g, int right, int bottom) {
+        drawCorners(g, right, bottom);
+        drawClasps(g, right, bottom);
+    }
+
     private static void drawCorners(GraphicsContext g, int right, int bottom) {
         drawMatrix(g, CORNER_FILIGREE, 2, 18, false, false);
         drawMatrix(g, CORNER_FILIGREE, right - 32, 18, true, false);
@@ -226,6 +239,18 @@ final class WorkshopFramePainter {
         Text text = new Text(title);
         text.setFont(font);
         int halfWidth = Math.clamp(gridFloor(Math.ceil(text.getLayoutBounds().getWidth() / 2) + 44), 116, 130);
+        drawTitlePlate(g, center, halfWidth, jackpot);
+
+        g.setFont(font);
+        g.setTextAlign(TextAlignment.CENTER);
+        g.setTextBaseline(VPos.CENTER);
+        g.setFill(K);
+        g.fillText(title, center + 2, 28, 2 * halfWidth - 60);
+        g.setFill(jackpot ? Y : PAPER);
+        g.fillText(title, center, 26, 2 * halfWidth - 60);
+    }
+
+    static void drawTitlePlate(GraphicsContext g, int center, int halfWidth, boolean jackpot) {
         int left = center - halfWidth;
         int right = center + halfWidth;
 
@@ -241,14 +266,6 @@ final class WorkshopFramePainter {
         drawMatrix(g, MINI_CROWN, center - 10, 0, false, false);
         drawDiamond(g, left + 22, 26, C);
         drawDiamond(g, right - 22, 26, C);
-
-        g.setFont(font);
-        g.setTextAlign(TextAlignment.CENTER);
-        g.setTextBaseline(VPos.CENTER);
-        g.setFill(K);
-        g.fillText(title, center + 2, 28, 2 * halfWidth - 60);
-        g.setFill(jackpot ? Y : PAPER);
-        g.fillText(title, center, 26, 2 * halfWidth - 60);
     }
 
     private static int gridFloor(double coordinate) {
@@ -292,7 +309,7 @@ final class WorkshopFramePainter {
         };
     }
 
-    private static void drawDiamond(GraphicsContext g, int centerX, int centerY, Color color) {
+    static void drawDiamond(GraphicsContext g, int centerX, int centerY, Color color) {
         g.setFill(color);
         g.fillRect(centerX - 1, centerY - 3, PIXEL, 6);
         g.fillRect(centerX - 3, centerY - 1, 6, PIXEL);
