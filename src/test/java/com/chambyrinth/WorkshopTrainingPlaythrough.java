@@ -46,11 +46,17 @@ public class WorkshopTrainingPlaythrough {
         press(KeyCode.E);button(ChambyrinthApp.BEGIN_TRAINING);finishTransfer();
 
         WorkshopTraining yard=yard();
+        var hint=(Label)state("trainingHint");
+        var marker=(Label)state("trainingMarker");
         check(yard.area==WorkshopTraining.Area.RANGE && doorClosed(),"range starts with its east door closed");
         snapshot("training-route");
         move(KeyCode.D,24);
+        check(hint.getText().equals("瞄准木箱") && marker.getText().equals("左键射击"),
+                "the crate shows its control beside the target");
         hold(-58,-4);tick(40);release(-58,-4);
-        check(yard.step==WorkshopTraining.Step.SWITCH_WEAPON,"breaking the crate opens the weapon drill");
+        check(yard.step==WorkshopTraining.Step.SWITCH_WEAPON && marker.getText().equals("按 Q 换枪"),
+                "breaking the crate highlights the switch key");
+        snapshot("training-weapon-switch");
         var trainingWeapons=(WeaponState)state("weapons");
         check(trainingWeapons.equipped()==WeaponState.Profile.PISTOL
                 && trainingWeapons.unlocked(WeaponState.Profile.SHOTGUN),"training shotgun is ready to select");
@@ -69,6 +75,10 @@ public class WorkshopTrainingPlaythrough {
         hold(12,-12);tick(36);release(12,-12);
         check(yard.step==WorkshopTraining.Step.PASSAGE,"a real shotgun hit opens the range door");
         nextRoom(WorkshopTraining.Area.MACHINE);
+        marker=(Label)state("trainingMarker");
+        check(marker.isVisible() && marker.getText().equals("按 E 打开改枪机"),
+                "the machine shows a single interaction guide from the entrance");
+        snapshot("training-machine-guide");
 
         move(KeyCode.D,17);press(KeyCode.E);
         check(state("mode")==RunMode.INTERACTION && doorClosed(),"real slot panel opens before the first fight");
@@ -106,8 +116,12 @@ public class WorkshopTrainingPlaythrough {
         tick(55);dash(KeyCode.D);
         check((int)field(yard,"dashTarget")==2,"east waypoint");
         tick(55);dash(KeyCode.S);
-        check(yard.step==WorkshopTraining.Step.MELEE_READY,"third waypoint unlocks melee briefing, feet "+feet());
-        readBriefing(battle);
+        marker=(Label)state("trainingMarker");
+        check(yard.step==WorkshopTraining.Step.MELEE_READY && marker.isVisible()
+                        && marker.getText().equals("按 E 开始实战"),
+                "the third waypoint unlocks and highlights the melee briefing");
+        snapshot("training-melee-continue");
+        readBriefing(battle,false);
         check(yard.step==WorkshopTraining.Step.MELEE && battle.enemyFeet().size()==3,"three melee enemies after confirmation");
         check(field(state("music"),"indoor")==workshopTheme,"melee lesson keeps the workshop theme");
         snapshot("training-melee");
@@ -124,7 +138,7 @@ public class WorkshopTrainingPlaythrough {
         yard=yard();
         battle=(GrassBattle)state("battle");
         move(KeyCode.D,18);
-        var hint=(Label)state("trainingHint");
+        hint=(Label)state("trainingHint");
         var feedback=(Label)state("trainingFeedback");
         String blockText=hint.getText();
         tick(110);
@@ -139,34 +153,65 @@ public class WorkshopTrainingPlaythrough {
         tick(34);
         getInput().mockButtonRelease(MouseButton.SECONDARY);
         check(yard.step==WorkshopTraining.Step.PARRY,"held right click blocks a real seed, feet "+feet()+" feedback "+feedback.getText()+" t "+battle.trainingSeedTimeToShield(feet()));
+        marker=(Label)state("trainingMarker");
+        var meter=(javafx.scene.layout.VBox)state("trainingMeterPanel");
         String parryText=hint.getText();
-        String marker=((Label)state("trainingMarker")).getText();
+        check(parryText.contains("金框") && !meter.isVisible() && !marker.isVisible(),
+                "the timing cue is the only instruction during parry practice");
         getInput().mockButtonPress(MouseButton.SECONDARY);tick(65);
-        check(((ReflectShield)state("reflect")).overheated() && hint.getText().equals(parryText),
-                "shield expiry leaves parry instruction in place");
+        check(shield.overheated() && hint.getText().equals(parryText) && feedback.getText().equals("松开右键"),
+                "shield expiry adds a short release cue while the timing instruction stays in place");
         getInput().mockButtonRelease(MouseButton.SECONDARY);
+
+        for(int i=0;i<170 && battle.trainingSeedTimeToShield(feet())>.12;i++) tick(1);
+        check(battle.trainingSeedTimeToShield(feet())>ReflectShield.PERFECT_WINDOW,
+                "practice seed is still outside the perfect window");
+        getInput().mockButtonPress(MouseButton.SECONDARY);tick(9);getInput().mockButtonRelease(MouseButton.SECONDARY);
+        check(yard.readyForFight() && marker.isVisible() && marker.getText().equals("按 E 继续")
+                        && hint.getText().equals(parryText) && !((boolean)field(yard,"perfect")),
+                "a normal parry highlights E and allows another attempt at a perfect parry");
         for(int i=0;i<170 && battle.trainingSeedTimeToShield(feet())>.05;i++) tick(1);
-        check(battle.trainingSeedTimeToShield(feet())<=.05,"seed enters the perfect timing window");
+        check(battle.trainingSeedTimeToShield(feet())<=.05,"another seed enters the perfect timing frame");
+        snapshot("training-parry-timing");
         getInput().mockButtonPress(MouseButton.SECONDARY);tick(4);getInput().mockButtonRelease(MouseButton.SECONDARY);
-        check((boolean)field(yard,"perfect"),"perfect parry uses campaign timing");
+        check((boolean)field(yard,"perfect") && hint.getText().equals("完美弹反成功"),
+                "perfect parry replaces the practice instruction with success");
+        check(!((java.util.List<?>)field(battle,"missiles")).isEmpty(),"the successful parry visibly returns a seed");
         tick(200);
-        check(hint.getText().equals(parryText) && ((Label)state("trainingMarker")).getText().equals(marker)
-                        && feedback.getText().contains("完美弹反成功"),
-                "prompt and marker remain stable and success survives later seeds");
-        snapshot("training-parry");
-        readBriefing(battle);
-        check(yard.step==WorkshopTraining.Step.RANGED && battle.enemyFeet().size()==3,"three flowers after confirmation");
+        check(hint.getText().equals("完美弹反成功") && marker.isVisible() && marker.getText().equals("按 E 继续")
+                        && !feedback.isVisible()
+                        && ((java.util.List<?>)field(battle,"missiles")).isEmpty(),
+                "E stays prominent and practice fire stops after a perfect parry");
+        move(KeyCode.A,4);
+        check(marker.getLayoutX()==feet().getX(),"the E prompt follows the player");
+        move(KeyCode.D,4);
+        snapshot("training-parry-continue");
+        readBriefing(battle,true);
+        check(yard.step==WorkshopTraining.Step.RANGED && battle.enemyFeet().size()==1 && doorClosed(),
+                "one flower after confirmation, with the door closed");
         check(field(state("music"),"indoor")==workshopTheme,"parry lesson keeps the workshop theme");
-        snapshot("training-flowers");
-        clearFight(battle);
-        check(yard.step==WorkshopTraining.Step.RANGED_RETRY && doorClosed(),"shooting every flower leaves the parry goal and retry");
-        readBriefing(battle);
-        check(yard.step==WorkshopTraining.Step.RANGED && battle.enemyFeet().size()==3,"retry respawns all three flowers");
+        var flower=battle.enemyFeet().getFirst().add(0,-12);
+        double beforeClick=trainingWeapons.remainingEnergy();
+        hold(flower.getX(),flower.getY());tick(33);
+        check(!((boolean)state("triggerHeld")) && trainingWeapons.remainingEnergy()==beforeClick
+                        && battle.enemyFeet().size()==1 && doorClosed(),
+                "left click cannot fire or clear the parry fight");
+        release(flower.getX(),flower.getY());
+        snapshot("training-parry-fight");
+        blockFlowerVolley(battle, flower);
+        check(yard.step==WorkshopTraining.Step.RANGED && battle.enemyFeet().size()==1 && doorClosed(),
+                "blocking a live volley leaves the flower and door in place");
         reflectFlowerSeed(battle);
-        check((boolean)field(yard,"battleParry"),"a live flower seed can be reflected from the practice mark");
-        clearFight(battle);
-        check(yard.step==WorkshopTraining.Step.PASSAGE,"parry and clear open the supply route");
+        check(yard.step==WorkshopTraining.Step.PASSAGE && battle.enemyFeet().isEmpty() && !doorClosed(),
+                "one reflected seed returning to the flower opens the supply route");
+        check(hint.getText().equals("弹反实战通过") && !feedback.isVisible()
+                        && marker.getText().equals("前往补给站 →") && marker.isVisible(),
+                "the banner confirms success and the door marker gives the direction");
+        snapshot("training-shield-passage");
         nextRoom(WorkshopTraining.Area.SUPPLIES);
+        marker=(Label)state("trainingMarker");
+        check(marker.isVisible() && marker.getText().equals("按 E 开宝箱"),"the chest shows the interaction key");
+        snapshot("training-chest-guide");
 
         yard=yard();
         move(KeyCode.D,18);press(KeyCode.E);
@@ -182,13 +227,14 @@ public class WorkshopTrainingPlaythrough {
         press(KeyCode.F);tick(1);
         check(yard.step==WorkshopTraining.Step.EXIT && trainingEconomy.carried()==null
                 && trainingWeapons.remainingEnergy()>depleted,"F consumes the potion and restores energy");
+        check(marker.isVisible() && marker.getText().equals("按 E 进入 1-1"),"the exit portal shows the destination and key");
         move(KeyCode.S,11);move(KeyCode.D,40);move(KeyCode.W,9);press(KeyCode.E);finishTransfer();
         check(state("gameMap")!=null,"training exit leads straight into 1-1");
         check(field(state("music"),"indoor")==null && field(state("music"),"meadow")!=null,
                 "finishing training switches to meadow theme");
         check(state("weapons")==kit && state("economy")==economy && state("vitals")==vitals,"training preserved run state");
         check(!kit.unlocked(WeaponState.Profile.SHOTGUN) && !kit.owns(prize.mod()),"practice equipment stays in training");
-        System.out.println("PASS five rooms, real slot installation and retry, melee cover and dash, stable parry prompts, three flowers with parry retry, supplies, 1-1");
+        System.out.println("PASS five rooms, real slot installation and retry, melee cover and dash, stable parry prompts, one flower defeated by its own reflected seed, supplies, 1-1");
     }
 
     private static void layoutScene() {
@@ -211,11 +257,20 @@ public class WorkshopTrainingPlaythrough {
         check(yard().area==area,"walked through east door to "+area+", feet "+feet());
     }
 
-    private static void readBriefing(GrassBattle battle) throws Exception {
+    private static void readBriefing(GrassBattle battle, boolean parry) throws Exception {
         Point2D start=feet();
         press(KeyCode.E);move(KeyCode.D,12);tick(300);press(KeyCode.E);
         check(state("mode")==RunMode.INTERACTION && battle.enemyFeet().isEmpty() && feet().equals(start),
                 "briefing waits for confirmation while player and enemies are paused");
+        if (parry) {
+            var overlay=(javafx.scene.layout.StackPane)state("menuOverlay");
+            var panel=(javafx.scene.layout.VBox)overlay.getChildren().getFirst();
+            var instruction=(Label)panel.getChildren().get(1);
+            check(((Label)panel.getChildren().getFirst()).getText().equals("用弹反击败吐籽花")
+                            && instruction.getText().equals("鼠标对准来弹，种弹贴近时点右键。"),
+                    "the parry briefing shows the goal and a single timing cue");
+            snapshot("training-parry-briefing");
+        }
         button("知道了");
     }
 
@@ -230,20 +285,37 @@ public class WorkshopTrainingPlaythrough {
         check(!battle.locked(),"battle can be cleared by normal shots");
     }
 
+    private static void blockFlowerVolley(GrassBattle battle, Point2D flower) throws Exception {
+        var missiles=(java.util.List<?>)field(battle,"missiles");
+        for (int i=0;i<150 && missiles.isEmpty();i++) tick(1);
+        check(!missiles.isEmpty(),"the flower fires a live volley");
+        mouse(MouseEvent.MOUSE_MOVED,flower.getX(),flower.getY());
+        getInput().mockButtonPress(MouseButton.SECONDARY);
+        var feedback=(Label)state("trainingFeedback");
+        for (int i=0;i<50 && !feedback.getText().startsWith("挡住了");i++) tick(1);
+        getInput().mockButtonRelease(MouseButton.SECONDARY);
+        check(feedback.getText().startsWith("挡住了"),"holding from launch absorbs a seed");
+    }
+
     private static void reflectFlowerSeed(GrassBattle battle) throws Exception {
         for(int i=0;i<540;i++) {
             for (Object missile : (java.util.List<?>)field(battle,"missiles")) {
                 var bolt=(SeedBolt)field(missile,"bolt");
                 var incoming=bolt.position.subtract(feet().add(0,-10));
                 if (bolt.reflected || incoming.magnitude()>ReflectShield.RADIUS+12) continue;
-                mouse(MouseEvent.MOUSE_MOVED,bolt.position.getX(),bolt.position.getY());
+                var flower=battle.enemyFeet().getFirst().add(0,-12);
+                mouse(MouseEvent.MOUSE_MOVED,flower.getX(),flower.getY());
                 getInput().mockButtonPress(MouseButton.SECONDARY);
                 tick(5);getInput().mockButtonRelease(MouseButton.SECONDARY);
-                if ((boolean)field(yard(),"battleParry")) return;
+                if (bolt.reflected) {
+                    for (int frame=0;frame<45 && battle.locked();frame++) tick(1);
+                    return;
+                }
                 break;
             }
             tick(1);
         }
+        throw new AssertionError("a live flower seed was not reflected");
     }
 
     public static void main(String[] args) {

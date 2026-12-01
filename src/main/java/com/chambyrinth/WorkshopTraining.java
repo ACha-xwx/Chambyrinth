@@ -16,7 +16,7 @@ import java.util.List;
 /** The practice yard uses campaign movement, projectile, shield and enemy rules. */
 final class WorkshopTraining {
     enum Step { WALK, CRATE, SWITCH_WEAPON, MACHINE, DASH, MELEE_READY, MELEE,
-        BLOCK, PARRY, RANGED, RANGED_RETRY, PASSAGE, CHEST, SUPPLY, EXIT }
+        BLOCK, PARRY, RANGED, PASSAGE, CHEST, SUPPLY, EXIT }
 
     enum Area {
         RANGE("配枪坪", Step.WALK), MACHINE("改枪间", Step.MACHINE),
@@ -53,7 +53,6 @@ final class WorkshopTraining {
             new Point2D(-24,-68),new Point2D(50,-68),new Point2D(50,4));
     private static final List<String> DASH_KEYS=List.of("W","D","S");
     private static final double PRACTICE_SPEED=230;
-    private static final double PARRY_CUE_SECONDS=.25;
     final Area area;
     Step step;
     private final ImageView launcher;
@@ -71,7 +70,6 @@ final class WorkshopTraining {
     private boolean targetCleared;
     private boolean parried;
     private boolean perfect;
-    private boolean battleParry;
     private double enemyDistanceAtDash;
 
     WorkshopTraining(Area area, ImageView launcher, GrassBattle battle) {
@@ -113,11 +111,11 @@ final class WorkshopTraining {
     boolean targetHit(WeaponState.Profile profile) {
         if (step!=Step.SWITCH_WEAPON) return false;
         if (profile!=WeaponState.Profile.SHOTGUN) {
-            feedback("这个靶用霰弹枪试射 · 按 Q 或 2");
+            feedback("铜靶需要霰弹枪");
             return false;
         }
         targetCleared=true;
-        passage("霰弹命中 · 改枪间已开门");
+        passage("霰弹命中");
         return true;
     }
 
@@ -128,7 +126,7 @@ final class WorkshopTraining {
     }
 
     void potionStillFull() {
-        feedback("能量已满 · 朝空地试射一发，再按 F");
+        feedback("能量已满，朝空地开一枪");
     }
 
     boolean passedEastDoor(double playerX) {
@@ -159,58 +157,50 @@ final class WorkshopTraining {
     }
 
     boolean readyForFight() {
-        return step==Step.MELEE_READY || step==Step.PARRY && parried || step==Step.RANGED_RETRY;
+        return step==Step.MELEE_READY || step==Step.PARRY && parried;
     }
 
     void startFight(Point2D feet) {
         if (area==Area.MELEE) {
             next(Step.MELEE);
             battle.startTrainingFight(area.room.id(),EnemyKind.SCOUT,
-                    List.of(new Point2D(-112,-66),new Point2D(113,-65),new Point2D(109,65)),feet);
+                    List.of(new Point2D(-112,-66),new Point2D(113,-65),new Point2D(109,65)),
+                    feet,EnemyKind.SCOUT.hp(false));
         } else {
             next(Step.RANGED);
-            battleParry=false;
+            // One returned seed is enough to clear the introductory fight.
             battle.startTrainingFight(area.room.id(),EnemyKind.RED_BUD,
-                    List.of(new Point2D(106,-65),new Point2D(98,4),new Point2D(103,61)),feet);
+                    List.of(new Point2D(98,4)),feet,EnemyKind.RED_BUD.damage(false));
         }
     }
 
-    boolean fightCleared() {
-        if (step==Step.RANGED && !battleParry) {
-            next(Step.RANGED_RETRY);
-            return false;
-        }
-        passage(area==Area.MELEE ? "近战通过 · 前往试盾场" : "弹反实战通过 · 补给站已开门");
-        return true;
+    void fightCleared() {
+        passage(area==Area.MELEE ? "近战实战通过" : "弹反实战通过");
     }
 
     void absorbed() {
         if (step==Step.BLOCK) blocked=true;
-        if (step==Step.PARRY || step==Step.RANGED && !battleParry)
-            feedback("挡住了 · 等种弹靠近再点右键，就能弹回去");
+        if (step==Step.PARRY) feedback("按早了，再等一下");
+        else if (step==Step.RANGED)
+            feedback("挡住了，试着点按右键");
     }
 
     void reflected(ReflectShield.ContactResult result) {
         if (step==Step.BLOCK) blocked=true;
-        if (step==Step.RANGED && !battleParry) {
-            battleParry=true;
-            achievement="实战弹反成功 · 清理剩下的吐籽花";
-        }
         if (step==Step.PARRY) {
             parried=true;
             perfect |= result.perfect();
             correctionTime=0;
-            achievement=perfect ? "完美弹反成功 · 按 E 准备实战"
-                    : "弹反成功 · 按 E 准备实战";
+            achievement=perfect ? "" : "弹反成功";
         }
     }
 
     void hit(ReflectShield shield) {
-        if (step==Step.MELEE) feedback("让矮墙挡住兽人，等它绕过来");
-        else if (step==Step.RANGED && !battleParry) feedback("先站稳朝一朵花瞄准，种弹靠近再点右键");
-        else if (step==Step.BLOCK || step==Step.PARRY) {
-            feedback(shield.overheated() ? "松开右键复位，等下一发"
-                    : "鼠标对准靶口，种弹靠近再举盾");
+        if (step==Step.MELEE) feedback("被追近时，按空格拉开距离");
+        else if (step==Step.RANGED) feedback("先瞄准吐籽花");
+        else if (step==Step.BLOCK) {
+            feedback(shield.overheated() ? "松开右键复位"
+                    : "鼠标对准靶口");
         }
     }
 
@@ -237,7 +227,6 @@ final class WorkshopTraining {
                 GameSound.PICKUP.play();
                 if (++dashTarget==DASH_TARGETS.size()) {
                     next(Step.MELEE_READY);
-                    achievement="三个落点已通过";
                 }
             }
             if (!dashing) dashStart=null;
@@ -245,15 +234,14 @@ final class WorkshopTraining {
         }
         if (step==Step.MELEE && dashStart!=null && !dashing) {
             if (enemyDistanceAtDash<=65 && nearestEnemy(feet)>=enemyDistanceAtDash+24)
-                achievement="冲刺拉开距离 · 可以回身射击";
+                achievement="已拉开距离";
             dashStart=null;
         }
         if (step!=Step.BLOCK && step!=Step.PARRY) return;
 
         if (flying) {
             flying=battle.updateTrainingSeeds(area.room.id(),dt,feet);
-            respondNow=atPad(feet) && battle.trainingSeedTimeToShield(feet)
-                    <= (step==Step.PARRY ? PARRY_CUE_SECONDS : .42);
+            respondNow=step==Step.BLOCK && atPad(feet) && battle.trainingSeedTimeToShield(feet)<=.42;
             if (!flying) {
                 if (step==Step.BLOCK && blocked) {
                     next(Step.PARRY);
@@ -266,6 +254,7 @@ final class WorkshopTraining {
             }
             return;
         }
+        if (perfect) return;
         if (!armed) {
             if (!atPad(feet) || shield.raised() || shield.overheated()) return;
             armed=true;
@@ -288,41 +277,31 @@ final class WorkshopTraining {
         return (area.ordinal()+1)+" / "+Area.values().length+"　"+area.title;
     }
 
-    String hint() {
+    String hint(Point2D feet) {
         return switch(step) {
             case WALK -> "W A S D　走到木箱旁";
-            case CRATE -> "左键　瞄准木箱射击";
-            case SWITCH_WEAPON -> shotgunSelected ? "左键　用霰弹枪打铜靶" : "Q　切到霰弹枪";
-            case MACHINE -> "E　打开老虎机，装上一件改件";
-            case DASH -> "方向键 ＋ 空格　冲到下一处亮标";
-            case MELEE_READY -> "E　查看近战目标";
-            case MELEE -> "绕墙拉扯，冲刺拉开距离";
-            case BLOCK -> "等种弹飞来，再按住右键";
-            case PARRY -> "种弹靠近时，轻点右键";
-            case RANGED -> "对准来弹，靠近时轻点右键";
-            case RANGED_RETRY -> "E　再练一次实战弹反";
-            case PASSAGE -> "沿亮起的土路，穿过东门";
-            case CHEST -> "E　打开练习宝箱";
-            case SUPPLY -> "F　喝能量药";
-            case EXIT -> "E　传送到草坪 1-1";
+            case CRATE -> "瞄准木箱";
+            case SWITCH_WEAPON -> shotgunSelected ? "瞄准铜靶" : "换成霰弹枪";
+            case MACHINE -> "给枪装一件改件";
+            case DASH -> "冲到下一处亮标";
+            case MELEE_READY -> "冲刺练习完成";
+            case MELEE -> "绕墙，找机会回身射击";
+            case BLOCK -> atPad(feet) ? "种弹靠近时，按住右键" : "站进亮框，瞄准靶口";
+            case PARRY -> {
+                if (perfect) yield "完美弹反成功";
+                yield atPad(feet) ? "种弹进金框，点右键" : "站进地上的白框";
+            }
+            case RANGED -> "种弹贴近时，点右键";
+            case PASSAGE -> achievement;
+            case EXIT -> achievement.isEmpty() ? "练习完成" : achievement;
+            case CHEST -> "领取能量药";
+            case SUPPLY -> "按 F 喝能量药";
         };
     }
 
-    String detail() {
-        return switch (step) {
-            case SWITCH_WEAPON -> shotgunSelected ? "靠近铜靶再试射" : "1 手枪　2 霰弹枪";
-            case MACHINE -> "投入练习券 → 看中奖线 → 安装改件";
-            case DASH -> "用 W A S D 选方向 · 冷却条满了再冲刺";
-            case MELEE -> "让兽人绕墙，再回身射击";
-            case BLOCK -> "站在亮框里，鼠标对准靶口";
-            case PARRY -> "瞄准靶口 · 种弹快碰到盾面时可完美弹反";
-            case RANGED -> "先弹回一发种弹，再清理吐籽花";
-            case RANGED_RETRY -> "成功弹回一发种弹即可完成弹反目标";
-            default -> "";
-        };
-    }
-
-    String feedbackText() {
+    String feedbackText(ReflectShield shield) {
+        if (step==Step.PASSAGE || step==Step.EXIT) return "";
+        if (step==Step.PARRY && !perfect && shield.overheated()) return "松开右键";
         return !achievement.isEmpty() ? achievement : correctionTime>0 ? correction : "";
     }
 
@@ -333,16 +312,18 @@ final class WorkshopTraining {
         g.clearRect(0,0,guides.getWidth(),guides.getHeight());
         g.save();
         g.translate(176,112);
+        boolean fightPrompt=readyForFight();
         Point2D target=switch(step) {
             case WALK, CRATE -> new Point2D(-57,-6);
             case SWITCH_WEAPON -> shotgunSelected ? TARGET : feet;
             case DASH -> DASH_TARGETS.get(dashTarget);
-            case BLOCK, PARRY -> PAD;
+            case MELEE_READY -> feet;
+            case PARRY -> fightPrompt ? feet : null;
             case MACHINE -> MACHINE;
-            case PASSAGE -> area==Area.SHIELD ? SHIELD_PASSAGE : EAST_DOOR;
-            case MELEE_READY, MELEE, RANGED, RANGED_RETRY, SUPPLY -> null;
             case CHEST -> CHEST;
             case EXIT -> EXIT;
+            case PASSAGE -> area==Area.SHIELD ? SHIELD_PASSAGE : EAST_DOOR;
+            default -> null;
         };
         if (area==Area.RANGE) drawRangeTarget(g);
         if (step==Step.PASSAGE) {
@@ -361,10 +342,12 @@ final class WorkshopTraining {
             for (int y=40;y>=22;y-=18) g.fillPolygon(
                     new double[]{-62,-57,-52},new double[]{y,y-6,y},3);
         }
-        if (step==Step.BLOCK || step==Step.PARRY) {
+        if (step==Step.BLOCK || step==Step.PARRY && !perfect) {
             g.setFill(Color.web(respondNow ? "#fff1a8" : armed ? "#d7a26a" : "#a39371",.86));
-            for (int x=-148;x<120;x+=12) g.fillRect(x,-6,5,2);
+            for (int x=step==Step.PARRY ? (int)PAD.getX() : -148;x<MUZZLE.getX();x+=12)
+                g.fillRect(x,MUZZLE.getY(),5,2);
             drawPad(g,PAD,Color.web(respondNow ? "#ffe29a" : "#e4f4df"));
+            if (step==Step.PARRY && atPad(feet)) drawParryWindow(g,feet);
         }
         if (step==Step.DASH) {
             Point2D from=dashTarget==0 ? PAD : DASH_TARGETS.get(dashTarget-1);
@@ -383,32 +366,49 @@ final class WorkshopTraining {
         }
         g.restore();
 
-        marker.setVisible(target!=null && !(step==Step.BLOCK && blocked));
+        marker.setVisible(target!=null);
         if (target==null) return;
         String key=switch(step) {
             case WALK -> "木箱";
-            case CRATE -> "左键";
-            case SWITCH_WEAPON -> shotgunSelected ? "试射靶 · 左键" : "Q 换枪";
-            case DASH -> "空格 ＋ "+DASH_KEYS.get(dashTarget)+"   "+(dashTarget+1)+"/"+DASH_TARGETS.size();
-            case BLOCK, PARRY -> "站在这里";
-            case MACHINE -> "E 改枪";
+            case CRATE -> "左键射击";
+            case SWITCH_WEAPON -> shotgunSelected ? "左键射击" : "按 Q 换枪";
+            case DASH -> DASH_KEYS.get(dashTarget)+" ＋ 空格   "+(dashTarget+1)+"/"+DASH_TARGETS.size();
+            case MELEE_READY -> "按 E 开始实战";
+            case PARRY -> "按 E 继续";
+            case MACHINE -> "按 E 打开改枪机";
+            case CHEST -> "按 E 开宝箱";
+            case EXIT -> "按 E 进入 1-1";
             case PASSAGE -> "前往"+area.next().title+" →";
-            case CHEST, EXIT -> "E";
             default -> "";
         };
         marker.setText(key);
         marker.setLayoutX(target.getX());
         int lift=switch (step) {
             case DASH -> 26;
-            case BLOCK, PARRY -> 69;
+            case MELEE_READY, PARRY -> 52;
             case SWITCH_WEAPON -> shotgunSelected ? 57 : 44;
             case PASSAGE -> 27;
-            case MACHINE -> 54;
+            case MACHINE -> 74;
             default -> 44;
         };
         marker.setLayoutY(target.getY()-lift);
-        marker.setStyle(respondNow ? "-fx-background-color: #ffe29a; -fx-text-fill: #22251f; -fx-padding: 1 5;"
+        boolean interactPrompt=fightPrompt || step==Step.MACHINE || step==Step.CHEST || step==Step.EXIT;
+        marker.setStyle(interactPrompt ? "-fx-background-color: #ffe29a; -fx-text-fill: #22251f; -fx-padding: 1 5;"
                 : "-fx-background-color: #26372e; -fx-text-fill: #fff1c7; -fx-padding: 1 5;");
+    }
+
+    private void drawParryWindow(javafx.scene.canvas.GraphicsContext g, Point2D feet) {
+        // The seed travels horizontally. Show the distance it covers in one perfect-parry window.
+        double y=MUZZLE.getY();
+        double offsetY=y-(feet.getY()-10);
+        double radius=ReflectShield.RADIUS;
+        double x=Math.floor(feet.getX()+Math.sqrt(radius*radius-offsetY*offsetY));
+        double width=Math.ceil(PRACTICE_SPEED*ReflectShield.PERFECT_WINDOW);
+        g.setFill(Color.web("#ffe29a",.22));
+        g.fillRect(x,y-8,width,16);
+        g.setStroke(Color.web("#ffe29a"));
+        g.setLineWidth(2);
+        g.strokeRect(x,y-8,width,16);
     }
 
     private void drawRangeTarget(javafx.scene.canvas.GraphicsContext g) {

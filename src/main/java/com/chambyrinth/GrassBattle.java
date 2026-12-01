@@ -183,10 +183,14 @@ final class GrassBattle {
         rooms.put(yard.id(),new Room(new ArenaGrid(yard,solids),0,1,1));
     }
 
-    void startTrainingFight(int id, EnemyKind kind, List<Point2D> sites, Point2D player) {
+    void startTrainingFight(int id, EnemyKind kind, List<Point2D> sites, Point2D player, int health) {
         active=rooms.get(id);
         active.cleared=false;
-        for (Point2D site : sites) placeEnemy(active,new GrassEnemy(kind,false,site),player);
+        for (Point2D site : sites) {
+            var enemy=new GrassEnemy(kind,false,site);
+            enemy.hp=health;
+            placeEnemy(active,enemy,player);
+        }
     }
 
     void launchTrainingSeed(Point2D start, double speed) {
