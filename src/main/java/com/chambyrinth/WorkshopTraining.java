@@ -393,8 +393,8 @@ final class WorkshopTraining {
         };
         marker.setLayoutY(target.getY()-lift);
         boolean interactPrompt=fightPrompt || step==Step.MACHINE || step==Step.CHEST || step==Step.EXIT;
-        marker.setStyle(interactPrompt ? "-fx-background-color: #ffe29a; -fx-text-fill: #22251f; -fx-padding: 1 5;"
-                : "-fx-background-color: #26372e; -fx-text-fill: #fff1c7; -fx-padding: 1 5;");
+        marker.setStyle(interactPrompt ? "-fx-background-color: #FFE080; -fx-text-fill: #050A14; -fx-padding: 2 6;"
+                : "-fx-background-color: rgba(12,24,34,.94); -fx-text-fill: #FFE080; -fx-padding: 2 6;");
     }
 
     private void drawParryWindow(javafx.scene.canvas.GraphicsContext g, Point2D feet) {

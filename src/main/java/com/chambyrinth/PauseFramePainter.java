@@ -42,9 +42,13 @@ final class PauseFramePainter {
     }
 
     static void drawRecessedBox(GraphicsContext g, int x, int y, int width, int height) {
+        drawRecessedBox(g, x, y, width, height, RECESS_EDGE);
+    }
+
+    static void drawRecessedBox(GraphicsContext g, int x, int y, int width, int height, Color edge) {
         int right = x + width, bottom = y + height;
         WorkshopFramePainter.fillOctagon(g, x, y, right, bottom, 6, INK);
-        WorkshopFramePainter.fillOctagon(g, x + 2, y + 2, right - 2, bottom - 2, 4, RECESS_EDGE);
+        WorkshopFramePainter.fillOctagon(g, x + 2, y + 2, right - 2, bottom - 2, 4, edge);
         WorkshopFramePainter.fillOctagon(g, x + 4, y + 4, right - 4, bottom - 4, 2, RECESS_FACE);
         g.setFill(BRASS);
         for (int rivetX : new int[]{x + 8, right - 10}) {

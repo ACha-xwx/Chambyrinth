@@ -258,7 +258,7 @@ final class CombatNavigationHud {
         };
     }
 
-    private static void coin(GraphicsContext g, int x, int y) {
+    static void coin(GraphicsContext g, int x, int y) {
         cutTile(g, x - 10, y - 10, 20, 20, 6, INK);
         cutTile(g, x - 8, y - 8, 16, 16, 4, Color.web("#AD712D"));
         cutTile(g, x - 6, y - 8, 12, 14, 4, GOLD);

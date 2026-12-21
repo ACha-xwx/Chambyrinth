@@ -38,6 +38,7 @@ final class PauseButton extends Button {
                 new Palette("#162D42", "#58E6FF", "#285777", "#5898AB", "#E1F8FF"), "#09111C"),
         BRASS(new Palette("#2A2114", "#A4762A", "#50391E", "#BD8D41", "#FFE3A5"),
                 new Palette("#48341B", "#FFE080", "#A4762A", "#D6A03E", "#FFF8D6"), "#1A150D"),
+        OFFER(BRASS.rest, PRIMARY.focus, "#1A150D"),
         DANGER(new Palette("#1A1B2B", "#564460", "#2E2236", "#685474", "#D2C2CE"),
                 new Palette("#421A2C", "#FF869C", "#A82C4A", "#FFA8BA", "#FFF0F4"), "#140E1C");
 
@@ -108,7 +109,7 @@ final class PauseButton extends Button {
             }
         });
 
-        addEventHandler(MouseEvent.MOUSE_ENTERED, event -> focusFromPointer());
+        setOnMouseEntered(event -> focusFromPointer());
         addEventHandler(MouseEvent.MOUSE_MOVED, event -> focusFromPointer());
         focusedProperty().addListener(observable -> paint());
         armedProperty().addListener(observable -> paint());
@@ -152,12 +153,12 @@ final class PauseButton extends Button {
         Color light = switch (tier) {
             case DEV -> CYAN;
             case DANGER -> ROSE;
-            case PRIMARY, STANDARD, INSTALL, BRASS -> GOLD;
+            case PRIMARY, STANDARD, INSTALL, BRASS, OFFER -> GOLD;
         };
         Color dark = switch (tier) {
             case DEV -> Color.web("#2594B8");
             case DANGER -> Color.web("#BE3D59");
-            case PRIMARY, STANDARD, INSTALL, BRASS -> Color.web("#D6A03E");
+            case PRIMARY, STANDARD, INSTALL, BRASS, OFFER -> Color.web("#D6A03E");
         };
         drawCursor(g, left, top, light, dark);
     }

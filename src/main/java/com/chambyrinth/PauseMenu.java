@@ -146,7 +146,7 @@ final class PauseMenu extends StackPane {
         }
     }
 
-    private static FlowPane passiveChips(List<String> names, Font font) {
+    static FlowPane passiveChips(List<String> names, Font font) {
         var pane = new FlowPane(12, 6);
         pane.setId("pause-passives");
         pane.setAlignment(Pos.CENTER);

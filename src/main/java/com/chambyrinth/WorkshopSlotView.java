@@ -121,7 +121,9 @@ final class WorkshopSlotView extends Canvas {
         setAccessibleText("谷场水车木箱机");
         brush.setImageSmoothing(false);
         rules.setFont(new Font(fontFamily, 14));
-        rules.setStyle("-fx-background-color: #142521; -fx-text-fill: #eef0de; -fx-border-color: #ba9a66;");
+        rules.setStyle("-fx-background-color: rgba(12,24,34,.94); -fx-text-fill: #E2EEF8; "
+                + "-fx-border-color: #365280; -fx-border-width: 2; -fx-background-radius: 0; "
+                + "-fx-effect: dropshadow(one-pass-box, #050A14, 0, 1, 2, 2);");
         rules.setAutoHide(true);
         sceneProperty().addListener((o, old, next) -> {
             if (next == null) stop();

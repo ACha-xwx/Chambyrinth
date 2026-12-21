@@ -38,6 +38,7 @@ import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
@@ -185,7 +186,7 @@ public final class ChambyrinthApp extends GameApplication {
     private StackPane modalOverlay;
     private Label interactionTitle;
     private Label interactionBody;
-    private Button interactionClose;
+    private PauseButton interactionClose;
     private CheckBox fullscreenToggle;
 
     @Override
@@ -230,11 +231,11 @@ public final class ChambyrinthApp extends GameApplication {
         art = new PixelArt();
         GameUi.theme(uiLayer);
         depthOfField = new TiltShiftDepthOfField(getGameScene(), settingsStore.visuals());
-        fpsLabel = label("FPS --", 13, "#dce8cc", true);
+        fpsLabel = label("FPS --", 12, "#DAFDFF", true);
         fpsLabel.setTranslateX(24);
         fpsLabel.setTranslateY(154);
-        fpsLabel.setStyle("-fx-background-color: rgba(11,26,23,0.90); -fx-border-color: #b7ba8b; "
-                + "-fx-border-width: 1; -fx-padding: 3 8;");
+        GameUi.panel(fpsLabel);
+        fpsLabel.setPadding(new Insets(4, 12, 4, 12));
         fpsLabel.setMouseTransparent(true);
         fpsLabel.setVisible(false);
         fpsLayer.getChildren().add(fpsLabel);
@@ -945,13 +946,12 @@ public final class ChambyrinthApp extends GameApplication {
     private void trainingMenu() {
         setMode(RunMode.INTERACTION);
         showOverlay("前往草坪 1-1","出发前练习改枪、冲刺和举盾，再打两场实战。",List.of(
-                button(BEGIN_TRAINING,()->transferTo("配枪坪",this::enterTraining),true),
-                button(SKIP_TRAINING,()->{
+                overlayButton(BEGIN_TRAINING, Tier.PRIMARY, Decoration.NONE, ()->transferTo("配枪坪",this::enterTraining)),
+                overlayButton(SKIP_TRAINING, Tier.STANDARD, Decoration.NONE, ()->{
                     settingsStore.markTrainingSeen();
                     closeInteraction();
                     requestWorkshopDeparture();
-                },false)));
-        modalOverlay=menuOverlay;
+                })));
     }
 
     private void enterTraining() {
@@ -998,7 +998,7 @@ public final class ChambyrinthApp extends GameApplication {
         battle=new GrassBattle(area.room,solidBounds,shots,combatWorld,battleDoors);
         training=new WorkshopTraining(area,launcher,battle);
         addWorldNode(training.guides,null,-176,-112,false).setZIndex(5);
-        trainingMarker=label("",14,"#fff1c7",true);
+        trainingMarker=label("",14,"#FFE080",true);
         trainingMarker.setMouseTransparent(true);
         trainingMarker.translateXProperty().bind(trainingMarker.widthProperty().multiply(-.5));
         addWorldNode(trainingMarker,null,0,0,false).setZIndex(39500);
@@ -1013,13 +1013,13 @@ public final class ChambyrinthApp extends GameApplication {
         showHud();
         training.drawGuide(new Point2D(playerX,playerY),dash,trainingMarker);
         showTrainingPrompt();
-        trainingMeterText=label("",15,"#e6f2da",true);
-        Rectangle meterTrack=new Rectangle(TRAINING_METER_WIDTH,6,Color.web("#32463e"));
-        trainingMeterFill=new Rectangle(TRAINING_METER_WIDTH,6,Color.web("#82ccae"));
+        trainingMeterText=label("",14,"#E2EEF8",true);
+        Rectangle meterTrack=new Rectangle(TRAINING_METER_WIDTH,6,Color.web("#263E52"));
+        trainingMeterFill=new Rectangle(TRAINING_METER_WIDTH,6,Color.web("#58E6FF"));
         StackPane meter=new StackPane(meterTrack,trainingMeterFill);
         meter.setAlignment(Pos.CENTER_LEFT);
         meter.setMaxWidth(TRAINING_METER_WIDTH);
-        trainingMeterPanel=new VBox(5,trainingMeterText,meter);
+        trainingMeterPanel=new VBox(6,trainingMeterText,meter);
         trainingMeterPanel.setAlignment(Pos.CENTER);
         trainingMeterPanel.setMouseTransparent(true);
         hudSurface(trainingMeterPanel);
@@ -1083,7 +1083,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void showTutorialHint(String text) {
-        Label cue=label(text,18,"#fff0c6",true);
+        Label cue=label(text,18,"#E2EEF8",true);
         cue.setMouseTransparent(true);
         hudSurface(cue);
         cue.layoutXProperty().bind(cue.widthProperty().multiply(-.5).add(getAppWidth()/2.0));
@@ -1092,11 +1092,11 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void showTrainingPrompt() {
-        Label section=label(training.section(),16,"#b9ddc5",true);
-        trainingHint=label("",28,"#fff0c6",true);
-        trainingFeedback=label("",16,"#c2f4bf",true);
+        Label section=label(training.section(),16,"#E2EEF8",true);
+        trainingHint=label("",28,"#FFE080",true);
+        trainingFeedback=label("",16,"#DAFDFF",true);
         trainingFeedback.managedProperty().bind(trainingFeedback.visibleProperty());
-        var prompt=new VBox(5,section,trainingHint,trainingFeedback);
+        var prompt=new VBox(6,section,trainingHint,trainingFeedback);
         prompt.setAlignment(Pos.CENTER);
         prompt.setMouseTransparent(true);
         prompt.setMinWidth(440);
@@ -1112,7 +1112,7 @@ public final class ChambyrinthApp extends GameApplication {
         String feedback=training.feedbackText(reflect);
         trainingFeedback.setText(feedback);
         trainingFeedback.setVisible(!feedback.isEmpty());
-        trainingFeedback.setTextFill(Color.web(training.showAchievement() ? "#c2f4bf" : "#ffcf95"));
+        trainingFeedback.setTextFill(Color.web(training.showAchievement() ? "#DAFDFF" : "#FFE080"));
     }
 
     private void updateTrainingMeter() {
@@ -1168,14 +1168,13 @@ public final class ChambyrinthApp extends GameApplication {
                 被追近时，按空格拉开距离。""" : "鼠标对准来弹，种弹贴近时点右键。";
         setMode(RunMode.INTERACTION);
         showOverlay(melee ? "近战实战" : "用弹反击败吐籽花",instructions,
-                List.of(button("知道了", () -> {
+                List.of(overlayButton("知道了", Tier.PRIMARY, Decoration.NONE, () -> {
                     closeInteraction();
                     shots.clearPellets();
                     reflect.release();
                     battleDoors.close(training.area.room);
                     training.startFight(new Point2D(playerX,playerY));
-                }, true)));
-        modalOverlay=menuOverlay;
+                })));
     }
 
     private void leaveTraining(boolean startCampaign) {
@@ -1634,8 +1633,8 @@ public final class ChambyrinthApp extends GameApplication {
         boolean portal = id.equals("传送门") || id.equals("homeExit") || id.equals("workshopExit");
         ImageView object = art.fixture(portal ? "传送门" : switch(id){
             case "trainingExit"->"传送门";case "trainingChest","拟态箱"->"宝箱";case "主题机"->"改枪老虎机";case "能力选择"->"plant-pot";default->id;});
-        Label caption = label(title, 12, "#fff2d6", true);
-        caption.setStyle("-fx-background-color: rgba(24,26,25,.85); -fx-padding: 1 3;");
+        Label caption = label(title, 12, "#E2EEF8", true);
+        caption.setStyle("-fx-background-color: rgba(12,24,34,.85); -fx-padding: 1 3;");
         double width = object.getFitWidth();
         caption.setTranslateY(object.getFitHeight() + 1);
         if (id.equals("商店")) {
@@ -1854,7 +1853,7 @@ public final class ChambyrinthApp extends GameApplication {
         return text;
     }
 
-    private void hudSurface(javafx.scene.layout.Region node) {
+    private void hudSurface(Region node) {
         node.setPadding(new Insets(8, 12, 8, 12));
         GameUi.panel(node);
     }
@@ -1894,8 +1893,8 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private Label interactionPrompt(int size) {
-        Label prompt = label(INTERACT_HINT, size, "#ffe4a0", true);
-        prompt.setStyle("-fx-background-color: rgba(24,26,25,.90); -fx-padding: 1 4;");
+        Label prompt = label(INTERACT_HINT, size, "#FFE080", true);
+        prompt.setStyle("-fx-background-color: rgba(12,24,34,.94); -fx-padding: 1 4;");
         prompt.setMouseTransparent(true);
         prompt.setOpacity(0);
         prompt.setVisible(false);
@@ -2034,10 +2033,13 @@ public final class ChambyrinthApp extends GameApplication {
             case "传送门" -> {
                 setMode(RunMode.INTERACTION);
                 String next=nextDestination();
-                showOverlay("出口传送门", "目的地 · "+next+"    通关奖励 1 张改枪券", List.of(
-                        button("确认传送", () -> transferTo(next, this::advanceStage), true),
-                        button("继续探索", this::closeInteraction, false)));
-                modalOverlay = menuOverlay;
+                var portal = new OverlayPanel("出口传送门", pixelFontFamily);
+                portal.line("目的地 · " + next, 14, "#E2EEF8");
+                portal.line("通关奖励 1 张改枪券", 12, "#58E6FF");
+                showOverlay(portal, List.of(
+                        overlayButton("确认传送", Tier.PRIMARY, Decoration.NONE, () -> transferTo(next, this::advanceStage)),
+                        overlayButton("继续探索", Tier.STANDARD, Decoration.ESC, this::closeInteraction)),
+                        "ENTER 确认  ·  ESC 取消");
             }
             default -> showInteraction(closest.title(), closest.description());
         }
@@ -2047,9 +2049,9 @@ public final class ChambyrinthApp extends GameApplication {
     private void panel(VBox content) {
         setMode(RunMode.INTERACTION);
         modalOverlay=centeredOverlay(content);
-        modalOverlay.setStyle("-fx-background-color: rgba(8,16,15,.76);");
         uiLayer.getChildren().add(modalOverlay);
-        GameUi.navigation(modalOverlay, !WorkshopPanel.ID.equals(content.getId()));
+        if (EconomyPanel.SHOP_ID.equals(content.getId())) GameUi.focusFirst(modalOverlay);
+        else GameUi.navigation(modalOverlay, !WorkshopPanel.ID.equals(content.getId()));
     }
     private void showPassives() {
         panel(EconomyPanel.passives(economy,stageNumber,this::refreshStats,this::closeInteraction,pixelFontFamily));
@@ -2093,11 +2095,13 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         setMode(RunMode.INTERACTION);
-        showOverlay("离开工坊","还有一项被动能力可以领取。",List.of(
-                button("选择能力",()->{closeInteraction();showPassives();},true),
-                button("直接离开",this::leaveWorkshop,false),
-                button("留下",this::closeInteraction,false)));
-        modalOverlay=menuOverlay;
+        var departure = new OverlayPanel("离开工坊", pixelFontFamily);
+        departure.line("还有一项被动能力可以领取。", 14, "#FFE080");
+        showOverlay(departure, List.of(
+                overlayButton("选择能力", Tier.PRIMARY, Decoration.NONE, ()->{closeInteraction();showPassives();}),
+                overlayButton("直接离开", Tier.STANDARD, Decoration.NONE, this::leaveWorkshop),
+                overlayButton("留下", Tier.STANDARD, Decoration.ESC, this::closeInteraction)),
+                "↑↓ 选择  ·  ESC 留下");
     }
 
     private void leaveWorkshop() {
@@ -2132,9 +2136,16 @@ public final class ChambyrinthApp extends GameApplication {
     private void result(boolean won) {
         (won? GameSound.VICTORY : GameSound.DEFEAT).play();
         setMode(RunMode.DEFEAT);
-        String summary="草坪 1-"+stageNumber+"   ·   清房 "+clearedRooms+"   ·   开箱 "+chestsTaken+"   ·   "+vitals.coins+" 金币"
-                +"\n"+weapons.loadoutText()+"\n"+economy.passiveText();
-        showOverlay(won?"草坪通关":"本局结束",summary,List.of(button("重新开始",this::startNewGame,true),button("返回标题",this::showTitle,false)));
+        var summary = new OverlayPanel(won ? "草坪通关" : "本局结束", pixelFontFamily);
+        summary.line("草坪 1-" + stageNumber + "   ·   清房 " + clearedRooms + "   ·   开箱 " + chestsTaken, 14, "#E2EEF8");
+        summary.line("金币  " + vitals.coins, 14, "#FFE080");
+        summary.separator();
+        summary.line(weapons.loadoutText(), 14, "#BADAF8");
+        summary.passives(economy.passiveNames());
+        showOverlay(summary, List.of(
+                overlayButton("重新开始", Tier.PRIMARY, Decoration.NONE, this::startNewGame),
+                overlayButton("返回标题", Tier.STANDARD, Decoration.ESC, this::showTitle)),
+                "↑↓ 选择  ·  ENTER 确认");
     }
     private boolean bossMusicActive() {
         return bossIntroduction!=null || boss!=null && !bossDefeated && (boss.active() || boss.finished());
@@ -2211,25 +2222,15 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
-    private void showInteraction(String title, String body) { showInteraction(title, body, "#e7c873", "关闭"); }
+    private void showInteraction(String title, String body) { showInteraction(title, body, "#E2EEF8", "关闭"); }
 
     private void showInteraction(String title, String body, String accent, String closeText) {
         setMode(RunMode.INTERACTION);
-        interactionTitle = label(title, 27, accent, true);
-        interactionBody = label(body, 16, "#d9dfd0", false);
-        interactionBody.setWrapText(true);
-        interactionBody.setMaxWidth(520);
-        interactionClose = button(closeText, this::closeInteraction, true);
-        VBox panel = new VBox(20, interactionTitle, interactionBody, interactionClose);
-        panel.setAlignment(Pos.CENTER);
-        panel.setPadding(new Insets(34));
-        panel.setMaxWidth(620);
-        panel.setStyle("-fx-background-color: rgba(24,35,31,0.98); -fx-border-color: #b7ba8b; -fx-border-width: 2; -fx-background-radius: 0;");
-        modalOverlay = centeredOverlay(panel);
-        modalOverlay.setStyle("-fx-background-color: rgba(7,12,10,0.65);");
-        uiLayer.getChildren().add(modalOverlay);
-        StackPane.setAlignment(panel, Pos.CENTER);
-        GameUi.navigation(modalOverlay);
+        var panel = new OverlayPanel(title, pixelFontFamily);
+        interactionTitle = panel.heading;
+        interactionBody = panel.line(body, 14, accent);
+        interactionClose = pauseButton(closeText, Tier.PRIMARY, 216, 42, Decoration.ESC, this::closeInteraction);
+        showOverlay(panel, List.of(interactionClose), "");
     }
 
     private void closeInteraction() {
@@ -2239,6 +2240,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void handleEscape() {
+        if (mode == RunMode.DEFEAT) { showTitle(); return; }
         if (mode == RunMode.LOADOUT) { showPause(); return; }
         if (mode == RunMode.MOD_TEST) { resume(); return; }
         if (mode == RunMode.SETTINGS) { closeSettings(); return; }
@@ -2258,10 +2260,11 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
-    private StackPane centeredOverlay(VBox panel) {
-        panel.setMaxSize(VBox.USE_PREF_SIZE, VBox.USE_PREF_SIZE);
+    private StackPane centeredOverlay(Region panel) {
+        panel.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         StackPane overlay = new StackPane(panel);
         overlay.setPrefSize(getAppWidth(), getAppHeight());
+        overlay.setBackground(Background.fill(Color.rgb(5, 10, 20, .74)));
         return overlay;
     }
 
@@ -2367,9 +2370,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void showPauseSubmenu(PauseSubmenu content) {
         uiLayer.getChildren().remove(menuOverlay);
-        menuOverlay = new StackPane(content);
-        menuOverlay.setPrefSize(getAppWidth(), getAppHeight());
-        menuOverlay.setBackground(Background.fill(Color.rgb(5, 10, 20, .74)));
+        menuOverlay = centeredOverlay(content);
         uiLayer.getChildren().add(menuOverlay);
         GameUi.navigation(menuOverlay);
     }
@@ -2482,17 +2483,23 @@ public final class ChambyrinthApp extends GameApplication {
         showPauseSubmenu(new SettingsPanel(pixelFontFamily, audio, visuals, fullscreenToggle, back));
     }
 
-    private void showOverlay(String titleText, String subtitleText, List<Button> buttons) {
-        if (menuOverlay != null) uiLayer.getChildren().remove(menuOverlay);
-        Label title = label(titleText, 32, "#f2e9d0", true);
-        Label subtitle = label(subtitleText, 14, "#c3ccbc", false);
-        VBox panel = new VBox(16, title, subtitle);
-        panel.setAlignment(Pos.CENTER);
-        panel.getChildren().addAll(buttons);
-        panel.setPadding(new Insets(35, 48, 35, 48));
-        panel.setStyle("-fx-background-color: rgba(24,35,31,0.98); -fx-border-color: #b7ba8b; -fx-border-width: 2; -fx-background-radius: 0;");
+    private PauseButton overlayButton(String text, Tier tier, Decoration decoration, Runnable action) {
+        return pauseButton(text, tier, PauseMenu.CONTENT_WIDTH, tier == Tier.PRIMARY ? 46 : 44, decoration, () -> {
+            if (mode != RunMode.TRANSFER) action.run();
+        });
+    }
+
+    private void showOverlay(String titleText, String subtitleText, List<PauseButton> buttons) {
+        var panel = new OverlayPanel(titleText, pixelFontFamily);
+        panel.line(subtitleText, 14, "#E2EEF8");
+        showOverlay(panel, buttons, "ENTER 确认  ·  ESC 返回");
+    }
+
+    private void showOverlay(OverlayPanel panel, List<PauseButton> buttons, String guide) {
+        panel.finish(buttons, guide);
+        uiLayer.getChildren().remove(menuOverlay);
         menuOverlay = centeredOverlay(panel);
-        menuOverlay.setStyle("-fx-background-color: rgba(7,12,10,0.78);");
+        if (mode == RunMode.INTERACTION) modalOverlay = menuOverlay;
         uiLayer.getChildren().add(menuOverlay);
         GameUi.navigation(menuOverlay);
     }

@@ -7,11 +7,9 @@ import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Label;
 import javafx.scene.effect.BlurType;
 import javafx.scene.effect.DropShadow;
-import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Pane;
-import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
@@ -88,19 +86,10 @@ class PauseSubmenu extends Pane {
 
     static Node partBadge(WeaponMod mod, int size) {
         var badge = WorkshopFramePainter.partBadge(mod == null ? null : Color.web(mod.theme.color), size);
-        var holder = new StackPane(badge);
-        holder.setMinSize(size, size);
-        holder.setPrefSize(size, size);
-        holder.setMaxSize(size, size);
-        holder.setMouseTransparent(true);
         if (mod != null) {
-            var icon = new ImageView(ModArt.icon(mod));
-            icon.setFitWidth(32);
-            icon.setFitHeight(32);
-            icon.setPreserveRatio(true);
-            icon.setSmooth(false);
-            holder.getChildren().add(icon);
+            int inset = (size - 32) / 2;
+            badge.getGraphicsContext2D().drawImage(ModArt.icon(mod), inset, inset, 32, 32);
         }
-        return holder;
+        return badge;
     }
 }
