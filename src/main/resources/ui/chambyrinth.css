@@ -1,14 +1,15 @@
 .game-panel {
-    -fx-background-color: #142623;
-    -fx-border-color: #829180;
-    -fx-border-width: 1;
+    -fx-background-color: rgba(12, 24, 34, .94);
+    -fx-border-color: #365280;
+    -fx-border-width: 2;
     -fx-background-radius: 0;
+    -fx-effect: dropshadow(one-pass-box, #050A14, 0, 1, 2, 2);
 }
-.game-card { -fx-background-color: #243a34; }
+.game-card { -fx-background-color: #0E1B29; }
 .game-action {
-    -fx-background-color: #2d443d;
-    -fx-text-fill: #eef0de;
-    -fx-border-color: #566b5f;
+    -fx-background-color: #122334;
+    -fx-text-fill: #E2EEF8;
+    -fx-border-color: #365280;
     -fx-border-width: 2;
     -fx-background-insets: 0;
     -fx-background-radius: 0;
@@ -16,19 +17,13 @@
     -fx-padding: 6 14;
     -fx-graphic-text-gap: 8;
 }
-.game-action:hover { -fx-background-color: #3e594e; }
-.game-action:pressed { -fx-background-color: #20362e; }
-.game-primary { -fx-background-color: #edce83; -fx-text-fill: #192820; -fx-border-color: #bc9c5a; }
-.game-primary:hover { -fx-background-color: #f8dea2; }
-.game-primary:pressed { -fx-background-color: #c1a971; }
-.game-action:focused { -fx-border-color: #fff8d4; -fx-border-style: dashed; -fx-border-width: 2; }
-.game-action:disabled { -fx-opacity: .78; -fx-background-color: #273831; -fx-text-fill: #afbaad; -fx-border-color: #405146; }
-.game-panel .slider .track { -fx-background-color: #526a5d; -fx-background-radius: 0; -fx-pref-height: 4; }
-.game-panel .slider .thumb { -fx-background-color: #edce83; -fx-background-radius: 0; -fx-padding: 6; }
-.game-panel .slider:focused .thumb, .game-panel .check-box:focused .box { -fx-border-color: #fff8d4; -fx-border-width: 2; }
-.game-panel .check-box .box { -fx-background-color: #354e44; -fx-border-color: #839888; -fx-background-radius: 0; }
-.game-panel .check-box:selected .mark { -fx-background-color: #fff0ba; }
-.game-veil { -fx-background-color: rgba(7,15,12,.76); }
+.game-action:hover { -fx-background-color: #1C364E; }
+.game-action:pressed { -fx-background-color: #0B1622; }
+.game-primary { -fx-background-color: #1B483E; -fx-text-fill: #F6F0D4; -fx-border-color: #D6A03E; }
+.game-primary:hover { -fx-background-color: #266153; }
+.game-primary:pressed { -fx-background-color: #122E28; }
+.game-action:focused { -fx-border-color: #FFE080; -fx-border-width: 2; }
+.game-action:disabled { -fx-opacity: .78; -fx-background-color: #0D1722; -fx-text-fill: #70859A; -fx-border-color: #26384F; }
 
 /* Workshop control and drawer styles. The frame is drawn on a Canvas. */
 .workshop-panel .workshop-pill {
@@ -227,8 +222,7 @@
 .workshop-panel .game-action.workshop-close:pressed,
 .workshop-panel .game-action.workshop-slot-chip:pressed { -fx-background-color: #0d1a25; }
 .workshop-panel .game-action:focused {
-    -fx-border-color: #fff8d4;
-    -fx-border-style: dashed;
+    -fx-border-color: #ffe080;
     -fx-border-width: 2;
 }
-.workshop-panel .game-action.workshop-tab:focused { -fx-border-color: #fff8d4; }
+.workshop-panel .game-action.workshop-tab:focused { -fx-border-color: #ffe080; }

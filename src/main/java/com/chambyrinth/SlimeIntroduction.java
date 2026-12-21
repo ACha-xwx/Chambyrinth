@@ -7,11 +7,7 @@ import javafx.animation.SequentialTransition;
 import javafx.animation.TranslateTransition;
 import javafx.geometry.Pos;
 import javafx.geometry.Insets;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
-import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
 import javafx.util.Duration;
 
 /** Brief title-card sequence played as the player crosses into the final arena. */
@@ -26,22 +22,20 @@ final class SlimeIntroduction {
 
     SlimeIntroduction(String fontFamily, Runnable finished) {
         this.finished = finished;
-        var name = new PixelText(NAME, fontFamily, 38, "#fff0c4");
-        var epithet = new PixelText(EPITHET, fontFamily, 17, "#e6c78d");
-        var colors = new PixelText("青翡翠·冰系  /  紫晶·毒系  /  琥珀·火系", fontFamily, 15, "#a9dbc3");
-        var cue = new PixelText("空格  跳过", fontFamily, 12, "#c5cbb5");
-        var content = new VBox(6, epithet, name, colors, cue);
-        content.setAlignment(Pos.CENTER);
-        content.setMaxWidth(720);
-        content.setMaxHeight(Region.USE_PREF_SIZE);
-        content.setPadding(new Insets(12, 32, 12, 32));
-        content.setStyle("-fx-background-color: rgba(19,35,32,.96);"
-                + "-fx-border-color: #c6b77d, #344c43;"
-                + "-fx-border-insets: 0, 4; -fx-border-width: 2, 1;");
+        var content = new PauseSubmenu(600, 184, 202, EPITHET, fontFamily);
+        var name = content.label(NAME, 38, "#FFE080");
+        var colors = content.label("青翡翠·冰系  /  紫晶·毒系  /  琥珀·火系", 16, "#DAFDFF");
+        var cue = content.label("空格  跳过", 12, "#ADC5DA");
+        name.setAlignment(Pos.CENTER);
+        colors.setAlignment(Pos.CENTER);
+        cue.setAlignment(Pos.CENTER);
+        content.place(name, 32, 50, 536, 48);
+        content.place(colors, 32, 102, 536, 24);
+        content.place(cue, 32, 132, 536, 22);
 
         overlay.setAlignment(Pos.BOTTOM_CENTER);
         overlay.setPadding(new Insets(0, 24, 40, 24));
-        overlay.setStyle("-fx-background-color: rgba(7,13,13,.24);");
+        overlay.setStyle("-fx-background-color: rgba(5,10,20,.24);");
         overlay.setFocusTraversable(true);
         overlay.getChildren().add(content);
         overlay.setOpacity(0);
@@ -67,14 +61,6 @@ final class SlimeIntroduction {
         fade.setToValue(0);
         sequence = new SequentialTransition(appear, hold, fade);
         sequence.setOnFinished(event -> finish());
-    }
-
-    private static final class PixelText extends javafx.scene.control.Label {
-        PixelText(String value, String fontFamily, double size, String color) {
-            super(value);
-            setFont(Font.font(fontFamily, size));
-            setTextFill(Color.web(color));
-        }
     }
 
     StackPane view() { return overlay; }

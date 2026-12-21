@@ -53,7 +53,9 @@ public final class UiDesignPlaythrough {
     private static final boolean PAUSE_MENU = Boolean.getBoolean("ui.pauseMenu");
     private static final boolean PAUSE_SUBMENUS = Boolean.getBoolean("ui.pauseSubmenus");
     private static final boolean UI_DETAILS = Boolean.getBoolean("ui.details");
-    private static final Path OUT = UI_DETAILS ? Path.of("target", "ui-polish-qa")
+    private static final boolean REMAINING_FRAMES = Boolean.getBoolean("ui.remainingFrames");
+    private static final Path OUT = REMAINING_FRAMES ? Path.of("target", "remaining-frames-qa")
+            : UI_DETAILS ? Path.of("target", "ui-polish-qa")
             : PAUSE_MENU || PAUSE_SUBMENUS ? Path.of("target", "pause-menu-qa")
             : COMBAT_HUD ? Path.of("target", "combat-hud-qa")
             : Path.of("target", "ui-review", WIDTH+"x"+HEIGHT);
@@ -111,12 +113,22 @@ public final class UiDesignPlaythrough {
         step(() -> snapshot(name, modal));
     }
 
-    private static void snapshot(String name, boolean modal) throws Exception {
+    private static void inspectScreen(String name, boolean modal) throws Exception {
         FXGL.getGameScene().getViewport().onUpdate(1. / 60);
         var scene=scene();scene.getRoot().applyCss();scene.getRoot().layout();
         var root=modal?visibleUi():(Parent)state("uiLayer");
         check(Math.abs(scene.getWidth()-WIDTH)<1 && Math.abs(scene.getHeight()-HEIGHT)<1,"unexpected client area "+scene.getWidth()+"x"+scene.getHeight());
         if(modal && !inside(scene.getFocusOwner(),root)) defects.add(name+" focus outside top screen: "+scene.getFocusOwner());
+        if (REMAINING_FRAMES && modal) {
+            var frame = root.getChildrenUnmodifiable().getFirst().getLayoutBounds();
+            double width = frame.getWidth(), height = frame.getHeight();
+            check(height % 2 == 0 && height <= 720, name + " even frame height: " + frame);
+            if (name.contains("-shop-")) check(width == 740, "shop frame width");
+            if (name.equals("03-ability-3pick")) check(width == 740 && height == 464, "passive frame dimensions");
+            if (name.contains("chest")) check(width == 640 && height >= 260 && height <= 560, "loot frame dimensions");
+            check(root.lookupAll(".button").stream().allMatch(PauseButton.class::isInstance),
+                    name + " uses the shared button painter");
+        }
         for(Node node:root.lookupAll("*")) {
             if(!drawn(node))continue;
             if(node instanceof Labeled label && !label.getText().isBlank()) {
@@ -128,7 +140,11 @@ public final class UiDesignPlaythrough {
             if(node instanceof ImageView sprite && sprite.isSmooth() && sprite.getImage()!=null)
                 defects.add(name+" sprite filtering: "+sprite.getId()+" "+sprite.getImage().getUrl());
         }
-        var shot=scene.snapshot(null);
+    }
+
+    private static void snapshot(String name, boolean modal) throws Exception {
+        inspectScreen(name, modal);
+        var shot=scene().snapshot(null);
         int w=(int)shot.getWidth(),h=(int)shot.getHeight();
         check(w==WIDTH && h==HEIGHT,"snapshot size "+w+"x"+h);
         int[] pixels=new int[w*h];
@@ -157,7 +173,7 @@ public final class UiDesignPlaythrough {
     }
     private static void use(String name) throws Exception {
         for(Object fixture:(List<?>)state("interactables")) {
-            if(!name.equals(field(fixture,"id")))continue;
+            if(!name.equals(field(fixture,"id")) && !name.equals(field(fixture,"title")))continue;
             teleport(new Point2D((double)field(fixture,"x"),(double)field(fixture,"y")));
             press(KeyCode.E);return;
         }
@@ -182,6 +198,11 @@ public final class UiDesignPlaythrough {
         }
         app=fx(FXGL::getAppCast);
         sizeWindow();
+        if (REMAINING_FRAMES) {
+            captureRemainingFrames();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
         if (UI_DETAILS) {
             capturePolishDetails();
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
@@ -241,6 +262,175 @@ public final class UiDesignPlaythrough {
         if(!SAMPLES)verifyOtherScreens();
         if(!defects.isEmpty())throw new AssertionError(String.join("\n",defects));
     }
+    private static void captureRemainingFrames() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            use("homeExit");
+            finishTransfer();
+            use("试射靶");
+        });
+        step(() -> {
+            inspectScreen("workshop target instructions", true);
+            checkFocused("关闭");
+            esc();
+            use("workshopExit");
+        });
+        click(ChambyrinthApp.BEGIN_TRAINING);
+        step(() -> {
+            finishTransfer();
+            call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.MELEE);
+            press(KeyCode.F3);
+            tick(3);
+        });
+        capture("07-training-light-hud", false);
+        step(() -> {
+            var fps = (Labeled) state("fpsLabel");
+            check(drawn(fps) && !fps.isTextTruncated() && fps.getText().endsWith("ms")
+                    && scene().getRoot().getLayoutBounds().contains(fps.localToScene(fps.getLayoutBounds())),
+                    "F3 frame counter fits the screen");
+            check(drawn((Node) state("trainingHint")) && drawn((Node) state("trainingMeterPanel")),
+                    "training hint and dash meter are both visible");
+            press(KeyCode.F3);
+            esc();
+            actionMatching("返回工坊"::equals).fire();
+            finishTransfer();
+            set("stageNumber", 3);
+            call("showWorkshop", new Class<?>[0]);
+            use("workshopExit");
+        });
+        step(() -> {
+            inspectScreen("unclaimed ability reminder", true);
+            checkFocused("选择能力");
+            menuKey(KeyCode.ENTER, false);
+        });
+        step(() -> {
+            var choices = visibleUi().lookupAll(".button").stream().map(Button.class::cast)
+                    .filter(b -> b.getText().equals("领取")).toList();
+            check(choices.size() == 3, "three passive cards");
+            var first = scene().getFocusOwner();
+            menuKey(KeyCode.RIGHT, false);
+            check(choices.contains(scene().getFocusOwner()) && first != scene().getFocusOwner(), "select next passive");
+        });
+        capture("03-ability-3pick", true);
+        step(() -> {
+            menuKey(KeyCode.ENTER, false);
+            var run = (RunEconomy) state("economy");
+            check(!run.passivePending(3), "Enter claims the selected passive");
+            openShop();
+        });
+        step(() -> checkFocused("26 金币"));
+        capture("01-shop-potions", true);
+        step(() -> menuKey(KeyCode.TAB, false));
+        step(() -> {
+            checkFocused("30 金币");
+            for (int i = 0; i < 4; i++) {
+                Event.fireEvent(scene().getFocusOwner(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "",
+                        KeyCode.ENTER, false, false, false, false));
+            }
+            Event.fireEvent(scene().getFocusOwner(), new KeyEvent(KeyEvent.KEY_RELEASED, "", "",
+                    KeyCode.ENTER, false, false, false, false));
+            check(((PlayerVitals) state("vitals")).coins == 100, "holding Enter cannot authorize payment");
+        });
+        capture("02-shop-parts-confirm", true);
+        step(() -> {
+            checkFocused("支付 30 金币");
+            actionMatching("取消"::equals).fire();
+            var run = (RunEconomy) state("economy");
+            check(run.vitals.coins == 100, "cancel leaves the wallet untouched");
+            run.putInBelt(RunEconomy.Potion.DASH);
+            actionMatching("药水"::equals).fire();
+            actionMatching("24 金币"::equals).fire();
+        });
+        step(() -> {
+            inspectScreen("full potion slot confirmation", true);
+            checkFocused("支付 24 金币");
+            menuKey(KeyCode.ENTER, false);
+            actionMatching("交换随身药"::equals).fire();
+            var run = (RunEconomy) state("economy");
+            check(run.carried() == RunEconomy.Potion.DASH && run.vitals.coins == 76, "free counter swap");
+            esc();
+            call("startLevel", new Class<?>[]{long.class}, 3L);
+            enter(RoomKind.ELITE);
+            press(KeyCode.Z);
+            // Combine independent drops in the live chest before its first opening.
+            var chest = run.prepareChest(3, (int) state("currentRoomId"), RunEconomy.ChestKind.ELITE);
+            chest.waiting = RunEconomy.Potion.ARMOR;
+            chest.part = WeaponMod.COIL;
+            chest.weapon = null;
+            chest.tickets = 1;
+            use("清房宝箱");
+            tick(24);
+        });
+        capture("04-chest-loot", true);
+        step(() -> {
+            checkFocused("换入药槽并留下旧药");
+            menuKey(KeyCode.ENTER, false);
+            var run = (RunEconomy) state("economy");
+            check(run.carried() == RunEconomy.Potion.ARMOR, "chest potion exchange");
+            var chest = run.prepareChest(3, (int) state("currentRoomId"), RunEconomy.ChestKind.ELITE);
+            chest.waiting = RunEconomy.Potion.POWER;
+            chest.part = WeaponMod.PRECISION;
+            chest.weapon = WeaponState.Profile.SHOTGUN;
+            esc();
+            use("清房宝箱");
+        });
+        step(() -> {
+            inspectScreen("chest with long potion, mod and weapon", true);
+            actionMatching("确认安装"::equals).fire();
+        });
+        step(() -> {
+            inspectScreen("claimed chest part", true);
+            esc();
+            enter(RoomKind.EXIT);
+            use("传送门");
+        });
+        capture("06-portal-and-note", true);
+        step(() -> {
+            checkFocused("确认传送");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("继续探索");
+            menuKey(KeyCode.TAB, false);
+            checkFocused("确认传送");
+            esc();
+            check(state("mode") == RunMode.PLAYING, "Escape cancels the portal");
+            var run = (RunEconomy) state("economy");
+            check(run.choose(5, run.passives(5).getFirst()), "second passive for settlement");
+            var weapons = (WeaponState) state("weapons");
+            weapons.install(WeaponMod.FIRE_BURST);
+            weapons.install(WeaponMod.ECONOMY);
+            set("stageNumber", 5);
+            call("startLevel", new Class<?>[]{long.class}, 654188L);
+            enter(RoomKind.EXIT);
+            press(KeyCode.SPACE);
+            press(KeyCode.Z);
+            use("传送门");
+            actionMatching("确认传送"::equals).fire();
+            finishTransfer();
+        });
+        capture("05-result-settlement", true);
+        step(() -> {
+            checkFocused("重新开始");
+            var names = visibleUi().lookupAll(".label").stream().map(Labeled.class::cast).map(Labeled::getText).toList();
+            check(names.contains("草坪通关") && names.containsAll(((RunEconomy) state("economy")).passiveNames()),
+                    "victory archive includes both passive chips");
+            esc();
+            check(state("mode") == RunMode.TITLE, "Escape leaves the settlement");
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            check(((RunEconomy) state("economy")).passiveNames().isEmpty(), "fresh run has no passive chips");
+            call("result", new Class<?>[]{boolean.class}, false);
+        });
+        step(() -> {
+            inspectScreen("defeat without passives", true);
+            checkFocused("重新开始");
+            check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
+                    .anyMatch(label -> "本局结束".equals(label.getText())), "defeat title");
+            esc();
+            check(state("mode") == RunMode.TITLE, "Escape leaves the defeat screen");
+        });
+    }
+
     private static void capturePolishDetails() throws Exception {
         step(() -> {
             actionMatching("开始游戏"::equals).fire();
@@ -769,13 +959,7 @@ public final class UiDesignPlaythrough {
         });
         capture("ability",true);
         click("领取");
-        step(()->{
-            var vitals=(PlayerVitals)state("vitals");
-            vitals.coins=100;
-            long seed=100;
-            while(MeadowStudyLayout.baseMap(seed,3).rooms().stream().noneMatch(r->r.kind()==RoomKind.SHOP))seed++;
-            call("startLevel",new Class<?>[]{long.class},seed);enter(RoomKind.SHOP);use("商店");
-        });
+        step(UiDesignPlaythrough::openShop);
         capture("shop",true);
         click("枪械配件");
         capture("shop-parts",true);
@@ -794,9 +978,25 @@ public final class UiDesignPlaythrough {
         click("返回标题");
         step(()->check(actionMatching("开始游戏"::equals)!=null,"return to title"));
     }
+    private static void openShop() throws Exception {
+        var run = (RunEconomy) state("economy");
+        run.vitals.coins = 100;
+        long seed = 100;
+        while (MeadowStudyLayout.baseMap(seed, 3).rooms().stream().noneMatch(r -> r.kind() == RoomKind.SHOP)) seed++;
+        call("startLevel", new Class<?>[]{long.class}, seed);
+        enter(RoomKind.SHOP);
+        if (REMAINING_FRAMES) {
+            var shelf = run.shop(3, (int) state("currentRoomId"));
+            run.vitals.coins += shelf.goods.get(3).price();
+            check(run.purchase(shelf, 3, false), "one potion sold before entering the shop");
+            run.drink();
+        }
+        use("商店");
+    }
+
     public static void main(String[] args) {
         PlaythroughPreferences.isolate();
-        System.setProperty("demo.seed","654184");
+        System.setProperty("demo.seed", REMAINING_FRAMES ? "28312" : "654184");
         var runner=new Thread(()->{
             try{
                 verify();
