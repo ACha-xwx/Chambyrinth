@@ -7,7 +7,9 @@ record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod imp
              double speed, boolean thirdCharge) {
         this(profile,trajectory,impact,power,speed,thirdCharge,false,false,1);
     }
-    static ShotSpec plain(WeaponState.Profile p) { return new ShotSpec(p,null,null,1,440,false); }
+    static ShotSpec plain(WeaponState.Profile p) {
+        return new ShotSpec(p,null,null,1,p==WeaponState.Profile.SNIPER?550:440,false);
+    }
     int branches() { return profile != WeaponState.Profile.SNIPER && trajectory == WeaponMod.SPLITTER ? 3 : 1; }
     int extraBees() { return profile != WeaponState.Profile.SNIPER && trajectory == WeaponMod.SWARM_VOLLEY ? 3 : 0; }
     boolean launchesHomingBee() { return profile != WeaponState.Profile.SNIPER && homingBee; }

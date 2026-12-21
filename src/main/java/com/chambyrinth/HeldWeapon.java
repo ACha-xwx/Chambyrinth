@@ -101,6 +101,14 @@ final class HeldWeapon extends Group {
         updateImpulse();
     }
 
+    void recoilWithoutFlash() {
+        wideFlash = false;
+        flashFrames = null;
+        flashAge = 0;
+        flash.setVisible(false);
+        updateImpulse();
+    }
+
     private void alignFlash() {
         if (!flash.isVisible() && !glow.isVisible()) return;
         Point2D tip = muzzleInGrip();
@@ -116,9 +124,11 @@ final class HeldWeapon extends Group {
     void recover(double dt) {
         if (!flash.isVisible() && !glow.isVisible() && sprite.getTranslateX()==0) return;
         flashAge += dt;
-        int index = (int)(flashAge * flashFrames.fps());
-        if (index >= flashFrames.frames().length) flash.setVisible(false);
-        else flash.setViewport(flashFrames.frames()[index]);
+        if (flash.isVisible()) {
+            int index = (int)(flashAge * flashFrames.fps());
+            if (index >= flashFrames.frames().length) flash.setVisible(false);
+            else flash.setViewport(flashFrames.frames()[index]);
+        }
         updateImpulse();
     }
 
@@ -131,7 +141,7 @@ final class HeldWeapon extends Group {
         glow.setScaleY(spread);
         // The source atlas supplies the white core. Warm spill peaks a frame later.
         glowEnvelope.set(Math.min(1, t * 7) * (1-t) * (1-t));
-        glow.setVisible(t < 1);
+        glow.setVisible(flashFrames != null && t < 1);
         alignFlash();
     }
 

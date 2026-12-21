@@ -11,7 +11,7 @@ final class VolleyBudget {
     private final IdentityHashMap<Object,Integer> pelletMasks=new IdentityHashMap<>();
     private double spent;
     private boolean proc;
-    private boolean sniperRefunded, sniperBossHit;
+    private boolean sniperRefunded;
     VolleyBudget(ShotSpec spec,double basis) { this(spec,basis,false); }
     VolleyBudget(ShotSpec spec,double basis,boolean practice) {
         this.spec=spec; this.basis=basis; this.practice=practice;
@@ -21,13 +21,6 @@ final class VolleyBudget {
         sniperRefunded = true;
         return true;
     }
-    boolean claimSniperBossHit() {
-        if (sniperBossHit) return false;
-        sniperBossHit = true;
-        return true;
-    }
-    boolean sniperBossHit() { return sniperBossHit; }
-
     double allocate(Object target,double requested) {
         // Superconducting pierce carries the full pellet damage through every
         // enemy. The ordinary volley cap would stop it after one or two targets.

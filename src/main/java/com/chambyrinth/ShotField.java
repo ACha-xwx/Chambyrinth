@@ -9,8 +9,10 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.Polygon;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.transform.Rotate;
+import javafx.scene.transform.Scale;
 
 import java.util.*;
 import java.util.function.DoubleConsumer;
@@ -28,7 +30,10 @@ final class ShotField {
     interface PenetrationGroup { Object penetrationGroup(); }
     static final SolidBounds RANGE=new SolidBounds(-24,-128,200,98);
     private static final double EPS=.001;
-    private static final int SNIPER_HEAD_PIXELS_BEHIND = 20;
+    private static final int SNIPER_HEAD_PIXELS_BEHIND = 12;
+    private static final Color SNIPER_SILVER = Color.web("#c9e8ff");
+    private static final Color SNIPER_VIOLET = Color.web("#a687ff", .88);
+    private static final Color SNIPER_BLUE = Color.web("#638bd1", .88);
     private static final int TILE=RoomLandscape.TILE;
     private static final double TRACKING_RADIUS=2*TILE;
     final Group layer=new Group();
@@ -116,7 +121,7 @@ final class ShotField {
         }));
     }
     private Image sniperTracer() {
-        if (sniperHeadImage == null) sniperHeadImage = tintTracer(tracer.image(), Color.web("#f7d36d"));
+        if (sniperHeadImage == null) sniperHeadImage = tintTracer(tracer.image(), SNIPER_SILVER);
         return sniperHeadImage;
     }
     private static Image tintTracer(Image source,Color tint) {
@@ -152,15 +157,8 @@ final class ShotField {
         double apply(double value, Point2D direction, boolean critical, VolleyBudget volley) {
             if(value<=0) return 0;
             SolidBounds bounds=box.get();
-            double requested=value;
-            boolean sniperBoss = volley != null && owner instanceof SlimeEncounter.Body
-                    && volley.spec.profile() == Profile.SNIPER && !volley.sniperBossHit();
-            if (sniperBoss) {
-                requested = SlimeEncounter.MAX_TOTAL_HEALTH * .05;
-            }
-            double actual=receiver.hit(oneHitKill?1_000_000:requested,direction,critical,volley);
+            double actual=receiver.hit(oneHitKill?1_000_000:value,direction,critical,volley);
             if(enemy && actual>0) feedback.hit(actual,critical);
-            if (sniperBoss && actual > 0) volley.claimSniperBossHit();
             if (enemy && actual > 0 && volley != null && !volley.practice
                     && volley.spec.profile() == Profile.SNIPER && volley.claimSniperRefund()) {
                 sniperHitEnergy.accept(10);
@@ -310,6 +308,10 @@ final class ShotField {
         if (visuals != null) view.opacityProperty().bind(visuals.particlesProperty());
         flashes.add(new Flash(view,strip));
     }
+    void emitSniperMuzzleFlash(Point2D muzzle, double barrelAngle) {
+        double flash = visuals == null ? 1 : visuals.get(VisualOptions.Channel.FLASH);
+        if (flash > 0) sniperFlash(muzzle, barrelAngle, 1, flash);
+    }
     void fire(ShotSpec spec,boolean practice,Point2D feet,Point2D muzzle,double angle,SolidBounds door) {
         fire(spec, practice, feet, muzzle, angle, door, false);
     }
@@ -363,7 +365,7 @@ final class ShotField {
         ImageView view=sprite(tracer,scale*.5,0,angle,start);
         if (volley.spec.profile() == Profile.SNIPER) {
             view.setImage(sniperTracer());
-            double xScale = scale * .5 * 1.35, yScale = scale * .5 * .55;
+            double xScale = scale * .48, yScale = scale * .15;
             Rectangle2D frame = tracer.frames()[0];
             double left = tracer.originX() - SNIPER_HEAD_PIXELS_BEHIND;
             double width = frame.getWidth() - left;
@@ -570,7 +572,7 @@ final class ShotField {
             damage *= 1 + sniperBonus / 100.0;
             double actual=deal(p.volley,target,damage,p.direction,p.critical);
             if (actual > 0 && sniperBonus > 0) p.volley.claimImpact();
-            spark(p.point,p.critical?critSpark:hitSpark,p.direction);
+            impactSpark(p, p.critical ? critSpark : hitSpark);
             if(actual>0 && p.kind!=Projectile.BEE) {
                 if(spec.trajectory()==WeaponMod.FIRE_BURST) blast(p,target,.20,door);
                 if(spec.trajectory()==WeaponMod.TRACER && target.burn==null && targets.contains(target)) {
@@ -601,7 +603,7 @@ final class ShotField {
             return true;
         }
         if (hit.wallAction != null) hit.wallAction.run();
-        spark(p.point,wallSpark,p.direction);
+        impactSpark(p, wallSpark);
         if(hit.wall==null || p.bounces>=p.bounceLimit()) return false;
         p.struck.clear();
         bounce(p,hit.wall);
@@ -759,6 +761,36 @@ final class ShotField {
         }
         place(line,from);layer.getChildren().add(line);flashes.add(new Flash(line,4));
     }
+    private void impactSpark(Pellet pellet, PixelFxLayer.Strip strip) {
+        if (pellet.sniperTrail == null) {
+            spark(pellet.point, strip, pellet.direction);
+            return;
+        }
+        double angle = Math.atan2(pellet.direction.getY(), pellet.direction.getX());
+        double flash = visuals == null ? 1 : .4 + .6 * visuals.get(VisualOptions.Channel.FLASH);
+        sniperFlash(pellet.point, angle + Math.PI, strip == critSpark ? 1.3 : .85, flash);
+    }
+
+    private void sniperFlash(Point2D point, double angle, double scale, double opacity) {
+        var core = new Polygon(-2, 0, .4, -.95, 7, 0, .4, .95);
+        core.setFill(SNIPER_SILVER);
+        var upper = new Polygon(0, -.35, 3, -2.2, 6.5, -2.65, 3.5, -1.55);
+        upper.setFill(SNIPER_VIOLET);
+        var lower = new Polygon(.25, .4, 3.3, 1.05, 5.2, 2.45, 2.25, 1.7);
+        lower.setFill(SNIPER_BLUE);
+        var glint = new Polygon(-.7, 0, .25, -.65, 3.5, 0, .25, .65);
+        glint.setFill(Color.WHITE);
+        var flash = new Group(upper, lower, core, glint);
+        flash.setId("sniper-flash");
+        flash.setMouseTransparent(true);
+        flash.getTransforms().addAll(new Rotate(Math.toDegrees(angle), 0, 0), new Scale(scale, scale, 0, 0));
+        place(flash, point);
+        layer.getChildren().add(flash);
+        // Keep the configured opacity while the group fades.
+        for (Node part : flash.getChildren()) part.setOpacity(opacity);
+        flashes.add(new Flash(flash, 3));
+    }
+
     private void spark(Point2D point,PixelFxLayer.Strip strip,Point2D direction) {
         double angle=Math.atan2(direction.getY(),direction.getX());
         // PixelFX measures the impact above the ground origin of each scene.

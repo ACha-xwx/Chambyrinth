@@ -8,7 +8,7 @@ final class WeaponState {
         PISTOL("手枪", 1, 4, 4, .50, 192, 0, .15),
         SHOTGUN("霰弹枪", 5, 1, 8, .50, 96, 30, .25),
         SMG("冲锋枪", 1, 2, 2, .14, 128, 6, .10),
-        SNIPER("狙击枪", 1, 12, 40, .80, 420, 10, 0),
+        SNIPER("狙击枪", 1, 12, 40, .80, 420, 18, .25),
         EMERGENCY("应急弹", 1, 4, 0, .50, 96, 0, 0);
 
         final String displayName;
@@ -213,7 +213,7 @@ final class WeaponState {
             case MAGNET_NOZZLE -> 1.20;
             case null, default -> 1;
         };
-        double velocity=440*speedMultiplier;
+        double velocity=(equipped==Profile.SNIPER ? 550 : 440)*speedMultiplier;
         lock+=equipped.interval/(rate*passiveFireRate)+(action==WeaponMod.HEAT_LOCK ? .30 : 0);
         if(!practice) {
             energyQuarters-=cost;

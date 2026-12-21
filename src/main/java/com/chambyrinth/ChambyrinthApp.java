@@ -784,8 +784,13 @@ public final class ChambyrinthApp extends GameApplication {
         if (toCursor.dotProduct(Math.cos(angle), Math.sin(angle)) > 0)
             angle = Math.atan2(toCursor.getY(), toCursor.getX());
         shots.fire(shot, practice, new Point2D(playerX, playerY), muzzle, angle, closedDoor(), scoped);
-        shots.emitMuzzleResidue(wide, muzzle, equippedGun.angleRadians());
-        equippedGun.showFlash(wide);
+        if (shot.profile() == WeaponState.Profile.SNIPER) {
+            shots.emitSniperMuzzleFlash(muzzle, equippedGun.angleRadians());
+            equippedGun.recoilWithoutFlash();
+        } else {
+            shots.emitMuzzleResidue(wide, muzzle, equippedGun.angleRadians());
+            equippedGun.showFlash(wide);
+        }
         updateLoadoutHud(0);
     }
 

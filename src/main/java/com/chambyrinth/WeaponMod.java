@@ -155,7 +155,7 @@ enum WeaponMod {
             case WALL_CATALYST -> "反弹后首次有效命中";
             default -> "每次开火";
         };
-        return "狙击枪保持单发，" + trigger + "伤害 +" + sniperDamageBonus() + "%（首领除外）";
+        return "狙击枪保持单发，" + trigger + "伤害 +" + sniperDamageBonus() + "%";
     }
     String weaponLabel() {
         return switch (weapon) {
