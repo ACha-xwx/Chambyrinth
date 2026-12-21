@@ -36,6 +36,7 @@ final class ShotField {
     private final RandomGenerator rolls;
     private VisualOptions visuals;
     private BiConsumer<Double, Double> shake;
+    private java.util.function.DoubleConsumer sniperHitEnergy = amount -> {};
     private boolean oneHitKill;
     boolean oneHitKill() { return oneHitKill; }
     void setOneHitKill(boolean enabled) { oneHitKill=enabled; }
@@ -58,6 +59,9 @@ final class ShotField {
     void visuals(VisualOptions options,BiConsumer<Double, Double> shake) {
         this.visuals=options;
         this.shake=shake;
+    }
+    void onSniperHit(java.util.function.DoubleConsumer refund) {
+        sniperHitEnergy = refund == null ? amount -> {} : refund;
     }
     private final List<SolidBounds> walls;
     private final Map<SolidBounds,Runnable> reactiveWalls = new HashMap<>();
@@ -108,6 +112,10 @@ final class ShotField {
             case PRISM -> throw new IllegalArgumentException("Prism uses the original tracer");
         }));
     }
+    private Image sniperTracer() {
+        return TINTED_TRACERS.computeIfAbsent(WeaponMod.Theme.MAGNET,
+                theme -> tintTracer(tracer.image(), Color.web("#f7d36d")));
+    }
     private static Image tintTracer(Image source,Color tint) {
         var result=new WritableImage((int)source.getWidth(),(int)source.getHeight());
         var read=source.getPixelReader();
@@ -141,8 +149,19 @@ final class ShotField {
         double apply(double value, Point2D direction, boolean critical, VolleyBudget volley) {
             if(value<=0) return 0;
             SolidBounds bounds=box.get();
-            double actual=receiver.hit(oneHitKill?1_000_000:value,direction,critical,volley);
+            double requested=value;
+            boolean sniperBoss = volley != null && owner instanceof SlimeEncounter.Body
+                    && volley.spec.profile() == Profile.SNIPER && !volley.sniperBossHit();
+            if (sniperBoss) {
+                requested = SlimeEncounter.MAX_TOTAL_HEALTH * .05;
+            }
+            double actual=receiver.hit(oneHitKill?1_000_000:requested,direction,critical,volley);
             if(enemy && actual>0) feedback.hit(actual,critical);
+            if (sniperBoss && actual > 0) volley.claimSniperBossHit();
+            if (enemy && actual > 0 && volley != null && !volley.practice
+                    && volley.spec.profile() == Profile.SNIPER && volley.claimSniperRefund()) {
+                sniperHitEnergy.accept(10);
+            }
             showDamage(new Point2D(bounds.x()+bounds.width()/2,bounds.y()),actual,critical);
             return actual;
         }
@@ -276,11 +295,16 @@ final class ShotField {
         flashes.add(new Flash(view,strip));
     }
     void fire(ShotSpec spec,boolean practice,Point2D feet,Point2D muzzle,double angle,SolidBounds door) {
+        fire(spec, practice, feet, muzzle, angle, door, false);
+    }
+    void fire(ShotSpec spec,boolean practice,Point2D feet,Point2D muzzle,double angle,SolidBounds door,
+              boolean sniperScoped) {
         if(visuals!=null && shake!=null) {
             double strength=visuals.get(VisualOptions.Channel.SHAKE)*(spec.profile()==Profile.SHOTGUN ? 6 : 2.5);
             if(strength>0) shake.accept(angle,strength);
         }
-        if (spec.profile() == Profile.SMG) {
+        if (spec.profile() == Profile.SMG
+                || (spec.profile() == Profile.SNIPER && !sniperScoped)) {
             angle += Math.toRadians((rolls.nextDouble() - .5) * spec.profile().spread);
         }
         double[] base=new double[spec.profile().pellets];
@@ -289,7 +313,7 @@ final class ShotField {
             base[i]=spec.profile().pelletDamage(rolls.nextDouble())*spec.power();
             total+=base[i];
         }
-        VolleyBudget volley=new VolleyBudget(spec,total);
+        VolleyBudget volley=new VolleyBudget(spec,total,practice);
         Contact barrel=trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),spec.profile());
         Point2D start=barrel.fraction<=1?feet.interpolate(muzzle,barrel.fraction):muzzle;
         for(int i=0;i<base.length;i++) for(int branch=0;branch<spec.branches();branch++) {
@@ -320,6 +344,11 @@ final class ShotField {
         double scale=kind==Projectile.BEE || kind==Projectile.SHRAPNEL?.75:volley.spec.radius();
         ImageView view=sprite(tracer,scale*.5,0,angle,start);
         view.setImage(tracerImage(volley.spec.trajectory()));
+        if (volley.spec.profile() == Profile.SNIPER) view.setImage(sniperTracer());
+        if (volley.spec.profile() == Profile.SNIPER) {
+            view.setFitWidth(view.getFitWidth() * 1.35);
+            view.setFitHeight(view.getFitHeight() * .55);
+        }
         Point2D direction=new Point2D(Math.cos(angle),Math.sin(angle));
         return new Pellet(volley,practice,critical,damage,view,start,direction,pelletIndex,kind,range,homing);
     }

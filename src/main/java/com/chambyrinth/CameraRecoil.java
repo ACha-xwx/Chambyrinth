@@ -13,6 +13,7 @@ final class CameraRecoil {
     private final Entity anchor = new Entity();
     private double age = DURATION, directionX, directionY, amplitude;
     private double slamAge = SLAM_DURATION, slamStrength;
+    private double aimOffsetX, aimOffsetY;
 
     Entity follow(Entity player) {
         reset();
@@ -30,7 +31,11 @@ final class CameraRecoil {
     }
 
     void advance(double dt) {
-        if (age >= DURATION && slamAge >= SLAM_DURATION) return;
+        if (age >= DURATION && slamAge >= SLAM_DURATION) {
+            dx.set(aimOffsetX);
+            dy.set(aimOffsetY);
+            return;
+        }
         age = Math.min(DURATION, age + dt);
         slamAge = Math.min(SLAM_DURATION, slamAge + dt);
         double t = age / DURATION;
@@ -40,8 +45,19 @@ final class CameraRecoil {
         // A positive viewport displacement moves the rendered world in the opposite direction.
         double s = slamAge / SLAM_DURATION;
         double impact = slamStrength * (1-s) * (1-s);
-        dx.set(directionX * along - directionY * across + impact * .32 * Math.sin(s * 5 * Math.PI));
-        dy.set(directionY * along + directionX * across + impact * Math.cos(s * 6 * Math.PI));
+        dx.set(aimOffsetX + directionX * along - directionY * across
+                + impact * .32 * Math.sin(s * 5 * Math.PI));
+        dy.set(aimOffsetY + directionY * along + directionX * across
+                + impact * Math.cos(s * 6 * Math.PI));
+    }
+
+    void setAimOffset(double x, double y) {
+        aimOffsetX = Math.clamp(x, -28, 28);
+        aimOffsetY = Math.clamp(y, -22, 22);
+        if (age >= DURATION && slamAge >= SLAM_DURATION) {
+            dx.set(aimOffsetX);
+            dy.set(aimOffsetY);
+        }
     }
 
     void slam(double shakeSetting) {
@@ -55,5 +71,6 @@ final class CameraRecoil {
         slamAge = SLAM_DURATION;
         dx.set(0);
         dy.set(0);
+        aimOffsetX = aimOffsetY = 0;
     }
 }

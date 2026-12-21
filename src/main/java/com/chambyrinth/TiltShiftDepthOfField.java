@@ -34,6 +34,7 @@ final class TiltShiftDepthOfField {
     private PixelWriter maskWriter;
     private int maskWidth, maskHeight;
     private boolean enabled = true;
+    private boolean scopeActive;
     private double lastStrength = -1;
 
     TiltShiftDepthOfField(GameScene scene, VisualOptions options) {
@@ -62,10 +63,24 @@ final class TiltShiftDepthOfField {
         refreshEffect();
     }
 
+    void setScoped(boolean scoped) {
+        if (scopeActive == scoped) return;
+        scopeActive = scoped;
+        lastStrength = -1;
+        if (maskWidth > 0 && maskHeight > 0) {
+            resizeMask(maskWidth, maskHeight);
+        }
+        double strength = options.get(VisualOptions.Channel.DEPTH_OF_FIELD);
+        double screenRadius = BASE_SCREEN_RADIUS_AT_720 * Math.max(1, viewport.getHeight()) / 720.0 * strength;
+        blur.setRadius(Math.max(.1, scopeActive ? Math.max(5.5, screenRadius) : screenRadius));
+        lastStrength = strength;
+        refreshEffect();
+    }
+
     void update() {
         int width = Math.max(1, (int) Math.ceil(viewport.getWidth()));
         int height = Math.max(1, (int) Math.ceil(viewport.getHeight()));
-        if (!depthOfFieldActive(enabled, options.get(VisualOptions.Channel.DEPTH_OF_FIELD))) {
+        if (!depthOfFieldActive(enabled, options.get(VisualOptions.Channel.DEPTH_OF_FIELD)) && !scopeActive) {
             refreshEffect();
             return;
         }
@@ -80,7 +95,7 @@ final class TiltShiftDepthOfField {
         double strength = options.get(VisualOptions.Channel.DEPTH_OF_FIELD);
         if (strength != lastStrength) {
             double screenRadius = BASE_SCREEN_RADIUS_AT_720 * height / 720.0 * strength;
-            blur.setRadius(Math.max(.1, screenRadius));
+            blur.setRadius(Math.max(.1, scopeActive ? Math.max(5.5, screenRadius) : screenRadius));
             lastStrength = strength;
         }
     }
@@ -90,7 +105,7 @@ final class TiltShiftDepthOfField {
     }
 
     private void refreshEffect() {
-        boolean visible = depthOfFieldActive(enabled, options.get(VisualOptions.Channel.DEPTH_OF_FIELD));
+        boolean visible = depthOfFieldActive(enabled, options.get(VisualOptions.Channel.DEPTH_OF_FIELD)) || scopeActive;
         effectRoot.setClip(visible ? viewportClip : null);
         if (effectRoot.getEffect() != (visible ? composite : null))
             effectRoot.setEffect(visible ? composite : null);
@@ -105,7 +120,9 @@ final class TiltShiftDepthOfField {
             double normalizedY = (y + .5) / height;
             for (int x = 0; x < width; x++) {
                 double normalizedX = (x + .5) / width;
-                int alpha = (int) Math.round(255 * blurWeight(normalizedX, normalizedY));
+                double weight = blurWeight(normalizedX, normalizedY);
+                if (scopeActive) weight = Math.max(weight, scopeBlurWeight(normalizedX, normalizedY, width, height));
+                int alpha = (int) Math.round(255 * weight);
                 maskWriter.setArgb(x, y, alpha << 24);
             }
         }
@@ -118,6 +135,14 @@ final class TiltShiftDepthOfField {
         double horizontalWeight = smoothTransition(
                 Math.abs(normalizedX - FOCUS_CENTER_X), SHARP_HALF_WIDTH, HORIZONTAL_TRANSITION_WIDTH);
         return Math.max(horizontalWeight, verticalBlurWeight(normalizedY));
+    }
+
+    private static double scopeBlurWeight(double normalizedX, double normalizedY, int width, int height) {
+        double radius = .28;
+        double transition = .045;
+        double dx = (normalizedX - .5) * width / height;
+        double dy = normalizedY - FOCUS_CENTER_Y;
+        return smoothTransition(Math.hypot(dx, dy), radius, transition);
     }
 
     private static double verticalBlurWeight(double normalizedY) {
