@@ -8,6 +8,7 @@ final class WeaponState {
         PISTOL("手枪", 1, 4, 4, .50, 192, 0, .15),
         SHOTGUN("霰弹枪", 5, 1, 8, .50, 96, 30, .25),
         SMG("冲锋枪", 1, 2, 2, .14, 128, 6, .10),
+        SNIPER("狙击枪", 1, 12, 40, .80, 420, 10, 0),
         EMERGENCY("应急弹", 1, 4, 0, .50, 96, 0, 0);
 
         final String displayName;
@@ -32,7 +33,7 @@ final class WeaponState {
         }
     }
 
-    static final List<Profile> WEAPONS = List.of(Profile.PISTOL, Profile.SHOTGUN, Profile.SMG);
+    static final List<Profile> WEAPONS = List.of(Profile.PISTOL, Profile.SHOTGUN, Profile.SMG, Profile.SNIPER);
     static final int CAPACITY = 240;
     private static final int QUARTERS_PER_ENERGY = 4;
     private final java.util.EnumMap<WeaponMod.Slot,WeaponMod> mods = new java.util.EnumMap<>(WeaponMod.Slot.class);
@@ -144,7 +145,7 @@ final class WeaponState {
     }
     void advance(double dt, boolean continuousFire) {
         // Carry the fractional frame into the next rapid shot while the trigger is held.
-        lock = continuousFire && equipped == Profile.SMG && lock > 0
+        lock = continuousFire && (equipped == Profile.SMG || equipped == Profile.SNIPER) && lock > 0
                 ? lock - dt : Math.max(0, lock - dt);
     }
     private int costQuarters(boolean savingPotion) {

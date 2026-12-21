@@ -6,11 +6,27 @@ import java.util.IdentityHashMap;
 final class VolleyBudget {
     final ShotSpec spec;
     final double basis;
+    final boolean practice;
     private final IdentityHashMap<Object,Double> received=new IdentityHashMap<>();
     private final IdentityHashMap<Object,Integer> pelletMasks=new IdentityHashMap<>();
     private double spent;
     private boolean proc;
-    VolleyBudget(ShotSpec spec,double basis) { this.spec=spec; this.basis=basis; }
+    private boolean sniperRefunded, sniperBossHit;
+    VolleyBudget(ShotSpec spec,double basis) { this(spec,basis,false); }
+    VolleyBudget(ShotSpec spec,double basis,boolean practice) {
+        this.spec=spec; this.basis=basis; this.practice=practice;
+    }
+    boolean claimSniperRefund() {
+        if (sniperRefunded) return false;
+        sniperRefunded = true;
+        return true;
+    }
+    boolean claimSniperBossHit() {
+        if (sniperBossHit) return false;
+        sniperBossHit = true;
+        return true;
+    }
+    boolean sniperBossHit() { return sniperBossHit; }
 
     double allocate(Object target,double requested) {
         // Superconducting pierce carries the full pellet damage through every

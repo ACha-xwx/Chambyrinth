@@ -17,6 +17,7 @@ enum GameSound {
     MENU("menu-tick", 85, SettingsStore.SoundCategory.UI),
     TELEPORT("teleport", 550), PLAYER_HURT("player-hurt", 240),
     SHIELD("reflect-raise", 240), REFLECT("reflect-hit", 110), PERFECT_PARRY("reflect-perfect", 100),
+    SNIPER("shotgun-blast", 180),
     WARNING("wave-warning", 350),
     VICTORY("victory", 1400), DEFEAT("defeat", 900),
     PURCHASE("purchase", 200, SettingsStore.SoundCategory.UI),

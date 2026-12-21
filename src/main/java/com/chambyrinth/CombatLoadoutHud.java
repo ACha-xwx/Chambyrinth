@@ -344,8 +344,9 @@ final class CombatLoadoutHud extends Group {
 
     private void drawGun(WeaponState.Profile profile, int x, int y, boolean primary) {
         Image sprite = art.weaponIcon(profile);
-        double scale = primary ? profile == WeaponState.Profile.SMG ? 1 : 2
-                : profile == WeaponState.Profile.SMG ? .5 : 1;
+        double scale = primary
+                ? profile == WeaponState.Profile.SMG ? 1 : profile == WeaponState.Profile.SNIPER ? 1.35 : 2
+                : profile == WeaponState.Profile.SMG ? .5 : profile == WeaponState.Profile.SNIPER ? .72 : 1;
         int width = (int) Math.ceil(sprite.getWidth() * scale);
         int height = (int) Math.ceil(sprite.getHeight() * scale);
         brush.drawImage(sprite, x - width / 2, y - height / 2, width, height);

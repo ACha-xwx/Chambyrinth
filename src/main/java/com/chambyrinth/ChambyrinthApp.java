@@ -116,6 +116,8 @@ public final class ChambyrinthApp extends GameApplication {
     private Label ferryHint, ferryPrompt;
     private MeadowStudyLayout studyCheckpoint = MeadowStudyLayout.THRESHING_YARD;
     private boolean triggerHeld;
+    private boolean scoped;
+    private boolean secondaryScope;
     private boolean workshop;
     private WorkshopTraining training;
     static final String BEGIN_TRAINING="我是新手，进入新手教程";
@@ -264,8 +266,14 @@ public final class ChambyrinthApp extends GameApplication {
             }
             @Override protected void onActionEnd() { triggerHeld = false; }
         }, javafx.scene.input.MouseButton.PRIMARY);
-        getInput().addAction(new UserAction("反弹盾") {
+        getInput().addAction(new UserAction("右键防御/开镜") {
             @Override protected void onActionBegin() {
+                secondaryScope = weapons.equipped() == WeaponState.Profile.SNIPER;
+                if (secondaryScope) {
+                    if (mode == RunMode.PLAYING && player != null && bossIntroduction == null
+                            && !vineBinding.active()) scoped = true;
+                    return;
+                }
                 if(mode==RunMode.PLAYING && player!=null && bossIntroduction==null
                         && !vineBinding.active()
                         && reflect.start(aimPoint().subtract(playerX,playerY-10),dash.active())) {
@@ -274,6 +282,11 @@ public final class ChambyrinthApp extends GameApplication {
                 }
             }
             @Override protected void onActionEnd() {
+                if (secondaryScope) {
+                    scoped = false;
+                    secondaryScope = false;
+                    return;
+                }
                 reflect.release();
                 updateShieldView();
             }
@@ -295,6 +308,7 @@ public final class ChambyrinthApp extends GameApplication {
         bindWeapon("手枪", KeyCode.DIGIT1, () -> equip(WeaponState.Profile.PISTOL));
         bindWeapon("霰弹枪", KeyCode.DIGIT2, () -> equip(WeaponState.Profile.SHOTGUN));
         if (!ROOM_STUDY) bindWeapon("冲锋枪", KeyCode.DIGIT3, () -> equip(WeaponState.Profile.SMG));
+        if (!ROOM_STUDY) bindWeapon("狙击枪", KeyCode.DIGIT4, () -> equip(WeaponState.Profile.SNIPER));
         bindWeapon("切换武器", KeyCode.Q, () -> equip(weapons.nextUnlockedWeapon()));
         if (ROOM_STUDY) {
             bindPlayAction("重试当前样板", KeyCode.R, this::startNewGame);
@@ -403,6 +417,12 @@ public final class ChambyrinthApp extends GameApplication {
         }
         if (weapons.equipped() != profile) GameSound.SWITCH.play();
         weapons.select(profile);
+        if (profile == WeaponState.Profile.SNIPER) {
+            reflect.release();
+            updateShieldView();
+        } else {
+            scoped = false;
+        }
         equippedGun.equip(art.weapon(profile), profile, PLAYER_FRAME_SIZE / 64 * 0.8);
         updateLoadoutHud(0);
         if (training!=null) training.weaponEquipped(profile);
@@ -410,6 +430,8 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void setMode(RunMode next) {
         triggerHeld = false;
+        scoped = false;
+        secondaryScope = false;
         reflect.release();
         parryFeedback.clear();
         updateShieldView();
@@ -429,7 +451,27 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void updateDepthOfField() {
-        if (depthOfField != null) depthOfField.setEnabled(mode != RunMode.TITLE);
+        if (depthOfField != null) {
+            depthOfField.setEnabled(mode != RunMode.TITLE);
+            depthOfField.setScoped(mode == RunMode.PLAYING && scoped
+                    && weapons.equipped() == WeaponState.Profile.SNIPER);
+        }
+    }
+
+    private void updateSniperCameraAim() {
+        if (player == null || weapons.equipped() != WeaponState.Profile.SNIPER || mode != RunMode.PLAYING) {
+            shootingCamera.setAimOffset(0, 0);
+            return;
+        }
+        Point2D mouse = getInput().getMousePositionUI();
+        double width = Math.max(1, getAppWidth()), height = Math.max(1, getAppHeight());
+        double edge = .22;
+        double nx = mouse.getX() / width, ny = mouse.getY() / height;
+        double x = Math.abs(nx - .5) > .5 - edge
+                ? Math.copySign(Math.clamp((Math.abs(nx - .5) - (.5 - edge)) / edge, 0, 1) * 24, nx - .5) : 0;
+        double y = Math.abs(ny - .5) > .5 - edge
+                ? Math.copySign(Math.clamp((Math.abs(ny - .5) - (.5 - edge)) / edge, 0, 1) * 18, ny - .5) : 0;
+        shootingCamera.setAimOffset(x, y);
     }
 
     private void updateMusic() {
@@ -480,7 +522,10 @@ public final class ChambyrinthApp extends GameApplication {
             x = mouse.getX() - playerX;
             y = mouse.getY() - (playerY - 10);
         }
-        if (!reflect.raised() && dash.start(x, y,economy.dashDistanceMultiplier(),economy.dashCooldownMultiplier())) {
+        double sniperDistance = weapons.equipped() == WeaponState.Profile.SNIPER ? .90 : 1;
+        double sniperCooldown = weapons.equipped() == WeaponState.Profile.SNIPER ? 1.10 : 1;
+        if (!reflect.raised() && dash.start(x, y,economy.dashDistanceMultiplier() * sniperDistance,
+                economy.dashCooldownMultiplier() * sniperCooldown)) {
             GameSound.DASH.play();
             if (training!=null) training.dashStarted(new Point2D(playerX,playerY));
         }
@@ -552,7 +597,9 @@ public final class ChambyrinthApp extends GameApplication {
         if (length > 0) {
             double groundSpeed=boss==null?1:boss.walkMultiplier(new Point2D(playerX,playerY));
             double shieldSpeed = reflect.raised() ? ReflectShield.WALK_MULTIPLIER : 1;
-            double distance = dashing ? burst : PLAYER_SPEED * economy.walkMultiplier() * groundSpeed * shieldSpeed * dt;
+            double sniperMove = weapons.equipped() == WeaponState.Profile.SNIPER ? .90 : 1;
+            double distance = dashing ? burst : PLAYER_SPEED * economy.walkMultiplier() * groundSpeed
+                    * shieldSpeed * sniperMove * dt;
             int steps = Math.max(1, (int) Math.ceil(distance / 4));
             double dx = x / length * distance / steps, dy = y / length * distance / steps;
             for (int i = 0; i < steps; i++) {
@@ -583,6 +630,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         parryFeedback.update(dt, playerX, playerY, settingsStore.visuals().get(VisualOptions.Channel.FLASH));
         equippedGun.recover(dt);
+        updateSniperCameraAim();
         shootingCamera.advance(dt);
         playerSprite.setEffect(bound ? vineBindTint : frozen ? frostTint : null);
         poseClock+=dt;
@@ -637,6 +685,7 @@ public final class ChambyrinthApp extends GameApplication {
             updateTrainingMeter();
         }
         reflect.advance(dt);
+        updateDepthOfField();
         noticeTime=Math.max(0,noticeTime-dt);
         noticeText.setVisible(noticeTime>0);
         updateInteractionHints(dt);
@@ -713,6 +762,7 @@ public final class ChambyrinthApp extends GameApplication {
             case PISTOL, EMERGENCY -> GameSound.PISTOL;
             case SHOTGUN -> GameSound.SHOTGUN;
             case SMG -> GameSound.SMG;
+            case SNIPER -> GameSound.SNIPER;
         };
         shotSound.play();
         // Aim also updates on the press, including clicks between two render frames.
@@ -723,7 +773,7 @@ public final class ChambyrinthApp extends GameApplication {
         double angle = equippedGun.angleRadians();
         if (toCursor.dotProduct(Math.cos(angle), Math.sin(angle)) > 0)
             angle = Math.atan2(toCursor.getY(), toCursor.getX());
-        shots.fire(shot, practice, new Point2D(playerX, playerY), muzzle, angle, closedDoor());
+        shots.fire(shot, practice, new Point2D(playerX, playerY), muzzle, angle, closedDoor(), scoped);
         shots.emitMuzzleResidue(wide, muzzle, equippedGun.angleRadians());
         equippedGun.showFlash(wide);
         updateLoadoutHud(0);
@@ -1355,6 +1405,7 @@ public final class ChambyrinthApp extends GameApplication {
         removeWorldEntities();
         solidBounds.clear();
         shots = new ShotField(solidBounds, ROOM_STUDY ? new Random(MeadowStudyRoom.SEED) : RandomGenerator.getDefault(), uiLayer);
+        shots.onSniperHit(amount -> weapons.restore(amount));
         chestEffects = new PixelFxLayer(shots.layer);
         shots.setOneHitKill(developer.oneHitKill);
         shots.visuals(settingsStore.visuals(), shootingCamera::kick);

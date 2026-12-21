@@ -26,11 +26,12 @@ class RunEconomyTest {
         var weapons=new WeaponState();
         assertEquals(Set.of(WeaponState.Profile.PISTOL),weapons.unlockedWeapons());
         var run=new RunEconomy(51,new PlayerVitals(weapons),weapons,n->{});
-        for (var kind : List.of(RunEconomy.ChestKind.NORMAL,RunEconomy.ChestKind.ELITE)) {
-            int stage=kind==RunEconomy.ChestKind.NORMAL?1:2;
-            int id=0;
-            while (id<1000 && run.prepareChest(stage,id,kind).weapon==null) id++;
-            assertTrue(id<1000);
+        int id=0;
+        while (!weapons.unlockedWeapons().containsAll(Set.copyOf(WeaponState.WEAPONS))) {
+            var kind = id % 2 == 0 ? RunEconomy.ChestKind.NORMAL : RunEconomy.ChestKind.ELITE;
+            int stage = kind == RunEconomy.ChestKind.NORMAL ? 1 : 2;
+            while (id < 1000 && run.prepareChest(stage,id,kind).weapon == null) id++;
+            assertTrue(id < 1000);
             var previouslyOwned=weapons.unlockedWeapons();
             var chest=run.chest(stage,id,kind);
             assertNotNull(chest.weapon);
@@ -39,6 +40,7 @@ class RunEconomyTest {
             assertNull(chest.part);
             assertSame(chest,run.chest(stage,id,kind));
             assertEquals(1,chest.receipts.stream().filter(text -> text.startsWith("获得武器")).count());
+            id++;
         }
         assertEquals(Set.copyOf(WeaponState.WEAPONS),weapons.unlockedWeapons());
     }

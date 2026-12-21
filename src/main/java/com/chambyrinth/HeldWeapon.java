@@ -25,6 +25,7 @@ final class HeldWeapon extends Group {
     };
     private final ImageView sprite = new ImageView();
     private double muzzleY, narrowKick;
+    private boolean horizontalSniper;
     private final ImageView flash = new ImageView();
     private final Canvas glow = VisualOptions.glow(94,72,Color.web("#ffc66e"),.74);
     private final javafx.beans.property.DoubleProperty glowEnvelope=new javafx.beans.property.SimpleDoubleProperty();
@@ -56,7 +57,10 @@ final class HeldWeapon extends Group {
         glow.setVisible(false);
         sprite.setTranslateX(0);
         if (profile == WeaponState.Profile.SMG) scale *= .65;
-        narrowKick = profile == WeaponState.Profile.SMG ? .75 : 2.5;
+        if (profile == WeaponState.Profile.SNIPER) scale *= .72;
+        horizontalSniper = profile == WeaponState.Profile.SNIPER;
+        narrowKick = profile == WeaponState.Profile.SMG ? .75
+                : profile == WeaponState.Profile.SNIPER ? 3.2 : 2.5;
         sprite.setImage(image);
         sprite.setFitWidth(image.getWidth() * scale);
         sprite.setFitHeight(image.getHeight() * scale);
@@ -65,6 +69,7 @@ final class HeldWeapon extends Group {
             case PISTOL, EMERGENCY -> new Anchors(2.5, 4.5, 2);
             case SHOTGUN -> new Anchors(3, 5, 2);
             case SMG -> new Anchors(9.5, 10.5, 5.5);
+            case SNIPER -> new Anchors(10, 10, 10);
         };
         sprite.setX(-anchors.gripX() * scale);
         sprite.setY(-anchors.gripY() * scale);
@@ -72,6 +77,12 @@ final class HeldWeapon extends Group {
     }
 
     private Point2D muzzleInGrip() {
+        if (horizontalSniper) {
+            // sniper.png is normalized to a horizontal 44x20 sprite.
+            double sourceScale = sprite.getFitWidth() / 44.0;
+            return sprite.localToParent(sprite.getFitWidth() - 2 * sourceScale,
+                    10 * (sprite.getFitHeight() / 20.0));
+        }
         double tipX = sprite.getX() + sprite.getFitWidth();
         return sprite.localToParent(tipX, muzzleY);
     }

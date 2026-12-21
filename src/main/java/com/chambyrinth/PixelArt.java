@@ -30,12 +30,14 @@ final class PixelArt {
     private final Image shotgun = load("gun/8_1.png");
     private final Image smg = load("gun/6_1.png");
     private final Image smgIcon = load("gun/6_2.png");
+    private final Image sniper = load("gun/sniper.png");
 
     Image weapon(WeaponState.Profile profile) {
         return switch (profile) {
             case PISTOL, EMERGENCY -> pistol;
             case SHOTGUN -> shotgun;
             case SMG -> smg;
+            case SNIPER -> sniper;
         };
     }
 
