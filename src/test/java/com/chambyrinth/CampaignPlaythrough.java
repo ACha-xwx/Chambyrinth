@@ -86,8 +86,7 @@ public final class CampaignPlaythrough {
         for(var b:walls) if(c.x+13>b.x() && c.x-13<b.x()+b.width() && c.y+13>b.y() && c.y-13<b.y()+b.height()) return false;
         return true;
     }
-    // A short navigation search for each traversed doorway. Only reads solid geometry.
-    private static List<Cell> path(Cell from,Cell goal,List<SolidBounds> walls,int tolerance) {
+    private static List<Cell> path(Cell from,Cell goal,List<SolidBounds> walls,MeadowFerry ferry,int tolerance) {
         int minX=Math.min(from.x,goal.x)-128,maxX=Math.max(from.x,goal.x)+128;
         int minY=Math.min(from.y,goal.y)-128,maxY=Math.max(from.y,goal.y)+128;
         var local=walls.stream().filter(b->b.x()+b.width()>=minX-12&&b.y()+b.height()>=minY-12
@@ -104,6 +103,7 @@ public final class CampaignPlaythrough {
             }
             for(var n:List.of(new Cell(c.x+8,c.y),new Cell(c.x-8,c.y),new Cell(c.x,c.y+8),new Cell(c.x,c.y-8))) {
                 if(n.x<minX||n.x>maxX||n.y<minY||n.y>maxY||before.containsKey(n)||!standable(n,local)) continue;
+                if (ferry!=null && ferry.blocks(n.x,n.y)) continue;
                 before.put(n,c);open.add(n);
             }
         }
@@ -171,7 +171,8 @@ public final class CampaignPlaythrough {
             if(f.distance(x,y)<=tolerance) return;
             var from=new Cell((int)Math.round(f.getX()),(int)Math.round(f.getY()));
             var walls=(List<SolidBounds>)state("solidBounds");
-            var route=path(from,new Cell(x,y),walls,tolerance-1);
+            var ferry=(MeadowFerry)((Map<?,?>)state("studyFerries")).get(state("currentRoomId"));
+            var route=path(from,new Cell(x,y),walls,ferry,tolerance-1);
             boolean rebuild=false;
             for(var c:route) {
                 var prev=feet();

@@ -541,7 +541,9 @@ public class GrassPlaythrough {
                     try{Platform.runLater(ready); if(ready.get(2,TimeUnit.SECONDS)) break;}catch(Exception ignored){}
                 }
                 FutureTask<Void> result=new FutureTask<>(()->{verify();return null;});
-                Platform.runLater(result);result.get(150,TimeUnit.SECONDS);
+                Platform.runLater(result);
+                // The room study replays every encounter, captures each layout and walks the exits.
+                result.get(Boolean.getBoolean("demo.roomStudy") ? 420 : 150, TimeUnit.SECONDS);
                 Platform.runLater(()->getGameController().exit());
             }catch(Throwable e){e.printStackTrace();System.exit(1);}
         });

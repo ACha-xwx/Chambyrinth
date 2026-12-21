@@ -48,19 +48,23 @@ final class ChannelMeadowPlaythrough extends GrassPlaythrough {
                 && Math.abs(view.getY()-cameraY-carried.getY())<.1,"movement on deck and follow camera");
 
         var live = (List<?>)field(field(battle(),"active"),"actors");
-        GrassEnemy flower = live.stream().map(ChannelMeadowPlaythrough::mob)
-                .filter(m -> m.kind==EnemyKind.RED_BUD).findFirst().orElseThrow();
-        Point2D target = flower.feet.add(0,-12);
-        double hp = flower.hp;
+        // A non-piercing pistol round can be intercepted by scouts in front of the flower.
+        Point2D rider = position();
+        GrassEnemy enemy = live.stream().map(ChannelMeadowPlaythrough::mob)
+                .filter(m -> m.feet.getY() > center.getY())
+                .min(java.util.Comparator.comparingDouble(m -> m.feet.distance(rider))).orElseThrow();
+        Point2D target = enemy.feet.add(0,-12);
+        double hp = enemy.hp;
         hold(target.getX(),target.getY());
-        for (int i=0;i<60 && flower.hp==hp;i++) {
-            target = flower.feet.add(0,-12);
+        for (int i=0;i<60 && enemy.hp==hp;i++) {
+            target = enemy.feet.add(0,-12);
             mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,target.getX(),target.getY());
             getInput().update(1.0/60);
             tick(1);
         }
         release(target.getX(),target.getY());
-        check(flower.hp<hp && (boolean)field(ferry,"passenger"),"a live shot from moving deck hits its target");
+        check(enemy.hp<hp && ferry.statusAt(position().getX(),position().getY()) == MeadowFerry.Status.SAILING,
+                "a live shot from the moving deck damages its south-bank target before docking");
         snapshot("channel-underway");
         move(KeyCode.D,10);
         check(position().getX()<=center.getX()+66.1,"deck edge holds the rider");

@@ -104,7 +104,7 @@ final class CompactRoomPlaythrough extends GrassPlaythrough {
         GrassEnemy bud = null;
         for (var actor : actors) {
             var mob = (GrassEnemy)field(actor,"mob");
-            if (mob.kind.ranged()) bud = mob;
+            if (mob.kind == EnemyKind.RED_BUD) bud = mob;
         }
         check(bud!=null,"depot red bud starts near the loading apron");
         var walls = (List<?>)field(app,"solidBounds");
@@ -112,15 +112,17 @@ final class CompactRoomPlaythrough extends GrassPlaythrough {
                 .filter(wall -> wall.contains(box.getX(),box.getY())).findFirst().orElseThrow();
         move(KeyCode.W,18);
         move(KeyCode.A,22);
-        check(feet().distance(box)>52,"north lane offers a shot outside the blast");
+        check(feet().distance(box)>MeadowStudyRoom.BLAST_RADIUS,"north lane offers a shot outside the blast");
         hold(box.getX(),box.getY());
         double hpBeforeBlast = bud.hp;
-        for (int i=0;i<55 && walls.contains(crate);i++) {
+        // Front-line scouts can intercept several pistol rounds before one reaches the crate.
+        for (int i=0;i<240 && walls.contains(crate);i++) {
             hpBeforeBlast = bud.hp;
             tick(1);
         }
         release(box.getX(),box.getY());
-        check(!walls.contains(crate) && hpBeforeBlast-bud.hp==6,"the explosion damages the nearby red bud");
+        check(!walls.contains(crate),"the north-lane volley reaches and breaks the fire crate");
+        check(hpBeforeBlast-bud.hp==6,"the explosion damages the nearby red bud");
         tick(4);
         snapshot("depot-loading-apron-blast");
         System.out.println("DEPOT BLAST PASS: north-lane shot, red bud takes 6 blast damage");

@@ -11,12 +11,14 @@ import static com.almasb.fxgl.dsl.FXGL.getInput;
 
 /** Optional playtester. Observes actor positions and routes all actions through game input. */
 final class CampaignLiveCombat {
+    private static final int STALLED_DECISIONS = 90;
     private record Target(Point2D feet, Point2D aim, boolean melee, boolean winding, int hp) {}
     private record Threat(Point2D at, Point2D velocity) {}
     private final EnumSet<KeyCode> held=EnumSet.noneOf(KeyCode.class);
     private final ChambyrinthApp game;
     private final GrassBattle grass;
-    private final ArenaGrid grid;
+    private ArenaGrid grid;
+    private final Set<SolidBounds> crates;
     private final SlimeEncounter slime;
     private final PlayerVitals vitals;
     private final WeaponState guns;
@@ -34,6 +36,7 @@ final class CampaignLiveCombat {
         this.game=game;this.grass=grass;
         vitals=(PlayerVitals)field(game,"vitals");
         guns=(WeaponState)field(game,"weapons");
+        crates=(Set<SolidBounds>)field(field(game,"shots"),"ordinaryCrates");
         stage=(int)field(game,"stageNumber");
         room=field(grass,"active");
         if(boss) {
@@ -110,6 +113,14 @@ final class CampaignLiveCombat {
             keys(grid.crosswise ? -acrossKey : alongKey,grid.crosswise ? alongKey : acrossKey);
             return;
         }
+        if (!canal && slime==null && stale>=STALLED_DECISIONS && !grid.sight(feet,target.feet)) {
+            Point2D step=grid.waypoint(feet,target.feet).subtract(feet);
+            if (step.magnitude()>6) {
+                keys(Math.abs(step.getX())>4?(int)Math.signum(step.getX()):0,
+                        Math.abs(step.getY())>4?(int)Math.signum(step.getY()):0);
+                return;
+            }
+        }
         int dx=0,dy=0;double best=-Double.MAX_VALUE;
         Point2D radial=feet.subtract(center).normalize();
         for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) {
@@ -151,6 +162,7 @@ final class CampaignLiveCombat {
         var feet=feet();var actors=targets();
         int hp=actors.stream().mapToInt(Target::hp).sum();
         stale=hp==oldHp?stale+1:0;
+        if (slime==null && stale>=STALLED_DECISIONS) grid=(ArenaGrid)field(room,"grid");
         oldHp=hp;
         if(stale>0&&stale%36==0)flank=-flank;
         if(actors.isEmpty()){
@@ -175,7 +187,12 @@ final class CampaignLiveCombat {
         if(dist>112)press(KeyCode.DIGIT1);
         Point2D aim=(slime==null && stale>28)?target.feet.add(0,-2):target.aim;
         mouse(MouseEvent.MOUSE_MOVED,aim.getX(),aim.getY());
-        boolean inRange=dist<=(guns.energy()==0?105:guns.equipped().range+9) && grid.sight(feet,target.feet);
+        // Open a firing lane through destructible crates if circling cover stops making progress.
+        Point2D origin=feet.add(0,-12), line=aim.subtract(origin);
+        boolean breakCover=stale>=STALLED_DECISIONS && crates.stream().anyMatch(crate ->
+                crate.hit(origin.getX(),origin.getY(),line.getX(),line.getY())<=1);
+        boolean inRange=dist<=(guns.energy()==0?105:guns.equipped().range+9)
+                && (grid.sight(feet,target.feet) || breakCover);
         if(inRange&&!firing)hold(aim.getX(),aim.getY());
         if(!inRange&&firing)release(target.aim.getX(),target.aim.getY());
         firing=inRange;
