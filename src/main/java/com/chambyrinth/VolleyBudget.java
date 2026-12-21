@@ -54,6 +54,7 @@ final class VolleyBudget {
         proc=true;
         return true;
     }
+    boolean impactClaimed() { return proc; }
     boolean repeatPelletHit(Object target,int pellet) {
         int previous=pelletMasks.getOrDefault(target,0);
         int mask=1<<pellet;

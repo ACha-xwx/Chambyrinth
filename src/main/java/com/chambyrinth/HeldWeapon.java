@@ -24,8 +24,7 @@ final class HeldWeapon extends Group {
         {38,34,37,36,37,34,37,36,37}
     };
     private final ImageView sprite = new ImageView();
-    private double muzzleY, narrowKick;
-    private boolean horizontalSniper;
+    private double muzzleX, muzzleY, narrowKick;
     private final ImageView flash = new ImageView();
     private final Canvas glow = VisualOptions.glow(94,72,Color.web("#ffc66e"),.74);
     private final javafx.beans.property.DoubleProperty glowEnvelope=new javafx.beans.property.SimpleDoubleProperty();
@@ -50,7 +49,7 @@ final class HeldWeapon extends Group {
         getTransforms().add(aim);
     }
 
-    private record Anchors(double gripX, double gripY, double muzzleY) {}
+    private record Anchors(double gripX, double gripY, double muzzleY, double muzzleInset) {}
 
     void equip(Image image, WeaponState.Profile profile, double scale) {
         flash.setVisible(false);
@@ -58,7 +57,6 @@ final class HeldWeapon extends Group {
         sprite.setTranslateX(0);
         if (profile == WeaponState.Profile.SMG) scale *= .65;
         if (profile == WeaponState.Profile.SNIPER) scale *= .72;
-        horizontalSniper = profile == WeaponState.Profile.SNIPER;
         narrowKick = profile == WeaponState.Profile.SMG ? .75
                 : profile == WeaponState.Profile.SNIPER ? 3.2 : 2.5;
         sprite.setImage(image);
@@ -66,25 +64,19 @@ final class HeldWeapon extends Group {
         sprite.setFitHeight(image.getHeight() * scale);
         // Anchor the right-facing sprite at its grip and place the flash at the barrel tip.
         var anchors = switch (profile) {
-            case PISTOL, EMERGENCY -> new Anchors(2.5, 4.5, 2);
-            case SHOTGUN -> new Anchors(3, 5, 2);
-            case SMG -> new Anchors(9.5, 10.5, 5.5);
-            case SNIPER -> new Anchors(10, 10, 10);
+            case PISTOL, EMERGENCY -> new Anchors(2.5, 4.5, 2, 0);
+            case SHOTGUN -> new Anchors(3, 5, 2, 0);
+            case SMG -> new Anchors(9.5, 10.5, 5.5, 0);
+            case SNIPER -> new Anchors(10, 10, 10, 2);
         };
         sprite.setX(-anchors.gripX() * scale);
         sprite.setY(-anchors.gripY() * scale);
+        muzzleX = sprite.getX() + sprite.getFitWidth() - anchors.muzzleInset() * scale;
         muzzleY = (anchors.muzzleY() - anchors.gripY()) * scale;
     }
 
     private Point2D muzzleInGrip() {
-        if (horizontalSniper) {
-            // sniper.png is normalized to a horizontal 44x20 sprite.
-            double sourceScale = sprite.getFitWidth() / 44.0;
-            return sprite.localToParent(sprite.getFitWidth() - 2 * sourceScale,
-                    10 * (sprite.getFitHeight() / 20.0));
-        }
-        double tipX = sprite.getX() + sprite.getFitWidth();
-        return sprite.localToParent(tipX, muzzleY);
+        return sprite.localToParent(muzzleX, muzzleY);
     }
 
     javafx.beans.property.DoubleProperty flashOpacityProperty() { return flash.opacityProperty(); }

@@ -87,7 +87,7 @@ final class LoadoutPanel extends PauseSubmenu {
         line.getGraphicsContext2D().setImageSmoothing(false);
         PauseFramePainter.drawRule(line.getGraphicsContext2D(), 0, 0, 326);
         VBox.setMargin(line, new Insets(6, 0, 0, 0));
-        var effect = label(part.description, 16, PAPER);
+        var effect = label(part.descriptionFor(gun), 16, PAPER);
         effect.setId("loadout-effect");
         effect.setWrapText(true);
         effect.setLineSpacing(3);

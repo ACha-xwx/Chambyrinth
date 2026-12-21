@@ -23,6 +23,7 @@ import javafx.geometry.Rectangle2D;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.application.Platform;
+import javafx.scene.Cursor;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
@@ -273,6 +274,7 @@ public final class ChambyrinthApp extends GameApplication {
                 if (secondaryScope) {
                     if (mode == RunMode.PLAYING && player != null && bossIntroduction == null
                             && !vineBinding.active()) scoped = true;
+                    updateDepthOfField();
                     return;
                 }
                 if(mode==RunMode.PLAYING && player!=null && bossIntroduction==null
@@ -286,6 +288,7 @@ public final class ChambyrinthApp extends GameApplication {
                 if (secondaryScope) {
                     scoped = false;
                     secondaryScope = false;
+                    updateDepthOfField();
                     return;
                 }
                 reflect.release();
@@ -424,6 +427,7 @@ public final class ChambyrinthApp extends GameApplication {
         } else {
             scoped = false;
         }
+        updateDepthOfField();
         equippedGun.equip(art.weapon(profile), profile, PLAYER_FRAME_SIZE / 64 * 0.8);
         updateLoadoutHud(0);
         if (training!=null) training.weaponEquipped(profile);
@@ -442,8 +446,16 @@ public final class ChambyrinthApp extends GameApplication {
         if (bossIntroduction != null) bossIntroduction.setPaused(next != RunMode.PLAYING);
         updateDepthOfField();
         updateMusic();
-        var cursor = switch (next) {
-            case PLAYING -> equippedGun == null ? art.pointer : art.aim;
+    }
+
+    private void updateDepthOfField() {
+        if (depthOfField == null) return;
+        if (vineBinding.active() || bossIntroduction != null) scoped = false;
+        boolean scopeVisible = mode == RunMode.PLAYING && scoped;
+        depthOfField.setEnabled(mode != RunMode.TITLE);
+        depthOfField.setScopeCenter(scopeVisible ? screenAimPoint() : null);
+        var cursor = switch (mode) {
+            case PLAYING -> scopeVisible ? Cursor.NONE : equippedGun == null ? art.pointer : art.aim;
             case MAP -> art.inspect;
             default -> art.pointer;
         };
@@ -451,12 +463,8 @@ public final class ChambyrinthApp extends GameApplication {
         getGameScene().getRoot().setCursor(cursor);
     }
 
-    private void updateDepthOfField() {
-        if (depthOfField != null) {
-            depthOfField.setEnabled(mode != RunMode.TITLE);
-            depthOfField.setScoped(mode == RunMode.PLAYING && scoped
-                    && weapons.equipped() == WeaponState.Profile.SNIPER);
-        }
+    private Point2D screenAimPoint() {
+        return getInput().getMousePositionUI().multiply(getGameScene().getViewport().getZoom());
     }
 
     private void updateSniperCameraAim() {
@@ -464,8 +472,9 @@ public final class ChambyrinthApp extends GameApplication {
             shootingCamera.setAimOffset(0, 0);
             return;
         }
-        Point2D mouse = getInput().getMousePositionUI();
-        double width = Math.max(1, getAppWidth()), height = Math.max(1, getAppHeight());
+        Point2D mouse = screenAimPoint();
+        var viewport = getGameScene().getViewport();
+        double width = Math.max(1, viewport.getWidth()), height = Math.max(1, viewport.getHeight());
         double edge = .22;
         double nx = mouse.getX() / width, ny = mouse.getY() / height;
         double x = Math.abs(nx - .5) > .5 - edge

@@ -49,7 +49,8 @@ final class CombatModHint extends Canvas {
                 case ARC -> Color.web("#ffdc7e");
                 case MAGNET, FIRE, HIVE -> Color.web(installed.theme.color);
             };
-            String effect = installed == WeaponMod.SHIELD_RESONANCE ? "满盾伤害/射速各 +20%" : installed.description;
+            String effect = installed == WeaponMod.SHIELD_RESONANCE ? "满盾伤害/射速各 +20%"
+                    : installed.descriptionFor(weapons.equipped());
             pages = paginate(installed.name + " · " + effect);
             age = 0;
             drawnPage = -1;

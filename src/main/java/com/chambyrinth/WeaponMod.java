@@ -137,6 +137,26 @@ enum WeaponMod {
             case SHOTGUN_AND_SMG -> profile == WeaponState.Profile.SHOTGUN || profile == WeaponState.Profile.SMG;
         };
     }
+    int sniperDamageBonus() {
+        return switch (this) {
+            case SPLITTER -> 30;
+            case SWARM_VOLLEY -> 35;
+            case HOMING_BEE, WALL_CATALYST -> 25;
+            case SHRAPNEL, HIVE_SCHEDULER -> 20;
+            default -> 0;
+        };
+    }
+    String descriptionFor(WeaponState.Profile profile) {
+        if (profile != WeaponState.Profile.SNIPER || sniperDamageBonus() == 0) return description;
+        String trigger = switch (this) {
+            case HOMING_BEE -> "每第三次开火";
+            case HIVE_SCHEDULER -> "每第四次开火";
+            case SHRAPNEL -> "首次有效命中";
+            case WALL_CATALYST -> "反弹后首次有效命中";
+            default -> "每次开火";
+        };
+        return "狙击枪保持单发，" + trigger + "伤害 +" + sniperDamageBonus() + "%（首领除外）";
+    }
     String weaponLabel() {
         return switch (weapon) {
             case PISTOL -> "手枪限定";

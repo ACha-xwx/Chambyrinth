@@ -101,6 +101,7 @@ final class ShotField {
     private final PixelFxLayer.Strip critSpark=PixelFxLayer.strip("impacts/crit-hit");
     private final PixelFxLayer.Strip wallSpark=PixelFxLayer.strip("impacts/bullet-impact");
     private static final Map<WeaponMod.Theme,Image> TINTED_TRACERS=new EnumMap<>(WeaponMod.Theme.class);
+    private static Image sniperTrail;
     private Image tracerImage(WeaponMod trajectory) {
         if(trajectory==null || trajectory.theme==WeaponMod.Theme.PRISM) return tracer.image();
         return TINTED_TRACERS.computeIfAbsent(trajectory.theme,theme->tintTracer(tracer.image(),switch(theme) {
@@ -113,8 +114,8 @@ final class ShotField {
         }));
     }
     private Image sniperTracer() {
-        return TINTED_TRACERS.computeIfAbsent(WeaponMod.Theme.MAGNET,
-                theme -> tintTracer(tracer.image(), Color.web("#f7d36d")));
+        if (sniperTrail == null) sniperTrail = tintTracer(tracer.image(), Color.web("#f7d36d"));
+        return sniperTrail;
     }
     private static Image tintTracer(Image source,Color tint) {
         var result=new WritableImage((int)source.getWidth(),(int)source.getHeight());
@@ -313,19 +314,21 @@ final class ShotField {
             base[i]=spec.profile().pelletDamage(rolls.nextDouble())*spec.power();
             total+=base[i];
         }
-        VolleyBudget volley=new VolleyBudget(spec,total,practice);
+        double mainDamageMultiplier = spec.mainDamageMultiplier();
+        VolleyBudget volley=new VolleyBudget(spec,total * mainDamageMultiplier,practice);
         Contact barrel=trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),spec.profile());
         Point2D start=barrel.fraction<=1?feet.interpolate(muzzle,barrel.fraction):muzzle;
         for(int i=0;i<base.length;i++) for(int branch=0;branch<spec.branches();branch++) {
             double dir=angle+Math.toRadians(spec.direction(i,branch));
             var pellet=createPellet(volley,practice,base[i]>spec.profile().damage*spec.power()+EPS,
-                    base[i]*spec.share(branch)*spec.bulletPower()*spec.directPower(),i,start,dir,Projectile.MAIN,spec.range(),false);
+                    base[i]*spec.share(branch)*spec.bulletPower()*spec.directPower()*mainDamageMultiplier,
+                    i,start,dir,Projectile.MAIN,spec.range(),false);
             launch(pellet,barrel,door);
         }
         for(int bee=0;bee<spec.extraBees();bee++) {
             launchBee(volley,practice,.30,start,angle+Math.toRadians((bee-1)*12*spec.spreadMultiplier()),barrel,door,false);
         }
-        if(spec.homingBee()) launchBee(volley,practice,.50,start,angle,barrel,door,true);
+        if(spec.launchesHomingBee()) launchBee(volley,practice,.50,start,angle,barrel,door,true);
         for(int bee=0;bee<spec.scheduledBees();bee++) {
             double offset=spec.profile()==Profile.SHOTGUN
                     ? spec.profile().offsetDegrees(bee)*spec.spreadMultiplier() : 0;
@@ -343,11 +346,14 @@ final class ShotField {
                                 Point2D start,double angle,Projectile kind,double range,boolean homing) {
         double scale=kind==Projectile.BEE || kind==Projectile.SHRAPNEL?.75:volley.spec.radius();
         ImageView view=sprite(tracer,scale*.5,0,angle,start);
-        view.setImage(tracerImage(volley.spec.trajectory()));
-        if (volley.spec.profile() == Profile.SNIPER) view.setImage(sniperTracer());
         if (volley.spec.profile() == Profile.SNIPER) {
+            view.setImage(sniperTracer());
             view.setFitWidth(view.getFitWidth() * 1.35);
             view.setFitHeight(view.getFitHeight() * .55);
+            view.setX(view.getX() * 1.35);
+            view.setY(view.getY() * .55);
+        } else {
+            view.setImage(tracerImage(volley.spec.trajectory()));
         }
         Point2D direction=new Point2D(Math.cos(angle),Math.sin(angle));
         return new Pellet(volley,practice,critical,damage,view,start,direction,pelletIndex,kind,range,homing);
@@ -524,7 +530,10 @@ final class ShotField {
                 damage*=1.20;
             if(p.kind!=Projectile.BEE && spec.impact()==WeaponMod.PRECISION && spec.profile()==Profile.PISTOL
                     && p.origin.distance(target.center())<=spec.profile().range*.20) damage*=.60;
+            int sniperBonus = p.volley.impactClaimed() ? 0 : spec.sniperImpactBonus(p.bounces > 0);
+            damage *= 1 + sniperBonus / 100.0;
             double actual=deal(p.volley,target,damage,p.direction,p.critical);
+            if (actual > 0 && sniperBonus > 0) p.volley.claimImpact();
             spark(p.point,p.critical?critSpark:hitSpark,p.direction);
             if(actual>0 && p.kind!=Projectile.BEE) {
                 if(spec.trajectory()==WeaponMod.FIRE_BURST) blast(p,target,.20,door);
@@ -536,12 +545,13 @@ final class ShotField {
                     markedTarget=target;
                     markedUntil=time+1;
                 }
-                if(p.kind==Projectile.MAIN && spec.impact()==WeaponMod.WALL_CATALYST && p.bounces>0) {
+                if(p.kind==Projectile.MAIN && spec.profile()!=Profile.SNIPER
+                        && spec.impact()==WeaponMod.WALL_CATALYST && p.bounces>0) {
                     splitRicochet(p,target,surface,door);
                     return false;
                 }
             }
-            if(actual>0) proc(p,target,door);
+            if (actual > 0) proc(p,target,door);
             if(p.bounces<p.bounceLimit()) {
                 p.struck.clear();
                 p.struck.add(target.owner);
@@ -650,6 +660,8 @@ final class ShotField {
             return;
         }
         if(p.kind==Projectile.BEE) return;
+        if(spec.profile()==Profile.SNIPER
+                && (mod==WeaponMod.SHRAPNEL || mod==WeaponMod.WALL_CATALYST)) return;
         if(mod==WeaponMod.FUSE && p.origin.distance(original.center())>3*TILE) return;
         if(mod==null || !p.volley.claimImpact()) return;
         switch(mod) {
