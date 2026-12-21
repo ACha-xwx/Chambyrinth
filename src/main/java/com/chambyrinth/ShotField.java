@@ -28,6 +28,7 @@ final class ShotField {
     interface PenetrationGroup { Object penetrationGroup(); }
     static final SolidBounds RANGE=new SolidBounds(-24,-128,200,98);
     private static final double EPS=.001;
+    private static final int SNIPER_HEAD_PIXELS_BEHIND = 20;
     private static final int TILE=RoomLandscape.TILE;
     private static final double TRACKING_RADIUS=2*TILE;
     final Group layer=new Group();
@@ -89,6 +90,7 @@ final class ShotField {
     private final List<Target> targets=new ArrayList<>();
     private final List<Pellet> pellets=new ArrayList<>();
     private final List<Pellet> spawned=new ArrayList<>();
+    private final List<SniperTrail> sniperTrails = new ArrayList<>();
     private final List<Flash> flashes=new ArrayList<>();
     private double time;
     private Target markedTarget, heatTarget;
@@ -101,7 +103,7 @@ final class ShotField {
     private final PixelFxLayer.Strip critSpark=PixelFxLayer.strip("impacts/crit-hit");
     private final PixelFxLayer.Strip wallSpark=PixelFxLayer.strip("impacts/bullet-impact");
     private static final Map<WeaponMod.Theme,Image> TINTED_TRACERS=new EnumMap<>(WeaponMod.Theme.class);
-    private static Image sniperTrail;
+    private static Image sniperHeadImage;
     private Image tracerImage(WeaponMod trajectory) {
         if(trajectory==null || trajectory.theme==WeaponMod.Theme.PRISM) return tracer.image();
         return TINTED_TRACERS.computeIfAbsent(trajectory.theme,theme->tintTracer(tracer.image(),switch(theme) {
@@ -114,8 +116,8 @@ final class ShotField {
         }));
     }
     private Image sniperTracer() {
-        if (sniperTrail == null) sniperTrail = tintTracer(tracer.image(), Color.web("#f7d36d"));
-        return sniperTrail;
+        if (sniperHeadImage == null) sniperHeadImage = tintTracer(tracer.image(), Color.web("#f7d36d"));
+        return sniperHeadImage;
     }
     private static Image tintTracer(Image source,Color tint) {
         var result=new WritableImage((int)source.getWidth(),(int)source.getHeight());
@@ -214,6 +216,8 @@ final class ShotField {
         for(Pellet p:spawned) layer.getChildren().remove(p.sprite);
         pellets.clear();
         spawned.clear();
+        layer.getChildren().removeAll(sniperTrails);
+        sniperTrails.clear();
         for(Target target:targets) { target.burn=null; target.overheated=false; }
         markedTarget=heatTarget=null;
         heatStreak=0;
@@ -225,6 +229,7 @@ final class ShotField {
         final Projectile kind;
         final boolean homing;
         final ImageView sprite;
+        final SniperTrail sniperTrail;
         final Rectangle clip=new Rectangle();
         final Set<Object> struck=Collections.newSetFromMap(new IdentityHashMap<>());
         final Point2D origin;
@@ -241,8 +246,18 @@ final class ShotField {
             this.homing=homing || (kind!=Projectile.BEE && volley.spec.trajectory()==WeaponMod.MAGNET_STORM);
             this.origin=origin;this.point=origin;this.direction=direction;remaining=range;
             this.speed=volley.spec.speed()*(kind==Projectile.SHRAPNEL?.50:1);
+            sniperTrail = volley.spec.profile() == Profile.SNIPER ? new SniperTrail(speed) : null;
             sprite.setClip(clip);
             revealTrail();
+        }
+        void setFrame(Rectangle2D frame) {
+            if (sniperTrail == null) {
+                sprite.setViewport(frame);
+            } else {
+                double width = sprite.getViewport().getWidth();
+                sprite.setViewport(new Rectangle2D(
+                        frame.getMaxX() - width, frame.getMinY(), width, frame.getHeight()));
+            }
         }
         void revealTrail() {
             double left=Math.max(sprite.getX(),-straightDistance);
@@ -348,10 +363,15 @@ final class ShotField {
         ImageView view=sprite(tracer,scale*.5,0,angle,start);
         if (volley.spec.profile() == Profile.SNIPER) {
             view.setImage(sniperTracer());
-            view.setFitWidth(view.getFitWidth() * 1.35);
-            view.setFitHeight(view.getFitHeight() * .55);
-            view.setX(view.getX() * 1.35);
-            view.setY(view.getY() * .55);
+            double xScale = scale * .5 * 1.35, yScale = scale * .5 * .55;
+            Rectangle2D frame = tracer.frames()[0];
+            double left = tracer.originX() - SNIPER_HEAD_PIXELS_BEHIND;
+            double width = frame.getWidth() - left;
+            view.setViewport(new Rectangle2D(frame.getMinX() + left, frame.getMinY(), width, frame.getHeight()));
+            view.setFitWidth(width * xScale);
+            view.setFitHeight(frame.getHeight() * yScale);
+            view.setX(-SNIPER_HEAD_PIXELS_BEHIND * xScale);
+            view.setY(-tracer.originY() * yScale);
         } else {
             view.setImage(tracerImage(volley.spec.trajectory()));
         }
@@ -464,6 +484,11 @@ final class ShotField {
             if(!keep) layer.getChildren().remove(p.sprite);
             return !keep;
         });
+        sniperTrails.removeIf(trail -> {
+            if (trail.redraw(time)) return false;
+            layer.getChildren().remove(trail);
+            return true;
+        });
     }
     void updateMagneticField(double dt,Point2D feet,SolidBounds door,boolean equipped) {
         if(!equipped) {
@@ -505,17 +530,28 @@ final class ShotField {
             if(direction.magnitude()>0) orient(p,direction);
         }
         double step=Math.min(p.remaining,p.speed*dt);
+        double segmentStart = time - dt;
         while(step>EPS && p.remaining>EPS) {
             Point2D delta=p.direction.multiply(step);
             Contact hit=trace(p.point,delta,p.practice,door,p.struck,p.radius(),p.volley.spec.profile());
             double travel=step*Math.min(1,hit.fraction);
-            p.point=p.point.add(p.direction.multiply(travel));
+            Point2D next = p.point.add(p.direction.multiply(travel));
+            if (p.sniperTrail != null && travel > EPS) {
+                double segmentEnd = segmentStart + travel / p.speed;
+                if (p.sniperTrail.getParent() == null) {
+                    layer.getChildren().add(p.sniperTrail);
+                    sniperTrails.add(p.sniperTrail);
+                }
+                p.sniperTrail.record(p.point, next, segmentStart, segmentEnd);
+                segmentStart = segmentEnd;
+            }
+            p.point=next;
             p.remaining-=travel; step-=travel; p.straightDistance+=travel;
             if(hit.fraction<=1 && !contact(p,hit,door)) return false;
         }
         if(p.remaining<=EPS) return false;
         p.age+=dt;p.revealTrail();
-        p.sprite.setViewport(tracer.frames()[(int)(p.age*tracer.fps())%tracer.frames().length]);
+        p.setFrame(tracer.frames()[(int)(p.age*tracer.fps())%tracer.frames().length]);
         place(p.sprite,p.point);
         return true;
     }

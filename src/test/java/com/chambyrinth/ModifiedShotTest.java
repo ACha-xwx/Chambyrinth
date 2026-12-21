@@ -7,9 +7,13 @@ import com.chambyrinth.map.RoomShape;
 import com.chambyrinth.map.RoomTemplate;
 import javafx.application.Platform;
 import javafx.geometry.Point2D;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.image.ImageView;
+import javafx.scene.paint.Color;
 import org.junit.jupiter.api.*;
 import java.util.*;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import static com.chambyrinth.WeaponMod.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -96,12 +100,44 @@ class ModifiedShotTest {
 
             var field = field();
             field.fire(ShotSpec.plain(sniper), false, grip, muzzle, gun.angleRadians(), null, true);
-            var trail = (ImageView) field.layer.getChildren().getFirst();
-            assertEquals(Math.rint(muzzle.getX()), trail.getTranslateX());
-            assertEquals(Math.rint(muzzle.getY()), trail.getTranslateY());
-            assertEquals(0, trail.getX() + atlas.originX() * trail.getFitWidth() / trail.getViewport().getWidth(), 1e-8);
-            assertEquals(0, trail.getY() + atlas.originY() * trail.getFitHeight() / trail.getViewport().getHeight(), 1e-8);
+            var head = (ImageView) field.layer.getChildren().getFirst();
+            assertEquals(Math.rint(muzzle.getX()), head.getTranslateX());
+            assertEquals(Math.rint(muzzle.getY()), head.getTranslateY());
+            var crop = head.getViewport();
+            double xInCrop = atlas.originX() + atlas.frames()[0].getMinX() - crop.getMinX();
+            assertEquals(0, head.getX() + xInCrop * head.getFitWidth() / crop.getWidth(), 1e-8);
+            assertEquals(0, head.getY() + atlas.originY() * head.getFitHeight() / crop.getHeight(), 1e-8);
         }
+    }
+
+    @Test void sniperTrailFadesAlongItsPathAndPersistsBrieflyAfterImpact() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            var field = field(new SolidBounds(90, -10, 8, 20));
+            field.fire(ShotSpec.plain(WeaponState.Profile.SNIPER), false, ORIGIN, ORIGIN, 0, null, true);
+            var head = field.layer.getChildren().getFirst();
+            for (int i = 0; i < 13; i++) field.update(1.0 / 60, null);
+            assertFalse(field.layer.getChildren().contains(head));
+
+            var trail = field.layer.getChildren().stream()
+                    .filter(SniperTrail.class::isInstance).map(SniperTrail.class::cast).findFirst().orElseThrow();
+            var snapshot = new SnapshotParameters();
+            snapshot.setFill(Color.TRANSPARENT);
+            var pixels = trail.snapshot(snapshot, null).getPixelReader();
+            int x = (int) (76 - trail.getTranslateX()), y = (int) -trail.getTranslateY();
+            double brightness = pixels.getColor(x, y).getOpacity();
+            assertTrue(brightness > .45);
+            assertTrue(pixels.getColor(x - 35, y).getOpacity() < brightness * .5);
+            assertEquals(0, pixels.getColor(x + 18, y).getOpacity());
+
+            field.update(.06, null);
+            double fading = trail.snapshot(snapshot, null).getPixelReader().getColor(x, y).getOpacity();
+            assertTrue(fading > 0 && fading < brightness);
+            field.update(.18, null);
+            assertFalse(field.layer.getChildren().contains(trail));
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
     }
     @Test void realSplitProjectilesMergeByTriggerPullEvenWhenTwoShotsLandOnTheSameUpdate() {
         var field = field();
