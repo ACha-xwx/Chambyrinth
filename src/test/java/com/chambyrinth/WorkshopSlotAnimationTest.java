@@ -320,7 +320,7 @@ class WorkshopSlotAnimationTest {
                     key(scene.getFocusOwner(), KeyEvent.KEY_PRESSED, KeyCode.TAB);
                     host.layout();
                     var focused = scene.getFocusOwner();
-                    if (focused instanceof Button button && ("放弃".equals(button.getText())
+                    if (focused instanceof Button button && ("永久放弃".equals(button.getText())
                             || (button.getId() != null && button.getId().startsWith("install-")))) {
                         assertTrue(visible.contains(focused.localToScene(focused.getLayoutBounds())),
                                 "Focused prize action must be visible before Enter can activate it");
@@ -330,7 +330,7 @@ class WorkshopSlotAnimationTest {
 
                 var firstCard = ((Pane) list.getContent()).getChildren().getFirst();
                 var discard = firstCard.lookupAll(".button").stream().map(Button.class::cast)
-                        .filter(button -> button.getText().equals("放弃")).findFirst().orElseThrow();
+                        .filter(button -> button.getText().equals("永久放弃")).findFirst().orElseThrow();
                 discard.requestFocus();
                 for (KeyCode activation : List.of(KeyCode.ENTER, KeyCode.SPACE)) {
                     list.setVvalue(list.getVmax());

@@ -247,6 +247,9 @@ final class RunEconomy {
         return true;
     }
     boolean owns(WeaponMod part) { return weapons.owns(part); }
+    WeaponState.Profile switchFor(WeaponMod part) {
+        return part.supports(weapons.equipped()) ? null : weapons.compatibleProfile(part);
+    }
     WeaponMod replacedBy(WeaponMod part) { return weapons.installed(part.slot); }
     Potion carried() { return carried; }
     boolean inBattle() { return fighting; }

@@ -73,6 +73,7 @@ class CombatLoadoutHudTest {
             economy.putInBelt(RunEconomy.Potion.ENERGY_SMALL);
             hud.update(0, weapons, reflect, dash, economy, vitals, false, false, options);
             assertTrue(hud.getAccessibleText().contains("340/340"));
+            assertFalse(hud.getAccessibleText().contains("Q 换枪"));
             assertTrue(hud.getAccessibleText().contains("小瓶能量药 已满"));
             var readyShield = dashFace(hud).getPixelReader().getColor(42, 78);
 
@@ -89,6 +90,32 @@ class CombatLoadoutHudTest {
 
             hud.update(0, weapons, reflect, dash, economy, vitals, false, true, options);
             assertTrue(hud.getAccessibleText().contains("0/340 试射免费"));
+        });
+    }
+
+    @Test void hintsTrackTheActualModAndSecondaryAction() throws Exception {
+        onFx(options -> {
+            var weapons = new WeaponState();
+            var hint = new CombatModHint("System", weapons);
+            assertTrue(weapons.install(WeaponMod.POWER));
+            hint.update(0, weapons);
+            assertTrue(hint.isVisible());
+            assertTrue(hint.getAccessibleText().contains(WeaponMod.POWER.description));
+            assertTrue(weapons.uninstall(WeaponMod.POWER.slot));
+            hint.update(0, weapons);
+            assertFalse(hint.isVisible());
+            assertNull(hint.getAccessibleText());
+
+            var hud = new CombatLoadoutHud("System", new PixelArt());
+            var vitals = new PlayerVitals(weapons);
+            weapons.unlockAll();
+            weapons.select(WeaponState.Profile.SNIPER);
+            hud.update(0, weapons, new ReflectShield(weapons), new DashState(),
+                    new RunEconomy(0, vitals, weapons, amount -> {}), vitals, false, false, options);
+            assertTrue(hud.getAccessibleText().contains("右键开镜"));
+            assertTrue(hud.getAccessibleText().contains("Q 换枪"));
+            assertFalse(hud.getAccessibleText().contains("，F "));
+            assertFalse(hud.getAccessibleText().contains("右键盾"));
         });
     }
 

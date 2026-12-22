@@ -4,33 +4,25 @@ import javafx.geometry.VPos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
-import javafx.scene.text.Text;
 
-import java.text.BreakIterator;
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.List;
-import java.util.Locale;
 
 final class CombatModHint extends Canvas {
-    private static final double PAGE_TIME = 2.8;
+    private static final double SHOW_TIME = 2.0;
     private static final int TEXT_X = 18;
-    private static final int TEXT_WIDTH = 226;
     private static final Color INK = Color.web("#050a14");
     private final EnumMap<WeaponMod.Slot, WeaponMod> seen = new EnumMap<>(WeaponMod.Slot.class);
-    private final Text measure = new Text();
-    private List<String> pages = List.of();
     private Color accent = Color.WHITE;
-    private double age;
-    private int drawnPage = -1;
+    private double remaining;
+    private WeaponMod shown;
 
     CombatModHint(String fontFamily, WeaponState weapons) {
         super(254, 20);
         setId("hud-mod-hint");
         setVisible(false);
-        measure.setFont(Font.font(fontFamily, 12));
+        setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
         var g = getGraphicsContext2D();
-        g.setFont(measure.getFont());
+        g.setFont(Font.font(fontFamily, 12));
         g.setTextBaseline(VPos.TOP);
         g.setImageSmoothing(false);
         for (var slot : WeaponMod.Slot.values()) seen.put(slot, weapons.installed(slot));
@@ -49,47 +41,30 @@ final class CombatModHint extends Canvas {
                 case ARC -> Color.web("#ffdc7e");
                 case MAGNET, FIRE, HIVE -> Color.web(installed.theme.color);
             };
-            String effect = installed == WeaponMod.SHIELD_RESONANCE ? "满盾伤害/射速各 +20%" : installed.description;
-            pages = paginate(installed.name + " · " + effect);
-            age = 0;
-            drawnPage = -1;
-        } else {
-            age += dt;
-        }
-        int page = (int) (age / PAGE_TIME);
-        setVisible(page < pages.size());
-        if (isVisible() && page != drawnPage) {
-            paint(pages.get(page));
-            drawnPage = page;
-        }
-    }
-
-    private List<String> paginate(String message) {
-        List<String> lines = new ArrayList<>();
-        BreakIterator breaks = BreakIterator.getLineInstance(Locale.SIMPLIFIED_CHINESE);
-        breaks.setText(message);
-        int start = breaks.first();
-        int accepted = start;
-        for (int end = breaks.next(); end != BreakIterator.DONE; end = breaks.next()) {
-            if (width(message.substring(start, end).strip()) > TEXT_WIDTH && accepted > start) {
-                lines.add(message.substring(start, accepted).strip());
-                start = accepted;
+            shown = installed;
+            String message = "已安装 " + installed.name;
+            setAccessibleText(message + "，" + installed.description);
+            paint(message);
+            remaining = SHOW_TIME;
+            setOpacity(1);
+            setVisible(true);
+        } else if (remaining > 0) {
+            remaining = weapons.installed(shown.slot) == shown ? Math.max(0, remaining - dt) : 0;
+            setOpacity(Math.min(1, remaining / .25));
+            if (remaining == 0) {
+                setVisible(false);
+                setAccessibleText(null);
+                shown = null;
             }
-            accepted = end;
         }
-        if (start < message.length()) lines.add(message.substring(start).strip());
-        return lines;
-    }
-
-    private double width(String text) {
-        measure.setText(text);
-        return measure.getLayoutBounds().getWidth();
     }
 
     private void paint(String text) {
         var g = getGraphicsContext2D();
         g.clearRect(0, 0, getWidth(), getHeight());
-        int right = (int) Math.ceil((TEXT_X + width(text) + 6) / 2) * 2;
+        var measure = new javafx.scene.text.Text(text);
+        measure.setFont(g.getFont());
+        int right = (int) Math.ceil((TEXT_X + measure.getLayoutBounds().getWidth() + 6) / 2) * 2;
         g.setFill(INK);
         g.fillRect(2, 2, right, 16);
         g.fillRect(0, 4, right + 2, 12);

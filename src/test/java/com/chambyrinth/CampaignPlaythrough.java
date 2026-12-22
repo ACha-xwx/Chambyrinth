@@ -504,7 +504,7 @@ public final class CampaignPlaythrough {
                 "reinstalling a stored mod must preserve the displaced mod");
         snapshot("workshop-inventory-restored");
         named(text->text.startsWith("中奖配件")).fire();
-        named("放弃"::equals).fire();
+        named("永久放弃"::equals).fire();
         check(machine.prizes().isEmpty(),"resolve lines");
         esc();move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
         visitFloor(1);visitFloor(2);

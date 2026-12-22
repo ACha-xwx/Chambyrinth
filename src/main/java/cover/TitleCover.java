@@ -62,6 +62,8 @@ public final class TitleCover extends Pane {
         versionLabel.getStyleClass().add("cover-caption");
         versionLabel.setTextFill(Color.web("#b4c9e3"));
         versionLabel.setMouseTransparent(true);
+        versionLabel.visibleProperty().bind(settings.focusedProperty());
+        settings.setAccessibleHelp("Chambyrinth " + version);
         versionLabel.setAlignment(Pos.CENTER_RIGHT);
         place(versionLabel, 1110, 682, 144, 30);
         getChildren().addAll(background, vfx.backLayer(), shadow, hero.view(), logo, subtitle, versionLabel);

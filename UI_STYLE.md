@@ -33,3 +33,10 @@ Use 4, 8, 12, 16 and 24 logical-pixel spacing. Interface headings use Fusion Pix
 FXGL uses a 1280x720 logical viewport. Anchor HUD content to a 16-24 pixel safe inset. Center modals within the available viewport and constrain their maximum size to leave at least 24 pixels around the panel. Let rows and columns size their contents. Wrap long descriptions and make overflow scroll within a panel instead of extending past the viewport.
 
 At 1280x720 and 1920x1080, retain the same logical composition through FXGL's existing aspect-preserving resize behavior. Confirm that no text, icon or input target clips and that the HUD does not cover the player, boss health or room threats. Low-particle and low-flash settings must not remove information or state labels.
+
+## Progressive disclosure
+
+- Show the action, its price and the outcome together. Keep weapon switches, displaced items, permanent discards and loss of run progress visible before commitment. Give repeated buttons item-specific accessible names.
+- Keep the selected part's effect in the detail pane. Make pool rules available through the workshop help button and book. Do not open a tooltip just because a screen chose its initial focus.
+- Show keyboard guides when navigating with the keyboard and retire them on pointer input. Preserve form labels, status values, control focus and urgent combat warnings in every input mode.
+- Fade new panels and changing details over 110 ms without moving controls. Keep equipment confirmations brief and clear stale messages on removal. Preserve the existing canvas art, title animation and combat timing.

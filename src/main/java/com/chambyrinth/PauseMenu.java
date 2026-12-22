@@ -28,16 +28,15 @@ final class PauseMenu extends StackPane {
     private static final Color CYAN = Color.web("#58E6FF");
 
     enum Kind {
-        NORMAL("暂停", "↑↓←→ 选择 · ENTER 确认 · ESC 继续", 462),
-        TRAINING("练习暂停", "↑↓ 选择 · ENTER 确认 · ESC 继续", 336),
-        CONFIRM("结束本局", "ESC 取消并返回", 266);
+        NORMAL("暂停", 418),
+        TRAINING("练习暂停", 312),
+        CONFIRM("结束本局", 242);
 
-        final String title, guide;
+        final String title;
         final int height;
 
-        Kind(String title, String guide, int height) {
+        Kind(String title, int height) {
             this.title = title;
-            this.guide = guide;
             this.height = height;
         }
     }
@@ -47,7 +46,7 @@ final class PauseMenu extends StackPane {
     private int lastDanger;
 
     PauseMenu(double width, double height, String fontFamily, Kind kind, String context,
-              long seed, List<String> passives, List<PauseButton> buttons) {
+              List<String> passives, List<PauseButton> buttons) {
         this.kind = kind;
         this.buttons = List.copyOf(buttons);
         setId("pause-menu");
@@ -56,7 +55,7 @@ final class PauseMenu extends StackPane {
         setPickOnBounds(true);
 
         var small = new Font(fontFamily, 12);
-        var body = new Font(fontFamily, 14);
+        var body = new Font(fontFamily, 16);
         var chips = passives.isEmpty() ? null : passiveChips(passives, small);
         int chipHeight = chips == null ? 0 : evenCeil(chips.prefHeight(CHIP_WIDTH));
         int extra = chips == null ? 0 : 18 + chipHeight;
@@ -74,7 +73,7 @@ final class PauseMenu extends StackPane {
         place(panel, text(kind.title, new Font(fontFamily, 24), "#E2EEF8"),
                 CONTENT_X, PauseFramePainter.TITLE_CENTER_Y - 16, CONTENT_WIDTH, 32);
 
-        int archiveHeight = kind == Kind.NORMAL ? 56 + extra : 36;
+        int archiveHeight = 36 + extra;
         PauseFramePainter.drawRecessedBox(g, CONTENT_X, ARCHIVE_Y, CONTENT_WIDTH, archiveHeight);
         int archiveCenter = ARCHIVE_Y + archiveHeight / 2;
         if (kind == Kind.NORMAL) {
@@ -83,10 +82,9 @@ final class PauseMenu extends StackPane {
             WorkshopFramePainter.drawDiamond(g, WIDTH / 2 - floorHalf - 10, ARCHIVE_Y + 18, BRASS);
             WorkshopFramePainter.drawDiamond(g, WIDTH / 2 + floorHalf + 10, ARCHIVE_Y + 18, BRASS);
             place(panel, floor, CONTENT_X, ARCHIVE_Y + 8, CONTENT_WIDTH, 20);
-            place(panel, text("种子  " + seed, small, "#829EB8"), CONTENT_X, ARCHIVE_Y + 28, CONTENT_WIDTH, 20);
             if (chips != null) {
-                rect(g, CONTENT_X + 20, ARCHIVE_Y + 54, CHIP_WIDTH, 2, Color.web("#243C54"));
-                place(panel, chips, CONTENT_X + 20, ARCHIVE_Y + 62, CHIP_WIDTH, chipHeight);
+                rect(g, CONTENT_X + 20, ARCHIVE_Y + 34, CHIP_WIDTH, 2, Color.web("#243C54"));
+                place(panel, chips, CONTENT_X + 20, ARCHIVE_Y + 42, CHIP_WIDTH, chipHeight);
             }
         } else {
             place(panel, text(context, body, kind == Kind.CONFIRM ? "#EABFCB" : "#ADC5DA"),
@@ -94,13 +92,13 @@ final class PauseMenu extends StackPane {
         }
 
         if (kind == Kind.NORMAL) {
-            placeButton(panel, 0, CONTENT_X, 130 + extra);
-            placeButton(panel, 1, CONTENT_X, 186 + extra);
-            placeButton(panel, 2, CONTENT_X, 240 + extra);
-            placeButton(panel, 3, CONTENT_X, 294 + extra);
-            drawDivider(g, 352 + extra);
-            placeButton(panel, 4, CONTENT_X, 362 + extra);
-            placeButton(panel, 5, CONTENT_X + HALF_WIDTH + 12, 362 + extra);
+            placeButton(panel, 0, CONTENT_X, 110 + extra);
+            placeButton(panel, 1, CONTENT_X, 166 + extra);
+            placeButton(panel, 2, CONTENT_X, 220 + extra);
+            placeButton(panel, 3, CONTENT_X, 274 + extra);
+            drawDivider(g, 332 + extra);
+            placeButton(panel, 4, CONTENT_X, 342 + extra);
+            placeButton(panel, 5, CONTENT_X + HALF_WIDTH + 12, 342 + extra);
         } else if (kind == Kind.TRAINING) {
             placeButton(panel, 0, CONTENT_X, 108);
             placeButton(panel, 1, CONTENT_X, 164);
@@ -110,7 +108,8 @@ final class PauseMenu extends StackPane {
             placeButton(panel, 0, CONTENT_X, 108);
             placeButton(panel, 1, CONTENT_X, 164);
         }
-        place(panel, text(kind.guide, small, "#708CAA"), CONTENT_X, panelHeight - 48, CONTENT_WIDTH, 24);
+        setAccessibleHelp(kind == Kind.CONFIRM ? "Esc 取消并返回暂停菜单" : "方向键选择，Enter 确认，Esc 继续");
+        GameUi.reveal(panel);
 
         getChildren().add(panel);
         addEventFilter(KeyEvent.KEY_PRESSED, this::navigateArrows);

@@ -5,6 +5,7 @@ import javafx.event.EventHandler;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -30,7 +31,6 @@ import java.util.function.IntSupplier;
 final class WorkshopPanel {
     static final String ID="workshop-panel";
     private static final String BRASS="#ffe080", PAPER="#eef2e8", MUTED="#9ab4ae";
-    private static final String DEFAULT_RECEIPT="点击拉杆或踏板摇奖  ·  悬停机顶书本查看奖池  ·  返回后可到工坊试射靶测试";
     private static final double PANEL_WIDTH=1120, PANEL_HEIGHT=688;
 
     private final SlotMachine machine;
@@ -54,8 +54,8 @@ final class WorkshopPanel {
     private final ChangeListener<Node> rewardFocus=(property,previous,focused)->revealFocusedReward(focused,false);
     private final Button prizesTab, inventoryTab;
     private boolean inventoryOpen, pendingSettlement, jackpotBadge;
-    private final Label status,ticketCount,spinCount,badge,weaponLabel,receipt;
-    private final Button spin,closeButton;
+    private final Label status,ticketCount,badge,weaponLabel,receipt;
+    private final Button spin,closeButton,help;
     private final Canvas frameBg;
     private final VBox right;
 
@@ -89,9 +89,12 @@ final class WorkshopPanel {
         badge.setMouseTransparent(true);
         ticketCount=label("",13,PAPER);
         ticketCount.getStyleClass().addAll("workshop-pill","workshop-tickets");
-        spinCount=label("",13,MUTED);
-        spinCount.getStyleClass().add("workshop-pill");
-        var header=new HBox(8,ticketCount,spinCount);
+        help=button("奖池说明",this::showRules,false);
+        help.setId("workshop-help");
+        help.getStyleClass().add("workshop-help");
+        help.setFont(Font.font(font,14));
+        fixedHeight(help,26);
+        var header=new HBox(10,ticketCount,help);
         header.setAlignment(Pos.CENTER_RIGHT);
         fixedHeight(header,26);
 
@@ -99,6 +102,14 @@ final class WorkshopPanel {
         slotView.setId("workshop-cabinet");
         slotView.setFocusTraversable(true);
         slotView.setSpinAction(this::spin);
+        var tip=new Tooltip();
+        tip.setFont(Font.font(font,14));
+        tip.setShowDelay(javafx.util.Duration.millis(200));
+        help.setTooltip(tip);
+        help.setOnMouseExited(e->tip.hide());
+        help.focusedProperty().addListener((obs,old,focused)->{
+            if(!focused) tip.hide();
+        });
 
         spin=button(machine.spinLabel(),this::spin,true);
         spin.setId("workshop-spin");
@@ -164,7 +175,7 @@ final class WorkshopPanel {
         var main=new HBox(14,cabinet,right);
         fixedHeight(main,600);
 
-        receipt=label(defaultReceipt(),14,MUTED);
+        receipt=label("",15,PAPER);
         receipt.setMinWidth(0);
         receipt.setMaxWidth(Double.MAX_VALUE);
         closeButton=button(machine.freeMachine()?"返回房间":"返回工坊",close,false);
@@ -212,6 +223,7 @@ final class WorkshopPanel {
                 old.windowProperty().removeListener(windowChanged);
                 old.focusOwnerProperty().removeListener(rewardFocus);
                 observeWindow(old.getWindow(),null);
+                help.getTooltip().hide();
                 slotView.stop();
                 settleSpin();
             }
@@ -225,6 +237,8 @@ final class WorkshopPanel {
             if(next!=null) refresh();
         });
         refresh();
+        Parent first = !spin.isDisabled() ? spin : machine.prizes().isEmpty() ? closeButton : choices;
+        GameUi.navigation(root,false,first);
     }
 
     private void activate(KeyEvent event) {
@@ -371,13 +385,16 @@ final class WorkshopPanel {
         refreshBadge();
         inventoryOpen=false;
         rewardScroll.setVvalue(0);
-        receipt.setText(defaultReceipt());
+        receipt.setText("");
+        help.getTooltip().hide();
+        help.setDisable(true);
         lockPedal();
         choices.setDisable(true);
         prizesTab.setDisable(true);
         inventoryTab.setDisable(true);
         slots.setDisable(true);
-        status.setText("转盘滚动中");
+        status.setVisible(true);
+        status.setText("摇奖中");
         drawFrame();
         refreshWallet();
         slotView.startSpin(before,this::settleSpin);
@@ -406,6 +423,10 @@ final class WorkshopPanel {
     private void refresh() {
         refreshWallet();
         refreshSpinControls();
+        help.setDisable(false);
+        String rules=slotView.rulesText();
+        help.setAccessibleHelp(rules);
+        help.getTooltip().setText(rules);
         choices.setDisable(false);
         prizesTab.setDisable(false);
         inventoryTab.setDisable(false);
@@ -422,24 +443,21 @@ final class WorkshopPanel {
         boolean canSpin=!pendingSettlement && !slotView.isSpinning() && !machine.exhausted()
                 && (machine.freeMachine() || tickets.getAsInt()>0) && stock>0;
         spin.setDisable(!canSpin);
+        slotView.setAccessibleHelp(spin.getText());
         slotView.setRemainingStock(stock);
         slotView.refresh(tickets.getAsInt(),canSpin);
     }
     private void refreshWallet() {
-        if(machine.freeMachine()) {
-            ticketCount.setText("免费次数  "+machine.freeSpinsLeft()+" / "+machine.freeSpinLimit());
-            spinCount.setVisible(false);
-            spinCount.setManaged(false);
-        } else {
-            ticketCount.setText("改枪券  "+tickets.getAsInt());
-            spinCount.setText("已转  "+machine.spins()+" 次");
-            spinCount.setVisible(true);
-            spinCount.setManaged(true);
-        }
+        ticketCount.setVisible(!machine.freeMachine());
+        ticketCount.setManaged(!machine.freeMachine());
+        ticketCount.setText("改枪券  "+tickets.getAsInt());
     }
 
-    private String defaultReceipt() {
-        return machine.freeMachine()?"点击拉杆或踏板摇奖  ·  悬停机顶书本查看奖池":DEFAULT_RECEIPT;
+    private void showRules() {
+        if(help.isDisabled() || help.getScene()==null) return;
+        if(help.getTooltip().isShowing()) return;
+        var bounds=help.localToScreen(help.getBoundsInLocal());
+        if(bounds!=null) help.getTooltip().show(help,bounds.getMaxX()-380,bounds.getMaxY()+4);
     }
 
     private int remainingStock() {
@@ -504,13 +522,15 @@ final class WorkshopPanel {
         updateTabs();
         renderList();
         rewardScroll.setVvalue(0);
+        GameUi.reveal(choices);
     }
     private void updateTabs() {
         GameUi.button(prizesTab,!inventoryOpen);
         GameUi.button(inventoryTab,inventoryOpen);
         fixedHeight(prizesTab,inventoryOpen?31:34);
         fixedHeight(inventoryTab,inventoryOpen?34:31);
-        prizesTab.setText("中奖配件  "+machine.prizes().size());
+        int count=machine.prizes().size();
+        prizesTab.setText(count==0?"中奖配件":"中奖配件  "+count);
     }
     private void renderList() {
         choices.getChildren().clear();
@@ -518,8 +538,7 @@ final class WorkshopPanel {
         if(inventoryOpen) {
             for(var slot:WeaponMod.Slot.values()) {
                 var mod=weapons.installed(slot);
-                if(mod==null) choices.getChildren().add(label(slot.name+"槽  ·  空",14,MUTED));
-                else choices.getChildren().add(ownedCard(mod,true));
+                if(mod!=null) choices.getChildren().add(ownedCard(mod,true));
             }
             var reserve=weapons.reserveMods();
             if(!reserve.isEmpty()) {
@@ -528,28 +547,34 @@ final class WorkshopPanel {
                     if(reserve.contains(mod)) choices.getChildren().add(ownedCard(mod,false));
                 }
             }
+            if(choices.getChildren().isEmpty()) emptyList("尚未安装配件");
             return;
         }
         var offers=machine.prizes();
         if(offers.isEmpty()) {
-            String next=machine.exhausted()?"本机的免费次数已用完":!machine.hasAvailablePart(weapons)?"奖池配件已领完":
-                    !machine.freeMachine() && tickets.getAsInt()<1?"改枪券不足":machine.guaranteed()?"下一转保底三连":
-                    machine.spins()==0?"每连成一线，可领取一件对应主题的改件。":"暂无待领取改件";
-            choices.getChildren().add(label(next,16,MUTED));
+            String next=machine.exhausted()?"免费次数已用完":!machine.hasAvailablePart(weapons)?"配件已领完":
+                    !machine.freeMachine() && tickets.getAsInt()<1?"改枪券不足":
+                    machine.spins()==0?"三枚相同符号连线，赢取配件":"暂无待领取配件";
+            emptyList(next);
         }
         offers.stream().sorted(Comparator.comparingInt(SlotMachine.Prize::spin).reversed()
                         .thenComparingInt(SlotMachine.Prize::line))
                 .forEach(prize->choices.getChildren().add(prizeCard(prize)));
     }
+    private void emptyList(String message) {
+        var empty=new VBox(label(message,17,MUTED));
+        empty.setAlignment(Pos.CENTER);
+        empty.setPrefHeight(418);
+        choices.getChildren().add(empty);
+    }
+
     private void renderStatus() {
         boolean jackpot=jackpotBadge || machine.isJackpot();
-        String text=pendingSettlement?"转盘滚动中":jackpot?"★ 九宫全同 · 八线豪礼 ★":inventoryOpen?
-                "当前装配  ·  "+profileName(weapons.equipped()):
-                machine.spins()==0?"等待摇奖":machine.winningLines().isEmpty()?"本转未形成三连":
+        String text=pendingSettlement?"摇奖中":inventoryOpen || machine.spins()==0?"":
+                jackpot?"九宫全同 · 八线":machine.winningLines().isEmpty()?"未连线":
                         "本转 "+machine.winningLines().size()+" 条三连";
-        if(!pendingSettlement && !jackpot && !inventoryOpen && !machine.prizes().isEmpty())
-            text+="  ·  待领取 "+machine.prizes().size();
         status.setText(text);
+        status.setVisible(!text.isEmpty());
         drawFrame();
     }
     private void drawFrame() {
@@ -575,7 +600,7 @@ final class WorkshopPanel {
         pick.setId("install-"+mod.name());
         pick.getStyleClass().add("workshop-card-action");
         pick.setDisable(required==null || weapons.installed(mod.slot)==mod);
-        var skip=button("放弃",()->{
+        var skip=button("永久放弃",()->{
             machine.discard(prize);
             dismissCelebration();
             receipt.setText("已放弃  "+mod.name);
@@ -583,20 +608,24 @@ final class WorkshopPanel {
             focusReward();
         },false);
         skip.getStyleClass().add("workshop-card-secondary");
-        String context=previous==null?"空槽可直接安装":"替换「"+previous.name+"」";
-        var position=label(mod.slot.name+"槽 · "+context,13,MUTED);
+        skip.setAccessibleText("永久放弃 "+mod.name);
+        String context=mod.slot.name+"槽"+(previous==null?"":" · 收纳「"+previous.name+"」");
+        var position=label(context,14,MUTED);
         if(previous!=null) position.setTooltip(new Tooltip(previous.name+"\n"+previous.description+"\n替换后收入「我的配件」。"));
         position.setWrapText(true);
         var actions=new HBox(8,position,gap(),pick,skip);
         actions.setAlignment(Pos.CENTER_LEFT);
         fixedHeight(actions,30);
         String origin="第 "+prize.spin()+" 转 · "+prize.lineName()+" · "+mod.theme.name;
-        var card=partCard(mod,origin);
+        pick.setAccessibleText(action+" "+mod.name+"，"+context);
+        pick.setAccessibleHelp((mod.weaponLabel()+" "+mod.description+"。"+origin).strip());
+        pick.setTooltip(new Tooltip(origin+(previous==null?"":"\n收纳 "+previous.name+" · "+previous.description)));
+        var card=partCard(mod,mod.weaponLabel());
         card.setId("prize-"+mod.name());
         card.setUserData(prize);
         card.getStyleClass().add("workshop-prize-card");
         card.getChildren().add(actions);
-        fixedHeight(card,122);
+        card.setMinHeight(Region.USE_PREF_SIZE);
         return card;
     }
     private VBox ownedCard(WeaponMod mod,boolean installed) {
@@ -610,14 +639,16 @@ final class WorkshopPanel {
                 var previous=weapons.installed(mod.slot);
                 if(weapons.installCompatible(mod)) installed(mod,previous);
             },true);
-            restore.getStyleClass().add("workshop-card-action");
+            restore.setAccessibleText(restore.getText()+" "+mod.name);
             var replacement=weapons.installed(mod.slot);
+            restore.setAccessibleHelp(mod.description+(replacement==null?"":"，将收纳 "+replacement.name));
+            restore.getStyleClass().add("workshop-card-action");
             var row=new HBox(8,label(replacement==null?"空槽":"将收纳  "+replacement.name,13,MUTED),gap(),restore);
             row.setAlignment(Pos.CENTER_LEFT);
             fixedHeight(row,30);
             card.getChildren().add(row);
         }
-        fixedHeight(card,122);
+        card.setMinHeight(Region.USE_PREF_SIZE);
         return card;
     }
     private VBox partCard(WeaponMod mod,String meta) {
@@ -641,10 +672,12 @@ final class WorkshopPanel {
         var effect=label(mod.description,14,PAPER);
         effect.setWrapText(true);
         var details=new VBox(3,title,effect);
+        details.setAlignment(Pos.CENTER_LEFT);
+        details.setMinWidth(0);
         HBox.setHgrow(details,Priority.ALWAYS);
         var head=new HBox(9,iconSlot,details);
         head.setAlignment(Pos.CENTER_LEFT);
-        fixedHeight(head,62);
+        head.setMinHeight(62);
 
         var separator=new Region();
         separator.setMinHeight(1);
@@ -667,7 +700,8 @@ final class WorkshopPanel {
         return profile.displayName;
     }
     private void focusReward() {
-        if(choices.getChildren().stream().anyMatch(child->child instanceof VBox)) GameUi.focusFirst(choices);
+        if(inventoryOpen ? !weapons.reserveMods().isEmpty() : !machine.prizes().isEmpty())
+            GameUi.focusFirst(choices);
         else if(!spin.isDisabled()) spin.requestFocus();
         else closeButton.requestFocus();
     }

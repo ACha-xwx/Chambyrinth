@@ -173,6 +173,7 @@
     -fx-background-color: #171a16, #c69546, #ffe080;
     -fx-background-insets: 0, 1, 2;
 }
+.workshop-panel .game-action.workshop-help,
 .workshop-panel .game-action.workshop-close {
     -fx-background-color: #14252e;
     -fx-text-fill: #eef2e8;
@@ -214,11 +215,13 @@
 .workshop-panel .game-action.workshop-card-action:hover { -fx-background-color: #315b49; }
 .workshop-panel .game-action.workshop-tab:hover,
 .workshop-panel .game-action.workshop-card-secondary:hover,
+.workshop-panel .game-action.workshop-help:hover,
 .workshop-panel .game-action.workshop-close:hover { -fx-background-color: #213a45; }
 .workshop-panel .game-action.workshop-spin:pressed,
 .workshop-panel .game-action.workshop-card-action:pressed { -fx-background-color: #15372b; }
 .workshop-panel .game-action.workshop-tab:pressed,
 .workshop-panel .game-action.workshop-card-secondary:pressed,
+.workshop-panel .game-action.workshop-help:pressed,
 .workshop-panel .game-action.workshop-close:pressed,
 .workshop-panel .game-action.workshop-slot-chip:pressed { -fx-background-color: #0d1a25; }
 .workshop-panel .game-action:focused {

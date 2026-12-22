@@ -64,17 +64,13 @@ final class OverlayPanel extends VBox {
         y += height + 12;
     }
 
-    void finish(List<PauseButton> buttons, String guide) {
+    void finish(List<PauseButton> buttons) {
         int archiveBottom = y + 10;
         y = archiveBottom + 18;
         for (var button : buttons) {
             int height = (int) button.getPrefHeight();
             place(button, y, (int) button.getPrefWidth(), height);
             y += height + 10;
-        }
-        if (!guide.isEmpty()) {
-            place(label(guide, 12, "#829EB8"), y, TEXT_WIDTH, 20);
-            y += 20;
         }
         int height = (y + 32) & ~3;
         setPrefSize(WIDTH, height);

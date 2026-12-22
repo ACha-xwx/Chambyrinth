@@ -7,7 +7,6 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
@@ -44,11 +43,10 @@ final class ModTestPanel extends PauseSubmenu {
         status.setAlignment(Pos.CENTER);
         place(status, CONTENT_X + 16, 58, CONTENT_WIDTH - 32, 32);
         place(slots, CONTENT_X, 106, CONTENT_WIDTH, CARD_HEIGHT);
-        section("已实装配件库（可滚动）", CONTENT_X, 180, CONTENT_WIDTH, GOLD);
+        section("配件库", CONTENT_X, 180, CONTENT_WIDTH, GOLD);
 
         place(buildParts(), CONTENT_X, 210, CONTENT_WIDTH, 304);
         place(back, CONTENT_X, 540, 182, 40);
-        guide("滚动浏览已实装配件  ·  点击即时生效", 352, 550, 280);
         place(resume, 708, 540, 166, 40);
 
         refreshPanel();
@@ -72,9 +70,8 @@ final class ModTestPanel extends PauseSubmenu {
             boolean locked = weapons.compatibleProfile(mod) == null;
             var install = action(locked ? "武器未获得" : "安装", locked ? 110 : 80, 34, INSTALL, () -> install(mod));
             install.setDisable(locked);
-            var tooltip = new Tooltip(mod.description);
-            tooltip.setFont(Font.font(font, 14));
-            install.setTooltip(tooltip);
+            install.setAccessibleText(install.getText() + " " + mod.name);
+            install.setAccessibleHelp(details.getText() + "，" + mod.description);
             var row = new HBox(12, partBadge(mod, 44), text, install);
             row.setPadding(new Insets(6, 12, 6, 10));
             row.setAlignment(Pos.CENTER_LEFT);
@@ -107,6 +104,7 @@ final class ModTestPanel extends PauseSubmenu {
                     GameUi.focusFirst(this);
                 }
             });
+            if (mod != null) remove.setAccessibleText("卸下 " + mod.name);
             remove.setDisable(mod == null);
             var row = new HBox(8, partBadge(mod, 44), titles, remove);
             row.setPadding(new Insets(6, 10, 6, 10));
@@ -119,7 +117,7 @@ final class ModTestPanel extends PauseSubmenu {
             else slots.getChildren().set(index, card);
             index++;
         }
-        status.setText("当前武器  " + weapons.equipped().displayName + "    ·    免费安装，不受奖池和改枪券限制");
+        status.setText("当前武器  " + weapons.equipped().displayName + "    ·    免费安装，立即生效");
     }
 
     private void install(WeaponMod mod) {

@@ -37,14 +37,8 @@ final class LoadoutPanel extends PauseSubmenu {
         icon.setFitHeight(22);
         icon.setSmooth(false);
         place(icon, 62, 70, 30, 22);
-        place(label("当前持枪", 13, MUTED), 102, 60, 62, 40);
-        place(label(gun.displayName, 16, GOLD), 166, 60, 250, 40);
+        place(label(gun.displayName, 18, GOLD), 104, 60, 250, 40);
 
-        int used = 0;
-        for (var slot : WeaponMod.Slot.values()) {
-            if (weapons.installed(slot) != null) used++;
-        }
-        place(label("已装配  " + used + " / 3 槽", 13, "#BAD2E7"), 526, 60, 124, 40);
         PauseButton.drawSlots(g, weapons, 662, 80);
 
         verticalRule(334, 118, 382);
@@ -62,9 +56,9 @@ final class LoadoutPanel extends PauseSubmenu {
         if (selected == null) {
             details.setAlignment(Pos.CENTER);
             details.getChildren().addAll(partBadge(null, 56), label("尚未安装配件", 20, PAPER),
-                    label("在改枪机获得配件后即可安装。", 14, MUTED));
+                    label("可在工坊改枪机安装", 15, MUTED));
         }
-        guide("↑↓ 切换槽位  ·  ESC 返回暂停", LEFT, 418, 360);
+        guide("↑ ↓ 切换槽位", LEFT, 418, 360);
         place(back, 524, 406, 194, 40);
         focusArrows();
     }
@@ -78,9 +72,8 @@ final class LoadoutPanel extends PauseSubmenu {
 
         var theme = chip(part.theme.name, part.theme.color);
         var quality = chip(part.quality.label, GOLD);
-        var slot = chip(part.slot.name + "槽", "#9CBCD9");
         var head = new HBox(14, partBadge(part, 56),
-                new VBox(6, label(part.name, 22, "#FFF8E0"), new HBox(8, theme, quality, slot)));
+                new VBox(6, label(part.name, 22, "#FFF8E0"), new HBox(8, theme, quality)));
         head.setAlignment(Pos.CENTER_LEFT);
 
         var line = new Canvas(326, 2);
@@ -95,7 +88,7 @@ final class LoadoutPanel extends PauseSubmenu {
 
         boolean active = part.supports(gun);
         String weapon = part.weaponLabel().isEmpty() ? "通用配件" : part.weaponLabel();
-        var state = label("✦ " + weapon + "  ·  " + (active ? "已生效" : "休眠中"), 14, active ? "#B0F8E0" : GOLD);
+        var state = label(weapon + "  ·  " + (active ? "已生效" : "休眠中"), 14, active ? "#B0F8E0" : GOLD);
         state.setPadding(new Insets(2, 10, 2, 10));
         state.setMaxWidth(Double.MAX_VALUE);
         state.setStyle("-fx-background-color: " + (active ? "#102E28" : "#2A2114")
@@ -103,6 +96,7 @@ final class LoadoutPanel extends PauseSubmenu {
         var gap = new javafx.scene.layout.Region();
         VBox.setVgrow(gap, Priority.ALWAYS);
         details.getChildren().setAll(head, line, effect, gap, state);
+        if (previous != null) GameUi.reveal(effect);
     }
 
     private Label chip(String text, String color) {
@@ -123,10 +117,9 @@ final class LoadoutPanel extends PauseSubmenu {
             setAlignment(Pos.CENTER_LEFT);
             setStyle("-fx-background-color: transparent; -fx-border-width: 0; -fx-opacity: 1;"
                     + " -fx-focus-color: transparent; -fx-faint-focus-color: transparent; -fx-padding: 0 24 0 14;");
-            var title = new VBox(1, label(slot.name + "槽", 12, MUTED),
-                    label(empty ? "空槽" : part.name, 18, empty ? MUTED : PAPER),
-                    label(empty ? "未安装配件" : part.theme.name + "  ·  " + part.quality.label, 12,
-                            empty ? "#8196AD" : part.theme.color));
+            if (!empty) setAccessibleHelp(part.description + (part.supports(gun) ? "，已生效" : "，休眠中"));
+            var title = new VBox(4, label(slot.name + "槽", 14, MUTED),
+                    label(empty ? "空槽" : part.name, 18, empty ? MUTED : PAPER));
             title.setAlignment(Pos.CENTER_LEFT);
             var row = new HBox(10, partBadge(part, 44), title);
             row.setAlignment(Pos.CENTER_LEFT);

@@ -118,7 +118,7 @@ final class WorkshopSlotView extends Canvas {
         }
         setId("workshop-cabinet");
         setFocusTraversable(true);
-        setAccessibleText("谷场水车木箱机");
+        setAccessibleText(machine.title());
         brush.setImageSmoothing(false);
         rules.setFont(new Font(fontFamily, 14));
         rules.setStyle("-fx-background-color: rgba(12,24,34,.94); -fx-text-fill: #E2EEF8; "
@@ -381,11 +381,15 @@ final class WorkshopSlotView extends Canvas {
     }
 
     private void showRules(MouseEvent event) {
-        rules.setText("奖池  " + machine.pool() + "\n横排 3 条、竖列 3 条、斜线 2 条，三枚同符号即出奖。"
-                + "\n待领取 " + machine.prizes().size() + " 件，奖池剩余 " + remainingStock + " 件"
-                + (machine.guaranteed() ? "\n下一转保底三连" : "")
-                + (machine.freeMachine() ? "\n免费剩余 " + machine.freeSpinsLeft() + " 次" : ""));
+        rules.setText(rulesText());
         rules.show(this, event.getScreenX() + 12, event.getScreenY() + 14);
+    }
+
+    String rulesText() {
+        return "奖池  " + machine.pool() + "\n横、竖或斜向连成三个相同符号，每条线出一件配件。"
+                + "\n已转 " + machine.spins() + " 次，奖池剩余 " + remainingStock + " 件"
+                + (machine.guaranteed() ? "\n下一转保底三连" : "")
+                + (machine.freeMachine() ? "\n免费剩余 " + machine.freeSpinsLeft() + " 次" : "");
     }
 
     private int remainingStock;

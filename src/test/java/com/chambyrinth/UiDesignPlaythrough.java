@@ -125,7 +125,7 @@ public final class UiDesignPlaythrough {
             check(height % 2 == 0 && height <= 720, name + " even frame height: " + frame);
             if (name.contains("-shop-")) check(width == 740, "shop frame width");
             if (name.equals("03-ability-3pick")) check(width == 740 && height == 464, "passive frame dimensions");
-            if (name.contains("chest")) check(width == 640 && height >= 260 && height <= 560, "loot frame dimensions");
+            if (name.contains("chest")) check(width == 640 && height >= 216 && height <= 568, "loot frame dimensions");
             check(root.lookupAll(".button").stream().allMatch(PauseButton.class::isInstance),
                     name + " uses the shared button painter");
         }
@@ -225,7 +225,9 @@ public final class UiDesignPlaythrough {
         }
         if(!SAMPLES)capture("title",true);
         step(()->{actionMatching("开始游戏"::equals).fire();finishTransfer();});
+        if(!SAMPLES)capture("home",false);
         step(()->{use("homeExit");finishTransfer();});
+        if(!SAMPLES)capture("workshop-room",false);
         step(()->use("改枪老虎机"));
         capture("workshop",true);
         for(int spin=0;spin<3;spin++){
@@ -234,6 +236,25 @@ public final class UiDesignPlaythrough {
             if(fx(()->!((SlotMachine)state("machine")).prizes().isEmpty()))break;
         }
         capture("workshop-prize",true);
+        int wallet = fx(() -> (int)state("tickets"));
+        step(() -> {
+            esc();
+            set("tickets", 0);
+            use("改枪老虎机");
+        });
+        step(() -> {
+            var help = (Button)visibleUi().lookup("#workshop-help");
+            var focus = scene().getFocusOwner();
+            check(focus instanceof Button && focus.getId() != null && focus.getId().startsWith("install-"),
+                    "out of tickets: initial focus goes to pending prize, got " + focus);
+            check(!help.getTooltip().isShowing(), "pool tooltip stays closed on entry");
+            help.requestFocus();
+            menuKey(KeyCode.ENTER, false);
+            check(help.getTooltip().isShowing(), "keyboard opens pool details");
+            menuKey(KeyCode.TAB, false);
+            check(!help.getTooltip().isShowing(), "leaving help hides pool details");
+            set("tickets", wallet);
+        });
         step(()->{
             var machine=(SlotMachine)state("machine");
             int before=machine.prizes().size();check(before>0,"starter guarantee");
@@ -241,6 +262,8 @@ public final class UiDesignPlaythrough {
             check(machine.prizes().size()==before-1,"prize installation");
         });
         capture("workshop-installed",true);
+        click("我的配件");
+        capture("workshop-inventory",true);
         step(GrassPlaythrough::esc);
         step(()->{use("workshopExit");button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();});
         if(!SAMPLES){
@@ -319,11 +342,11 @@ public final class UiDesignPlaythrough {
             check(!run.passivePending(3), "Enter claims the selected passive");
             openShop();
         });
-        step(() -> checkFocused("26 金币"));
+        step(() -> checkFocused("购买 · 26 金币"));
         capture("01-shop-potions", true);
         step(() -> menuKey(KeyCode.TAB, false));
         step(() -> {
-            checkFocused("30 金币");
+            checkFocused("购买 · 30 金币");
             for (int i = 0; i < 4; i++) {
                 Event.fireEvent(scene().getFocusOwner(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "",
                         KeyCode.ENTER, false, false, false, false));
@@ -340,7 +363,7 @@ public final class UiDesignPlaythrough {
             check(run.vitals.coins == 100, "cancel leaves the wallet untouched");
             run.putInBelt(RunEconomy.Potion.DASH);
             actionMatching("药水"::equals).fire();
-            actionMatching("24 金币"::equals).fire();
+            actionMatching("购买 · 24 金币"::equals).fire();
         });
         step(() -> {
             inspectScreen("full potion slot confirmation", true);
@@ -422,7 +445,7 @@ public final class UiDesignPlaythrough {
             call("result", new Class<?>[]{boolean.class}, false);
         });
         step(() -> {
-            inspectScreen("defeat without passives", true);
+            snapshot("08-defeat", true);
             checkFocused("重新开始");
             check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
                     .anyMatch(label -> "本局结束".equals(label.getText())), "defeat title");
@@ -447,7 +470,11 @@ public final class UiDesignPlaythrough {
             var assembly = ui.lookup("#workshop-loadout");
             var close = actionMatching("返回工坊"::equals);
             check(frame.getWidth() == 1120 && frame.getHeight() == 688, "workshop frame size");
-            check(Math.abs(frame.localToScene(0, 0).getY() - 16) < .01, "workshop frame is centered");
+            var screenFrame = frame.localToScene(frame.getLayoutBounds());
+            check(Math.abs(screenFrame.getCenterX() - WIDTH / 2.) < .01
+                            && Math.abs(screenFrame.getCenterY() - HEIGHT / 2.) < .01
+                            && Math.abs(screenFrame.getMinY() - 16 * HEIGHT / 720.) < .01,
+                    "workshop frame is centered at the current scale: " + screenFrame);
             check(cabinet.getWidth() == 512 && cabinet.getHeight() == 552
                             && frame.sceneToLocal(cabinet.localToScene(0, 0)).getY() == 28,
                     "workshop cabinet scale and local top remain fixed");
@@ -652,6 +679,8 @@ public final class UiDesignPlaythrough {
         check(panel.lookupAll(".check-box").stream().map(CheckBox.class::cast)
                 .anyMatch(check -> check.getText().equals("无边框全屏")), "native fullscreen toggle");
         var slider = (Slider) panel.lookup("#audio-master");
+        var keys = panel.lookup("#keyboard-hint");
+        check(keys != null && !keys.isVisible(), "shortcut hint hidden on entry");
         slider.requestFocus();
         double value = slider.getValue();
         menuKey(value > .9 ? KeyCode.LEFT : KeyCode.RIGHT, false);
@@ -659,6 +688,11 @@ public final class UiDesignPlaythrough {
         slider.setValue(value);
         menuKey(KeyCode.TAB, false);
         check(scene().getFocusOwner() == panel.lookup("#audio-actions"), "Settings Tab advances native controls");
+        check(keys.isVisible(), "keyboard navigation reveals shortcuts");
+        Event.fireEvent(panel, new MouseEvent(MouseEvent.MOUSE_MOVED,
+                1, 1, 1, 1, MouseButton.NONE, 0,
+                false, false, false, false, false, false, false, false, false, false, null));
+        check(!keys.isVisible(), "pointer navigation retires shortcut hint");
         slider.requestFocus();
     }
 
@@ -672,11 +706,18 @@ public final class UiDesignPlaythrough {
             esc();
         });
         step(() -> {
-            checkPausePanel(462, "暂停", "继续游戏", "已安装配件", "设置", "开发者选项", "返回标题", "退出游戏");
+            checkPausePanel(418, "暂停", "继续游戏", "已安装配件", "设置", "开发者选项", "返回标题", "退出游戏");
             check(visibleUi().lookup("#pause-passives") == null, "empty passives have no layout node");
             check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
+                    .noneMatch(label -> label.getText().contains(Long.toString(Long.MIN_VALUE))),
+                    "seed hidden on pause");
+            actionMatching("开发者选项"::equals).fire();
+            check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
                     .anyMatch(label -> label.getText().contains(Long.toString(Long.MIN_VALUE))),
-                    "full signed seed displayed");
+                    "developer panel retains full signed seed");
+            esc();
+        });
+        step(() -> {
             checkFocused("继续游戏");
             menuKey(KeyCode.TAB, true);
             checkFocused("退出游戏");
@@ -705,7 +746,7 @@ public final class UiDesignPlaythrough {
         capture("02-pause-danger-hover", true);
         step(() -> menuKey(KeyCode.ENTER, false));
         step(() -> {
-            checkPausePanel(266, "结束本局", "继续游戏", "确认退出");
+            checkPausePanel(242, "结束本局", "继续游戏", "确认退出");
             checkFocused("继续游戏");
         });
         capture("04-pause-confirm-leave", true);
@@ -715,7 +756,7 @@ public final class UiDesignPlaythrough {
             actionMatching("返回标题"::equals).fire();
         });
         step(() -> {
-            checkPausePanel(266, "结束本局", "继续游戏", "确认返回标题");
+            checkPausePanel(242, "结束本局", "继续游戏", "确认返回标题");
             checkFocused("继续游戏");
             menuKey(KeyCode.ENTER, false);
             check(state("mode") == RunMode.PLAYING, "confirmation's continue resumes play");
@@ -725,7 +766,7 @@ public final class UiDesignPlaythrough {
             esc();
         });
         step(() -> {
-            checkPausePanel(336, "练习暂停", "继续练习", "跳过本站", "返回工坊");
+            checkPausePanel(312, "练习暂停", "继续练习", "跳过本站", "返回工坊");
             checkFocused("继续练习");
         });
         capture("03-pause-training", true);
@@ -754,7 +795,7 @@ public final class UiDesignPlaythrough {
             esc();
         });
         step(() -> {
-            checkPausePanel(496, "暂停", "继续游戏", "已安装配件", "设置", "开发者选项", "返回标题", "退出游戏");
+            checkPausePanel(452, "暂停", "继续游戏", "已安装配件", "设置", "开发者选项", "返回标题", "退出游戏");
             checkFocused("继续游戏");
             var chips = visibleUi().lookup("#pause-passives");
             check(chips != null, "acquired passives shown");
@@ -818,7 +859,7 @@ public final class UiDesignPlaythrough {
         scene().getRoot().applyCss();
         scene().getRoot().layout();
         var bounds = panel.getLayoutBounds();
-        boolean expectedHeight = height == 0 ? bounds.getHeight() > 496 && bounds.getHeight() <= HEIGHT
+        boolean expectedHeight = height == 0 ? bounds.getHeight() > 452 && bounds.getHeight() <= HEIGHT
                 : bounds.getHeight() == height;
         check(bounds.getWidth() == 448 && expectedHeight,
                 "pause frame expected 448x" + (height == 0 ? "expanded" : height) + ", got " + bounds);
@@ -827,13 +868,12 @@ public final class UiDesignPlaythrough {
                 "exact pause button labels " + buttons.stream().map(Button::getText).toList());
         var texts = overlay.lookupAll(".label").stream().map(Labeled.class::cast).toList();
         check(texts.stream().anyMatch(label -> label.getText().equals(title)), "pause title " + title);
-        var guide = texts.stream()
-                .filter(label -> label.getText().contains("ENTER 确认") || label.getText().equals("ESC 取消并返回"))
-                .findFirst().orElseThrow(() -> new AssertionError("missing pause navigation guide"));
-        var guideBounds = guide.localToScene(guide.getLayoutBounds());
+        check(texts.stream().noneMatch(label -> label.getText().contains("ENTER 确认")),
+                "pause omits redundant control instructions");
+        var panelBounds = panel.localToScene(bounds);
         for (Button button : buttons) {
             var buttonBounds = button.localToScene(button.getLayoutBounds());
-            check(buttonBounds.getMaxY() <= guideBounds.getMinY(), "pause guide overlaps " + button.getText());
+            check(buttonBounds.getMaxY() <= panelBounds.getMaxY() - 24, "pause frame overlaps " + button.getText());
             boolean halfWidth = labels.length == 6 && List.of("返回标题", "退出游戏").contains(button.getText());
             int expectedHeightPx = switch (button.getText()) {
                 case "继续游戏", "继续练习" -> 46;
@@ -965,13 +1005,13 @@ public final class UiDesignPlaythrough {
         capture("shop-parts",true);
         step(()->{
             int coins=((PlayerVitals)state("vitals")).coins;
-            actionMatching("30 金币"::equals).fire();
+            actionMatching("购买 · 30 金币"::equals).fire();
             check(((PlayerVitals)state("vitals")).coins==coins,"part payment before confirmation");
             actionMatching("支付 30 金币"::equals).fire();
             check(((PlayerVitals)state("vitals")).coins==coins-30,"stage 1-3 part price");
         });
         click("药水");
-        step(()->check(actionMatching("24 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
+        step(()->check(actionMatching("购买 · 24 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
         step(GrassPlaythrough::esc);
         step(()->call("result",new Class<?>[]{boolean.class},true));
         capture("result",true);

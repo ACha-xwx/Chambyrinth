@@ -88,7 +88,7 @@ public class WorkshopTrainingPlaythrough {
         check(!slot.winningLines().isEmpty() && doorClosed(),"spinning guarantees a line and keeps the door closed");
         layoutScene();
         while (!slot.prizes().isEmpty()) {
-            button("放弃");
+            button("永久放弃");
             layoutScene();
         }
         esc();press(KeyCode.E);

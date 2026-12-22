@@ -1,15 +1,21 @@
 package com.chambyrinth;
 
+import javafx.animation.FadeTransition;
+import javafx.animation.Interpolator;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Slider;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
+import javafx.util.Duration;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,6 +39,30 @@ final class GameUi {
         if (primary) button.getStyleClass().add("game-primary");
     }
 
+    // Fade only newly attached content. Never move a hit target or animate the game canvas.
+    static void reveal(Node content) {
+        var fade = new FadeTransition(Duration.millis(110), content);
+        fade.setFromValue(.68);
+        fade.setToValue(1);
+        fade.setInterpolator(Interpolator.EASE_OUT);
+        fade.play();
+    }
+
+    static void keyboardHint(Parent scope, Label hint) {
+        hint.setId("keyboard-hint");
+        hint.setVisible(false);
+        scope.setAccessibleHelp(hint.getText());
+        // Parent navigation consumes Tab/arrow presses before they reach the page.
+        scope.addEventFilter(KeyEvent.KEY_RELEASED, e -> {
+            if (!hint.isVisible() && (e.getCode().isArrowKey() || e.getCode() == KeyCode.TAB)) {
+                hint.setVisible(true);
+                reveal(hint);
+            }
+        });
+        scope.addEventFilter(MouseEvent.MOUSE_MOVED, e -> hint.setVisible(false));
+        scope.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> hint.setVisible(false));
+    }
+
     private static void controls(Node node, List<Node> result) {
         if (!node.isVisible() || node.isDisabled()) return;
         if (node instanceof Button || node instanceof CheckBox || node instanceof Slider || node instanceof ListView<?>) {
@@ -54,6 +84,10 @@ final class GameUi {
     }
 
     static void navigation(Parent scope, boolean activateOnEnter) {
+        navigation(scope, activateOnEnter, scope);
+    }
+
+    static void navigation(Parent scope, boolean activateOnEnter, Parent initialFocus) {
         scope.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (activateOnEnter && e.getCode() == KeyCode.ENTER && scope.getScene().getFocusOwner() instanceof Button b) {
                 e.consume();
@@ -63,7 +97,7 @@ final class GameUi {
             if (e.getCode() != KeyCode.TAB || e.isControlDown() || e.isAltDown()) return;
             if (moveFocus(scope, e.isShiftDown())) e.consume();
         });
-        focusFirst(scope);
+        focusFirst(initialFocus);
     }
 
     static boolean moveFocus(Parent scope, boolean backwards) {

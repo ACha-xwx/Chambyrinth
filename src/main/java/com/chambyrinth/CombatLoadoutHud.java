@@ -128,11 +128,17 @@ final class CombatLoadoutHud extends Group {
         double flash = options.get(VisualOptions.Channel.FLASH);
         drawEnergy(energy / weapons.capacity(), weapons.capacity() > WeaponState.CAPACITY, emergency, amount, cost, flash);
 
-        String shieldText = drawReflect(reflect, weapons.hasEnergy(), flash);
+        boolean sniper = weapons.equipped() == WeaponState.Profile.SNIPER;
+        String secondary = sniper ? "右键开镜" : "右键盾 " + drawReflect(reflect, weapons.hasEnergy(), flash);
+        if (sniper) {
+            plaque(60, 82, 106, 28, STEEL);
+            words("[右键] 开镜", 68, 90, WHITE);
+        }
         String dashText = drawDash(dash.cooldownProgress(), frozen);
         String potionText = drawEquipment(weapons, economy, vitals);
-        String summary = "能量 " + amount + " " + cost + "，右键盾 " + shieldText + "，空格 "
-                + dashText + "，Q " + weapons.equipped().displayName + "，F " + potionText;
+        String summary = "能量 " + amount + " " + cost + "，" + secondary + "，空格 "
+                + dashText + "，" + weapons.equipped().displayName
+                + (weapons.canSwitchWeapon() ? "，Q 换枪" : "") + (economy.carried() == null ? "，药槽空" : "，F " + potionText);
         if (!summary.equals(readout)) {
             readout = summary;
             setAccessibleText(summary);
@@ -213,9 +219,9 @@ final class CombatLoadoutHud extends Group {
                 standby ? REFLECT_STANDBY_RIM : hasEnergy || hot ? reflectColor : STEEL);
         String state = hot ? "过热" : raised ? String.format(Locale.ROOT, "%.1fs", Math.ceil(remaining * 10) / 10)
                 : hasEnergy ? "就绪" : "缺能";
-        plaque(60, 76, 106, 40, raised || hot ? reflectColor : STEEL);
-        words("右键盾 " + state, 68, 83, reflectColor);
-        words(hot ? "松开右键" : raised ? "格挡倒计时" : hasEnergy ? "长按展开" : "补充能量", 68, 98, WHITE);
+        plaque(60, 82, 106, 28, raised || hot ? reflectColor : STEEL);
+        words(hot ? "过热 松开右键" : raised ? "格挡 " + state
+                : hasEnergy ? "[右键] 举盾" : "举盾 缺能", 68, 90, reflectColor);
         return state;
     }
 
@@ -277,10 +283,9 @@ final class CombatLoadoutHud extends Group {
         int percentage = Math.min(99, (int) (progress * 100 + 1e-9));
         String state = frozen ? "冰冻锁定" : ready ? "冲刺 就绪"
                 : String.format(Locale.ROOT, "冲刺 %02d%%", percentage);
-        rect(100, 148, 68, 36, INK);
-        rect(98, 150, 72, 32, INK);
-        words(state, 102, 152, frozen ? ICE : WHITE);
-        words("[空格]", 102, 168, MUTE);
+        rect(100, 154, 68, 24, INK);
+        rect(98, 156, 72, 20, INK);
+        words(ready && !frozen ? "空格冲刺" : state, 102, 160, frozen ? ICE : WHITE);
         return state;
     }
 
@@ -306,7 +311,8 @@ final class CombatLoadoutHud extends Group {
         diamond(centerX, centerY, 30, GOLD_LIGHT, NAVY);
         rect(centerX - 1, centerY - 25, CELL, CELL, WHITE);
         rect(centerX - 1, centerY + 23, CELL, CELL, AMBER);
-        words("[Q]", 5, 220, GOLD_LIGHT);
+        if (weapons.canSwitchWeapon()) words("[Q]", 5, 220, GOLD_LIGHT);
+        words(equipped.displayName, 90, 248, WHITE);
         drawGun(equipped, centerX, centerY, true);
         slotGem(66, 236, weapons.installed(MOD_SLOTS[0]), equipped);
         slotGem(78, 254, weapons.installed(MOD_SLOTS[1]), equipped);
@@ -314,14 +320,9 @@ final class CombatLoadoutHud extends Group {
 
         int otherX = 20;
         for (var profile : WeaponState.WEAPONS) {
-            if (profile == equipped) continue;
-            boolean unlocked = weapons.unlocked(profile);
+            if (profile == equipped || !weapons.unlocked(profile)) continue;
             diamond(otherX, 298, 18, STEEL, NAVY);
-            if (unlocked) drawGun(profile, otherX, 298, false);
-            else {
-                rect(otherX - 2, 296, 4, 4, DIM);
-                rect(otherX - 1, 297, CELL, CELL, STEEL);
-            }
+            drawGun(profile, otherX, 298, false);
             otherX += 52;
         }
 
@@ -331,14 +332,15 @@ final class CombatLoadoutHud extends Group {
         boolean pending = potion != null && potion.rooms > 0 && !economy.inBattle();
         Color potionColor = potion == null || blocked ? MUTE : pending ? SILVER : RED;
         diamond(centerX, 330, 20, potionColor, NAVY);
-        words("[F]", 12, 332, potionColor);
         if (potion != null) {
+            words("[F]", 12, 332, potionColor);
             brush.setGlobalAlpha(blocked ? .5 : 1);
             brush.drawImage(POTIONS, potion.icon * 24, 0, 24, 24, centerX - 12, 318, 24, 24);
             brush.setGlobalAlpha(1);
         }
         String state = potion == null ? "空槽" : blocked ? "已满" : pending ? "×1 下一战" : "×1";
-        words(state, 67, 333, potionColor);
+        String bottle = potion == null ? "空槽" : potion.title + (blocked ? " 已满" : pending ? " 下一战" : "");
+        words(bottle, 67, 333, potionColor);
         return potion == null ? state : potion.title + " " + state;
     }
 

@@ -19,23 +19,23 @@ final class SettingsPanel extends PauseSubmenu {
     SettingsPanel(String font, List<Slider> audio, List<Slider> visuals, CheckBox fullscreen, PauseButton back) {
         super(780, 528, 100, "设置", font);
         setId("pause-sub-settings");
-        section("音频混音", LEFT, 56, COLUMN, CYAN);
+        section("音量", LEFT, 56, COLUMN, CYAN);
         for (int i = 0; i < audio.size(); i++) addSlider(audio.get(i), LEFT, 90 + 62 * i, CYAN, "#DAFDFF");
-        section("显示模式", LEFT, 350, COLUMN, GOLD);
         PauseToggle.style(fullscreen, font, COLUMN, 40);
-        place(fullscreen, LEFT, 388, COLUMN, 40);
+        place(fullscreen, LEFT, 374, COLUMN, 40);
+        fullscreen.setAccessibleHelp("F11 切换全屏");
         verticalRule(390, 64, 434);
         section("画面与特效", RIGHT, 56, COLUMN, GOLD);
         for (int i = 0; i < visuals.size(); i++) addSlider(visuals.get(i), RIGHT, 90 + 68 * i, GOLD, "#FFE898");
         rule(LEFT, 444, 688);
-        guide("←→ 调节滑条  ·  TAB 切换项  ·  SPACE 开关  ·  ESC 返回", LEFT, 468, 480);
+        guide("← → 调节    Tab 切换    空格开关", LEFT, 468, 480);
         place(back, 576, 456, 158, 42);
         focusArrows();
     }
 
     private void addSlider(Slider slider, int x, int y, String accent, String shine) {
-        var title = label(slider.getAccessibleText(), 14, "#E2EEF8");
-        var amount = label("", 10, "#B8CBE0");
+        var title = label(slider.getAccessibleText(), 16, "#E2EEF8");
+        var amount = label("", 14, "#B8CBE0");
         amount.setAlignment(Pos.CENTER);
         amount.textProperty().bind(Bindings.createStringBinding(
                 () -> Math.round(slider.getValue() * 100) + "%", slider.valueProperty()));
@@ -56,7 +56,7 @@ final class SettingsPanel extends PauseSubmenu {
         style.run();
         place(cursor, x - 18, y + 2, 14, 14);
         place(title, x, y, COLUMN - 62, 20);
-        place(amount, x + COLUMN - 44, y + 2, 44, 16);
+        place(amount, x + COLUMN - 54, y - 2, 54, 22);
         place(slider, x, y + 20, COLUMN, 24);
     }
 

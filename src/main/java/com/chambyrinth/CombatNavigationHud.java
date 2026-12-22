@@ -88,9 +88,10 @@ final class CombatNavigationHud {
         if (expanded) {
             rightText(g, "[Tab] 收起", right - 24, 20, caption, DIM, 96);
             legend(g, bottom - 28);
+        } else if (battleLocked) {
+            rightText(g, "战斗封锁", right - 16, bottom - 22, caption, LOCKED, 72);
         } else {
             text(g, "[Tab] 地图", left + 12, bottom - 22, caption, DIM, 76);
-            if (battleLocked) rightText(g, "封锁中", right - 16, bottom - 22, caption, LOCKED, 54);
         }
     }
 

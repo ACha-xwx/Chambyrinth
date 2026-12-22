@@ -55,6 +55,7 @@ final class WeaponState {
     void unlockAll() {
         unlocked.addAll(WEAPONS);
     }
+    boolean canSwitchWeapon() { return unlocked.size() > 1; }
     Profile nextUnlockedWeapon() {
         int index = WEAPONS.indexOf(equipped);
         Profile next;
@@ -112,7 +113,8 @@ final class WeaponState {
         java.util.StringJoiner text=new java.util.StringJoiner("  ·  ");
         for (var slot:WeaponMod.Slot.values()) {
             var mod=installed(slot);
-            String part=mod==null ? "空" : mod.name+(mod.supports(equipped) ? "" : "（休眠）");
+            if (mod==null) continue;
+            String part=mod.name+(mod.supports(equipped) ? "" : "（休眠）");
             text.add(slot.name+" "+part);
         }
         return text.toString();
