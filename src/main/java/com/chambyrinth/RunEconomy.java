@@ -28,8 +28,13 @@ final class RunEconomy {
         STRIDE("越线","冲刺距离 +30%",7),
         SHADOW_STEP("影步","冲刺冷却 −25%",7),
         ARC("展盾","格挡与弹反覆盖 360°",8),
-        QUICK_SHOOTER("快枪手","攻击速度 +15%",9),
-        SLOW_DRAW("慢拔out","攻击速度 −50%，攻击额外造成 50% 基值伤害",9),
+        QUICK_SHOOTER("快枪手","射速 +15%，每第 6 枪角色伤害 +2，停火 2 秒重计",9),
+        SLOW_DRAW("慢拔out","射速 −25%，角色额外伤害等于，主弹基础伤害的 50%",9),
+        KINETIC_CONVERSION("动能转换","配件每增加 10% 射速，角色伤害 +0.2",9),
+        READY_SHOT("蓄势待发","松开扳机每 0.2 秒，下一枪角色伤害 +0.5，最多 +3",9),
+        MOMENTUM("越战越勇","连续命中每枪射速 +3%，最多 +30%，落空或停火 2 秒清空",9),
+        PRECISE_STRIKE("精准打击","暴击后射速 +20%，持续 2 秒，再次暴击刷新时间",9),
+        SUPPRESSIVE_FIRE("火力压制","连续命中同一目标，每枪角色伤害 +0.2，最多 +2",9),
         ANTIDOTE("毒素免疫","免疫孢子毒区与毒伤，清除当前中毒",10),
         AFTERTASTE("回味","持续型药水每瓶多生效 1 间战斗房",10),
         FIRE("火焰免疫","免疫喷火带与火属性直伤",11),
@@ -325,11 +330,6 @@ final class RunEconomy {
     }
     double dashDistanceMultiplier() { return acquired.contains(Passive.STRIDE)?1.3:1; }
     double shieldHalfAngle() { return acquired.contains(Passive.ARC)?180:60; }
-    double fireRateMultiplier() {
-        return (acquired.contains(Passive.QUICK_SHOOTER)?1.15:1)
-                *(acquired.contains(Passive.SLOW_DRAW)?.5:1);
-    }
-    double extraBaseDamage() { return acquired.contains(Passive.SLOW_DRAW)?.5:0; }
     private double shieldRechargeDelay(double base) {
         return Math.max(0,base-(acquired.contains(Passive.TRICKLE)?1:0));
     }
@@ -341,6 +341,18 @@ final class RunEconomy {
     boolean trapImmune() { return acquired.contains(Passive.TRAP); }
     boolean fireImmune() { return acquired.contains(Passive.FIRE); }
     boolean poisonImmune() { return acquired.contains(Passive.ANTIDOTE); }
+    int resonanceCount(WeaponMod.Theme theme) { return weapons.resonanceCount(theme); }
+    boolean resonance(WeaponMod.Theme theme) { return weapons.hasResonance(theme); }
+    EnumMap<WeaponMod.Theme,Integer> resonanceCounts() {
+        var counts=new EnumMap<WeaponMod.Theme,Integer>(WeaponMod.Theme.class);
+        for (var theme:WeaponMod.Theme.values()) counts.put(theme,resonanceCount(theme));
+        return counts;
+    }
+    Set<WeaponMod.Theme> resonances() {
+        var themes=EnumSet.noneOf(WeaponMod.Theme.class);
+        for (var theme:WeaponMod.Theme.values()) if(resonance(theme)) themes.add(theme);
+        return themes;
+    }
     boolean passivePending(int stage) { return (stage==3 || stage==5) && !awarded.contains(stage); }
     List<Passive> passives(int stage) {
         if(!passivePending(stage)) return List.of();
@@ -363,6 +375,7 @@ final class RunEconomy {
     boolean choose(int stage, Passive passive) {
         if(!passives(stage).contains(passive)) return false;
         awarded.add(stage); acquired.add(passive);
+        weapons.setPassives(acquired);
         switch(passive) {
             case CELL -> weapons.increaseCapacity();
             case HEART -> { vitals.maxHealth++; vitals.health++; }

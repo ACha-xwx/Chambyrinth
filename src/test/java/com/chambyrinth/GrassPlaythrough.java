@@ -359,14 +359,14 @@ public class GrassPlaythrough {
         int energyBefore=weapons.energy();
         double pistolKick=checkRangeShot("pistol");
         double pistol=target.getDouble("practiceDamage");
-        int pistolDamage=WeaponState.Profile.PISTOL.damage;
+        double pistolDamage=WeaponState.Profile.PISTOL.damage+ShotSpec.plain(WeaponState.Profile.PISTOL).characterDamage(false);
         check(pistol==pistolDamage || pistol==2*pistolDamage,"pistol impact not registered: "+pistol);
         check(caption.getText().startsWith("DPS ") && caption.getText().endsWith("累计 "+DamageNumbers.format(pistol)),
                 "practice pistol readout: "+caption.getText());
         press(KeyCode.Q);tick(12);
         check(checkRangeShot("shotgun")>pistolKick,"shotgun should kick harder than pistol");
         double volley=target.getDouble("practiceDamage")-pistol;
-        check(volley>=5 && volley<=10,"unexpected practice shotgun damage: "+volley);
+        check(volley>=10 && volley<=20,"unexpected practice shotgun damage: "+volley);
         check(caption.getText().startsWith("DPS ")
                         && caption.getText().endsWith("累计 "+DamageNumbers.format(pistol+volley)),
                 "practice shotgun readout: "+caption.getText());

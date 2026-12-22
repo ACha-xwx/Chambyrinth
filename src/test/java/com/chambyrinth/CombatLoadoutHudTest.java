@@ -22,6 +22,14 @@ class CombatLoadoutHudTest {
         try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) { }
     }
 
+    @Test void smgIconUsesTheHorizontalWeaponSprite() throws Exception {
+        onFx(options -> {
+            var art = new PixelArt();
+            var smg = WeaponState.Profile.SMG;
+            assertSame(art.weapon(smg), art.weaponIcon(smg));
+        });
+    }
+
     @Test void dashWipeFillsClockwiseAndCompletesUnderIceLock() throws Exception {
         onFx(options -> {
             var hud = new CombatLoadoutHud("System", new PixelArt());
@@ -116,6 +124,29 @@ class CombatLoadoutHudTest {
             assertTrue(hud.getAccessibleText().contains("Q 换枪"));
             assertFalse(hud.getAccessibleText().contains("，F "));
             assertFalse(hud.getAccessibleText().contains("右键盾"));
+        });
+    }
+
+    @Test void shootingReadoutShowsBothActiveBonusesAndClearsAfterFiring() throws Exception {
+        onFx(options -> {
+            var hud = new CombatLoadoutHud("System", new PixelArt());
+            var guns = new WeaponState();
+            var vitals = new PlayerVitals(guns);
+            var economy = new RunEconomy(0, vitals, guns, amount -> {});
+            var reflect = new ReflectShield(guns);
+            var dash = new DashState();
+            guns.setPassives(java.util.Set.of(RunEconomy.Passive.QUICK_SHOOTER, RunEconomy.Passive.READY_SHOT));
+            for (int i=0; i<5; i++) {
+                assertNotNull(guns.fire(false));
+                guns.advance(.6);
+            }
+            hud.update(0, guns, reflect, dash, economy, vitals, false, false, options);
+            assertTrue(hud.getAccessibleText().contains("快枪手 下一枪 +2"));
+            assertTrue(hud.getAccessibleText().contains("蓄势待发 +1.5"));
+            assertEquals(4.5, guns.shoot(false,false,false,false,false).characterDamage(false));
+            hud.update(0, guns, reflect, dash, economy, vitals, false, false, options);
+            assertFalse(hud.getAccessibleText().contains("快枪手"));
+            assertFalse(hud.getAccessibleText().contains("蓄势待发"));
         });
     }
 
