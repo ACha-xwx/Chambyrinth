@@ -136,13 +136,34 @@ final class CombatLoadoutHud extends Group {
         }
         String dashText = drawDash(dash.cooldownProgress(), frozen);
         String potionText = drawEquipment(weapons, economy, vitals);
+        String resonanceText = drawResonances(economy);
         String summary = "能量 " + amount + " " + cost + "，" + secondary + "，空格 "
                 + dashText + "，" + weapons.equipped().displayName
-                + (weapons.canSwitchWeapon() ? "，Q 换枪" : "") + (economy.carried() == null ? "，药槽空" : "，F " + potionText);
+                + (weapons.canSwitchWeapon() ? "，Q 换枪" : "") + (economy.carried() == null ? "，药槽空" : "，F " + potionText)
+                + "，共鸣 " + resonanceText + drawShootingTalents(weapons.shootingStatus());
         if (!summary.equals(readout)) {
             readout = summary;
             setAccessibleText(summary);
         }
+    }
+
+    private String drawShootingTalents(ShootingTalents.Status status) {
+        // The two passive picks fit below the energy and shield readouts.
+        var lines = new java.util.ArrayList<String>(2);
+        if (status.quickShots() > 0)
+            lines.add("快枪手 " + (status.quickShots() == 5 ? "下一枪 +2" : status.quickShots() + "/5"));
+        if (status.readyDamage() > 0) lines.add("蓄势待发 +" + DamageNumbers.format(status.readyDamage()));
+        if (status.momentumPercent() > 0) lines.add("越战越勇 +" + status.momentumPercent() + "%");
+        if (status.criticalTime() > 0)
+            lines.add("精准打击 " + DamageNumbers.format(Math.ceil(status.criticalTime() * 10) / 10) + "s");
+        if (status.focusDamage() > 0) lines.add("火力压制 +" + DamageNumbers.format(status.focusDamage()));
+        for (int i = 0; i < Math.min(2, lines.size()); i++) {
+            int y = i == 0 ? 54 : 120;
+            rect(60, y, 106, 18, NAVY);
+            rect(60, y + 2, CELL, 14, GOLD);
+            words(lines.get(i), 66, y + 2, GOLD_LIGHT);
+        }
+        return lines.isEmpty() ? "" : "，" + String.join("，", lines);
     }
 
     private void drawEnergy(double fraction, boolean extended, boolean emergency, String amount,
@@ -342,6 +363,26 @@ final class CombatLoadoutHud extends Group {
         String bottle = potion == null ? "空槽" : potion.title + (blocked ? " 已满" : pending ? " 下一战" : "");
         words(bottle, 67, 333, potionColor);
         return potion == null ? state : potion.title + " " + state;
+    }
+
+    private String drawResonances(RunEconomy economy) {
+        var counts=economy.resonanceCounts();
+        var summary=new StringBuilder();
+        int index=0;
+        for (var theme:WeaponMod.Theme.values()) {
+            int count=counts.get(theme);
+            boolean active=count>=WeaponState.RESONANCE_PARTS;
+            int x=54+(index%2)*58;
+            int y=186+(index/2)*14;
+            Color color=active?Color.web(theme.color):count>0?Color.web(theme.color).interpolate(MUTE,.50):STEEL;
+            rect(x,y+3,6,6,INK);
+            rect(x+2,y+5,2,2,active?Color.WHITE:color);
+            words(theme.name+" "+count+"/3",x+8,y,color);
+            if (summary.length()>0) summary.append(" · ");
+            summary.append(theme.name).append(' ').append(count).append("/3");
+            index++;
+        }
+        return summary.toString();
     }
 
     private void drawGun(WeaponState.Profile profile, int x, int y, boolean primary) {

@@ -156,7 +156,7 @@ class VisualOptionsTest {
             shots.fire(WeaponState.Profile.SHOTGUN,false,Point2D.ZERO,Point2D.ZERO,0,null);
             assertEquals(5,shots.layer.getChildren().size());
             shots.update(.08,null);
-            assertEquals(6,damage[0]);
+            assertEquals(12,damage[0]); // Five pellets, one critical.
             assertEquals(mode==0?0:6,shake[0]);
             counts[mode]=shots.layer.getChildren().size();
         }

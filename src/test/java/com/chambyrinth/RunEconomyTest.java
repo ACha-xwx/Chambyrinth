@@ -361,27 +361,31 @@ class RunEconomyTest {
         assertEquals(.75,shadow.dashCooldownMultiplier());
 
         var quickGuns=new WeaponState();
-        var quick=passive(RunEconomy.Passive.QUICK_SHOOTER,new PlayerVitals(),quickGuns);
-        var fast=quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage());
+        passive(RunEconomy.Passive.QUICK_SHOOTER,new PlayerVitals(),quickGuns);
+        var fast=quickGuns.shoot(false,false,false,false,false);
         assertEquals(.50,WeaponState.Profile.PISTOL.interval);
-        assertNull(quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage()));
+        assertNull(quickGuns.shoot(false,false,false,false,false));
         quickGuns.advance(WeaponState.Profile.PISTOL.interval/1.15-.00001);
-        assertNull(quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage()));
+        assertNull(quickGuns.shoot(false,false,false,false,false));
         quickGuns.advance(.00002);
-        assertNotNull(quickGuns.shoot(false,false,false,false,false,quick.fireRateMultiplier(),quick.extraBaseDamage()));
+        assertNotNull(quickGuns.shoot(false,false,false,false,false));
         assertNotNull(fast);
 
         var slowGuns=new WeaponState();
-        var slow=passive(RunEconomy.Passive.SLOW_DRAW,new PlayerVitals(),slowGuns);
-        var boosted=slowGuns.shoot(false,false,false,false,false,slow.fireRateMultiplier(),slow.extraBaseDamage());
-        assertEquals(.5,slow.fireRateMultiplier());
-        assertEquals(1.5,boosted.power());
+        passive(RunEconomy.Passive.SLOW_DRAW,new PlayerVitals(),slowGuns);
+        var boosted=slowGuns.shoot(false,false,false,false,false);
+        assertEquals(4,boosted.baseDamage());
+        assertEquals(3,boosted.characterDamage(false));
+        assertEquals(6,boosted.characterDamage(true));
         spend(slowGuns,240);
-        var emergency=slowGuns.shoot(false,false,false,false,false,slow.fireRateMultiplier(),slow.extraBaseDamage());
+        var emergency=slowGuns.shoot(false,false,false,false,false);
         assertEquals(WeaponState.Profile.EMERGENCY,emergency.profile());
-        assertEquals(1.5,emergency.power());
-        slowGuns.advance(.99);
-        assertNull(slowGuns.shoot(false,false,false,false,false,slow.fireRateMultiplier(),slow.extraBaseDamage()));
+        assertEquals(4,emergency.baseDamage());
+        assertEquals(3,emergency.characterDamage(false));
+        slowGuns.advance(.5 / .75 - .001);
+        assertNull(slowGuns.shoot(false,false,false,false,false));
+        slowGuns.advance(.002);
+        assertNotNull(slowGuns.shoot(false,false,false,false,false));
     }
 
     @Test void aftertasteAddsOneBattleToEachDurationPotion() {

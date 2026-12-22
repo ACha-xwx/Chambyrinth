@@ -35,6 +35,18 @@ class ModifiedShotTest {
         f.fire(s,false,ORIGIN,ORIGIN,0,null);
         for(int i=0;i<60;i++) f.update(1./60,null);
     }
+    @Test void projectileInheritsLaunchVelocityForSlingShots() {
+        var field = field();
+        Point2D[] hitDirection = { null };
+        field.trackHit(new Object(), () -> new SolidBounds(50, 50, 14, 14),
+                (amount, direction, critical) -> { hitDirection[0] = direction; return amount; });
+        field.setLaunchVelocity(new Point2D(0, 440));
+        field.fire(ShotSpec.plain(WeaponState.Profile.PISTOL), false, ORIGIN, ORIGIN, 0, null);
+        field.update(.12, null);
+        assertNotNull(hitDirection[0]);
+        assertEquals(Math.sqrt(.5), hitDirection[0].getX(), 1e-8);
+        assertEquals(Math.sqrt(.5), hitDirection[0].getY(), 1e-8);
+    }
     @Test void sniperUsesFasterProjectileAndTwentyFivePercentCritChance() {
         assertEquals(.25, WeaponState.Profile.SNIPER.critChance, 1e-8);
         assertEquals(550, ShotSpec.plain(WeaponState.Profile.SNIPER).speed(), 1e-8);
@@ -63,15 +75,15 @@ class ModifiedShotTest {
         field.fire(spec, false, ORIGIN, ORIGIN, 0, null, false);
         field.fire(spec, false, ORIGIN, ORIGIN, 0, null, false);
         field.update(.32, null);
-        assertEquals(12, above[0], 1e-8);
-        assertEquals(12, below[0], 1e-8);
+        assertEquals(13, above[0], 1e-8);
+        assertEquals(13, below[0], 1e-8);
         assertEquals(0, center[0]);
 
         field.fire(spec, false, ORIGIN, ORIGIN, 0, null, true);
         field.update(.32, null);
-        assertEquals(12, center[0], 1e-8);
-        assertEquals(12, above[0], 1e-8);
-        assertEquals(12, below[0], 1e-8);
+        assertEquals(13, center[0], 1e-8);
+        assertEquals(13, above[0], 1e-8);
+        assertEquals(13, below[0], 1e-8);
     }
     @Test void sniperBossHitsUseBaseDamageCriticalHitsAndAttachmentBonuses() {
         var sniper = WeaponState.Profile.SNIPER;
@@ -89,7 +101,7 @@ class ModifiedShotTest {
                 (amount, direction, critical, volley) -> boss.damage(body, amount, volley));
 
         double remaining = SlimeEncounter.MAX_TOTAL_HEALTH;
-        var expectedDamage = List.of(12.0, 24.0, 15.6).iterator();
+        var expectedDamage = List.of(13.0, 26.0, 16.6).iterator();
         for (var shot : List.of(normalShot, normalShot, splitModShot)) {
             field.fire(shot, false, ORIGIN, ORIGIN, 0, null, true);
             field.update(.10, null);
@@ -99,7 +111,7 @@ class ModifiedShotTest {
         assertEquals(List.of(10.0, 10.0, 10.0), refunds);
     }
 
-    @Test void rapidFireSpreadsToEitherSideOfTheAimAndDealsTwoDamagePerHit() {
+    @Test void rapidFireSpreadsToEitherSideOfTheAimAndDealsThreeDamagePerHit() {
         var rolls = List.of(.1, .99, .9, .99).iterator();
         var f = new ShotField(List.of(), new Random() {
             @Override public double nextDouble() { return rolls.next(); }
@@ -109,8 +121,8 @@ class ModifiedShotTest {
         f.fire(WeaponState.Profile.SMG, false, ORIGIN, ORIGIN, 0, null);
         f.fire(WeaponState.Profile.SMG, false, ORIGIN, ORIGIN, 0, null);
         for (int i = 0; i < 20; i++) f.update(1.0 / 60, null);
-        assertEquals(2, aboveAim[0]);
-        assertEquals(2, belowAim[0]);
+        assertEquals(3, aboveAim[0]);
+        assertEquals(3, belowAim[0]);
     }
     @Test void splitVolleyCapsAtFifteenAndCloseHitCanOnlyProcOnce() {
         var f=field();var hit=target(f,new Object(),25,-100,8,200);
@@ -118,7 +130,7 @@ class ModifiedShotTest {
         f.fire(s,false,ORIGIN,ORIGIN,0,null);
         assertEquals(15,f.layer.getChildren().size());
         for(int i=0;i<30;i++) f.update(1./60,null);
-        assertEquals(5.5,hit[0],1e-8);
+        assertEquals(5.5 + 5,hit[0],1e-8);
     }
 
     @Test void sniperKeepsSplitterStyleModsAsOneProjectileWithDamageBonus() {
@@ -134,7 +146,7 @@ class ModifiedShotTest {
 
             field.update(.10, null);
             double shotBonus = mod == SPLITTER ? .30 : mod == SWARM_VOLLEY ? .35 : .25;
-            assertEquals(12 * (1.20 + shotBonus) * 1.20, hit[0], 1e-8, mod.name());
+            assertEquals(12 * (1.20 + shotBonus) * 1.20 + 1, hit[0], 1e-8, mod.name());
             assertFalse(field.layer.getChildren().stream().anyMatch(node ->
                     node instanceof ImageView image && image.getImage() == tracer), mod.name());
         }
@@ -145,7 +157,7 @@ class ModifiedShotTest {
         field.fire(spec, false, ORIGIN, ORIGIN, 0, null, true);
         var tracer = ((ImageView) field.layer.getChildren().getFirst()).getImage();
         field.update(.35, null);
-        assertEquals(12 * .70 * 1.25, hit[0], 1e-8);
+        assertEquals(12 * .70 * 1.25 + 1, hit[0], 1e-8);
         assertFalse(field.layer.getChildren().stream().anyMatch(node ->
                 node instanceof ImageView image && image.getImage() == tracer));
     }
@@ -243,13 +255,13 @@ class ModifiedShotTest {
         field.fire(spec, false, ORIGIN, ORIGIN, 0, null);
         field.update(.08, null);
 
-        assertEquals(892, boss.total());
+        assertEquals(890, boss.total());
         assertEquals(2, Arrays.stream(bar.chips).filter(SlimeMeterMotion.Chip::visible).count());
-        assertEquals(896, bar.chips[0].left);
+        assertEquals(895, bar.chips[0].left);
         assertEquals(900, bar.chips[0].right);
         assertSame(bar.chips[1], bar.activeBurst());
-        assertEquals(892, bar.chips[1].left);
-        assertEquals(896, bar.chips[1].right);
+        assertEquals(890, bar.chips[1].left);
+        assertEquals(895, bar.chips[1].right);
     }
     @Test void oneHitKillAppliesImmediatelyAndCanBeTurnedOff() {
         var f=field();Object enemy=new Object();double[] damage=target(f,enemy,0,0,8,8);
@@ -265,7 +277,7 @@ class ModifiedShotTest {
         var upper=target(f,new Object(),0,-10,5,4);
         var lower=target(f,new Object(),0,5,5,4);
         fire(f,RICOCHET,WALL_CATALYST,WeaponState.Profile.PISTOL,false);
-        assertEquals(2.8,hit[0],1e-8);
+        assertEquals(2.8 + 1,hit[0],1e-8);
         assertEquals(1.4,upper[0],1e-8);
         assertEquals(1.4,lower[0],1e-8);
         var far=field(new SolidBounds(100,-20,4,40));var missed=target(far,new Object(),-15,-4,4,8);
@@ -279,7 +291,7 @@ class ModifiedShotTest {
         var c=target(f,new Object(),58,-4,12,8);
         var d=target(f,new Object(),78,-4,12,8);
         fire(f,PIERCE,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(4,a[0]);assertEquals(0,b[0]);assertEquals(2,c[0],1e-8);assertEquals(0,d[0]);
+        assertEquals(5,a[0]);assertEquals(0,b[0]);assertEquals(3,c[0],1e-8);assertEquals(0,d[0]);
     }
     @Test void superconductingPierceCarriesFullDamageThroughEveryTarget() {
         var f=field();
@@ -288,9 +300,9 @@ class ModifiedShotTest {
         var c=target(f,new Object(),58,-4,12,8);
         var d=target(f,new Object(),78,-4,12,8);
         fire(f,SUPER_PIERCE,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(4,a[0]);assertEquals(4,b[0],1e-8);assertEquals(4,c[0],1e-8);assertEquals(4,d[0],1e-8);
+        for (var hit : List.of(a, b, c, d)) assertEquals(5, hit[0], 1e-8);
         fire(f,LONG_BARREL,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(8,a[0]);assertEquals(6,b[0],1e-8);assertEquals(5,c[0]);assertEquals(4.4,d[0],1e-8);
+        assertEquals(10,a[0]);assertEquals(8,b[0],1e-8);assertEquals(7,c[0]);assertEquals(6.4,d[0],1e-8);
         assertEquals(Integer.MAX_VALUE,new ShotSpec(WeaponState.Profile.PISTOL,SUPER_PIERCE,null,1,440,false)
                 .penetrations());
     }
@@ -300,7 +312,7 @@ class ModifiedShotTest {
         f.fire(new ShotSpec(WeaponState.Profile.PISTOL,DOUBLE_BOUNCE,null,1,440,false),
                 false,ORIGIN,ORIGIN,Math.PI/4,null);
         for(int i=0;i<60;i++) f.update(1./60,null);
-        assertEquals(1,hit[0],1e-8);
+        assertEquals(2,hit[0],1e-8);
         var shortRange=field(new SolidBounds(45,-20,4,40),new SolidBounds(-45,-20,4,40));
         var tooFar=target(shortRange,new Object(),120,-4,4,8);
         fire(shortRange,DOUBLE_BOUNCE,null,WeaponState.Profile.PISTOL,false);
@@ -309,17 +321,17 @@ class ModifiedShotTest {
         var first=target(enemyBounce,new Object(),24,-4,6,8);
         var behind=target(enemyBounce,new Object(),-20,-4,6,8);
         fire(enemyBounce,RICOCHET,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(4,first[0],1e-8);
-        assertEquals(2.8,behind[0],1e-8);
+        assertEquals(5,first[0],1e-8);
+        assertEquals(2.8 + 1,behind[0],1e-8);
     }
     @Test void scatterComboAddsOnceForEachAdditionalShotgunPelletOnTheSameTarget() {
         var f=field();
         var hit=target(f,new Object(),20,-40,20,80);
         fire(f,null,SCATTER_COMBO,WeaponState.Profile.SHOTGUN,false);
-        assertEquals(7,hit[0],1e-8);
+        assertEquals(7 + 5,hit[0],1e-8);
         var pistol=field();var single=target(pistol,new Object(),20,-4,12,8);
         fire(pistol,null,SCATTER_COMBO,WeaponState.Profile.PISTOL,false);
-        assertEquals(4,single[0],1e-8);
+        assertEquals(5,single[0],1e-8);
     }
     @Test void overloadDischargeIsOneImpactProcAndStaysInsideVolleyDamageLimit() {
         var f=field();
@@ -329,7 +341,7 @@ class ModifiedShotTest {
         var c=target(f,new Object(),42,-2,6,6);
         var d=target(f,new Object(),52,-2,6,6);
         fire(f,null,ARC_BURST,WeaponState.Profile.PISTOL,false);
-        assertEquals(4,primary[0]);
+        assertEquals(5,primary[0]);
         assertEquals(3.4*.5/1.4,a[0],1e-8);assertEquals(a[0],b[0],1e-8);
         assertEquals(3.4*.2/1.4,c[0],1e-8);assertEquals(c[0],d[0],1e-8);
     }
@@ -339,7 +351,7 @@ class ModifiedShotTest {
         var close=target(f,new Object(),36,-8,8,8);
         var blocked=target(f,new Object(),34,14,8,8);
         fire(f,FIRE_BURST,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(4.8,primary[0],1e-8);assertEquals(.8,close[0],1e-8);
+        assertEquals(4.8 + 1,primary[0],1e-8);assertEquals(.8,close[0],1e-8);
         assertEquals(0,blocked[0]);
     }
     @Test void shotgunSwarmVolleyAddsExactlyThreeSmallProjectilesPerTrigger() {
@@ -362,16 +374,16 @@ class ModifiedShotTest {
     @Test void seekIsLimitedAndHonorsCoverAndFocusAltersRange() {
         var f=field();
         var angled=target(f,new Object(),26,6,4,4);
-        fire(f,SEEK,null,WeaponState.Profile.PISTOL,false);assertEquals(4,angled[0]);
+        fire(f,SEEK,null,WeaponState.Profile.PISTOL,false);assertEquals(5,angled[0]);
         var distant=field();var beyond=target(distant,new Object(),32,6,4,4);
         fire(distant,SEEK,null,WeaponState.Profile.PISTOL,false);assertEquals(0,beyond[0]);
         var covered=field(new SolidBounds(13,3,5,4));
         var hidden=target(covered,new Object(),26,6,4,4);
         fire(covered,SEEK,null,WeaponState.Profile.PISTOL,false);assertEquals(0,hidden[0]);
         var far=field();var focus=target(far,new Object(),150,-4,6,8);
-        fire(far,null,PRECISION,WeaponState.Profile.PISTOL,false);assertEquals(5.2,focus[0],1e-8);
+        fire(far,null,PRECISION,WeaponState.Profile.PISTOL,false);assertEquals(5.2 + 1,focus[0],1e-8);
         var close=field();var near=target(close,new Object(),24,1.3,5,5);
-        fire(close,null,PRECISION,WeaponState.Profile.PISTOL,false);assertEquals(2.4,near[0],1e-8);
+        fire(close,null,PRECISION,WeaponState.Profile.PISTOL,false);assertEquals(2.4 + 1,near[0],1e-8);
         var spread=new ShotSpec(WeaponState.Profile.SHOTGUN,FOCUS,null,1,440,false);
         assertEquals(144,spread.range(),1e-8);
         assertEquals(11.25,spread.direction(4,0));
@@ -380,7 +392,7 @@ class ModifiedShotTest {
         var normal=field();var clip=target(normal,new Object(),20,1.2,8,5);
         fire(normal,null,null,WeaponState.Profile.PISTOL,false);assertEquals(0,clip[0]);
         var heavy=field();var heavyClip=target(heavy,new Object(),20,1.2,8,5);
-        fire(heavy,HEAVY,THIRD,WeaponState.Profile.PISTOL,true);assertEquals(5,heavyClip[0]);
+        fire(heavy,HEAVY,THIRD,WeaponState.Profile.PISTOL,true);assertEquals(6,heavyClip[0]);
     }
     @Test void coilAndProximityBlastRespectCover() {
         var f=field(new SolidBounds(28,4,20,2));
@@ -389,10 +401,10 @@ class ModifiedShotTest {
         var close=target(f,new Object(),36,-10,4,4);
         var further=target(f,new Object(),41,-14,4,4);
         fire(f,null,COIL,WeaponState.Profile.PISTOL,false);
-        assertEquals(4,primary[0]);assertEquals(0,hidden[0]);
+        assertEquals(5,primary[0]);assertEquals(0,hidden[0]);
         assertEquals(1,close[0],1e-8);assertEquals(0,further[0]);
         fire(f,null,FUSE,WeaponState.Profile.PISTOL,false);
-        assertEquals(8.4,primary[0],1e-8);assertEquals(0,hidden[0]);
+        assertEquals(10.4,primary[0],1e-8);assertEquals(0,hidden[0]);
         assertEquals(1.4,close[0],1e-8);assertEquals(.4,further[0],1e-8);
     }
 
@@ -407,7 +419,7 @@ class ModifiedShotTest {
         assertEquals(4,f.layer.getChildren().stream().filter(ImageView.class::isInstance)
                 .map(ImageView.class::cast).filter(v->v.getClip()!=null).count());
         f.update(.60,null);
-        assertEquals(4,primary[0]);
+        assertEquals(5,primary[0]);
         assertEquals(2.4,receiver[0],1e-8);
         assertEquals(0,beyond[0]);
     }
@@ -418,7 +430,7 @@ class ModifiedShotTest {
         var nearby=target(f,new Object(),43,18,4,4);
         var outside=target(f,new Object(),45,35,4,4);
         fire(f,MAGNET_STORM,SHRAPNEL,WeaponState.Profile.PISTOL,false);
-        assertEquals(3.6,primary[0],1e-8);
+        assertEquals(3.6 + 1,primary[0],1e-8);
         assertEquals(2.16,nearby[0],1e-8);
         assertEquals(0,outside[0]);
     }
@@ -443,7 +455,7 @@ class ModifiedShotTest {
         var fragmentHit=target(fire,new Object(),68,-6,6,6);
         var splash=target(fire,new Object(),85,10,6,6);
         fire(fire,FIRE_BURST,SHRAPNEL,WeaponState.Profile.PISTOL,false);
-        assertEquals(4.8,primary[0],1e-8);
+        assertEquals(4.8 + 1,primary[0],1e-8);
         assertEquals(1.8,fragmentHit[0],1e-8);
         assertEquals(.8,splash[0],1e-8);
 
@@ -456,21 +468,140 @@ class ModifiedShotTest {
         assertEquals(2.8,ignited[0],1e-8);
     }
 
-    @Test void highDamageActionDeliversSixPointFourWithCappedVolleyBasis() {
+    @Test void gunDpsAndPowerBonusStayIndependentOfCharacterDamage() {
+        var baseDps = Map.of(WeaponState.Profile.PISTOL, 8.0, WeaponState.Profile.SHOTGUN, 10.0,
+                WeaponState.Profile.SMG, 2 / .14, WeaponState.Profile.SNIPER, 15.0);
+        for (var profile : WeaponState.WEAPONS) {
+            var guns = new WeaponState();
+            guns.unlock(profile);
+            guns.select(profile);
+            guns.advance(.2);
+            var plain = guns.shoot(false, false, false, false, false);
+            assertEquals(baseDps.get(profile), plain.baseDamage() / profile.interval, 1e-8);
+            assertEquals(1, plain.characterDamage(false));
+
+            guns.advance(profile.interval);
+            assertTrue(guns.install(POWER));
+            assertTrue(guns.install(RESONANCE));
+            guns.setPassives(Set.of(RunEconomy.Passive.SLOW_DRAW));
+            var shot = guns.shoot(false, false, false, false, false);
+            var field = field();
+            var hit = target(field, new Object(), 24, -40, 6, 80);
+            field.fire(shot, false, ORIGIN, ORIGIN, 0, null, true);
+            field.update(.2, null);
+            double base = profile.damage * profile.pellets;
+            assertEquals(base * 1.20 * .90 + base * .50 + profile.pellets, hit[0], 1e-8, profile.name());
+            guns.advance(profile.interval / (.9 * .75) - .001);
+            assertNull(guns.fire(false));
+            guns.advance(.002);
+            assertEquals(profile, guns.fire(false));
+        }
+    }
+
+    @Test void splittingAndExplodingCannotDuplicateCharacterDamage() {
+        var guns = new WeaponState();
+        guns.install(SPLITTER);
+        guns.install(FUSE);
+        guns.setPassives(Set.of(RunEconomy.Passive.SLOW_DRAW));
+        var shot = guns.shoot(false, false, false, false, false);
+        var field = field();
+        var primary = target(field, new Object(), 20, -8, 6, 16);
+        var splash = target(field, new Object(), 24, 14, 6, 6);
+        field.fire(shot, false, ORIGIN, ORIGIN, 0, null);
+        field.update(.2, null);
+        assertEquals(4 + 3 + .4, primary[0], 1e-8);
+        assertEquals(.4, splash[0], 1e-8);
+    }
+
+    @Test void piercingAndCriticalHitsScaleTheTwoDamageSourcesSeparately() {
+        var guns = new WeaponState();
+        guns.install(PIERCE);
+        guns.install(HEAT_LOCK);
+        guns.setPassives(Set.of(RunEconomy.Passive.SLOW_DRAW));
+        var shot = guns.shoot(false, false, false, false, false);
+        var field = new ShotField(List.of(), new Random() {
+            @Override public double nextDouble() { return .01; }
+        });
+        var first = target(field, new Object(), 20, -4, 6, 8);
+        var second = target(field, new Object(), 45, -4, 6, 8);
+        field.fire(shot, false, ORIGIN, ORIGIN, 0, null);
+        field.update(.2, null);
+        assertEquals(8 * 1.60 + 6, first[0], 1e-8);
+        assertEquals(8 * 1.60 * .50 + 6, second[0], 1e-8);
+    }
+
+    @Test void characterDamageSurvivesAnEmptyWeaponBudget() {
+        var guns = new WeaponState();
+        guns.install(ALTERNATOR);
+        guns.fire(false);
+        guns.advance(1);
+        guns.setPassives(Set.of(RunEconomy.Passive.SLOW_DRAW));
+        var shot = guns.shoot(false, false, false, false, false);
+        assertEquals(0, shot.baseDamage());
+        var field = field();
+        var hit = target(field, new Object(), 20, -4, 6, 8);
+        field.fire(shot, false, ORIGIN, ORIGIN, 0, null);
+        field.update(.2, null);
+        assertEquals(3, hit[0], 1e-8);
+    }
+
+    @Test void burstAndDelayedSplitShareCharacterDamageAcrossTheirBranches() {
+        for (var mod : List.of(SHORT_BURST, DELAYED_SPLIT)) {
+            var guns = new WeaponState();
+            assertTrue(guns.install(mod));
+            guns.setPassives(Set.of(RunEconomy.Passive.SLOW_DRAW));
+            var shot = guns.shoot(false, false, false, false, false);
+            var field = field();
+            var hit = target(field, new Object(), 96, -30, 6, 60);
+            field.fire(shot, false, ORIGIN, ORIGIN, 0, null);
+            for (int i = 0; i < 30; i++) field.update(1.0 / 60, null);
+            double weaponDamage = mod == SHORT_BURST ? 4 * 3 * .45 : 4;
+            assertEquals(weaponDamage + 3, hit[0], 1e-8, mod.name());
+        }
+    }
+
+    @Test void sniperConversionsAndSuperPierceApplyOnlyWeaponBonuses() {
+        var guns = new WeaponState();
+        guns.unlock(WeaponState.Profile.SNIPER);
+        guns.select(WeaponState.Profile.SNIPER);
+        guns.advance(.2);
+        guns.install(SPLITTER);
+        guns.install(SHRAPNEL);
+        guns.setPassives(Set.of(RunEconomy.Passive.SLOW_DRAW));
+        var converted = guns.shoot(false, false, false, false, false);
+        var field = field();
+        var first = target(field, new Object(), 20, -4, 6, 8);
+        field.fire(converted, false, ORIGIN, ORIGIN, 0, null, true);
+        field.update(.2, null);
+        assertEquals(12 * 1.30 * 1.20 + 7, first[0], 1e-8);
+
+        guns.advance(2);
+        guns.install(SUPER_PIERCE);
+        guns.install(FOCUS_HEAT);
+        var piercing = guns.shoot(false, false, false, false, false);
+        var second = target(field, new Object(), 64, -4, 6, 8);
+        var third = target(field, new Object(), 108, -4, 6, 8);
+        first[0] = 0;
+        field.fire(piercing, false, ORIGIN, ORIGIN, 0, null, true);
+        field.update(.3, null);
+        for (var hit : List.of(first, second, third)) assertEquals(12 * 1.20 + 7, hit[0], 1e-8);
+    }
+
+    @Test void highDamageActionAddsCharacterDamageWithCappedVolleyBasis() {
         var w=new WeaponState();w.install(HEAT_LOCK);
         var shot=w.shoot(false,false,false,true,false);
         assertEquals(5.4,shot.baseDamage(),1e-8);
         var f=field();var hit=target(f,new Object(),40,-4,8,8);
         f.fire(shot,false,ORIGIN,ORIGIN,0,null);
         f.update(.2,null);
-        assertEquals(6.4,hit[0],1e-8);
+        assertEquals(6.4 + 1,hit[0],1e-8);
     }
 
     @Test void magneticHomingSteersWithinRangeAndResonanceStacksWithIt() {
         var f=field();
         var side=target(f,new Object(),75,20,6,8);
         fire(f,MAGNET_STORM,RESONANCE,WeaponState.Profile.PISTOL,false);
-        assertEquals(3.24,side[0],1e-8);
+        assertEquals(3.24 + 1,side[0],1e-8);
         var far=field();var unreachable=target(far,new Object(),75,34,6,8);
         fire(far,MAGNET_STORM,null,WeaponState.Profile.PISTOL,false);
         assertEquals(0,unreachable[0]);
@@ -488,7 +619,7 @@ class ModifiedShotTest {
         f.untrack(close);
         for(int i=0;i<60;i++) f.update(1./60,null);
         assertEquals(2,onCourse[0],1e-8);
-        assertEquals(4,offCourse[0],1e-8);
+        assertEquals(5,offCourse[0],1e-8);
     }
 
     @Test void magneticFieldPushesNearbyRegularEnemiesOncePerSecond() {
@@ -521,18 +652,18 @@ class ModifiedShotTest {
         f.update(.1,null);
         f.fire(bees,false,ORIGIN,ORIGIN,Math.PI/2,null);
         f.update(.2,null);
-        assertEquals(7.6,marked[0],1e-8);
+        assertEquals(8.6,marked[0],1e-8);
         f.update(1,null);
         f.fire(bees,false,ORIGIN,ORIGIN,Math.PI/2,null);
         f.update(.2,null);
-        assertEquals(7.6,marked[0],1e-8);
+        assertEquals(8.6,marked[0],1e-8);
 
         var far=field();var distantMark=target(far,new Object(),38,-4,6,8);
         far.fire(mark,false,ORIGIN,ORIGIN,0,null);
         far.update(.1,null);
         far.fire(bees,false,ORIGIN,ORIGIN,Math.PI/2,null);
         for(int i=0;i<30;i++) far.update(1./60,null);
-        assertEquals(4,distantMark[0],1e-8);
+        assertEquals(5,distantMark[0],1e-8);
 
         var hunt=field();
         double[] total={0};
@@ -568,16 +699,26 @@ class ModifiedShotTest {
         f.update(.1,null);
         f.fire(tracer,false,ORIGIN,ORIGIN,0,null);
         f.update(.1,null);
-        assertEquals(8,hit[0]);
+        assertEquals(10,hit[0]);
         f.update(.9,null);
-        assertEquals(8.4,hit[0],1e-8);
+        assertEquals(10.4,hit[0],1e-8);
         f.update(1,null);
-        assertEquals(8.4,hit[0],1e-8);
+        assertEquals(10.4,hit[0],1e-8);
 
-        var heat=field();var streak=target(heat,new Object(),30,-4,6,8);
+        var heat=field();
+        var enemy=new Object();
+        var streak=target(heat,enemy,30,-4,6,8);
         for(int i=0;i<7;i++) fire(heat,null,OVERHEAT_STRIKE,WeaponState.Profile.PISTOL,false);
-        assertEquals(28,streak[0]);
+        assertEquals(35,streak[0]);
         fire(heat,null,OVERHEAT_STRIKE,WeaponState.Profile.PISTOL,false);
-        assertEquals(32.8,streak[0],1e-8);
+        assertEquals(40.8,streak[0],1e-8);
+        var guns = new WeaponState();
+        guns.setPassives(Set.of(RunEconomy.Passive.SLOW_DRAW));
+        var shot = guns.shoot(false, false, false, false, false);
+        heat.fire(shot, false, ORIGIN, ORIGIN, 0, null);
+        heat.update(.2, null);
+        assertEquals(40.8 + 4.8 + 3, streak[0], 1e-8);
+        heat.damageOwner(enemy, 3);
+        assertEquals(40.8 + 4.8 + 3 + 3, streak[0], 1e-8);
     }
 }

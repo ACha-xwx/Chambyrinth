@@ -1,6 +1,7 @@
 package com.chambyrinth;
 
 import java.util.List;
+import java.util.Set;
 
 /** Run-scoped rules. Every pellet keeps its immutable shot profile until impact. */
 final class WeaponState {
@@ -26,7 +27,10 @@ final class WeaponState {
             this.critChance = critChance;
         }
         int pelletDamage(double roll) {
-            return roll < critChance ? damage * 2 : damage;
+            return damage * criticalMultiplier(roll < critChance);
+        }
+        static int criticalMultiplier(boolean critical) {
+            return critical ? 2 : 1;
         }
         double offsetDegrees(int index) {
             return pellets == 1 ? 0 : spread * ((double) index / (pellets - 1) - .5);
@@ -35,6 +39,7 @@ final class WeaponState {
 
     static final List<Profile> WEAPONS = List.of(Profile.PISTOL, Profile.SHOTGUN, Profile.SMG, Profile.SNIPER);
     static final int CAPACITY = 240;
+    static final int RESONANCE_PARTS = 3;
     private static final int QUARTERS_PER_ENERGY = 4;
     private final java.util.EnumMap<WeaponMod.Slot,WeaponMod> mods = new java.util.EnumMap<>(WeaponMod.Slot.class);
     private final java.util.EnumSet<WeaponMod> reserve = java.util.EnumSet.noneOf(WeaponMod.class);
@@ -44,7 +49,16 @@ final class WeaponState {
     private int paidShots, practiceShots;
     private int alternatingShots, alternatingPracticeShots;
     private int economyShots, homingShots, practiceHomingShots, schedulerShots, practiceSchedulerShots;
-    private double lock;
+    private double lock, overheat;
+    private ShootingTalents talents = new ShootingTalents(Set.of());
+    private Boolean practicing;
+
+    void setPassives(Set<RunEconomy.Passive> passives) { talents = new ShootingTalents(passives); }
+    ShootingTalents.Status shootingStatus() { return talents.status(); }
+    void resetShootingStreaks() {
+        talents = talents.fresh();
+        practicing = null;
+    }
 
     Profile equipped() { return equipped; }
     boolean unlocked(Profile profile) { return unlocked.contains(profile); }
@@ -92,6 +106,14 @@ final class WeaponState {
         WeaponMod mod=installed(slot);
         return mod!=null && mod.supports(equipped) ? mod : null;
     }
+    int resonanceCount(WeaponMod.Theme theme) {
+        int count=0;
+        for (WeaponMod mod:mods.values()) {
+            if (mod.theme==theme && mod.supports(equipped)) count++;
+        }
+        return count;
+    }
+    boolean hasResonance(WeaponMod.Theme theme) { return resonanceCount(theme)==RESONANCE_PARTS; }
     boolean install(WeaponMod mod) {
         if(!mod.supports(equipped) || installed(mod.slot)==mod) return false;
         WeaponMod replaced=installed(mod.slot);
@@ -140,15 +162,19 @@ final class WeaponState {
     void select(Profile next) {
         if (equipped == next || !unlocked(next)) return;
         equipped = next;
+        resetShootingStreaks();
         lock=Math.max(lock,.18);
     }
     void advance(double dt) {
         advance(dt, false);
     }
     void advance(double dt, boolean continuousFire) {
+        double fixedTime = Math.min(overheat, dt);
+        overheat -= fixedTime;
+        double progress = talents.advance(dt, continuousFire, fixedTime);
         // Carry the fractional frame into the next rapid shot while the trigger is held.
         lock = continuousFire && (equipped == Profile.SMG || equipped == Profile.SNIPER) && lock > 0
-                ? lock - dt : Math.max(0, lock - dt);
+                ? lock - progress : Math.max(0, lock - progress);
     }
     private int costQuarters(boolean savingPotion) {
         return savingPotion ? equipped.costQuarters / 2 : equipped.costQuarters;
@@ -166,15 +192,15 @@ final class WeaponState {
         return shot==null?null:shot.profile();
     }
     ShotSpec shoot(boolean practice,boolean fullShield,boolean moving,boolean powerPotion,boolean savingPotion) {
-        return shoot(practice,fullShield,moving,powerPotion,savingPotion,1,0);
-    }
-    ShotSpec shoot(boolean practice,boolean fullShield,boolean moving,boolean powerPotion,boolean savingPotion,
-                   double passiveFireRate,double extraBaseDamage) {
         if(lock>1e-9) return null;
+        if (practicing != null && practice != practicing) resetShootingStreaks();
+        practicing = practice;
+        double passiveFireRate = talents.baseRate();
         int cost=costQuarters(savingPotion);
         if(!practice && energyQuarters<cost) {
             lock=Profile.EMERGENCY.interval/passiveFireRate;
-            return new ShotSpec(Profile.EMERGENCY,null,null,1+extraBaseDamage,440,false);
+            return new ShotSpec(Profile.EMERGENCY,null,null,1,440,false,false,false,1,null,
+                    talents.fire(Profile.EMERGENCY, 1));
         }
         WeaponMod action=active(WeaponMod.Slot.ACTION);
         double bonus=switch(action) {
@@ -201,11 +227,6 @@ final class WeaponState {
         double power=bonus==-1?0:Math.min(1.35,1+bonus+(powerPotion?.5:0));
         // The three high-damage actions boost the direct pellet after setting the capped volley basis.
         double directPower=bonus==1?1.60/power:1;
-        if(extraBaseDamage>0) {
-            double modifiedPower=power+extraBaseDamage;
-            directPower=(power*directPower+extraBaseDamage)/modifiedPower;
-            power=modifiedPower;
-        }
         WeaponMod trajectory=active(WeaponMod.Slot.TRAJECTORY);
         double speedMultiplier=switch(trajectory) {
             case HEAVY, TRACER -> 1.15;
@@ -216,7 +237,8 @@ final class WeaponState {
             case null, default -> 1;
         };
         double velocity=(equipped==Profile.SNIPER ? 550 : 440)*speedMultiplier;
-        lock+=equipped.interval/(rate*passiveFireRate)+(action==WeaponMod.HEAT_LOCK ? .30 : 0);
+        overheat = action == WeaponMod.HEAT_LOCK ? .30 : 0;
+        lock += equipped.interval / (rate * passiveFireRate) + overheat;
         if(!practice) {
             energyQuarters-=cost;
             if(action==WeaponMod.ECONOMY && ++economyShots%3==0) restore(2);
@@ -231,6 +253,7 @@ final class WeaponState {
                 && (practice ? ++practiceHomingShots : ++homingShots)%3==0;
         boolean scheduledBee=action==WeaponMod.HIVE_SCHEDULER
                 && (practice ? ++practiceSchedulerShots : ++schedulerShots)%4==0;
-        return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,directPower);
+        return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
+                directPower,action,talents.fire(equipped, rate));
     }
 }

@@ -75,7 +75,7 @@ enum WeaponMod {
     QUENCH(Theme.FIRE, Slot.TRAJECTORY, Quality.COMMON, "淬火弹头", "命中留下 1 秒火焰，进入敌人受到灼烧", Weapon.PISTOL_AND_SHOTGUN),
     TRACER(Theme.FIRE, Slot.TRAJECTORY, Quality.COMMON, "曳光燃剂", "弹速 +15%，射程 +10%，命中后 1 秒内造成 10% 基值灼烧伤害，不可叠加", Weapon.PISTOL_AND_SHOTGUN),
     SCORCH_HARVEST(Theme.FIRE, Slot.IMPACT, Quality.TOP, "燃尽收割", "对灼烧目标伤害 +20%，击杀返还本次 50% 耗能", Weapon.PISTOL_AND_SHOTGUN),
-    OVERHEAT_STRIKE(Theme.FIRE, Slot.IMPACT, Quality.RARE, "过热打击", "连续对同一敌人造成 7 次伤害后，该敌人本场战斗受到的伤害 +20%", Weapon.PISTOL_AND_SHOTGUN),
+    OVERHEAT_STRIKE(Theme.FIRE, Slot.IMPACT, Quality.RARE, "过热打击", "连续对同一敌人造成 7 次伤害后，该敌人本场战斗受到的枪械伤害 +20%", Weapon.PISTOL_AND_SHOTGUN),
     EXPLOSIVE_DEATH(Theme.FIRE, Slot.IMPACT, Quality.RARE, "爆燃芯", "击杀时尸体爆燃，1.5 格内敌人受 20% 基值", Weapon.PISTOL_AND_SHOTGUN),
     SPREAD_FIRE(Theme.FIRE, Slot.IMPACT, Quality.RARE, "蔓延火种", "灼烧结束时将余火传给附近无遮挡目标", Weapon.PISTOL_AND_SHOTGUN),
     RAPID_BURN(Theme.FIRE, Slot.IMPACT, Quality.COMMON, "迅燃引信", "灼烧每跳伤害提升至 3% 基值", Weapon.PISTOL_AND_SHOTGUN),
@@ -101,13 +101,24 @@ enum WeaponMod {
     HIVE_ENERGY(Theme.HIVE, Slot.ACTION, Quality.COMMON, "蜂群能量学", "每枚环绕蜂使开火能耗 −5%，最多 −15%", Weapon.PISTOL_AND_SHOTGUN),
     HIVE_COMMAND(Theme.HIVE, Slot.ACTION, Quality.FLAWED, "蜂王指令", "环绕蜂数量 +1，环绕蜂伤害 −30%", Weapon.PISTOL_AND_SHOTGUN),
     HIVE_CELL(Theme.HIVE, Slot.ACTION, Quality.COMMON, "巢穴供能", "护盾上限 +1", Weapon.PISTOL_AND_SHOTGUN),
-    SWARM_CHARGE(Theme.HIVE, Slot.ACTION, Quality.RARE, "群体冲锋", "冲刺时环绕蜂沿冲刺方向射出，1.5 秒后返回", Weapon.PISTOL_AND_SHOTGUN);
+    SWARM_CHARGE(Theme.HIVE, Slot.ACTION, Quality.RARE, "群体冲锋", "冲刺时环绕蜂沿冲刺方向射出，1.5 秒后返回", Weapon.PISTOL_AND_SHOTGUN),
+
+    SHORT_BURST(Theme.PRISM, Slot.ACTION, Quality.RARE, "短连发枪机", "手枪每次扣扳机连射三发，只扣一次耗能，每发造成 45% 武器基值伤害", Weapon.PISTOL),
+    DELAYED_SPLIT(Theme.PRISM, Slot.TRAJECTORY, Quality.RARE, "延迟分裂芯", "子弹飞行 4 格后分裂成两发，平分当前伤害并继承剩余射程与适用效果", Weapon.PISTOL_AND_SHOTGUN);
 
     enum Theme {
-        PRISM("棱镜", "#91e7cc"), MIRROR("镜面", "#9fc9ef"), ARC("电弧", "#ddafe9"),
-        MAGNET("磁枢", "#f0cf72"), FIRE("燃点", "#ef9773"), HIVE("蜂群", "#b7df78");
-        final String name, color;
-        Theme(String name, String color) { this.name=name; this.color=color; }
+        PRISM("棱镜", "#91e7cc", "同次开火的分光束或破片再次命中同一目标时暴击。"),
+        MIRROR("镜面", "#9fc9ef", "满盾开火时，每发子弹可向 2 格内的可见目标自动折射一次。"),
+        ARC("电弧", "#ddafe9", "弹反成功时，闪电在 3 格内连击最多两名可见敌人，依次造成 2、1 点伤害。"),
+        MAGNET("磁枢", "#f0cf72", "冲刺将路径 1 格内可移动的敌人拉向路径并向前击退，命中时每次冲刺恢复 1 点能量。"),
+        FIRE("燃点", "#ef9773", "灼烧目标死亡时引爆 2 格火环，造成 2 点伤害并传播灼烧，可连锁引爆。"),
+        HIVE("蜂群", "#b7df78", "击杀孵化一只自爆蜂，追踪周围 2 格内的可见敌人，命中时对 2 格内敌人造成 2 点伤害。");
+        final String name, color, resonanceEffect;
+        Theme(String name, String color, String resonanceEffect) {
+            this.name=name;
+            this.color=color;
+            this.resonanceEffect=resonanceEffect;
+        }
     }
     enum Slot {
         TRAJECTORY("弹道"), IMPACT("命中"), ACTION("枪机");
@@ -139,7 +150,7 @@ enum WeaponMod {
     }
     int sniperDamageBonus() {
         return switch (this) {
-            case SPLITTER -> 30;
+            case SPLITTER, DELAYED_SPLIT -> 30;
             case SWARM_VOLLEY -> 35;
             case HOMING_BEE, WALL_CATALYST -> 25;
             case SHRAPNEL, HIVE_SCHEDULER -> 20;
@@ -167,7 +178,7 @@ enum WeaponMod {
     }
     boolean availableInDemo() {
         return switch (this) {
-            case SPLITTER, FOCUS, SHRAPNEL, FUSE, POWER, LIGHT,
+            case SPLITTER, FOCUS, SHRAPNEL, FUSE, POWER, LIGHT, DELAYED_SPLIT, SHORT_BURST,
                     RICOCHET, HEAVY, PRECISION, WALL_CATALYST, INTERLOCK, MOBILE,
                     PIERCE, SEEK, COIL, THIRD, ECONOMY, LOW_ENERGY,
                     DOUBLE_BOUNCE, SUPER_PIERCE, SCATTER_COMBO, ARC_BURST, FIRE_BURST, SWARM_VOLLEY,

@@ -54,7 +54,7 @@ final class WorkshopPanel {
     private final ChangeListener<Node> rewardFocus=(property,previous,focused)->revealFocusedReward(focused,false);
     private final Button prizesTab, inventoryTab;
     private boolean inventoryOpen, pendingSettlement, jackpotBadge;
-    private final Label status,ticketCount,badge,weaponLabel,receipt;
+    private final Label status,ticketCount,badge,weaponLabel,resonanceLabel,receipt;
     private final Button spin,closeButton,help;
     private final Canvas frameBg;
     private final VBox right;
@@ -169,8 +169,10 @@ final class WorkshopPanel {
         fixedHeight(rewardScroll,446);
 
         var tabbedList=new VBox(-2,tabs,rewardScroll);
-        right=new VBox(6,header,tabbedList,assembly);
-        VBox.setMargin(assembly,new Insets(14,0,0,0));
+        resonanceLabel=label("",12,"#b7df78");
+        fixedHeight(resonanceLabel,20);
+        right=new VBox(header,tabbedList,resonanceLabel,assembly);
+        VBox.setMargin(header,new Insets(0,0,6,0));
         fixedWidth(right,486);
         var main=new HBox(14,cabinet,right);
         fixedHeight(main,600);
@@ -515,6 +517,13 @@ final class WorkshopPanel {
             slots.getChildren().add(chip);
         }
         weaponLabel.setText("◆ "+profileName(weapons.equipped()));
+        var text=new StringBuilder();
+        for (var theme:WeaponMod.Theme.values()) {
+            int count=weapons.resonanceCount(theme);
+            if(text.length()>0) text.append("  ");
+            text.append(theme.name).append(' ').append(count).append("/3");
+        }
+        resonanceLabel.setText("共鸣  "+text);
     }
 
     private void selectInventory(boolean open) {

@@ -168,6 +168,8 @@ public final class ChambyrinthApp extends GameApplication {
     private int currentRoomId;
     private double playerX;
     private double playerY;
+    private Point2D playerVelocity=Point2D.ZERO;
+    private final WalkMotion walkMotion = new WalkMotion();
     private int frame;
     private double strideDistance;
     private boolean moveNorth;
@@ -441,7 +443,10 @@ public final class ChambyrinthApp extends GameApplication {
         reflect.release();
         parryFeedback.clear();
         updateShieldView();
-        if (next != RunMode.PLAYING) shootingCamera.reset();
+        if (next != RunMode.PLAYING) {
+            shootingCamera.reset();
+            resetWalkMotion();
+        }
         mode = next;
         if (noticeText != null) noticeText.setVisible(next == RunMode.PLAYING && noticeTime > 0);
         if (tutorialCue != null) tutorialCue.setVisible(next == RunMode.PLAYING);
@@ -604,30 +609,46 @@ public final class ChambyrinthApp extends GameApplication {
         boolean bound = vineBinding.active();
         double burst = dash.advance(dt);
         boolean introducingBoss=bossIntroduction!=null;
-        double x = frozen || bound || introducingBoss ? 0 : dashing ? dash.directionX() : inputX();
-        double y = frozen || bound || introducingBoss ? 0 : dashing ? dash.directionY() : inputY();
-        double length = Math.hypot(x, y);
         double initialX = playerX, initialY = playerY;
-        if (length > 0) {
+        Point2D travel;
+        if (frozen || bound || introducingBoss) {
+            resetWalkMotion();
+            travel = Point2D.ZERO;
+        } else if (dashing) {
+            walkMotion.reset();
+            travel=new Point2D(dash.directionX()*burst,dash.directionY()*burst);
+        } else {
             double groundSpeed=boss==null?1:boss.walkMultiplier(new Point2D(playerX,playerY));
             double shieldSpeed = reflect.raised() ? ReflectShield.WALK_MULTIPLIER : 1;
             double sniperMove = weapons.equipped() == WeaponState.Profile.SNIPER ? .90 : 1;
-            double distance = dashing ? burst : PLAYER_SPEED * economy.walkMultiplier() * groundSpeed
-                    * shieldSpeed * sniperMove * dt;
-            int steps = Math.max(1, (int) Math.ceil(distance / 4));
-            double dx = x / length * distance / steps, dy = y / length * distance / steps;
+            double maxSpeed=PLAYER_SPEED * economy.walkMultiplier() * groundSpeed * shieldSpeed * sniperMove;
+            travel=walkMotion.advance(inputX(),inputY(),maxSpeed,dt);
+        }
+        double length = travel.magnitude();
+        boolean freeX = true, freeY = true;
+        if (length > 1e-9) {
+            int steps = Math.max(1, (int) Math.ceil(length / 4));
+            double dx = travel.getX() / steps, dy = travel.getY() / steps;
             for (int i = 0; i < steps; i++) {
                 if(dashing && boss!=null && boss.dashDisabled(new Point2D(playerX,playerY))) {
                     dash.stopAtWall();
                     break;
                 }
-                boolean freeX = tryMove(dx, 0);
-                boolean freeY = tryMove(0, dy);
+                freeX = tryMove(dx, 0);
+                freeY = tryMove(0, dy);
+                if (!dashing && (!freeX || !freeY)) {
+                    // Keep the component that can still slide along the wall.
+                    walkMotion.blockAxes(!freeX, !freeY);
+                    break;
+                }
                 if(dashing && boss!=null && boss.dashDisabled(new Point2D(playerX,playerY))) {
                     dash.stopAtWall();
                     break;
                 }
                 if (dashing && !(freeX && freeY)) { dash.stopAtWall(); break; }
+            }
+            if (dashing && (playerX != initialX || playerY != initialY)) {
+                shots.dashResonance(new Point2D(initialX,initialY),new Point2D(playerX,playerY),closedDoor());
             }
             if (dashing) frame = Math.min(7, (int) (dash.progress() * 8));
             else {
@@ -642,6 +663,14 @@ public final class ChambyrinthApp extends GameApplication {
             }
             checkRoomTransition();
         }
+        if (dashing) {
+            playerVelocity = dt > 1e-9
+                    ? new Point2D((playerX-initialX)/dt,(playerY-initialY)/dt)
+                    : Point2D.ZERO;
+        } else {
+            // Use the post-acceleration state, rather than this frame's average displacement.
+            playerVelocity = walkMotion.velocity();
+        }
         parryFeedback.update(dt, playerX, playerY, settingsStore.visuals().get(VisualOptions.Channel.FLASH));
         equippedGun.recover(dt);
         updateSniperCameraAim();
@@ -655,6 +684,7 @@ public final class ChambyrinthApp extends GameApplication {
         shots.setOneHitKill(developer.oneHitKill);
         if(bossIntroduction==null) {
             SolidBounds door=closedDoor();
+            shots.setResonances(economy.resonances());
             shots.updateMagneticField(dt,new Point2D(playerX,playerY),door,
                     weapons.active(WeaponMod.Slot.IMPACT)==WeaponMod.MAGNET_LOCK);
             shots.update(dt,door);
@@ -766,22 +796,27 @@ public final class ChambyrinthApp extends GameApplication {
         if (iceFreeze.active() || vineBinding.active()) return;
         boolean practice = inPractice();
         vitals.clampShield();
-        boolean moving=dash.active() || !dash.frozen() && (inputX()!=0 || inputY()!=0);
+        Point2D launchVelocity = dash.frozen() ? Point2D.ZERO : playerVelocity;
+        boolean moving = dash.active() || launchVelocity.magnitude() > 1e-9;
         var shot = weapons.shoot(workshop,vitals.shield==vitals.shieldCapacity(),
-                moving,economy.power(),economy.saving(),economy.fireRateMultiplier(),economy.extraBaseDamage());
+                moving,economy.power(),economy.saving());
         if (shot == null) return;
+        shots.setResonances(economy.resonances());
+        shots.setMirrorResonance(economy.resonance(WeaponMod.Theme.MIRROR)
+                && vitals.shield==vitals.shieldCapacity());
+        shots.setLaunchVelocity(launchVelocity);
         reflect.lowerIfDepleted();
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
         var shotSound = switch (shot.profile()) {
-            case PISTOL, EMERGENCY -> GameSound.PISTOL;
+            case PISTOL -> shot.action()==WeaponMod.SHORT_BURST ? GameSound.BURST_PISTOL : GameSound.PISTOL;
+            case EMERGENCY -> GameSound.PISTOL;
             case SHOTGUN -> GameSound.SHOTGUN;
             case SMG -> GameSound.SMG;
             case SNIPER -> GameSound.SNIPER;
         };
         shotSound.play();
         // Aim also updates on the press, including clicks between two render frames.
-        updatePose(!dash.frozen() && !iceFreeze.active() && !vineBinding.active()
-                && (dash.active() || inputX() != 0 || inputY() != 0));
+        updatePose(moving);
         Point2D muzzle = equippedGun.muzzleInFrame().add(player.getX(), player.getY());
         Point2D toCursor = aimPoint().subtract(muzzle);
         double angle = equippedGun.angleRadians();
@@ -814,6 +849,11 @@ public final class ChambyrinthApp extends GameApplication {
         playerX += dx;
         playerY += dy;
         return true;
+    }
+
+    private void resetWalkMotion() {
+        walkMotion.reset();
+        playerVelocity = Point2D.ZERO;
     }
 
     private void damagePlayer(int damage) {
@@ -1323,6 +1363,10 @@ public final class ChambyrinthApp extends GameApplication {
             public void remove(Entity e) { sceneEntities.remove(e); e.removeFromWorld(); }
             public void sound(GameSound cue) { cue.play(); }
             public void enemyDefeated() { economy.enemyDefeated(); }
+            public void enemyDefeated(Point2D at, boolean burning) {
+                economy.enemyDefeated();
+                shots.enemyDefeated(at,burning);
+            }
             public void absorbed() {
                 if (training!=null) {
                     training.absorbed();
@@ -1341,6 +1385,7 @@ public final class ChambyrinthApp extends GameApplication {
                     shots.effects.play("impacts/parry",at.getX(),at.getY(),32,.28);
                 }
                 boolean recovered = result.perfect() && vitals.health>0 && vitals.shield<vitals.shieldCapacity();
+                shots.parryResonance(at);
                 if (recovered) vitals.shield++;
                 String message = result.perfect() ? "完美弹反" : "弹反成功";
                 if (result.energyRestored() > 0) message += "  能量 +" + DamageNumbers.format(result.energyRestored());
@@ -1419,11 +1464,14 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void prepareFloor() {
+        weapons.resetShootingStreaks();
         dash.thaw();playerSprite.setEffect(null);
         removeWorldEntities();
         solidBounds.clear();
         shots = new ShotField(solidBounds, ROOM_STUDY ? new Random(MeadowStudyRoom.SEED) : RandomGenerator.getDefault(), uiLayer);
         shots.onSniperHit(amount -> weapons.restore(amount));
+        shots.onResonanceEnergy(amount -> weapons.restore(amount));
+        shots.onBurstFire(GameSound.BURST_PISTOL::play);
         chestEffects = new PixelFxLayer(shots.layer);
         shots.setOneHitKill(developer.oneHitKill);
         shots.visuals(settingsStore.visuals(), shootingCamera::kick);
@@ -1797,6 +1845,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void attachPlayer() {
         upIdleLead = 0;
+        resetWalkMotion();
         dash = new DashState();
         iceFreeze.clear();
         vineBinding.clear();
@@ -2151,7 +2200,7 @@ public final class ChambyrinthApp extends GameApplication {
         economy.beginBattle();
         var open=art.fixture("宝箱");art.showOpenedChest(open);
         mimic=new MimicFight(new Point2D(fixture.x(),fixture.y()),stageNumber,open,new ArenaGrid(room,solidBounds),shots,combatWorld,()->{
-            var at=mimic.feet();mimic=null;battleDoors.open();economy.enemyDefeated();combatWorld.reward(8,0);combatWorld.cleared(at);
+            var at=mimic.feet();mimic=null;battleDoors.open();economy.enemyDefeated();shots.enemyDefeated(at,false);combatWorld.reward(8,0);combatWorld.cleared(at);
         });
     }
 
@@ -2235,6 +2284,7 @@ public final class ChambyrinthApp extends GameApplication {
         boss=new SlimeBattle(center,shots,combatWorld,()->{
             if(vitals.health==0 || bossDefeated) return;
             economy.bossDefeated();
+            shots.enemyDefeated(center,false);
             bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;
             uiLayer.getChildren().remove(bossHud);
             placeRewardChest(center.add(48,32),"首领宝箱","草坪战利品");
