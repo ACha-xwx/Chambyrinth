@@ -2,6 +2,8 @@
 
 转机的俯视角像素肉鸽游戏 Demo，使用 Java 25、FXGL 25 与 JavaFX 25.0.1 制作。
 
+参与开发前请阅读[双平台提交规范](CONTRIBUTING.md)。每次改动都要用本人在 GitHub 和课程 GitLab 的对应身份分别提交并推送。
+
 ## 启动
 
 需要安装 Java 25。Windows 下运行：
