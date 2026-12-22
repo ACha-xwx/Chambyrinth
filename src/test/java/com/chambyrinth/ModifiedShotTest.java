@@ -7,9 +7,13 @@ import com.chambyrinth.map.RoomShape;
 import com.chambyrinth.map.RoomTemplate;
 import javafx.application.Platform;
 import javafx.geometry.Point2D;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.image.ImageView;
+import javafx.scene.paint.Color;
 import org.junit.jupiter.api.*;
 import java.util.*;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import static com.chambyrinth.WeaponMod.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -31,6 +35,70 @@ class ModifiedShotTest {
         f.fire(s,false,ORIGIN,ORIGIN,0,null);
         for(int i=0;i<60;i++) f.update(1./60,null);
     }
+    @Test void sniperUsesFasterProjectileAndTwentyFivePercentCritChance() {
+        assertEquals(.25, WeaponState.Profile.SNIPER.critChance, 1e-8);
+        assertEquals(550, ShotSpec.plain(WeaponState.Profile.SNIPER).speed(), 1e-8);
+        assertEquals(440, ShotSpec.plain(WeaponState.Profile.PISTOL).speed(), 1e-8);
+
+        var weapon = new WeaponState();
+        weapon.unlock(WeaponState.Profile.SNIPER);
+        weapon.select(WeaponState.Profile.SNIPER);
+        weapon.advance(.2);
+        var shot = weapon.shoot(true, false, false, false, false);
+        assertNotNull(shot);
+        assertEquals(550, shot.speed(), 1e-8);
+        assertEquals(24, WeaponState.Profile.SNIPER.pelletDamage(.20));
+        assertEquals(12, WeaponState.Profile.SNIPER.pelletDamage(.30));
+    }
+    @Test void unscopedSniperCanHitEitherSideOfTheAimWhileScopedShotStaysPrecise() {
+        var rolls = List.of(.01, .99, .99, .99, .99).iterator();
+        var field = new ShotField(List.of(), new Random() {
+            @Override public double nextDouble() { return rolls.next(); }
+        });
+        var above = target(field, new Object(), 160, -27, 4, 4);
+        var center = target(field, new Object(), 160, -2, 4, 4);
+        var below = target(field, new Object(), 160, 23, 4, 4);
+        var spec = ShotSpec.plain(WeaponState.Profile.SNIPER);
+
+        field.fire(spec, false, ORIGIN, ORIGIN, 0, null, false);
+        field.fire(spec, false, ORIGIN, ORIGIN, 0, null, false);
+        field.update(.32, null);
+        assertEquals(12, above[0], 1e-8);
+        assertEquals(12, below[0], 1e-8);
+        assertEquals(0, center[0]);
+
+        field.fire(spec, false, ORIGIN, ORIGIN, 0, null, true);
+        field.update(.32, null);
+        assertEquals(12, center[0], 1e-8);
+        assertEquals(12, above[0], 1e-8);
+        assertEquals(12, below[0], 1e-8);
+    }
+    @Test void sniperBossHitsUseBaseDamageCriticalHitsAndAttachmentBonuses() {
+        var sniper = WeaponState.Profile.SNIPER;
+        var normalShot = ShotSpec.plain(sniper);
+        var splitModShot = new ShotSpec(sniper, SPLITTER, null, 1, normalShot.speed(), false);
+        var rolls = List.of(.99, .10, .99).iterator();
+        var field = new ShotField(List.of(), new Random() {
+            @Override public double nextDouble() { return rolls.next(); }
+        });
+        var boss = new SlimeEncounter(17);
+        var body = boss.bodies.getFirst();
+        var refunds = new ArrayList<Double>();
+        field.onSniperHit(refunds::add);
+        field.trackVolleyHit(body, () -> new SolidBounds(25, -20, 8, 40), () -> true,
+                (amount, direction, critical, volley) -> boss.damage(body, amount, volley));
+
+        double remaining = SlimeEncounter.MAX_TOTAL_HEALTH;
+        var expectedDamage = List.of(12.0, 24.0, 15.6).iterator();
+        for (var shot : List.of(normalShot, normalShot, splitModShot)) {
+            field.fire(shot, false, ORIGIN, ORIGIN, 0, null, true);
+            field.update(.10, null);
+            remaining -= expectedDamage.next();
+            assertEquals(remaining, boss.total(), 1e-8);
+        }
+        assertEquals(List.of(10.0, 10.0, 10.0), refunds);
+    }
+
     @Test void rapidFireSpreadsToEitherSideOfTheAimAndDealsTwoDamagePerHit() {
         var rolls = List.of(.1, .99, .9, .99).iterator();
         var f = new ShotField(List.of(), new Random() {
@@ -52,6 +120,116 @@ class ModifiedShotTest {
         for(int i=0;i<30;i++) f.update(1./60,null);
         assertEquals(5.5,hit[0],1e-8);
     }
+
+    @Test void sniperKeepsSplitterStyleModsAsOneProjectileWithDamageBonus() {
+        var sniper = WeaponState.Profile.SNIPER;
+        for (var mod : List.of(SPLITTER, SWARM_VOLLEY, HOMING_BEE)) {
+            var field = field();
+            var hit = target(field, new Object(), 26, -2, 5, 4);
+            var spec = new ShotSpec(sniper, mod, SHRAPNEL, 1, 440, false, mod == HOMING_BEE, true, 1);
+            field.fire(spec, false, ORIGIN, ORIGIN, 0, null, true);
+            assertEquals(1, spec.projectiles());
+            assertEquals(1, field.layer.getChildren().size(), mod.name());
+            var tracer = ((ImageView) field.layer.getChildren().getFirst()).getImage();
+
+            field.update(.10, null);
+            double shotBonus = mod == SPLITTER ? .30 : mod == SWARM_VOLLEY ? .35 : .25;
+            assertEquals(12 * (1.20 + shotBonus) * 1.20, hit[0], 1e-8, mod.name());
+            assertFalse(field.layer.getChildren().stream().anyMatch(node ->
+                    node instanceof ImageView image && image.getImage() == tracer), mod.name());
+        }
+
+        var field = field(new SolidBounds(45, -20, 4, 40));
+        var hit = target(field, new Object(), -25, -4, 4, 8);
+        var spec = new ShotSpec(sniper, RICOCHET, WALL_CATALYST, 1, 440, false);
+        field.fire(spec, false, ORIGIN, ORIGIN, 0, null, true);
+        var tracer = ((ImageView) field.layer.getChildren().getFirst()).getImage();
+        field.update(.35, null);
+        assertEquals(12 * .70 * 1.25, hit[0], 1e-8);
+        assertFalse(field.layer.getChildren().stream().anyMatch(node ->
+                node instanceof ImageView image && image.getImage() == tracer));
+    }
+
+    @Test void sniperTracerIsAnchoredAtTheBarrelTipInBothDirections() {
+        var sniper = WeaponState.Profile.SNIPER;
+        var gun = new HeldWeapon();
+        gun.equip(new PixelArt().weapon(sniper), sniper, 1);
+        var grip = new Point2D(36.5, 37.5);
+        var atlas = PixelFxLayer.strip("projectiles/bullet-tracer");
+        for (int facing : List.of(-1, 1)) {
+            gun.pose(0, 0, 1, grip.add(facing * 100, 0));
+            var muzzle = gun.muzzleInFrame();
+            assertEquals(grip.getX() + facing * 32 * .72, muzzle.getX(), 1e-4);
+            assertEquals(grip.getY(), muzzle.getY(), 1e-4);
+
+            var field = field();
+            field.fire(ShotSpec.plain(sniper), false, grip, muzzle, gun.angleRadians(), null, true);
+            var head = (ImageView) field.layer.getChildren().getFirst();
+            assertEquals(Math.rint(muzzle.getX()), head.getTranslateX());
+            assertEquals(Math.rint(muzzle.getY()), head.getTranslateY());
+            var crop = head.getViewport();
+            double xInCrop = atlas.originX() + atlas.frames()[0].getMinX() - crop.getMinX();
+            assertEquals(0, head.getX() + xInCrop * head.getFitWidth() / crop.getWidth(), 1e-8);
+            assertEquals(0, head.getY() + atlas.originY() * head.getFitHeight() / crop.getHeight(), 1e-8);
+        }
+    }
+
+    @Test void sniperTrailFadesAlongItsPathAndPersistsBrieflyAfterImpact() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            var field = field(new SolidBounds(90, -10, 8, 20));
+            field.fire(ShotSpec.plain(WeaponState.Profile.SNIPER), false, ORIGIN, ORIGIN, 0, null, true);
+            var head = field.layer.getChildren().getFirst();
+            for (int i = 0; i < 10; i++) field.update(1.0 / 60, null);
+            assertFalse(field.layer.getChildren().contains(head));
+
+            var trail = field.layer.getChildren().stream()
+                    .filter(SniperTrail.class::isInstance).map(SniperTrail.class::cast).findFirst().orElseThrow();
+            var snapshot = new SnapshotParameters();
+            snapshot.setFill(Color.TRANSPARENT);
+            var pixels = trail.snapshot(snapshot, null).getPixelReader();
+            int x = (int) (84 - trail.getTranslateX()), y = (int) -trail.getTranslateY();
+            Color center = pixels.getColor(x, y);
+            double opacity = center.getOpacity();
+            assertTrue(opacity > .30);
+            assertTrue(center.getBlue() > center.getRed());
+            double tail = pixels.getColor(x - 20, y).getOpacity();
+            assertTrue(tail > 0 && tail < opacity * .5);
+            assertEquals(0, pixels.getColor(x - 38, y).getOpacity());
+            assertEquals(0, pixels.getColor(x + 8, y).getOpacity());
+            assertEquals(0, pixels.getColor(x, y + 3).getOpacity());
+
+            field.update(.025, null);
+            double fading = trail.snapshot(snapshot, null).getPixelReader().getColor(x, y).getOpacity();
+            assertTrue(fading > 0 && fading < opacity);
+            field.update(.05, null);
+            assertFalse(field.layer.getChildren().contains(trail));
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test void sniperFlashStaysSmallAndDisappearsQuicklyAtMuzzleAndImpact() {
+        var field = field(new SolidBounds(25, -4, 8, 8));
+        var spec = ShotSpec.plain(WeaponState.Profile.SNIPER);
+        field.fire(spec, false, ORIGIN, ORIGIN, 0, null, true);
+        field.emitSniperMuzzleFlash(ORIGIN, 0);
+        var muzzle = field.layer.lookup("#sniper-flash");
+        assertNotNull(muzzle);
+        assertTrue(muzzle.getBoundsInLocal().getWidth() < 12);
+        assertTrue(muzzle.getBoundsInLocal().getHeight() < 6);
+
+        field.update(.05, null);
+        var impact = field.layer.lookupAll("#sniper-flash").stream()
+                .filter(node -> node != muzzle).findFirst().orElseThrow();
+        assertEquals(24, impact.getTranslateX());
+        assertTrue(impact.getBoundsInParent().getWidth() < 12);
+        assertTrue(impact.getBoundsInParent().getHeight() < 6);
+
+        field.update(.11, null);
+        assertNull(field.layer.lookup("#sniper-flash"));
+    }
+
     @Test void realSplitProjectilesMergeByTriggerPullEvenWhenTwoShotsLandOnTheSameUpdate() {
         var field = field();
         var bar = new SlimeMeterMotion();

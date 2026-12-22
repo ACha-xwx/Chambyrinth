@@ -43,7 +43,7 @@ final class CombatModHint extends Canvas {
             };
             shown = installed;
             String message = "已安装 " + installed.name;
-            setAccessibleText(message + "，" + installed.description);
+            setAccessibleText(message + "，" + installed.descriptionFor(weapons.equipped()));
             paint(message);
             remaining = SHOW_TIME;
             setOpacity(1);

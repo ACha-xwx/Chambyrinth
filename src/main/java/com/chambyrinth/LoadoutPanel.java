@@ -80,7 +80,7 @@ final class LoadoutPanel extends PauseSubmenu {
         line.getGraphicsContext2D().setImageSmoothing(false);
         PauseFramePainter.drawRule(line.getGraphicsContext2D(), 0, 0, 326);
         VBox.setMargin(line, new Insets(6, 0, 0, 0));
-        var effect = label(part.description, 16, PAPER);
+        var effect = label(part.descriptionFor(gun), 16, PAPER);
         effect.setId("loadout-effect");
         effect.setWrapText(true);
         effect.setLineSpacing(3);
@@ -117,7 +117,7 @@ final class LoadoutPanel extends PauseSubmenu {
             setAlignment(Pos.CENTER_LEFT);
             setStyle("-fx-background-color: transparent; -fx-border-width: 0; -fx-opacity: 1;"
                     + " -fx-focus-color: transparent; -fx-faint-focus-color: transparent; -fx-padding: 0 24 0 14;");
-            if (!empty) setAccessibleHelp(part.description + (part.supports(gun) ? "，已生效" : "，休眠中"));
+            if (!empty) setAccessibleHelp(part.descriptionFor(gun) + (part.supports(gun) ? "，已生效" : "，休眠中"));
             var title = new VBox(4, label(slot.name + "槽", 14, MUTED),
                     label(empty ? "空槽" : part.name, 18, empty ? MUTED : PAPER));
             title.setAlignment(Pos.CENTER_LEFT);

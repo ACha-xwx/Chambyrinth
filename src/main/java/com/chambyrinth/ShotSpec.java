@@ -7,12 +7,33 @@ record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod imp
              double speed, boolean thirdCharge) {
         this(profile,trajectory,impact,power,speed,thirdCharge,false,false,1);
     }
-    static ShotSpec plain(WeaponState.Profile p) { return new ShotSpec(p,null,null,1,440,false); }
-    int branches() { return trajectory==WeaponMod.SPLITTER?3:1; }
-    int extraBees() { return trajectory==WeaponMod.SWARM_VOLLEY?3:0; }
-    int projectiles() { return profile.pellets*branches()+extraBees()+(homingBee?1:0)+scheduledBees(); }
-    int scheduledBees() { return scheduledBee ? profile.pellets : 0; }
+    static ShotSpec plain(WeaponState.Profile p) {
+        return new ShotSpec(p,null,null,1,p==WeaponState.Profile.SNIPER?550:440,false);
+    }
+    int branches() { return profile != WeaponState.Profile.SNIPER && trajectory == WeaponMod.SPLITTER ? 3 : 1; }
+    int extraBees() { return profile != WeaponState.Profile.SNIPER && trajectory == WeaponMod.SWARM_VOLLEY ? 3 : 0; }
+    boolean launchesHomingBee() { return profile != WeaponState.Profile.SNIPER && homingBee; }
+    int projectiles() { return profile.pellets*branches()+extraBees()+(launchesHomingBee()?1:0)+scheduledBees(); }
+    int scheduledBees() { return profile != WeaponState.Profile.SNIPER && scheduledBee ? profile.pellets : 0; }
     double baseDamage() { return profile.damage*profile.pellets*power; }
+    double mainDamageMultiplier() {
+        if (profile != WeaponState.Profile.SNIPER) return 1;
+        int bonus = switch (trajectory) {
+            case SPLITTER, SWARM_VOLLEY -> trajectory.sniperDamageBonus();
+            case HOMING_BEE -> homingBee ? trajectory.sniperDamageBonus() : 0;
+            case null, default -> 0;
+        };
+        if (scheduledBee) bonus += WeaponMod.HIVE_SCHEDULER.sniperDamageBonus();
+        return 1 + bonus / 100.0;
+    }
+    int sniperImpactBonus(boolean bounced) {
+        if (profile != WeaponState.Profile.SNIPER) return 0;
+        return switch (impact) {
+            case SHRAPNEL -> impact.sniperDamageBonus();
+            case WALL_CATALYST -> bounced ? impact.sniperDamageBonus() : 0;
+            case null, default -> 0;
+        };
+    }
     double bulletPower() {
         return (trajectory==WeaponMod.MAGNET_STORM?.90:1)*(impact==WeaponMod.RESONANCE?.90:1);
     }
@@ -45,8 +66,8 @@ record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod imp
     }
     double direction(int pellet,int branch) {
         double spread=profile.offsetDegrees(pellet)*(trajectory==WeaponMod.FOCUS?.75:spreadMultiplier());
-        return spread+(trajectory==WeaponMod.SPLITTER?(branch-1)*7:0);
+        return spread+(branches()>1?(branch-1)*7:0);
     }
     double spreadMultiplier() { return trajectory==WeaponMod.DENSE_FORMATION?.80:1; }
-    double share(int branch) { return trajectory==WeaponMod.SPLITTER && branch!=1?.25:trajectory==WeaponMod.SPLITTER?.5:1; }
+    double share(int branch) { return branches() == 1 ? 1 : branch == 1 ? .5 : .25; }
 }

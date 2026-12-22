@@ -79,6 +79,23 @@ class VisualOptionsTest {
             }
         }
     }
+    @Test void sniperRecoilRecoversWithoutTheWarmMuzzleLight() {
+        var gun = new HeldWeapon();
+        var sniper = WeaponState.Profile.SNIPER;
+        gun.equip(new PixelArt().weapon(sniper), sniper, 1);
+        gun.pose(0, 0, 1, new Point2D(140, 37.5));
+        var rest = gun.muzzleInFrame();
+
+        gun.recoilWithoutFlash();
+        assertTrue(gun.muzzleInFrame().getX() < rest.getX());
+        assertFalse(gun.getChildren().getLast().isVisible());
+        assertFalse(gun.spillLight().isVisible());
+        gun.recover(.04);
+        assertFalse(gun.spillLight().isVisible());
+        gun.recover(.10);
+        assertEquals(rest, gun.muzzleInFrame());
+    }
+
     @Test void persistedValuesClampAndControlActiveGlows() {
         var store=new SettingsStore(prefs);var settings=store.visuals();
         Group fixture=new Group();
