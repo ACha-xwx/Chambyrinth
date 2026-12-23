@@ -2,12 +2,14 @@
 
 **每一次提交都必须在同一轮操作中分别提交并推送到 GitHub 和课程 GitLab。** 代码、资源、文档和修复都适用。两边均验证成功后，才能交付或开始下一笔提交。
 
-**禁止直接向两个平台的默认分支提交或推送。** 每位提交者必须在两个平台分别创建自己的功能分支，在功能分支完成提交并推送，然后分别创建 GitHub PR 和 GitLab MR。只有评审通过后，才由组长（郑又祥）将 PR/MR 合并到默认分支。禁止用强推绕过评审。
+- **组长郑又祥提交本人改动时，直接提交并推送到 GitHub 的 `main` 和课程 GitLab 的 `master`。** 无需创建功能分支、PR 或 MR。
+- **其他组员禁止直推默认分支。** 须在两边使用同名功能分支，分别创建 GitHub PR 和 GitLab MR，评审通过后由组长郑又祥合并。
+- 所有人都须分别署名、核对两端文件树和远端提交，禁止强推。
 
-| 平台 | 远端与默认分支 | 提交分支与作者 |
-| --- | --- | --- |
-| GitHub | `origin/main` | `feature/<本人用户名>-<简短主题>`，使用本人的 GitHub 用户名和账号关联邮箱 |
-| 课程 GitLab | `course/master` | 与 GitHub 同名的功能分支，使用本人的课程平台中文姓名和分配的 GitLab 邮箱 |
+| 平台 | 组长本人直推 | 其他组员提交 | 作者与提交者 |
+| --- | --- | --- | --- |
+| GitHub | `origin/main` | `feature/<本人用户名>-<简短主题>` → PR 至 `main` | GitHub 用户名和账号关联邮箱 |
+| 课程 GitLab | `course/master` | 与 GitHub 同名的功能分支 → MR 至 `master` | 课程平台中文姓名和分配的邮箱 |
 
 两边逐笔对应，文件内容和提交说明一致。姓名、邮箱和父提交不同，提交哈希也会不同。不要把同一个提交直接推到两个远端，切换登录账号不会改变已有提交的署名。
 
@@ -38,27 +40,45 @@ git -C $gl config --local user.email "本人课程 GitLab 邮箱"
 
 ### 1. 开工前同步
 
-新开 PowerShell 时重新设置 `$gh` 和 `$gl`。确认两个目录都干净、分支正确，再分别拉取各自的上游。以下以组长维护默认分支为例。
+新开 PowerShell 时重新设置 `$gh` 和 `$gl`。确认两个目录都干净后，所有人先同步各自的默认分支。
 
 ```powershell
 $gh = (Resolve-Path ./game-demo).Path
 $gl = (Resolve-Path ./work/game-demo-course).Path
 git -C $gh status -sb
 git -C $gl status -sb
+git -C $gh switch main
+git -C $gl switch master
 git -C $gh pull --ff-only origin main
 git -C $gl pull --ff-only course master
 if ((git -C $gh rev-parse 'HEAD^{tree}') -ne (git -C $gl rev-parse 'HEAD^{tree}')) {
     throw '起点文件不同，请先核对两边的改动'
 }
-$branch = Read-Host '输入本次功能分支名，例如 feature-a-cha-ui'
+```
+
+**根据身份只执行以下一组命令。**
+
+组长郑又祥本人保留当前默认分支，设置推送目标后直接进入第 2 步。
+
+```powershell
+$ghBranch = 'main'
+$glBranch = 'master'
+```
+
+其他组员创建同名功能分支。
+
+```powershell
+$branch = Read-Host '输入本次功能分支名，例如 feature/yourname-ui'
 if ($branch -match '^(main|master)$' -or $branch -notmatch '^[A-Za-z0-9._/-]+$') {
     throw '必须使用合法的功能分支名，不能是 main 或 master'
 }
 git -C $gh switch -c $branch origin/main
 git -C $gl switch -c $branch course/master
+$ghBranch = $branch
+$glBranch = $branch
 ```
 
-走评审流程时，在上述两个起点分别创建同名功能分支。第 4 步的推送和回查都使用功能分支名，分别以 `main` 为目标向 GitHub 提 PR、以 `master` 为目标向 GitLab 提 MR。两边分别合并并核对默认分支。保留每位成员的提交，避免把多人记录压成一人的提交。
+后续步骤使用本次选定的两端分支。组员合并后保留每位成员的提交，避免把多人记录压成一人的提交。
 
 ### 2. 在 GitHub 目录完成改动
 
@@ -102,20 +122,27 @@ if ((git -C $gh rev-parse 'HEAD^{tree}') -ne (git -C $gl rev-parse 'HEAD^{tree}'
 ```
 
 ```powershell
-git -C $gh push -u origin HEAD:$branch
+if (!$ghBranch -or !$glBranch -or (git -C $gh branch --show-current) -ne $ghBranch -or
+    (git -C $gl branch --show-current) -ne $glBranch) {
+    throw '当前分支与第 1 步选择的分支不一致'
+}
+git -C $gh push -u origin HEAD:$ghBranch
 if ($LASTEXITCODE -ne 0) { throw 'GitHub 推送失败' }
-git -C $gl push -u course HEAD:$branch
+git -C $gl push -u course HEAD:$glBranch
 if ($LASTEXITCODE -ne 0) { throw 'GitLab 待补推' }
 git -C $gh rev-parse HEAD
-git -C $gh ls-remote --exit-code origin refs/heads/$branch
+git -C $gh ls-remote --exit-code origin refs/heads/$ghBranch
 git -C $gl rev-parse HEAD
-git -C $gl ls-remote --exit-code course refs/heads/$branch
+git -C $gl ls-remote --exit-code course refs/heads/$glBranch
 ```
 
-每个平台的本地哈希应与紧随其后的远端功能分支哈希相同。然后创建 GitHub PR（目标 `main`）和 GitLab MR（目标 `master`），等待评审和合并。合并后由组长（郑又祥）删除两个平台的功能分支，再回查默认分支。交付时记录 PR、MR 和两条合并提交链接。
+每个平台的本地哈希应与紧随其后的远端分支哈希相同。
+
+- **组长本人直推**核验 `origin/main` 和 `course/master` 后，记录两条提交链接即完成。
+- **其他组员**创建 GitHub PR（目标 `main`）和 GitLab MR（目标 `master`），等待评审和合并。合并后由组长删除两个平台的功能分支，再回查默认分支。交付时记录 PR、MR 和两条合并提交链接。
 
 ## 异常处理
 
 - **只有一边成功**。两个平台无法跨站原子推送。标记为「待补推」，保留已成功的提交，修复权限或网络问题后只补推缺失的一边，再回查两边。
-- **远端已有新改动**。先与组员核对缺失提交和合并顺序，分别在各自的功能分支上解决冲突。禁止用强推覆盖他人工作，也不要把 GitHub 分支直接合并到课程分支。默认分支只能通过 PR/MR 更新。
+- **远端已有新改动**。先核对缺失提交和合并顺序，在两个平台各自的分支上同步并解决冲突，重新验证后按本人适用的流程推送。禁止用强推覆盖他人工作，也不要把 GitHub 分支直接合并到课程分支。
 - **署名有误**。未推送时先修正当前克隆的身份，再用 `git commit --amend --reset-author --no-edit` 修正本人最后一笔提交。已推送时通知组长（郑又祥）协调处理。
