@@ -6,19 +6,23 @@ import javafx.geometry.Point2D;
 final class WalkMotion {
     private static final double ACCELERATION = 1_400;
     private static final double BRAKING = 2_800;
+    // A wall clips actual velocity, but holding the same input is not a turn.
     private Point2D direction = Point2D.ZERO;
     private double speed;
+    private Point2D velocity = Point2D.ZERO;
 
     Point2D advance(double inputX, double inputY, double maxSpeed, double dt) {
         boolean walking = inputX != 0 || inputY != 0;
         if (walking) {
             Point2D next = new Point2D(inputX, inputY).normalize();
-            // Keep only the speed already aligned with the new direction.
-            speed = Math.min(maxSpeed, speed * Math.clamp(direction.dotProduct(next), 0, 1));
+            if (!next.equals(direction)) speed = Math.max(0, velocity.dotProduct(next));
             direction = next;
         } else {
-            speed = Math.min(speed, maxSpeed);
+            // Brake only along the component that survived collision.
+            speed = velocity.magnitude();
+            direction = velocity.normalize();
         }
+        speed = Math.min(speed, maxSpeed);
 
         double target = walking ? maxSpeed : 0;
         double rate = walking ? ACCELERATION : BRAKING;
@@ -26,21 +30,20 @@ final class WalkMotion {
         double nextSpeed = Math.clamp(speed + (walking ? rate : -rate) * rampTime, 0, maxSpeed);
         double distance = (speed + nextSpeed) * .5 * rampTime + target * (dt - rampTime);
         speed = nextSpeed;
+        velocity = direction.multiply(speed);
         return direction.multiply(distance);
     }
 
-    Point2D velocity() { return direction.multiply(speed); }
+    Point2D velocity() { return velocity; }
 
     void blockAxes(boolean blockX, boolean blockY) {
-        Point2D velocity = velocity();
-        if (blockX) velocity = new Point2D(0, velocity.getY());
-        if (blockY) velocity = new Point2D(velocity.getX(), 0);
-        speed = velocity.magnitude();
-        direction = speed < 1e-9 ? Point2D.ZERO : velocity.normalize();
+        velocity = new Point2D(blockX ? 0 : velocity.getX(), blockY ? 0 : velocity.getY());
+        if (velocity.equals(Point2D.ZERO)) reset();
     }
 
     void reset() {
         direction = Point2D.ZERO;
         speed = 0;
+        velocity = Point2D.ZERO;
     }
 }

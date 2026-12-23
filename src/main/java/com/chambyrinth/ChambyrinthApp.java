@@ -625,7 +625,6 @@ public final class ChambyrinthApp extends GameApplication {
             travel=walkMotion.advance(inputX(),inputY(),maxSpeed,dt);
         }
         double length = travel.magnitude();
-        boolean freeX = true, freeY = true;
         if (length > 1e-9) {
             int steps = Math.max(1, (int) Math.ceil(length / 4));
             double dx = travel.getX() / steps, dy = travel.getY() / steps;
@@ -634,12 +633,14 @@ public final class ChambyrinthApp extends GameApplication {
                     dash.stopAtWall();
                     break;
                 }
-                freeX = tryMove(dx, 0);
-                freeY = tryMove(0, dy);
+                boolean freeX = tryMove(dx, 0);
+                boolean freeY = tryMove(0, dy);
                 if (!dashing && (!freeX || !freeY)) {
-                    // Keep the component that can still slide along the wall.
+                    // Finish this frame's remaining substeps along the wall.
                     walkMotion.blockAxes(!freeX, !freeY);
-                    break;
+                    if (!freeX) dx = 0;
+                    if (!freeY) dy = 0;
+                    if (dx == 0 && dy == 0) break;
                 }
                 if(dashing && boss!=null && boss.dashDisabled(new Point2D(playerX,playerY))) {
                     dash.stopAtWall();
