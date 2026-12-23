@@ -180,15 +180,21 @@ final class EconomyPanel {
         for (int i = 0; i < shelf.goods.size(); i++) {
             if (shelf.goods.get(i).kind() == category) items.add(i);
         }
+        int credit = run.shopCredit(shelf);
+        int creditHeight = credit > 0 ? 26 : 0;
         int cardHeight = category == OfferKind.PART ? 176 : 146;
         int rows = (items.size() + 1) / 2;
-        int height = 208 + rows * (cardHeight + 14) + (selected < 0 ? 0 : 78);
+        int height = 208 + creditHeight + rows * (cardHeight + 14) + (selected < 0 ? 0 : 78);
         var page = new PauseSubmenu(SHOP_WIDTH, height, 118, "草坪补给铺", font);
         page.recess(LEFT, 56, 652, 42);
         CombatNavigationHud.coin(page.g, 68, 76);
         page.place(page.label("金币  " + run.vitals.coins, 16, GOLD), 84, 56, 124, 42);
         if (category == OfferKind.POTION && run.carried() != null)
             page.place(page.label("随身  " + run.slotText(), 15, MUTED), 196, 56, 166, 42);
+        if (credit > 0) {
+            String hint = "本店可抵 " + credit + " 金币    ·    首购按余额补差，结账优先抵扣";
+            page.place(centered(page.label(hint, 14, CYAN)), LEFT, 104, 652, creditHeight);
+        }
 
         // Put payment first in the focus order as soon as the confirmation row is visible.
         if (selected >= 0) {
@@ -198,18 +204,20 @@ final class EconomyPanel {
                     : "换入 " + item.title() + "，" + run.slotText() + " 留在柜台";
             PauseFramePainter.drawRecessedBox(page.g, LEFT, y, 652, 64, BRASS);
             page.place(copy(page, message, 14, GOLD), 62, y + 8, 350, 48);
-            var payment = button("支付 " + item.price() + " 金币", Tier.PRIMARY, 154, 38,
+            int due = item.coinsDue(credit);
+            String pay = due == 0 ? "抵扣 " + item.price() + " 金币" : "支付 " + due + " 金币";
+            var payment = button(pay, Tier.PRIMARY, 154, 38,
                     () -> finishPurchase(shelf, categories, selected));
-            payment.setAccessibleHelp(message);
+            payment.setAccessibleHelp(credit > 0 ? message + "，抵扣 " + (item.price() - due) + " 金币" : message);
             page.place(payment, 422, y + 12, 154, 38);
             page.place(button("取消", Tier.STANDARD, 94, 38,
                     () -> shopView(shelf, categories, category, -1)), 586, y + 12, 94, 38);
         }
 
         for (int i = 0; i < items.size(); i++) {
-            int x = LEFT + i % 2 * 334, y = 114 + i / 2 * (cardHeight + 14);
+            int x = LEFT + i % 2 * 334, y = 114 + creditHeight + i / 2 * (cardHeight + 14);
             int index = items.get(i);
-            offerCard(page, shelf, categories, index, x, y, cardHeight, index == selected);
+            offerCard(page, shelf, categories, index, x, y, cardHeight, index == selected, credit);
         }
         int x = 684;
         for (var kind : categories.reversed()) {
@@ -231,16 +239,19 @@ final class EconomyPanel {
     }
 
     private void offerCard(PauseSubmenu page, RunEconomy.Shop shelf, List<OfferKind> categories,
-                           int index, int x, int y, int height, boolean selected) {
+                           int index, int x, int y, int height, boolean selected, int credit) {
         var item = shelf.goods.get(index);
         Potion left = shelf.leftAt(index);
         Potion potion = left != null ? left : item.potion();
         var mod = item.mod();
         boolean owned = mod != null && run.owns(mod);
         boolean sold = shelf.sold(index) && left == null;
-        boolean disabled = sold || owned || left == null && run.vitals.coins < item.price();
+        int due = item.coinsDue(credit);
+        boolean disabled = sold || owned || left == null && run.vitals.coins < due;
+        String price = due == 0 ? "全额抵扣 " + item.price() + " 金币" : due + " 金币";
+        if (due > 0 && due < item.price()) price += " + 抵扣 " + (item.price() - due);
         String caption = sold ? "售罄" : owned ? "已拥有"
-                : (disabled ? "金币不足 · " : "购买 · ") + item.price() + " 金币";
+                : (disabled ? "金币不足 · " : "购买 · ") + price;
         if (left != null) caption = run.carried() == null ? "取回药水" : "交换随身药";
         var buy = button(caption, Tier.OFFER, 286, 36, () -> {
             feedback = "";

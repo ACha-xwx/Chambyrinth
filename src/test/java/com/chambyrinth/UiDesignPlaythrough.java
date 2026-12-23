@@ -342,11 +342,11 @@ public final class UiDesignPlaythrough {
             check(!run.passivePending(3), "Enter claims the selected passive");
             openShop();
         });
-        step(() -> checkFocused("购买 · 26 金币"));
+        step(() -> checkFocused("购买 · 10 金币"));
         capture("01-shop-potions", true);
         step(() -> menuKey(KeyCode.TAB, false));
         step(() -> {
-            checkFocused("购买 · 30 金币");
+            checkFocused("购买 · 14 金币");
             for (int i = 0; i < 4; i++) {
                 Event.fireEvent(scene().getFocusOwner(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "",
                         KeyCode.ENTER, false, false, false, false));
@@ -357,21 +357,21 @@ public final class UiDesignPlaythrough {
         });
         capture("02-shop-parts-confirm", true);
         step(() -> {
-            checkFocused("支付 30 金币");
+            checkFocused("支付 14 金币");
             actionMatching("取消"::equals).fire();
             var run = (RunEconomy) state("economy");
             check(run.vitals.coins == 100, "cancel leaves the wallet untouched");
             run.putInBelt(RunEconomy.Potion.DASH);
             actionMatching("药水"::equals).fire();
-            actionMatching("购买 · 24 金币"::equals).fire();
+            actionMatching("购买 · 8 金币"::equals).fire();
         });
         step(() -> {
             inspectScreen("full potion slot confirmation", true);
-            checkFocused("支付 24 金币");
+            checkFocused("支付 8 金币");
             menuKey(KeyCode.ENTER, false);
             actionMatching("交换随身药"::equals).fire();
             var run = (RunEconomy) state("economy");
-            check(run.carried() == RunEconomy.Potion.DASH && run.vitals.coins == 76, "free counter swap");
+            check(run.carried() == RunEconomy.Potion.DASH && run.vitals.coins == 92, "free counter swap");
             esc();
             call("startLevel", new Class<?>[]{long.class}, 3L);
             enter(RoomKind.ELITE);
@@ -1005,13 +1005,13 @@ public final class UiDesignPlaythrough {
         capture("shop-parts",true);
         step(()->{
             int coins=((PlayerVitals)state("vitals")).coins;
-            actionMatching("购买 · 30 金币"::equals).fire();
+            actionMatching("购买 · 14 金币"::equals).fire();
             check(((PlayerVitals)state("vitals")).coins==coins,"part payment before confirmation");
-            actionMatching("支付 30 金币"::equals).fire();
-            check(((PlayerVitals)state("vitals")).coins==coins-30,"stage 1-3 part price");
+            actionMatching("支付 14 金币"::equals).fire();
+            check(((PlayerVitals)state("vitals")).coins==coins-14,"stage 1-3 part price");
         });
         click("药水");
-        step(()->check(actionMatching("购买 · 24 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
+        step(()->check(actionMatching("购买 · 8 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
         step(GrassPlaythrough::esc);
         step(()->call("result",new Class<?>[]{boolean.class},true));
         capture("result",true);

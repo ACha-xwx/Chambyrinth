@@ -72,15 +72,23 @@ final class RunEconomy {
         OfferKind(String title) { this.title=title; }
     }
     record Offer(Potion potion, WeaponMod mod, int price) {
+        int coinsDue(int credit) { return Math.max(0,price-credit); }
         boolean ticket() { return potion==null && mod==null; }
         OfferKind kind() { return potion!=null ? OfferKind.POTION : mod!=null ? OfferKind.PART : OfferKind.TICKET; }
         String title() { return potion!=null ? potion.title : mod!=null ? mod.name : "改枪券"; }
     }
     static final class Shop {
         final List<Offer> goods;
+        private final int basicKitPrice;
+        private int remainingCredit;
         private final Set<Integer> sold = new HashSet<>();
         private final Map<Integer,Potion> leftOnCounter = new HashMap<>();
-        Shop(List<Offer> goods) { this.goods=List.copyOf(goods); }
+        Shop(List<Offer> goods) {
+            this.goods=List.copyOf(goods);
+            basicKitPrice=goods.stream()
+                    .filter(o -> o.potion()==Potion.LIFE_SMALL || o.potion()==Potion.ENERGY_SMALL)
+                    .mapToInt(Offer::price).sum();
+        }
         boolean sold(int index) { return sold.contains(index); }
         Potion leftAt(int index) { return leftOnCounter.get(index); }
     }
@@ -98,7 +106,7 @@ final class RunEconomy {
     private final EnumMap<Potion,Integer> doses=new EnumMap<>(Potion.class);
     private String doseReadout="";
     private List<HudDose> hudDoses=List.of();
-    private boolean fighting;
+    private boolean fighting, clearedOnFloor;
 
     RunEconomy(long seed,PlayerVitals vitals,WeaponState weapons,IntConsumer addTickets) {
         this.seed=seed; this.vitals=vitals; this.weapons=weapons; this.tickets=addTickets;
@@ -225,16 +233,25 @@ final class RunEconomy {
     }
 
     private static int shopPrice(int basePrice,int stage) {
-        return (int)Math.round(basePrice + 5.0 * (1 + stage));
+        return basePrice + 2 * (stage - 1);
+    }
+    int shopCredit(Shop shop) {
+        if (!clearedOnFloor) return 0;
+        // Shops are stocked on floor entry. Only lock the shortfall on the first successful sale.
+        if (shop.sold.isEmpty()) return Math.max(0,shop.basicKitPrice-vitals.coins);
+        return shop.remainingCredit;
     }
     boolean purchase(Shop shop,int index,boolean confirmed) {
         if(index<0 || index>=shop.goods.size() || shop.sold(index)) return false;
         Offer offer=shop.goods.get(index);
-        if(vitals.coins<offer.price || !confirmed && (offer.mod!=null || offer.potion!=null && carried!=null)) return false;
+        int credit=shopCredit(shop);
+        int cost=offer.coinsDue(credit);
+        if(vitals.coins<cost || !confirmed && (offer.mod!=null || offer.potion!=null && carried!=null)) return false;
         if(offer.mod!=null && (weapons.owns(offer.mod)
                 || !offer.mod.availableInDemo() || weapons.compatibleProfile(offer.mod)==null)) return false;
         if(offer.mod!=null && !weapons.installCompatible(offer.mod)) return false;
-        vitals.coins-=offer.price;
+        vitals.coins-=cost;
+        shop.remainingCredit=Math.max(0,credit-offer.price);
         shop.sold.add(index);
         if(offer.ticket()) tickets.accept(1);
         else if(offer.potion!=null) {
@@ -307,6 +324,7 @@ final class RunEconomy {
     }
     void enterFreshFloor(int stage) {
         fighting = false;
+        clearedOnFloor = false;
         refreshDoses();
         vitals.regenDelay = shieldRechargeDelay(5);
         if(acquired.contains(Passive.RENEWAL)) vitals.health=Math.min(vitals.maxHealth,vitals.health+1);
@@ -316,6 +334,7 @@ final class RunEconomy {
     void clearBattle() {
         if(!fighting) return;
         fighting=false;
+        clearedOnFloor=true;
         doses.replaceAll((p,rooms)->rooms-1);
         doses.values().removeIf(rooms -> rooms<=0);
         refreshDoses();

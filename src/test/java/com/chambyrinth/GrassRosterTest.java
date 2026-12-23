@@ -22,14 +22,19 @@ class GrassRosterTest {
             allowed.add(NEWCOMERS.get(stage - 1));
             var seen = EnumSet.noneOf(EnemyKind.class);
             var orders = new java.util.HashSet<List<EnemyKind>>();
-            for (int count = 10; count <= 12; count++) {
+            for (int count = 6; count <= 12; count++) {
                 for (int seed = 0; seed < 150; seed++) {
-                    var wave = GrassRoster.wave(stage, count, new Random(seed));
-                    assertEquals(wave, GrassRoster.wave(stage, count, new Random(seed)));
+                    var wave = GrassRoster.wave(stage, count, false, new Random(seed));
+                    assertEquals(wave, GrassRoster.wave(stage, count, false, new Random(seed)));
                     assertEquals(count, wave.size());
                     long plants = wave.stream().filter(EnemyKind::ranged).count();
-                    assertTrue(plants >= 3 && plants <= 4);
+                    int minimum = count <= 6 ? 1 : count <= 9 ? 2 : 3;
+                    assertTrue(plants == minimum || plants == minimum + 1);
                     assertTrue(wave.stream().filter(EnemyKind::ranged).allMatch(k -> k.volley() >= 2));
+                    if (stage >= 3) {
+                        assertTrue(wave.stream().filter(k -> !k.ranged()).distinct().count() >= 2);
+                        if (plants >= 2) assertTrue(wave.stream().filter(EnemyKind::ranged).distinct().count() >= 2);
+                    }
                     seen.addAll(wave);
                     orders.add(wave);
                 }
@@ -39,36 +44,57 @@ class GrassRosterTest {
         }
     }
 
-    @Test void everySubstageRaisesTheWholeWaveBudget() {
-        int[][] expected={{6,6},{7,8},{9,9},{10,11},{12,12}};
-        int previousMax=0;
-        for(int stage=1;stage<=5;stage++) {
-            var tuning=GrassBattle.STAGES.get(stage-1);
-            assertEquals(expected[stage-1][0],tuning.minGroup());
-            assertEquals(expected[stage-1][1],tuning.maxGroup());
-            assertEquals(stage+1,GrassBattle.eliteGroupSize(stage));
-            assertTrue(tuning.minGroup()>previousMax);
-            previousMax=tuning.maxGroup();
-            for(int seed=0;seed<120;seed++) {
-                var random=new Random(seed);
-                int size=tuning.groupSize(random);
-                var wave=GrassRoster.wave(stage,size,random);
-                assertEquals(size,wave.size());
-                assertTrue(wave.stream().anyMatch(EnemyKind::ranged));
-                assertTrue(wave.stream().anyMatch(kind->!kind.ranged()));
+    @Test void earlyStagesKeepTheirOriginalPerWaveDraws() {
+        for (int seed = 0; seed < 120; seed++) {
+            var random = new Random(seed);
+            var expected = new Random(seed);
+            var first = GrassBattle.STAGES.get(0).plan(4,random);
+            var second = GrassBattle.STAGES.get(1).plan(4,random);
+            for (int wave = 1; wave <= 4; wave++) {
+                assertEquals(6,first.size(wave));
+                assertEquals(7 + expected.nextInt(2),second.size(wave));
+                assertEquals(expected.nextLong(),random.nextLong());
+            }
+        }
+    }
+
+    @Test void lateStagesSplitOneSeededRoomTotalAcrossTwoOrThreeWaves() {
+        int[][] totals = {{18,21},{20,24},{22,26}};
+        for (int stage = 3; stage <= 5; stage++) {
+            var tuning = GrassBattle.STAGES.get(stage - 1);
+            for (int waves : List.of(2,3)) {
+                int min = totals[stage-3][0], max = Math.min(totals[stage-3][1], waves * 12);
+                var seen = new java.util.HashSet<Integer>();
+                for (int seed = 0; seed < 512; seed++) {
+                    var random = new Random(seed);
+                    var plan = tuning.plan(waves,random);
+                    var replay = tuning.plan(waves,new Random(seed));
+                    int total = 0;
+                    for (int wave = 1; wave <= waves; wave++) {
+                        int count = plan.size(wave);
+                        assertEquals(replay.size(wave),count);
+                        assertTrue(count >= 6 && count <= 12);
+                        assertTrue(count >= plan.size(1) && count <= plan.size(1) + 1);
+                        if (wave > 1) assertTrue(count >= plan.size(wave-1));
+                        total += GrassRoster.wave(stage,count,false,random).size();
+                    }
+                    assertTrue(total >= min && total <= max);
+                    seen.add(total);
+                }
+                assertEquals(max - min + 1,seen.size());
             }
         }
     }
 
     @Test void reducedEliteWavesRetainBothRangedAndMeleeEnemies() {
         for (int stage = 3; stage <= 5; stage++) {
-            for (int count : List.of(5, 6)) {
-                for (int seed = 0; seed < 100; seed++) {
-                    var wave = GrassRoster.wave(stage, count, new Random(seed));
-                    assertEquals(count, wave.size());
-                    long plants = wave.stream().filter(EnemyKind::ranged).count();
-                    assertTrue(plants == 1 || plants == 2);
-                }
+            int count = GrassBattle.eliteGroupSize(stage);
+            assertEquals(stage+1,count);
+            for (int seed = 0; seed < 100; seed++) {
+                var wave = GrassRoster.wave(stage, count, true, new Random(seed));
+                assertEquals(count, wave.size());
+                long plants = wave.stream().filter(EnemyKind::ranged).count();
+                assertTrue(plants == 1 || plants == 2);
             }
         }
     }

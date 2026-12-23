@@ -2,6 +2,7 @@ package com.chambyrinth;
 
 import com.almasb.fxgl.entity.Entity;
 import com.chambyrinth.map.DoorSide;
+import com.chambyrinth.map.GameMap;
 import com.chambyrinth.map.RoomKind;
 import com.chambyrinth.map.RoomNode;
 import com.chambyrinth.map.RoomShape;
@@ -26,6 +27,7 @@ class BattleDoorsTest {
 
     private static final class World implements GrassBattle.World {
         final List<Placement> layers = new ArrayList<>();
+        int clears;
 
         public Entity place(Node visual, Point2D position, int depth) {
             var entity = new Entity();
@@ -37,7 +39,47 @@ class BattleDoorsTest {
         public ReflectShield reflector() { return new ReflectShield(); }
         public void hazard(FloorHazard.Type type) {}
         public void reward(int coins, int energy) {}
-        public void cleared(Point2D chest) {}
+        public void cleared(Point2D chest) { clears++; }
+    }
+
+    @Test void lastFloorDoorsStayShutUntilTheLastPlannedWave() throws Exception {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) {}
+        var check = new FutureTask<Void>(() -> {
+            checkWaves(RoomKind.COMBAT,11,11,11);
+            checkWaves(RoomKind.COMBAT,7,8,9,9);
+            checkWaves(RoomKind.ELITE,7,6,6);
+            return null;
+        });
+        Platform.runLater(check);
+        check.get(10, TimeUnit.SECONDS);
+    }
+
+    private static void checkWaves(RoomKind kind, long seed, int... sizes) {
+        var template = new RoomTemplate("arena", RoomShape.RECTANGLE, 32, 24, List.of(),
+                new RoomTemplate.Point(0, 0), List.of());
+        var room = new RoomNode(0,kind,0,0,template,Map.of(DoorSide.NORTH,1));
+        var map = new GameMap(seed,List.of(room),0,0,Map.of());
+        var world = new World();
+        var solids = new ArrayList<SolidBounds>();
+        var doors = new BattleDoors(solids,world,new WritableImage(48,160));
+        var battle = new GrassBattle(map,solids,new ShotField(solids),world,5,doors);
+        battle.enter(room.id(),Point2D.ZERO);
+        for (int wave = 0; wave < sizes.length; wave++) {
+            assertFalse(doors.bars.isEmpty());
+            assertEquals(0,world.clears);
+            if (wave > 0) {
+                battle.update(3,Point2D.ZERO,room.id()); // reinforcement delay
+                battle.update(.31,Point2D.ZERO,room.id()); // enemies surface
+            }
+            assertEquals(sizes[wave],battle.enemyFeet().size());
+            battle.damageNearby(room.id(),Point2D.ZERO,500,999);
+            battle.update(.01,Point2D.ZERO,room.id());
+        }
+        assertTrue(doors.bars.isEmpty());
+        assertFalse(battle.locked());
+        battle.enter(room.id(),Point2D.ZERO);
+        assertFalse(battle.locked());
+        assertEquals(1,world.clears);
     }
 
     @Test void eliteThresholdsAreVisibleAndWalkableBeforeRaisedWallsAppear() throws Exception {

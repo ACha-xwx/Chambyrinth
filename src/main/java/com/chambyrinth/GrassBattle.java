@@ -77,22 +77,37 @@ final class GrassBattle {
     private final List<Entity> marks=new ArrayList<>();
     private Room active;
 
-    record StageWaves(int twoWaveWeight, int threeWaveWeight, int minGroup, int maxGroup) {
+    enum CountUnit { PER_WAVE, PER_ROOM }
+    interface WaveSizes { int size(int wave); }
+    record StageWaves(int twoWaveWeight, int threeWaveWeight, CountUnit unit, int min, int max) {
+        // All campaign layouts have safe spawn positions for up to twelve enemies at once.
+        private static final int MAX_PER_WAVE = 12;
+
         int rollBound(boolean allowFour) { return allowFour ? 100 : twoWaveWeight + threeWaveWeight; }
         int waves(int roll) {
             if (roll < twoWaveWeight) return 2;
             return roll < twoWaveWeight + threeWaveWeight ? 3 : 4;
         }
-        int groupSize(Random random) {
-            return minGroup == maxGroup ? minGroup : minGroup + random.nextInt(maxGroup - minGroup + 1);
+        WaveSizes plan(int waves, Random random) {
+            if (unit == CountUnit.PER_WAVE) {
+                // Keep early floors' random draws interleaved with spawning as before.
+                return wave -> min == max ? min : min + random.nextInt(max - min + 1);
+            }
+            int count = random.nextInt(min, Math.min(max, waves * MAX_PER_WAVE) + 1);
+            int base = count / waves;
+            int extra = count % waves;
+            // Wave numbers start at one. Give any remainder to the last waves.
+            return wave -> wave > waves - extra ? base + 1 : base;
         }
     }
     static final List<StageWaves> STAGES = List.of(
-            new StageWaves(80,18,6,6), new StageWaves(65,30,7,8),
-            new StageWaves(45,45,9,9), new StageWaves(30,50,10,11),
-            new StageWaves(20,50,12,12));
+            new StageWaves(80,18,CountUnit.PER_WAVE,6,6),
+            new StageWaves(65,30,CountUnit.PER_WAVE,7,8),
+            new StageWaves(45,55,CountUnit.PER_ROOM,18,21),
+            new StageWaves(30,70,CountUnit.PER_ROOM,20,24),
+            new StageWaves(20,80,CountUnit.PER_ROOM,22,26));
     static int eliteGroupSize(int stage) { return stage+1; }
-    static int coins(boolean elite,double roll) { return (elite?2:0)+(roll<.18?2:0); }
+    static int coins(boolean elite,double roll) { return (elite?3:0)+(roll<.18?2:0); }
     static int energy(double roll) { return roll<.50?4:0; }
 
     private static final class SpikeGroup {
@@ -135,7 +150,7 @@ final class GrassBattle {
         final List<SpikeGroup> spikeGroups;
         double spikeTime;
         final int total,stage;
-        final StageWaves tuning;
+        final WaveSizes sizes;
         final boolean eliteRoom;
         int wave=1;
         double intermission=-1;
@@ -150,12 +165,13 @@ final class GrassBattle {
             spawn=new Random(seed);
             loot=new Random(~seed);
             attackRolls=new Random(seed ^ 0x4f1bbcdc6762c1a9L);
-            tuning = STAGES.get(stage-1);
+            var tuning = STAGES.get(stage-1);
             eliteRoom = grid.room.kind() == RoomKind.ELITE;
             total = limit==1 ? 1 : eliteRoom ? spawn.nextInt(1, 4) : tuning.waves(spawn.nextInt(tuning.rollBound(limit==4)));
+            sizes = eliteRoom ? wave -> eliteGroupSize(stage) : tuning.plan(total,spawn);
         }
         int groupSize() {
-            return eliteRoom ? eliteGroupSize(stage) : tuning.groupSize(spawn);
+            return sizes.size(wave);
         }
     }
 
@@ -221,7 +237,7 @@ final class GrassBattle {
         var layout = r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
         boolean preview = layout!=null && r.grid.room.template().meadow()==null;
         List<EnemyKind> kinds=preview ? GrassRoster.studyOpening(r.sites.size(),r.spawn)
-                : GrassRoster.wave(r.stage,r.sites.size(),r.spawn);
+                : GrassRoster.wave(r.stage,r.sites.size(),r.eliteRoom,r.spawn);
         if (layout!=null) r.sites = layout.opening(r.grid,kinds,r.sites,r.spawn,preview);
         for (int i=0;i<r.sites.size();i++) {
             GrassEnemy m=new GrassEnemy(kinds.get(i),eliteTypes[i],r.sites.get(i),r.attackRolls);

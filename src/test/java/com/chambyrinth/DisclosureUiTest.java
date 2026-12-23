@@ -17,6 +17,52 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DisclosureUiTest {
+    @Test void shopOffersAndConfirmationsChargeTheSameDiscountedAmount() throws Exception {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyStarted) { }
+        var task = new FutureTask<Void>(() -> {
+            var font = Font.loadFont(getClass().getResourceAsStream(
+                    "/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf"), 12).getName();
+            var root = new StackPane();
+            new Scene(root, 1280, 720);
+            GameUi.theme(root);
+            var problems = new ArrayList<String>();
+            var weapons = new WeaponState();
+            var run = new RunEconomy(134, new PlayerVitals(weapons), weapons, i -> {});
+            run.enterFreshFloor(1);
+            var shelf = run.shop(1, 9);
+            run.beginBattle();
+            run.clearBattle();
+            run.vitals.coins = 3;
+            var panel = EconomyPanel.shop(run, shelf, () -> {}, () -> {}, font);
+            root.getChildren().setAll(panel);
+            inspect(root, problems);
+            action(panel, "枪械配件").fire();
+            var part = action(panel, "购买 · 3 金币 + 抵扣 7");
+            assertFalse(part.isDisabled());
+            part.fire();
+            inspect(root, problems);
+            assertTrue(action(panel, "支付 3 金币").getAccessibleHelp().contains("抵扣 7 金币"));
+            action(panel, "取消").fire();
+            assertEquals(7, run.shopCredit(shelf));
+            action(panel, "药水").fire();
+            action(panel, "购买 · 全额抵扣 4 金币").fire();
+            assertEquals(3, run.vitals.coins);
+            assertEquals(3, run.shopCredit(shelf));
+            action(panel, "购买 · 3 金币 + 抵扣 3").fire();
+            inspect(root, problems);
+            action(panel, "支付 3 金币").fire();
+            assertEquals(0, run.vitals.coins);
+            assertEquals(0, run.shopCredit(shelf));
+            assertTrue(action(panel, "金币不足 · 6 金币").isDisabled());
+            action(panel, "交换随身药").fire();
+            assertEquals(RunEconomy.Potion.ENERGY_SMALL, run.carried());
+            assertTrue(problems.isEmpty(), () -> "Truncated labels " + problems);
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
     @Test void catalogFitsAndActionsIdentifyTheirItems() throws Exception {
         try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyStarted) { }
         var task = new FutureTask<Void>(() -> {

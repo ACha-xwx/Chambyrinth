@@ -118,14 +118,16 @@ class MeadowRoomSelectionTest {
         var sites = grid.spawnPoints(random,null,12);
         assertEquals(12,sites.size());
         assertTrue(sites.stream().allMatch(grid::walkable));
-        int count = GrassBattle.STAGES.get(floor-1).groupSize(random);
         if (layout.hasBoat()) {
-            var kinds = GrassRoster.wave(floor,count,random);
-            List<Point2D> opening = grid.ferryOpening(random,kinds);
-            assertEquals(count,opening.size(),layout.id+" "+placement);
-            int entryBank = grid.crosswise ? -placement.entry().dx() : placement.entry().dy();
-            for (int i=0;i<opening.size();i++) {
-                assertEquals(kinds.get(i).ranged(), grid.bankPosition(opening.get(i))*entryBank<0);
+            for (int waves : List.of(2,3)) {
+                int count = GrassBattle.STAGES.get(floor-1).plan(waves,random).size(1);
+                var kinds = GrassRoster.wave(floor,count,false,random);
+                List<Point2D> opening = grid.ferryOpening(random,kinds);
+                assertEquals(count,opening.size(),layout.id+" "+placement);
+                int entryBank = grid.crosswise ? -placement.entry().dx() : placement.entry().dy();
+                for (int i=0;i<opening.size();i++) {
+                    assertEquals(kinds.get(i).ranged(), grid.bankPosition(opening.get(i))*entryBank<0);
+                }
             }
         }
     }

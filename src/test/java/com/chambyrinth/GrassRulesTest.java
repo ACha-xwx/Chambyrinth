@@ -59,8 +59,15 @@ class GrassRulesTest {
             assertEquals(3,k.hp(false)/WeaponState.Profile.PISTOL.damage);
             assertEquals(2*k.hp(false),k.hp(true)); assertEquals(2*k.damage(false),k.damage(true));
         }
-        assertEquals(2,GrassBattle.coins(false,.05)); assertEquals(4,GrassBattle.energy(.4999));
-        assertEquals(2,GrassBattle.coins(true,.99)); assertEquals(0,GrassBattle.energy(.50));
+    }
+    @Test void elitesAlwaysDropThreeExtraCoinsAndKeepTheNormalBonusRoll() {
+        assertEquals(2,GrassBattle.coins(false,.17999));
+        assertEquals(0,GrassBattle.coins(false,.18));
+        assertEquals(5,GrassBattle.coins(true,.17999));
+        assertEquals(3,GrassBattle.coins(true,.18));
+        assertEquals(3,GrassBattle.coins(true,.99));
+        assertEquals(4,GrassBattle.energy(.4999));
+        assertEquals(0,GrassBattle.energy(.50));
     }
     @Test void poisonTrapDealsOneDamageEachSecondForThreeSeconds() {
         var player=new PlayerVitals();
@@ -149,8 +156,8 @@ class GrassRulesTest {
         player.update(.1, false);
         assertEquals(2, player.shield);
     }
-    @Test void liveStageWeightsMatchTheTableAndFourWaveCap() {
-        int[][] weights = {{80,18,2},{65,30,5},{45,45,10},{30,50,20},{20,50,30}};
+    @Test void onlyTheFirstTwoStagesCanRollFourWaves() {
+        int[][] weights = {{80,18,2},{65,30,5},{45,55,0},{30,70,0},{20,80,0}};
         for (int stage=0; stage<weights.length; stage++) {
             var tuning = GrassBattle.STAGES.get(stage);
             int[] counts = new int[3];
