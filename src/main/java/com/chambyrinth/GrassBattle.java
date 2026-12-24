@@ -21,6 +21,7 @@ final class GrassBattle {
         default void absorbed() {}
         default void reflected(Point2D at, ReflectShield.ContactResult result) {}
         default void enemyHit(boolean sniper, boolean critical, boolean majorImpact) {}
+        default double flashStrength() { return 1; }
         default void slamImpact() {}
         default void freeze(double duration) {}
         default void freezePlayerFromSeed() {}
@@ -364,7 +365,7 @@ final class GrassBattle {
             a.mob.hp=Math.max(0,a.mob.hp-damage);
             if (lost > 0) {
                 a.mob.hitFlash=GrassEnemy.HIT_FLASH_SECONDS;
-                art.hitFlash(a.sprite);
+                art.hitFlash(a.sprite,world.flashStrength());
             }
             a.health.setVisible(true);
             a.health.setWidth(16.0*a.mob.hp/a.mob.kind.hp(a.mob.elite));

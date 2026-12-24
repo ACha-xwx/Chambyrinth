@@ -71,7 +71,11 @@ class ImpactFeedbackTest {
             image.getPixelWriter().setColor(0,0,Color.web("#32658a"));
             var sprite=new ImageView(image);
             var art=new EnemyArt();
-            art.hitFlash(sprite);
+            art.hitFlash(sprite,0);
+            var normal=sprite.snapshot(null,null).getPixelReader().getColor(0,0);
+            assertEquals(Color.web("#32658a"),normal);
+            art.clearHitFlash(sprite);
+            art.hitFlash(sprite,1);
             var pixel=sprite.snapshot(null,null).getPixelReader().getColor(0,0);
             assertTrue(pixel.getRed()>.99 && pixel.getGreen()>.99 && pixel.getBlue()>.99,
                     "the hit flash should wash the enemy sprite to white");

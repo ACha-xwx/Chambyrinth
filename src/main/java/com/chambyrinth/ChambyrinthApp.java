@@ -1472,6 +1472,9 @@ public final class ChambyrinthApp extends GameApplication {
                 if (majorImpact) hitStop.request(HitStop.Impact.ELITE_DEFEAT_OR_ROOM_CLEAR);
                 else if (sniper || critical) hitStop.request(HitStop.Impact.SNIPER_OR_CRITICAL);
             }
+            public double flashStrength() {
+                return settingsStore.visuals().get(VisualOptions.Channel.FLASH);
+            }
         };
     }
 

@@ -10,13 +10,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 final class EnemyArt {
-    private static final javafx.scene.effect.ColorAdjust HIT_FLASH =
-            new javafx.scene.effect.ColorAdjust(0,-1,1,0);
     private final Map<String,Image> sheets=new HashMap<>();
     private final Map<Image,Image> gilded=new HashMap<>();
     private final Map<Image,Image> hats=new HashMap<>();
     private final Map<Image,Image> flowers=new HashMap<>();
     private final Map<Image,Image> halfFlowerCrowns=new HashMap<>();
+    private final Map<ImageView,javafx.scene.effect.ColorAdjust> hitFlashes=new java.util.IdentityHashMap<>();
     private Image supportMarker;
 
     private Image loadSheet(String path) {
@@ -100,9 +99,16 @@ final class EnemyArt {
         }
         frame(view,mob,action,column);
     }
-    void hitFlash(ImageView view) { view.setEffect(HIT_FLASH); }
+    void hitFlash(ImageView view,double strength) {
+        double amount=Math.clamp(strength,0,1);
+        var flash=hitFlashes.computeIfAbsent(view,key->new javafx.scene.effect.ColorAdjust());
+        flash.setSaturation(-amount);
+        flash.setBrightness(amount);
+        view.setEffect(flash);
+    }
     void clearHitFlash(ImageView view) {
-        if (view.getEffect()==HIT_FLASH) view.setEffect(null);
+        var flash=hitFlashes.remove(view);
+        if (view.getEffect()==flash) view.setEffect(null);
     }
     boolean death(ImageView view,GrassEnemy mob,double age) {
         if(mob.vineElite) {
