@@ -77,6 +77,28 @@ class WorkshopRulesTest {
         assertFalse(machine.spin(weapons,tickets[0],()->tickets[0]--));
         assertEquals(0,tickets[0]);
     }
+    @Test void chestMachinesChooseASeededThemeAndOnlyOfferMatchingParts() {
+        var seen=EnumSet.noneOf(Theme.class);
+        for(long seed=0;seed<180;seed++) {
+            var machine=SlotMachine.chestMachine(seed);
+            var repeated=SlotMachine.chestMachine(seed);
+            assertNotNull(machine.theme);
+            assertEquals(machine.theme,repeated.theme);
+            assertEquals(machine.title(),repeated.title());
+            assertEquals(3,machine.freeSpinLimit());
+            assertTrue(machine.freeMachine());
+            assertEquals(machine.theme.name+"改枪机",machine.title());
+            seen.add(machine.theme);
+
+            var weapons=new WeaponState();
+            weapons.unlockAll();
+            int[] tickets={0};
+            assertTrue(machine.spin(weapons,tickets[0],()->tickets[0]--));
+            assertEquals(0,tickets[0]);
+            assertTrue(machine.prizes().stream().allMatch(prize->prize.mod().theme==machine.theme));
+        }
+        assertEquals(EnumSet.allOf(Theme.class),seen);
+    }
     @Test void independentLineAwardsSurviveMenuReopenAndCanBeResolvedSeparately() {
         var w=new WeaponState(); w.unlockAll();
         boolean sawMixed=false,sawThree=false;
