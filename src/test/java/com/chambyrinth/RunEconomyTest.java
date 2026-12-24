@@ -67,14 +67,15 @@ class RunEconomyTest {
     @Test void firstTwoOpenedChestRoomsGuaranteeOneNewWeaponEach() {
         var weapons = new WeaponState();
         var run = new RunEconomy(9301, new PlayerVitals(weapons), weapons, n -> {});
-        for (int id = 0; id < 2; id++) {
+        var kinds = List.of(RunEconomy.ChestKind.NORMAL, RunEconomy.ChestKind.ELITE);
+        for (int id = 0; id < kinds.size(); id++) {
             var before = weapons.unlockedWeapons();
-            var chest = run.chest(1, id, RunEconomy.ChestKind.NORMAL);
+            var chest = run.chest(1, id, kinds.get(id));
             assertNotNull(chest.weapon, "guaranteed chest " + id);
             assertFalse(before.contains(chest.weapon));
             assertTrue(chest.receipts.stream().anyMatch(line -> line.startsWith("获得武器")));
+            assertEquals(id == 0, run.guaranteedWeaponChestPending());
         }
-        assertFalse(run.guaranteedWeaponChestPending());
     }
 
     @Test void exhaustedWeaponPoolTurnsRemainingGuaranteesIntoParts() {
