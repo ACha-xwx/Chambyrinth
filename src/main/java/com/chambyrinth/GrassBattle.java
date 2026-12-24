@@ -25,6 +25,9 @@ final class GrassBattle {
         default void freezePlayerFromSeed() {}
         default void enemyDefeated() {}
         default void enemyDefeated(Point2D at, boolean burning) { enemyDefeated(); }
+        default void enemyDefeated(Point2D at, boolean burning, boolean byTrap) {
+            enemyDefeated(at, burning);
+        }
         default void poisonPlayer(double duration) {}
         default void poisonPlayer(double duration,double damageMultiplier) { poisonPlayer(duration); }
         default void bossZoneDamage(SlimeEncounter.ZoneElement element) { hurt(1); }
@@ -68,6 +71,7 @@ final class GrassBattle {
     private final List<Missile> missiles=new ArrayList<>();
     private final List<AxeMissile> axeMissiles=new ArrayList<>();
     private final List<Drop> drops=new ArrayList<>();
+    private final Set<GrassEnemy> trapDamage = Collections.newSetFromMap(new IdentityHashMap<>());
     private final BattleDoors doors;
     private static final double WARNING_START = 1;
     private static final double NEXT_WAVE_AT = 3;
@@ -366,7 +370,8 @@ final class GrassBattle {
                 boolean burning=shots.burning(a.mob);
                 shots.untrack(a.mob);
                 r.actors.remove(a);
-                world.enemyDefeated(a.mob.feet,burning);
+                boolean byTrap = trapDamage.remove(a.mob);
+                world.enemyDefeated(a.mob.feet,burning,byTrap);
                 ((Group)a.sprite.getParent()).getChildren().setAll(a.sprite);
                 a.mob.arrival=0;
                 updateEmergence(a);
@@ -417,7 +422,7 @@ final class GrassBattle {
                     || !active.grid.sight(center,mob.feet)) continue;
             if (delta.equals(Point2D.ZERO)) delta=mob.facing.multiply(-1);
             mob.pushFromBlade(delta,strength);
-            if (damageReadyAt.putIfAbsent(mob,time+.60)==null) shots.damageOwner(mob,3);
+            if (damageReadyAt.putIfAbsent(mob,time+.60)==null) damageByTrap(mob,3);
         }
     }
     void damageNearby(int roomId, Point2D center, double radius, double amount) {
@@ -429,7 +434,7 @@ final class GrassBattle {
         for (Actor actor : List.copyOf(active.actors)) {
             if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet)
                     && (alreadyHit==null || alreadyHit.add(actor.mob)))
-                shots.damageOwner(actor.mob, amount);
+                damageByTrap(actor.mob, amount);
         }
     }
     boolean locked() { return active!=null; }
@@ -642,8 +647,21 @@ final class GrassBattle {
             if (room != active) continue;
             for (var actor : List.copyOf(room.actors)) {
                 if (actor.mob.arrival<=0 && group.spikes.stream().anyMatch(spike -> spike.hits(actor.mob.feet))
-                        && group.victims.add(actor.mob)) shots.damageOwner(actor.mob,4);
+                        && group.victims.add(actor.mob)) damageByTrap(actor.mob,4);
             }
+        }
+    }
+
+    private void damageByTrap(GrassEnemy mob, double amount) {
+        damageByTrap(mob, amount, Point2D.ZERO);
+    }
+
+    private void damageByTrap(GrassEnemy mob, double amount, Point2D direction) {
+        trapDamage.add(mob);
+        try {
+            shots.damageOwner(mob, amount, direction);
+        } finally {
+            trapDamage.remove(mob);
         }
     }
 

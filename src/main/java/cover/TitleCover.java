@@ -42,14 +42,24 @@ public final class TitleCover extends Pane {
     private final List<Button> buttons;
     private final TitleVfx vfx;
     private final ImageView diamond = sprite(MARKER, 0, 0, 14, 14);
-    private final double[] markerX = new double[3];
+    private final double[] markerX;
     private int selected;
 
     public TitleCover(Button start, Button settings, Button exit, String version) {
+        this(List.of(start, settings, exit), version);
+    }
+
+    public TitleCover(Button start, Button daily, Button settings, Button exit, String version) {
+        this(List.of(start, daily, settings, exit), version);
+    }
+
+    private TitleCover(List<Button> menuButtons, String version) {
         setPrefSize(WIDTH, HEIGHT);
         setClip(new Rectangle(WIDTH, HEIGHT));
         getStylesheets().add(Objects.requireNonNull(getClass().getResource("/art/title/cover.css")).toExternalForm());
-        buttons = List.of(start, settings, exit);
+        buttons = List.copyOf(menuButtons);
+        markerX = new double[buttons.size()];
+        Button settings = buttons.get(buttons.size() == 4 ? 2 : 1);
 
         ImageView background = sprite(BACKGROUND, 0, 0, WIDTH, HEIGHT);
         TitleHeroAnimator hero = new TitleHeroAnimator(HERO);
