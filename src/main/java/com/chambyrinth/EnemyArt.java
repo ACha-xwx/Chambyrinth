@@ -10,6 +10,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 final class EnemyArt {
+    private static final javafx.scene.effect.ColorAdjust HIT_FLASH =
+            new javafx.scene.effect.ColorAdjust(0,-1,1,0);
     private final Map<String,Image> sheets=new HashMap<>();
     private final Map<Image,Image> gilded=new HashMap<>();
     private final Map<Image,Image> hats=new HashMap<>();
@@ -97,6 +99,10 @@ final class EnemyArt {
             default -> { action="Idle"; column=(int)(mob.time*5)%4; }
         }
         frame(view,mob,action,column);
+    }
+    void hitFlash(ImageView view) { view.setEffect(HIT_FLASH); }
+    void clearHitFlash(ImageView view) {
+        if (view.getEffect()==HIT_FLASH) view.setEffect(null);
     }
     boolean death(ImageView view,GrassEnemy mob,double age) {
         if(mob.vineElite) {

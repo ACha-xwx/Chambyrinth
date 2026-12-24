@@ -20,6 +20,7 @@ final class GrassBattle {
         default void sound(GameSound cue) {}
         default void absorbed() {}
         default void reflected(Point2D at, ReflectShield.ContactResult result) {}
+        default void enemyHit(boolean sniper, boolean critical, boolean majorImpact) {}
         default void slamImpact() {}
         default void freeze(double duration) {}
         default void freezePlayerFromSeed() {}
@@ -355,17 +356,24 @@ final class GrassBattle {
 
     private void wake(Actor a,Room r,Point2D p) {
         a.mob.wake(p,r.spawn.nextDouble()*.24);
-        shots.trackHit(a.mob,a.mob::hurtbox,()->a.mob.hp>=a.mob.kind.hp(a.mob.elite),(damage,direction,critical)->{
+        shots.trackVolleyHit(a.mob,a.mob::hurtbox,()->a.mob.hp>=a.mob.kind.hp(a.mob.elite),
+                (damage,direction,critical,volley)->{
             double lost=Math.min(a.mob.hp,damage);
             a.mob.pushFromHit(direction,critical);
             if (damage > 0) world.sound(a.mob.kind.ranged() ? GameSound.PLANT_HURT : GameSound.ORC_HURT);
             a.mob.hp=Math.max(0,a.mob.hp-damage);
+            if (lost > 0) {
+                a.mob.hitFlash=GrassEnemy.HIT_FLASH_SECONDS;
+                art.hitFlash(a.sprite);
+            }
             a.health.setVisible(true);
             a.health.setWidth(16.0*a.mob.hp/a.mob.kind.hp(a.mob.elite));
+            boolean roomCleared=false;
             if (a.mob.hp==0) {
                 boolean burning=shots.burning(a.mob);
                 shots.untrack(a.mob);
                 r.actors.remove(a);
+                roomCleared=r.wave==r.total && r.actors.isEmpty();
                 world.enemyDefeated(a.mob.feet,burning);
                 ((Group)a.sprite.getParent()).getChildren().setAll(a.sprite);
                 a.mob.arrival=0;
@@ -377,6 +385,12 @@ final class GrassBattle {
                 }
                 int gold=coins(a.mob.elite,r.loot.nextDouble()), en=energy(r.loot.nextDouble());
                 if(gold>0 || en>0) drop(a.mob.feet,gold,en);
+            }
+            if (lost > 0) {
+                boolean sniper=volley!=null && !volley.practice
+                        && volley.spec.profile()==WeaponState.Profile.SNIPER;
+                boolean majorImpact=a.mob.hp==0 && (a.mob.elite || roomCleared);
+                world.enemyHit(sniper,critical,majorImpact);
             }
             return lost;
         });
@@ -574,6 +588,19 @@ final class GrassBattle {
         Point2D chest=p.add(0,-10);
         updateSeeds(r,dt,chest);
         axeMissiles.removeIf(m->advanceAxe(m,dt,chest,r));
+    }
+
+    void advanceHitFlashes(double elapsed) {
+        if (elapsed <= 0) return;
+        for (Room room : rooms.values())
+            for (Actor actor : room.actors) advanceHitFlash(actor.mob, actor.sprite, elapsed);
+        for (Remnant remnant : remnants) advanceHitFlash(remnant.mob, remnant.sprite, elapsed);
+    }
+
+    private void advanceHitFlash(GrassEnemy mob, ImageView sprite, double elapsed) {
+        if (mob.hitFlash <= 0) return;
+        mob.hitFlash=Math.max(0,mob.hitFlash-elapsed);
+        if (mob.hitFlash == 0) art.clearHitFlash(sprite);
     }
 
     private void updateSeeds(Room r,double dt,Point2D chest) {
