@@ -98,6 +98,8 @@ public final class ChambyrinthApp extends GameApplication {
     private RoomBounty activeBounty;
     private Label bountyText;
     private double bountyNoticeTime;
+    private String renderedBountyStatus;
+    private int lastTrialTenths = -1, lastTrialKills = -1, lastTrialTotal = -1;
     private final Map<Integer,EventRoom> eventRooms=new java.util.HashMap<>();
     private final SettingsStore settingsStore = new SettingsStore();
     private TiltShiftDepthOfField depthOfField;
@@ -142,6 +144,7 @@ public final class ChambyrinthApp extends GameApplication {
     private boolean triggerHeld;
     private boolean scoped;
     private boolean secondaryScope;
+    private Cursor lastDepthCursor;
     private boolean workshop;
     private WorkshopTraining training;
     static final String BEGIN_TRAINING="进入新手教程";
@@ -490,8 +493,24 @@ public final class ChambyrinthApp extends GameApplication {
             case MAP -> art.inspect;
             default -> art.pointer;
         };
-        uiLayer.setCursor(cursor);
-        getGameScene().getRoot().setCursor(cursor);
+        if (lastDepthCursor != cursor) {
+            lastDepthCursor = cursor;
+            uiLayer.setCursor(cursor);
+            getGameScene().getRoot().setCursor(cursor);
+        }
+    }
+
+    /** Move the sniper lens without rebuilding the cursor state every frame. */
+    private void updateScopePosition() {
+        if (depthOfField == null) return;
+        if (vineBinding.active() || bossIntroduction != null) {
+            if (scoped) {
+                scoped = false;
+                updateDepthOfField();
+            }
+            return;
+        }
+        if (mode == RunMode.PLAYING && scoped) depthOfField.setScopeCenter(screenAimPoint());
     }
 
     private Point2D screenAimPoint() {
@@ -764,11 +783,20 @@ public final class ChambyrinthApp extends GameApplication {
             updateTrainingMeter();
         }
         reflect.advance(dt);
-        updateDepthOfField();
+        updateScopePosition();
         if (battle != null && battle.eventTrialProgress() instanceof GrassBattle.TrialProgress trial) {
-            noticeText.setText(String.format(java.util.Locale.ROOT, "精英试炼  %.1f 秒  ·  %d / %d",
-                    trial.remaining(), trial.kills(), trial.total()));
+            int remainingTenths = Math.max(0, (int) Math.ceil(trial.remaining() * 10));
+            if (remainingTenths != lastTrialTenths || trial.kills() != lastTrialKills
+                    || trial.total() != lastTrialTotal) {
+                noticeText.setText("精英试炼  " + remainingTenths / 10 + "." + remainingTenths % 10
+                        + " 秒  ·  " + trial.kills() + " / " + trial.total());
+                lastTrialTenths = remainingTenths;
+                lastTrialKills = trial.kills();
+                lastTrialTotal = trial.total();
+            }
             noticeTime = .1;
+        } else {
+            lastTrialTenths = lastTrialKills = lastTrialTotal = -1;
         }
         noticeTime=Math.max(0,noticeTime-dt);
         noticeText.setVisible(noticeTime>0);
@@ -2119,9 +2147,14 @@ public final class ChambyrinthApp extends GameApplication {
         bountyNoticeTime=Math.max(0,bountyNoticeTime-dt);
         if (bountyText!=null) {
             if (activeBounty!=null) {
-                bountyText.setText(activeBounty.status());
+                String status = activeBounty.status();
+                if (!status.equals(renderedBountyStatus)) {
+                    bountyText.setText(status);
+                    renderedBountyStatus = status;
+                }
                 bountyText.setVisible(true);
             } else {
+                renderedBountyStatus = null;
                 bountyText.setVisible(bountyNoticeTime>0);
             }
         }

@@ -28,7 +28,11 @@ final class TiltShiftDepthOfField {
     static final double HORIZONTAL_TRANSITION_WIDTH = .30;
     static final double BASE_SCREEN_RADIUS_AT_720 = 5.0;
     private static final double SCOPE_RADIUS_RATIO = .21;
-    private static final double SCOPE_BLUR_AT_720 = 13;
+    // Keep the lens readable while avoiding a large full-screen Gaussian kernel.
+    // Scope movement invalidates the ImageInput mask, so this cost is paid again
+    // whenever the cursor moves.
+    private static final double SCOPE_BLUR_AT_720 = 7.5;
+    private static final double SCOPE_POSITION_QUANTUM = 2.0;
 
     private final Group effectRoot;
     private final Circle scopeRim = new Circle(0, Color.TRANSPARENT);
@@ -47,6 +51,8 @@ final class TiltShiftDepthOfField {
     private int maskWidth, maskHeight;
     private boolean enabled = true;
     private Point2D scopeCenter;
+    private double lastScopeMaskX = Double.NaN;
+    private double lastScopeMaskY = Double.NaN;
 
     TiltShiftDepthOfField(GameScene scene, VisualOptions options) {
         this.viewport = scene.getViewport();
@@ -85,6 +91,10 @@ final class TiltShiftDepthOfField {
         boolean wasScoped = scopeCenter != null;
         scopeCenter = center;
         if (wasScoped != (center != null)) {
+            if (center == null) {
+                lastScopeMaskX = Double.NaN;
+                lastScopeMaskY = Double.NaN;
+            }
             update();
         } else if (center != null) {
             positionScope();
@@ -109,6 +119,8 @@ final class TiltShiftDepthOfField {
             maskHeight = height;
             ambientMask = null;
             scopeMask = null;
+            lastScopeMaskX = Double.NaN;
+            lastScopeMaskY = Double.NaN;
         }
         if (scoped) {
             double radius = Math.min(width, height) * SCOPE_RADIUS_RATIO;
@@ -134,10 +146,18 @@ final class TiltShiftDepthOfField {
     private void positionScope() {
         double x = Math.clamp(scopeCenter.getX(), 0, maskWidth);
         double y = Math.clamp(scopeCenter.getY(), 0, maskHeight);
-        scopeOverlay.setTranslateX(x);
-        scopeOverlay.setTranslateY(y);
-        maskInput.setX(x - maskWidth);
-        maskInput.setY(y - maskHeight);
+        // Cursor events can arrive much faster than the render loop. Quantizing
+        // the lens to two screen pixels keeps the reticle stable and prevents a
+        // full effect-graph invalidation for every single mouse coordinate.
+        double displayX = Math.rint(x / SCOPE_POSITION_QUANTUM) * SCOPE_POSITION_QUANTUM;
+        double displayY = Math.rint(y / SCOPE_POSITION_QUANTUM) * SCOPE_POSITION_QUANTUM;
+        scopeOverlay.setTranslateX(displayX);
+        scopeOverlay.setTranslateY(displayY);
+        if (displayX == lastScopeMaskX && displayY == lastScopeMaskY) return;
+        lastScopeMaskX = displayX;
+        lastScopeMaskY = displayY;
+        maskInput.setX(displayX - maskWidth);
+        maskInput.setY(displayY - maskHeight);
     }
 
     private static WritableImage createAmbientMask(int width, int height) {
