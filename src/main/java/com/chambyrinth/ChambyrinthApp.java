@@ -78,6 +78,7 @@ public final class ChambyrinthApp extends GameApplication {
     private Label tutorialCue;
     private double noticeTime;
     private final Map<Integer,SlotMachine> themeMachines=new java.util.HashMap<>();
+    private final Map<Integer,EventRoom> eventRooms=new java.util.HashMap<>();
     private final SettingsStore settingsStore = new SettingsStore();
     private TiltShiftDepthOfField depthOfField;
     private final Pane fpsLayer = new Pane();
@@ -731,6 +732,11 @@ public final class ChambyrinthApp extends GameApplication {
         }
         reflect.advance(dt);
         updateDepthOfField();
+        if (battle != null && battle.eventTrialProgress() instanceof GrassBattle.TrialProgress trial) {
+            noticeText.setText(String.format(java.util.Locale.ROOT, "精英试炼  %.1f 秒  ·  %d / %d",
+                    trial.remaining(), trial.kills(), trial.total()));
+            noticeTime = .1;
+        }
         noticeTime=Math.max(0,noticeTime-dt);
         noticeText.setVisible(noticeTime>0);
         updateInteractionHints(dt);
@@ -1313,6 +1319,9 @@ public final class ChambyrinthApp extends GameApplication {
         prepareFloor();
         for (RoomNode room : gameMap.rooms()) {
             if(room.kind()==RoomKind.SHOP) economy.shop(stageNumber,room.id());
+            if(room.kind()==RoomKind.EVENT) eventRooms.put(room.id(),new EventRoom(
+                    EventRoom.Type.fromFixtureId(room.template().interactions().getFirst().id()),
+                    gameMap.seed()^((long)stageNumber<<32)^room.id()));
             addMapRoom(room);
         }
         for (RoomNode room : gameMap.rooms()) drawBridgeConnections(room);
@@ -1461,6 +1470,25 @@ public final class ChambyrinthApp extends GameApplication {
                         RunEconomy.ChestKind.ELITE:RunEconomy.ChestKind.NORMAL);
                 placeRewardChest(p,"清房宝箱","战斗奖励");
             }
+            public void trialExpired() {
+                noticeText.setText("试炼超时  ·  击败剩余精英后离开");
+                noticeTime = 3;
+            }
+            public void trialFinished(int roomId, boolean success) {
+                var event = eventRooms.get(roomId);
+                if (event == null || event.used()) return;
+                int earned = event.finishTrial(success);
+                economy.clearBattle();
+                clearedRooms++;
+                if (earned > 0) {
+                    tickets += earned;
+                    GameSound.CHEST.play();
+                }
+                noticeText.setText(earned > 0 ? "试炼完成  ·  改枪券 +" + earned
+                        : "试炼结束  ·  未获得改枪券");
+                noticeTime=3;
+                updateCombatHud(0);
+            }
         };
     }
 
@@ -1500,6 +1528,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void removeWorldEntities() {
         training=null;
+        eventRooms.clear();
         tutorialCue=null;
         trainingHint=trainingFeedback=trainingMarker=trainingMeterText=null;
         trainingMeterFill=null;
@@ -1792,6 +1821,9 @@ public final class ChambyrinthApp extends GameApplication {
             // The forge's brick plinth occupies the bottom 22 px of its sprite.
             addSolidShape(x - 20, top + 54, 40, 22, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 76));
+        } else if (id.startsWith("event-")) {
+            addSolidShape(x - 21, y - 7, 42, 10, Color.TRANSPARENT);
+            entity.setZIndex(depth(y));
         } else if (id.equals("试射靶")) {
             practiceMeter = new PracticeDamageMeter();
             practiceReadout = caption;
@@ -2145,6 +2177,7 @@ public final class ChambyrinthApp extends GameApplication {
                 },this::closeInteraction,pixelFontFamily,settingsStore.visuals()));
             }
             case "能力选择" -> showPassives();
+            case "event-altar", "event-trial", "event-forge" -> openEventRoom(EventRoom.Type.fromFixtureId(closest.id()));
             case "拟态箱" -> startMimic(closest);
             case "试射靶", "rotor-note" -> showInteraction(closest.title(), closest.description());
             case "harvest-mark" -> {
@@ -2352,6 +2385,115 @@ public final class ChambyrinthApp extends GameApplication {
         interactionBody = panel.line(body, 14, accent);
         interactionClose = pauseButton(closeText, Tier.PRIMARY, 216, 42, Decoration.ESC, this::closeInteraction);
         showOverlay(panel, List.of(interactionClose));
+    }
+
+    private void openEventRoom(EventRoom.Type type) {
+        EventRoom event=eventRooms.get(currentRoomId);
+        if(event==null || event.type!=type) {
+            showInteraction(type.title,"这个事件房当前不可用。","#E2EEF8","关闭");
+            return;
+        }
+        if(event.used()) {
+            showInteraction(type.title,"这里已经完成了事件。","#A9B7C6","关闭");
+            return;
+        }
+        if (type == EventRoom.Type.FORGE) {
+            showEventForge(event, null, 0);
+            return;
+        }
+        setMode(RunMode.INTERACTION);
+        var panel=new OverlayPanel(type.title,pixelFontFamily);
+        var buttons=new java.util.ArrayList<PauseButton>();
+        switch(type) {
+            case ALTAR -> {
+                var offers=event.altarOffers(weapons);
+                panel.line("献出 1 点最大生命，选择一件顶级改件放入库存。",14,"#F0CF72");
+                if (vitals.maxHealth <= 1) {
+                    panel.line("最大生命只剩 1 点，无法继续献祭。",14,"#A9B7C6");
+                } else if (offers.isEmpty()) {
+                    panel.line("当前没有可选的顶级改件。",14,"#A9B7C6");
+                } else for(var mod:offers) {
+                    buttons.add(overlayButton(mod.name+"  ·  "+mod.quality.label,Tier.PRIMARY,Decoration.NONE,
+                            ()->claimAltar(event,mod)));
+                }
+            }
+            case TRIAL -> {
+                panel.line("敲响试炼钟，%d 秒内击败 %d 只精英，奖励 %d 张改枪券。".formatted(
+                        EventRoom.TRIAL_SECONDS, EventRoom.TRIAL_ELITES, EventRoom.TRIAL_TICKETS),14,"#EF9773");
+                panel.line("超时后仍需击败剩余敌人才能离开。",14,"#A9B7C6");
+                buttons.add(overlayButton("敲钟开始试炼",Tier.PRIMARY,Decoration.NONE,()->startEventTrial(event)));
+            }
+            case FORGE -> throw new IllegalStateException("Opened through the forge picker");
+        }
+        buttons.add(overlayButton("离开",Tier.STANDARD,Decoration.ESC,this::closeInteraction));
+        showOverlay(panel,buttons);
+    }
+
+    private void claimAltar(EventRoom event,WeaponMod mod) {
+        if (!event.claimAltar(weapons, vitals, mod)) { closeInteraction(); return; }
+        closeInteraction();
+        noticeText.setText("旧炉祭坛  ·  获得 "+mod.name+"  ·  最大生命 -1");
+        noticeTime=3;
+        updateCombatHud(0);
+    }
+
+    private void startEventTrial(EventRoom event) {
+        if (!event.used() && battle != null
+                && battle.startEventTrial(currentRoomId, new Point2D(playerX,playerY))) {
+            GameSound.GATE.play();
+            economy.beginBattle();
+        }
+        closeInteraction();
+    }
+
+    private void showEventForge(EventRoom event, WeaponMod first, int page) {
+        setMode(RunMode.INTERACTION);
+        var choices = event.forgeMaterials(weapons, first);
+        var panel = new OverlayPanel(event.type.title, pixelFontFamily);
+        var buttons = new ArrayList<PauseButton>();
+        panel.line(first == null ? "选择第一件库存改件，已装备的改件不会消耗。"
+                : "第一件材料  ·  " + first.name + "  ·  请选择第二件", 14, "#91E7CC");
+        if (choices.isEmpty()) panel.line("库存中没有能重铸为更高品质改件的组合。", 14, "#A9B7C6");
+        int pageSize = 4;
+        int pages = Math.max(1, (choices.size() + pageSize - 1) / pageSize);
+        if (pages > 1) panel.line("第 %d / %d 页".formatted(page + 1, pages), 13, "#A9B7C6");
+        for (var mod : choices.stream().skip((long) page * pageSize).limit(pageSize).toList()) {
+            buttons.add(overlayButton(mod.name + "  ·  " + mod.quality.label, Tier.STANDARD, Decoration.NONE, () -> {
+                if (first == null) showEventForge(event, mod, 0);
+                else confirmEventForge(event, event.forgeOffer(weapons, first, mod), page);
+            }));
+        }
+        if (page > 0) buttons.add(overlayButton("上一页", Tier.STANDARD, Decoration.NONE,
+                () -> showEventForge(event, first, page - 1)));
+        if (page + 1 < pages) buttons.add(overlayButton("下一页", Tier.STANDARD, Decoration.NONE,
+                () -> showEventForge(event, first, page + 1)));
+        if (first != null) buttons.add(overlayButton("重选第一件", Tier.STANDARD, Decoration.NONE,
+                () -> showEventForge(event, null, 0)));
+        buttons.add(overlayButton("离开", Tier.STANDARD, Decoration.ESC, this::closeInteraction));
+        showOverlay(panel, buttons);
+    }
+
+    private void confirmEventForge(EventRoom event, EventRoom.ForgeOffer offer, int page) {
+        if (offer == null) { showEventForge(event, null, 0); return; }
+        var panel = new OverlayPanel(event.type.title, pixelFontFamily);
+        panel.line("消耗  ·  " + offer.first().name + " + " + offer.second().name, 14, "#F0CF72");
+        panel.line("获得  ·  " + offer.result().name + "（" + offer.result().quality.label + "）", 14, "#91E7CC");
+        showOverlay(panel, List.of(
+                overlayButton("确认重铸", Tier.PRIMARY, Decoration.NONE, () -> forgeEvent(event, offer)),
+                overlayButton("重选第二件", Tier.STANDARD, Decoration.NONE,
+                        () -> showEventForge(event, offer.first(), page)),
+                overlayButton("离开", Tier.STANDARD, Decoration.ESC, this::closeInteraction)));
+    }
+
+    private void forgeEvent(EventRoom event,EventRoom.ForgeOffer offer) {
+        if (!event.claimForge(weapons, offer)) {
+            closeInteraction();
+            return;
+        }
+        closeInteraction();
+        noticeText.setText("改件熔炉  ·  获得 "+offer.result().name);
+        noticeTime=3;
+        updateCombatHud(0);
     }
 
     private void closeInteraction() {
@@ -2657,6 +2799,7 @@ public final class ChambyrinthApp extends GameApplication {
             case CHEST -> Color.web("#8c7951");
             case SHOP -> Color.web("#647f68");
             case ELITE -> Color.web("#895f4e");
+            case EVENT -> Color.web("#846b92");
             case EXIT -> Color.web("#5e827a");
         };
     }
@@ -2668,6 +2811,7 @@ public final class ChambyrinthApp extends GameApplication {
             case CHEST -> "宝箱房";
             case SHOP -> "商店";
             case ELITE -> "精英房";
+            case EVENT -> eventRooms.containsKey(currentRoomId)?eventRooms.get(currentRoomId).type.title:"事件房";
             case EXIT -> stageNumber==5?"失形之心":"传送门";
         };
     }

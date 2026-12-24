@@ -18,11 +18,15 @@ public final class MapValidator {
 
     private static List<String> validate(GameMap map, int maxCombatRooms) {
         java.util.ArrayList<String> errors = new java.util.ArrayList<>();
-        if (map.rooms().size() < 7 || map.rooms().size() > maxCombatRooms+4)
-            errors.add("room count outside 7.."+(maxCombatRooms+4));
+        boolean eventFloor=map.rooms().stream().anyMatch(room->room.kind()==RoomKind.EVENT);
+        int minimumRooms=eventFloor?8:7, maximumRooms=maxCombatRooms+(eventFloor?5:4);
+        if (map.rooms().size() < minimumRooms || map.rooms().size() > maximumRooms)
+            errors.add("room count outside "+minimumRooms+".."+maximumRooms);
         if (map.rooms().stream().filter(room -> room.kind() == RoomKind.CHEST).count() != 1) errors.add("expected one chest room");
         if (map.rooms().stream().filter(room -> room.kind() == RoomKind.SHOP || room.kind() == RoomKind.ELITE).count() != 1)
             errors.add("expected one special room");
+        if (map.rooms().stream().filter(room -> room.kind() == RoomKind.EVENT).count() > 1)
+            errors.add("expected at most one event room");
         if (map.rooms().stream().filter(room -> room.kind() == RoomKind.EXIT).count() != 1) errors.add("expected one exit");
         RoomNode entrance = map.room(map.entranceId());
         RoomNode exit = map.room(map.exitId());

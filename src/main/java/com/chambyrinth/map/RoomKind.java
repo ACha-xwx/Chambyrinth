@@ -6,5 +6,6 @@ public enum RoomKind {
     CHEST,
     SHOP,
     ELITE,
+    EVENT,
     EXIT
 }

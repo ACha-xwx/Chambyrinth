@@ -34,7 +34,10 @@ final class GrassBattle {
         void hazard(FloorHazard.Type type);
         void reward(int coins, int energy);
         void cleared(Point2D chest);
+        default void trialExpired() { }
+        default void trialFinished(int roomId, boolean success) { }
     }
+    record TrialProgress(int kills, int total, double remaining) { }
     private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, ImageView buffMarker,
                          Rectangle cue, Rectangle health, VineWhip whip) {}
     private record Missile(SeedBolt bolt, Entity entity, ImageView sprite) {}
@@ -151,11 +154,12 @@ final class GrassBattle {
         double spikeTime;
         final int total,stage;
         final WaveSizes sizes;
-        final boolean eliteRoom;
+        final boolean eliteRoom, trialRoom;
         int wave=1;
         double intermission=-1;
         List<Point2D> sites;
         boolean cleared;
+        double trialLeft;
         Room(ArenaGrid grid,long seed,int limit,int stage) {
             this.stage=stage;
             this.grid=grid;
@@ -166,9 +170,11 @@ final class GrassBattle {
             loot=new Random(~seed);
             attackRolls=new Random(seed ^ 0x4f1bbcdc6762c1a9L);
             var tuning = STAGES.get(stage-1);
-            eliteRoom = grid.room.kind() == RoomKind.ELITE;
-            total = limit==1 ? 1 : eliteRoom ? spawn.nextInt(1, 4) : tuning.waves(spawn.nextInt(tuning.rollBound(limit==4)));
-            sizes = eliteRoom ? wave -> eliteGroupSize(stage) : tuning.plan(total,spawn);
+            trialRoom = isTrialRoom(grid.room);
+            eliteRoom = grid.room.kind() == RoomKind.ELITE || trialRoom;
+            total = trialRoom || limit==1 ? 1 : eliteRoom ? spawn.nextInt(1, 4) : tuning.waves(spawn.nextInt(tuning.rollBound(limit==4)));
+            sizes = trialRoom ? wave -> EventRoom.TRIAL_ELITES
+                    : eliteRoom ? wave -> eliteGroupSize(stage) : tuning.plan(total,spawn);
         }
         int groupSize() {
             return sizes.size(wave);
@@ -180,7 +186,7 @@ final class GrassBattle {
         this.solids=solids;
         this.doors=doors;
         Set<Integer> longRooms=new HashSet<>();
-        for (var node:map.rooms()) if (node.kind()==RoomKind.COMBAT || node.kind()==RoomKind.ELITE) {
+        for (var node:map.rooms()) if (node.kind()==RoomKind.COMBAT || node.kind()==RoomKind.ELITE || isTrialRoom(node)) {
             int limit=longRooms.size()>=2 || node.doors().values().stream().anyMatch(longRooms::contains)?3:4;
             Room room=new Room(new ArenaGrid(node,solids),map.seed()^((node.id()+1L)*0x9e3779b97f4a7c15L),limit,stage);
             if (room.total==4) longRooms.add(node.id());
@@ -188,9 +194,16 @@ final class GrassBattle {
             for (var group : room.spikeGroups) {
                 for (var spike : group.spikes) world.place(spike.view,spike.at.add(-28,-28),4);
             }
-            room.sites=room.grid.spawnPoints(room.spawn,null,room.groupSize());
-            spawnWave(room,null);
+            if (!room.trialRoom) {
+                room.sites=room.grid.spawnPoints(room.spawn,null,room.groupSize());
+                spawnWave(room,null);
+            }
         }
+    }
+
+    private static boolean isTrialRoom(RoomNode node) {
+        return node.kind() == RoomKind.EVENT && node.template().interactions().stream()
+                .anyMatch(fixture -> EventRoom.Type.TRIAL.fixtureId.equals(fixture.id()));
     }
     GrassBattle(RoomNode yard, List<SolidBounds> solids, ShotField shots, World world, BattleDoors doors) {
         this.world=world;
@@ -407,6 +420,23 @@ final class GrassBattle {
     }
     void dropEnergy(Point2D point) { drop(point, 0, 12); }
 
+    boolean startEventTrial(int id,Point2D player) {
+        Room room=rooms.get(id);
+        if (active != null || room == null || !room.trialRoom || room.cleared) return false;
+        room.sites=room.grid.spawnPoints(room.spawn,player,room.groupSize());
+        room.trialLeft = EventRoom.TRIAL_SECONDS;
+        active=room;
+        doors.close(room.grid.room);
+        spawnWave(room,player);
+        return true;
+    }
+
+    TrialProgress eventTrialProgress() {
+        if (active == null || !active.trialRoom || active.trialLeft <= 0) return null;
+        int total = active.groupSize();
+        return new TrialProgress(total - active.actors.size(), total, active.trialLeft);
+    }
+
     boolean fightingIn(int roomId) { return active!=null && active.grid.room.id()==roomId; }
 
     void bladeStrike(Point2D center,double strength,Map<GrassEnemy,Double> damageReadyAt,double time) {
@@ -446,6 +476,7 @@ final class GrassBattle {
             world.remove(actor.entity);
         }
         room.actors.clear();
+        if (room.trialRoom) room.trialLeft = 0;
         clearSummonMarks();
         clearWaveShots();
         finishRoom(room, player);
@@ -468,6 +499,10 @@ final class GrassBattle {
         room.cleared = true;
         active = null;
         doors.open();
+        if (room.trialRoom) {
+            world.trialFinished(room.grid.room.id(), room.trialLeft > 0);
+            return;
+        }
         Point2D center = new Point2D(room.grid.room.centerX()*16, room.grid.room.centerY()*16);
         Point2D chest = room.grid.cells.stream().map(room.grid::point).filter(q -> q.distance(player)>36)
                 .min(Comparator.comparingDouble(q -> q.distance(center))).orElse(center);
@@ -476,6 +511,7 @@ final class GrassBattle {
     void enter(int id, Point2D p) {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;
+        if (r.trialRoom) return;
         active=r;
         doors.close(r.grid.room);
         for(var actor:r.actors) wake(actor,r,p);
@@ -507,6 +543,10 @@ final class GrassBattle {
         if (playerRoom != null && !playerRoom.spikeGroups.isEmpty()) updateSpikes(playerRoom,dt,p);
         Room r=active;
         if(r==null) return;
+        if (r.trialRoom && r.trialLeft > 0 && !r.actors.isEmpty()) {
+            r.trialLeft = Math.max(0, r.trialLeft - dt);
+            if (r.trialLeft == 0) world.trialExpired();
+        }
         if(r.intermission>=0) {
             r.intermission+=dt;
             if(r.intermission+1e-8>=NEXT_WAVE_AT) {
