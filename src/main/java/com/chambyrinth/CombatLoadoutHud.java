@@ -140,7 +140,7 @@ final class CombatLoadoutHud extends Group {
         String summary = "能量 " + amount + " " + cost + "，" + secondary + "，空格 "
                 + dashText + "，" + weapons.equipped().displayName
                 + (weapons.canSwitchWeapon() ? "，Q 换枪" : "") + (economy.carried() == null ? "，药槽空" : "，F " + potionText)
-                + "，共鸣 " + resonanceText + drawShootingTalents(weapons.shootingStatus());
+                + resonanceText + drawShootingTalents(weapons.shootingStatus());
         if (!summary.equals(readout)) {
             readout = summary;
             setAccessibleText(summary);
@@ -367,22 +367,21 @@ final class CombatLoadoutHud extends Group {
 
     private String drawResonances(RunEconomy economy) {
         var counts=economy.resonanceCounts();
-        var summary=new StringBuilder();
+        var active=new java.util.ArrayList<WeaponMod.Theme>();
+        for (var theme:WeaponMod.Theme.values())
+            if (counts.get(theme)>=WeaponState.RESONANCE_PARTS) active.add(theme);
+        if (active.isEmpty()) return "";
         int index=0;
-        for (var theme:WeaponMod.Theme.values()) {
-            int count=counts.get(theme);
-            boolean active=count>=WeaponState.RESONANCE_PARTS;
+        for (var theme:active) {
             int x=54+(index%2)*58;
             int y=186+(index/2)*14;
-            Color color=active?Color.web(theme.color):count>0?Color.web(theme.color).interpolate(MUTE,.50):STEEL;
+            Color color=Color.web(theme.color);
             rect(x,y+3,6,6,INK);
-            rect(x+2,y+5,2,2,active?Color.WHITE:color);
-            words(theme.name+" "+count+"/3",x+8,y,color);
-            if (summary.length()>0) summary.append(" · ");
-            summary.append(theme.name).append(' ').append(count).append("/3");
+            rect(x+2,y+5,2,2,WHITE);
+            words(theme.name,x+8,y,color);
             index++;
         }
-        return summary.toString();
+        return "，已激活共鸣 " + String.join("、",active.stream().map(theme->theme.name).toList());
     }
 
     private void drawGun(WeaponState.Profile profile, int x, int y, boolean primary) {
