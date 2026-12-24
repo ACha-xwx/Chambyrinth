@@ -150,6 +150,27 @@ class CombatLoadoutHudTest {
         });
     }
 
+    @Test void resonanceHudHidesIncompleteThemesAndShowsOnlyActivatedOnes() throws Exception {
+        onFx(options -> {
+            var hud = new CombatLoadoutHud("System", new PixelArt());
+            var guns = new WeaponState();
+            var vitals = new PlayerVitals(guns);
+            var economy = new RunEconomy(0, vitals, guns, amount -> {});
+            var reflect = new ReflectShield(guns);
+            var dash = new DashState();
+            assertTrue(guns.install(WeaponMod.POWER));
+            hud.update(0, guns, reflect, dash, economy, vitals, false, false, options);
+            assertFalse(hud.getAccessibleText().contains("共鸣"));
+            assertFalse(hud.getAccessibleText().contains("0/3"));
+
+            assertTrue(guns.install(WeaponMod.SPLITTER));
+            assertTrue(guns.install(WeaponMod.PRISM_RESONANCE));
+            hud.update(0, guns, reflect, dash, economy, vitals, false, false, options);
+            assertTrue(hud.getAccessibleText().contains("已激活共鸣 棱镜"));
+            assertFalse(hud.getAccessibleText().contains("镜面"));
+        });
+    }
+
     private static void onFx(Consumer<VisualOptions> assertions) throws Exception {
         var task = new FutureTask<Void>(() -> {
             var preferences = Preferences.userRoot().node("chambyrinth-tests/" + UUID.randomUUID());
