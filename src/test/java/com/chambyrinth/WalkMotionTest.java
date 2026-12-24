@@ -34,6 +34,9 @@ class WalkMotionTest {
         assertTrue(motion.velocity().getX() < 176);
         for (int i = 0; i < 20; i++) motion.advance(1, 0, 176, 1.0 / 60);
         assertEquals(176, motion.velocity().getX(), 1e-8);
+        assertTrue(!motion.slingReady());
+        for (int i = 0; i < 60; i++) motion.advance(1, 0, 176, 1.0 / 60);
+        assertTrue(motion.slingReady());
     }
 
     @Test void turningDropsSpeedBeforeAcceleratingAgain() {
@@ -43,6 +46,7 @@ class WalkMotionTest {
         Point2D velocity = motion.velocity();
         assertEquals(0, velocity.getX(), 1e-8);
         assertTrue(velocity.getY() > 0 && velocity.getY() < 176);
+        assertTrue(!motion.slingReady());
     }
 
     @Test void blockedAxisKeepsTheOtherAxisForWallSliding() {
