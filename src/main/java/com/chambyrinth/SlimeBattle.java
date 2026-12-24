@@ -15,6 +15,9 @@ import java.util.List;
 /** FXGL presentation and hit-box adapter for the final grassland encounter. */
 final class SlimeBattle {
     private static final int SIDE=480, HALF=SIDE/2;
+    private static final double FINAL_CRYSTAL_HP=12, FINAL_CRYSTAL_DAMAGE=90;
+    private static final List<Point2D> FINAL_CRYSTAL_POSITIONS=List.of(
+            new Point2D(-145,-93),new Point2D(145,-93),new Point2D(0,160));
     static final int TRACK_WIDTH = SlimeBossHud.TRACK_WIDTH, TRACK_HEIGHT = SlimeBossHud.TRACK_HEIGHT;
     static final int HUD_WIDTH = SlimeBossHud.HUD_WIDTH, HUD_HEIGHT = SlimeBossHud.HUD_HEIGHT;
     private static final Color[] COLORS={Color.web("#7bdbb2"),Color.web("#bb91e8"),Color.web("#f9ad62")};
@@ -38,8 +41,17 @@ final class SlimeBattle {
     private final ColorAdjust corpseGray=new ColorAdjust(0,-.85,-.16,-.08);
     private final ColorAdjust amethystTint=new ColorAdjust(.32,.22,.03,0);
     private final Canvas ground=new Canvas(SIDE,SIDE), air=new Canvas(SIDE,SIDE);
+    private static final class FinalCrystal {
+        final Point2D at;
+        double hp=FINAL_CRYSTAL_HP;
+        boolean destroyed;
+        FinalCrystal(Point2D at) { this.at=at; }
+    }
+    private final List<FinalCrystal> finalCrystals=new ArrayList<>(3);
     private final SlimeBossHud panel;
     private final SlimeEncounter.Events events;
+    private SlimeEncounter.FinalArena arenaMode=SlimeEncounter.FinalArena.NONE;
+    private Point2D iceVelocity=Point2D.ZERO;
     private boolean engaged, disposed, rewarded;
     private final Group energyTrail = new Group();
     private Node energyGauge;
@@ -130,6 +142,58 @@ final class SlimeBattle {
     }
     double walkMultiplier(Point2D player) { return model.movementMultiplier(player.subtract(center)); }
     boolean dashDisabled(Point2D player) { return model.dashDisabled(player.subtract(center)); }
+    double dashDistanceMultiplier(Point2D player) {
+        return inFinalArena(player) && arenaMode==SlimeEncounter.FinalArena.ICE ? 1.30 : 1;
+    }
+    Point2D adjustWalkingTravel(Point2D player,Point2D requested,double dt) {
+        if(dt<=0 || !inFinalArena(player) || arenaMode!=SlimeEncounter.FinalArena.ICE) {
+            iceVelocity=Point2D.ZERO;
+            return requested;
+        }
+        Point2D desiredVelocity=requested.multiply(1/dt);
+        double response=1-Math.exp(-5*dt);
+        iceVelocity=iceVelocity.add(desiredVelocity.subtract(iceVelocity).multiply(response));
+        return requested.add(iceVelocity.multiply(dt*.22));
+    }
+    private boolean inFinalArena(Point2D player) {
+        return player.subtract(center).magnitude()<=SlimeEncounter.EDGE+8;
+    }
+
+    private void syncFinalArena() {
+        var next=model.finalArena();
+        if(next==arenaMode) return;
+        clearFinalArena();
+        arenaMode=next;
+        if(next!=SlimeEncounter.FinalArena.POISON) return;
+        for(Point2D at:FINAL_CRYSTAL_POSITIONS) {
+            var crystal=new FinalCrystal(at);
+            finalCrystals.add(crystal);
+            shots.trackHit(crystal,()->new SolidBounds(center.getX()+crystal.at.getX()-11,
+                            center.getY()+crystal.at.getY()-24,22,28),
+                    (amount,direction,critical)->damageFinalCrystal(crystal,amount));
+        }
+    }
+
+    private double damageFinalCrystal(FinalCrystal crystal,double amount) {
+        if(crystal.destroyed || arenaMode!=SlimeEncounter.FinalArena.POISON) return 0;
+        double damage=Math.min(crystal.hp,amount);
+        crystal.hp-=damage;
+        if(crystal.hp<=0) {
+            crystal.destroyed=true;
+            shots.untrack(crystal);
+            Point2D at=center.add(crystal.at);
+            shots.effects.play("nature/spore-burst",at.getX(),at.getY()-8,76,.54);
+            model.damageFromFinalArena(FINAL_CRYSTAL_DAMAGE);
+        }
+        return damage;
+    }
+
+    private void clearFinalArena() {
+        for(var crystal:finalCrystals) shots.untrack(crystal);
+        finalCrystals.clear();
+        iceVelocity=Point2D.ZERO;
+        arenaMode=SlimeEncounter.FinalArena.NONE;
+    }
     private SolidBounds worldBox(SlimeEncounter.Body b) {
         SolidBounds box=model.box(b);
         return new SolidBounds(center.getX()+box.x(),center.getY()+box.y(),box.width(),box.height());
@@ -148,6 +212,7 @@ final class SlimeBattle {
         Point2D oldOrb=model.orb;
         var previousMove=model.move;
         model.update(dt,playerFeet.subtract(center),events);
+        syncFinalArena();
         if(previousMove!=model.move && model.move==SlimeEncounter.Move.SWEEP) world.sound(GameSound.WARNING);
         contactCooldown=Math.max(0,contactCooldown-dt);
         if(contactCooldown<=0 && model.touchesPlayer(playerFeet.subtract(center))) {
@@ -166,6 +231,7 @@ final class SlimeBattle {
                 ground.setVisible(false);
                 air.setVisible(false);
                 panel.setVisible(false);
+                clearFinalArena();
                 rewarded=true;
                 victory.run();
                 return;
@@ -176,6 +242,7 @@ final class SlimeBattle {
     void dispose() {
         if(disposed) return;
         disposed=true;
+        clearFinalArena();
         for(var b:model.bodies) shots.untrack(b);
         entities.forEach(world::remove);entities.clear();
         panel.setVisible(false);
@@ -232,10 +299,14 @@ final class SlimeBattle {
         for(var b:model.bolts) {
             fx.setGlobalAlpha(b.fade>0?Math.min(1,b.fade/.18):1);
             Point2D v=b.velocity.normalize(), p=b.at;
-            Point2D tail=p.subtract(v.multiply(5));
-            fx.setFill(b.friendly?COLORS[0]:HOT);stamp(fx,tail.getX(),tail.getY(),1);
-            diamond(fx,p.getX(),p.getY(),b.marked?5:4,INK);
-            diamond(fx,p.getX(),p.getY(),b.marked?4:2,b.friendly?COLORS[0]:b.freezes?COLORS[0]:b.poisons?COLORS[1]:b.marked?CREAM:HOT);
+            Point2D tail=p.subtract(v.multiply(b.finalFireball?9:5));
+            fx.setFill(b.finalFireball?Color.web("#ff8f52"):b.friendly?COLORS[0]:HOT);
+            stamp(fx,tail.getX(),tail.getY(),b.finalFireball?2:1);
+            if(b.finalFireball) ring(fx,p,8,2,Color.web("#ffd37a",.8));
+            diamond(fx,p.getX(),p.getY(),b.finalFireball?6:b.marked?5:4,INK);
+            diamond(fx,p.getX(),p.getY(),b.finalFireball?4:b.marked?4:2,
+                    b.finalFireball?Color.web("#ffad57"):b.friendly?COLORS[0]:b.freezes?COLORS[0]:b.poisons?COLORS[1]:b.marked?CREAM:HOT);
+            if(b.finalFireball) diamond(fx,p.getX(),p.getY(),2,CREAM);
             if(b.marked)diamond(fx,p.getX(),p.getY(),2,b.friendly?CREAM:Color.web("#a54651"));
         }
         fx.setGlobalAlpha(1);
@@ -373,6 +444,7 @@ final class SlimeBattle {
         for(var action:model.independentAttacks) drawIndependentWarning(g,action);
         drawSlamZones(g);
         if(model.goo!=null) drawGoo(g);
+        drawFinalArenaFloor(g);
         if(model.move==SlimeEncounter.Move.NONE) return;
         double elapsed=model.time-model.warning;
         boolean telegraph=elapsed<0;
@@ -447,6 +519,72 @@ final class SlimeBattle {
                 }
             }
             default -> { }
+        }
+    }
+
+    private void drawFinalArenaFloor(GraphicsContext g) {
+        if(arenaMode==SlimeEncounter.FinalArena.ICE) {
+            int edge=(int)SlimeEncounter.EDGE;
+            g.setFill(Color.web("#73c8e9",.10));
+            for(int y=-edge;y<=edge;y+=16)
+                for(int x=-edge;x<=edge;x+=16)
+                    if(x*x+y*y<=SlimeEncounter.EDGE*SlimeEncounter.EDGE) g.fillRect(x,y,16,16);
+            g.setStroke(Color.web("#d7f8ff",.30));g.setLineWidth(1);
+            for(int y=-192;y<=192;y+=24) {
+                for(int x=-192;x<=192;x+=24) if(x*x+y*y<SlimeEncounter.EDGE*SlimeEncounter.EDGE) {
+                    g.strokeLine(x-5,y,x+5,y);
+                    if((x-y)%48==0) g.strokeLine(x,y-4,x,y+4);
+                }
+            }
+            for(int i=0;i<7;i++) {
+                double t=model.finalArenaAge()*1.35+i*Math.PI*2/7;
+                Point2D ray=new Point2D(Math.cos(t),Math.sin(t));
+                Point2D at=ray.multiply(130+(i%3)*18);
+                g.setFill(Color.web("#e5fbff",.56));stamp(g,at.getX(),at.getY(),1);
+            }
+        } else if(arenaMode==SlimeEncounter.FinalArena.POISON) {
+            for(var crystal:finalCrystals) drawFinalCrystal(g,crystal);
+        } else if(arenaMode==SlimeEncounter.FinalArena.FIRE) {
+            int pulse=(int)Math.floor(model.finalArenaAge()*6)%3;
+            for(int i=0;i<SlimeEncounter.FINAL_FIRE_VENTS.size();i++)
+                drawFireVent(g,SlimeEncounter.FINAL_FIRE_VENTS.get(i),i==pulse);
+        }
+    }
+
+    private void drawFinalCrystal(GraphicsContext g,FinalCrystal crystal) {
+        Point2D at=crystal.at;
+        ring(g,at,17,1,Color.web("#4d315c",.9));
+        if(crystal.destroyed) {
+            g.setFill(Color.web("#d4a2e5",.45));
+            for(int i=-1;i<=1;i++) diamond(g,at.getX()+i*5,at.getY()+3,2,Color.web("#d4a2e5",.45));
+            return;
+        }
+        double pulse=.5+.5*Math.sin(model.finalArenaAge()*5+at.getX());
+        ring(g,at,20,2,Color.web("#d7a4f4",.35+.30*pulse));
+        diamond(g,at.getX(),at.getY()-5,10,Color.web("#573564"));
+        diamond(g,at.getX(),at.getY()-7,8,Color.web("#ad71d5"));
+        diamond(g,at.getX(),at.getY()-10,5,Color.web("#e4b3f4"));
+        diamond(g,at.getX()-3,at.getY()-12,2,Color.web("#fff0ff"));
+        g.setFill(Color.web("#f2dcff"));
+        g.fillRect(at.getX()-10,at.getY()+12,6,2);
+        g.fillRect(at.getX()+4,at.getY()+12,6,2);
+        double health=crystal.hp/FINAL_CRYSTAL_HP;
+        g.setFill(Color.web("#422d4b"));g.fillRect(at.getX()-12,at.getY()+18,24,3);
+        g.setFill(Color.web("#d7a4f4"));g.fillRect(at.getX()-12,at.getY()+18,24*health,3);
+    }
+
+    private void drawFireVent(GraphicsContext g,Point2D at,boolean active) {
+        g.setStroke(Color.web("#452f35",.95));g.setLineWidth(7);
+        g.strokeLine(at.getX()-13,at.getY()+6,at.getX()-4,at.getY()-2);
+        g.strokeLine(at.getX()-4,at.getY()-2,at.getX()+3,at.getY()+3);
+        g.strokeLine(at.getX()+3,at.getY()+3,at.getX()+14,at.getY()-7);
+        g.setStroke(Color.web(active?"#ffd17b":"#b05c49",active?.88:.48));g.setLineWidth(2);
+        g.strokeLine(at.getX()-13,at.getY()+6,at.getX()-4,at.getY()-2);
+        g.strokeLine(at.getX()-4,at.getY()-2,at.getX()+3,at.getY()+3);
+        g.strokeLine(at.getX()+3,at.getY()+3,at.getX()+14,at.getY()-7);
+        if(active) {
+            diamond(g,at.getX(),at.getY()-5,5,Color.web("#ffb064",.7));
+            diamond(g,at.getX(),at.getY()-7,2,CREAM);
         }
     }
     private void drawIndependentWarning(GraphicsContext g,SlimeEncounter.IndependentAttack action) {

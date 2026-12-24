@@ -93,6 +93,51 @@ class SlimeEncounterTest {
         assertEquals(1,boss.bodies.stream().filter(SlimeEncounter.Body::alive).count());
     }
 
+    @Test void finalArenaThemeMatchesItsLastSurvivorAfterTheGiantSettles() {
+        for(int index=0;index<3;index++) {
+            var events=new Recorder();
+            var boss=giantWithColour(index,90+index*80,events);
+            var expected=switch(index) {
+                case 0 -> SlimeEncounter.FinalArena.ICE;
+                case 1 -> SlimeEncounter.FinalArena.POISON;
+                default -> SlimeEncounter.FinalArena.FIRE;
+            };
+            assertEquals(expected,boss.finalArena());
+        }
+    }
+
+    @Test void poisonCrystalsCanBreakThroughTheGiantsAttackArmor() {
+        var events=new Recorder();
+        var boss=giantWithColour(1,270,events);
+        advance(boss,events,40,PLAYER);
+        var survivor=live(boss);
+        boss.move=SlimeEncounter.Move.SWEEP;
+        boss.attacker=survivor;
+        assertTrue(boss.hasSuperArmor(survivor));
+        double before=boss.total();
+        assertEquals(90,boss.damageFromFinalArena(90));
+        assertEquals(before-90,boss.total());
+    }
+
+    @Test void amberFinalArenaReleasesDistinctReflectableFireballs() {
+        var events=new Recorder();
+        var boss=giantWithColour(2,420,events);
+        advance(boss,events,40,PLAYER);
+        assertTrue(boss.bolts.stream().anyMatch(bolt->bolt.finalFireball));
+        var fireball=boss.bolts.stream().filter(bolt->bolt.finalFireball).findFirst().orElseThrow();
+        assertEquals(2,fireball.damage);
+        assertFalse(fireball.freezes);
+        assertFalse(fireball.poisons);
+
+        boss.bolts.clear();
+        var feet=new Point2D(0,100);
+        boss.bolts.add(new SlimeEncounter.Bolt(new Point2D(0,45),new Point2D(0,300),false,2,false,false,true));
+        assertTrue(events.shield.start(new Point2D(0,-1),false));
+        boss.update(.1,feet,events);
+        assertEquals(1,events.deflections.size());
+        assertTrue(boss.bolts.stream().anyMatch(bolt->bolt.finalFireball&&bolt.friendly));
+    }
+
     @Test void awakeningUnlocksElementSpecificAttacksAtTheFirstRetirement() {
         var icePoison=new SlimeEncounter(41);var firstEvents=new Recorder();
         icePoison.bodies.get(2).retired=true;icePoison.alive=2;icePoison.formation=SlimeEncounter.Formation.SPLIT;

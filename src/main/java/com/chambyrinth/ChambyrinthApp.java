@@ -542,7 +542,8 @@ public final class ChambyrinthApp extends GameApplication {
         }
         double sniperDistance = weapons.equipped() == WeaponState.Profile.SNIPER ? .90 : 1;
         double sniperCooldown = weapons.equipped() == WeaponState.Profile.SNIPER ? 1.10 : 1;
-        if (!reflect.raised() && dash.start(x, y,economy.dashDistanceMultiplier() * sniperDistance,
+        double arenaDash=boss==null?1:boss.dashDistanceMultiplier(new Point2D(playerX,playerY));
+        if (!reflect.raised() && dash.start(x, y,economy.dashDistanceMultiplier() * sniperDistance * arenaDash,
                 economy.dashCooldownMultiplier() * sniperCooldown)) {
             GameSound.DASH.play();
             if (training!=null) training.dashStarted(new Point2D(playerX,playerY));
@@ -623,6 +624,7 @@ public final class ChambyrinthApp extends GameApplication {
             double sniperMove = weapons.equipped() == WeaponState.Profile.SNIPER ? .90 : 1;
             double maxSpeed=PLAYER_SPEED * economy.walkMultiplier() * groundSpeed * shieldSpeed * sniperMove;
             travel=walkMotion.advance(inputX(),inputY(),maxSpeed,dt);
+            if(boss!=null) travel=boss.adjustWalkingTravel(new Point2D(playerX,playerY),travel,dt);
         }
         double length = travel.magnitude();
         if (length > 1e-9) {
