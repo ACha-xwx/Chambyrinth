@@ -91,6 +91,38 @@ class ImpactFeedbackTest {
         assertEquals("0.72",DamageNumbers.format(.71999));
     }
 
+    @Test void trapKillRewardUsesGoldPlusTwoFloatText() throws Exception {
+        var test=new FutureTask<Void>(() -> {
+            var layer=new Group();
+            var numbers=new DamageNumbers(layer);
+            numbers.emitCoinReward(Point2D.ZERO,2);
+            assertEquals(1,layer.getChildren().size());
+            var reward=(Canvas)layer.getChildren().getFirst();
+            assertEquals(9,reward.getWidth());
+            assertEquals(Color.web("#ffd467"),reward.snapshot(null,null).getPixelReader().getColor(2,3));
+            numbers.emitCoinReward(Point2D.ZERO,0);
+            assertEquals(1,layer.getChildren().size());
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10,TimeUnit.SECONDS);
+    }
+
+    @Test void ownerDamageCarriesOnlyTheMostRecentDamageSource() throws Exception {
+        var test=new FutureTask<Void>(() -> {
+            var field=new ShotField(List.of());
+            var owner=new Object();
+            field.trackHit(owner,()->new SolidBounds(-8,-8,16,16),(amount,direction,critical)->amount);
+            field.damageOwner(owner,1,ShotField.DamageSource.TRAP);
+            assertEquals(ShotField.DamageSource.TRAP,field.damageSource(owner));
+            field.damageOwner(owner,1);
+            assertEquals(ShotField.DamageSource.OTHER,field.damageSource(owner));
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10,TimeUnit.SECONDS);
+    }
+
     @Test void playerDamageUsesSignedNumbersAndSeparatesShieldAndHealth() throws Exception {
         var test=new FutureTask<Void>(() -> {
             var shots=new ShotField(List.of());

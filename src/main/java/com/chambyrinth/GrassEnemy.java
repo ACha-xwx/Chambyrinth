@@ -19,6 +19,7 @@ final class GrassEnemy {
     private final RandomGenerator attackRolls;
     Point2D feet, facing = new Point2D(0,1);
     double hp;
+    private boolean defeatSettled;
     Action action = Action.WAIT;
     double time, cooldown, arrival;
     private boolean rangedAttack;
@@ -63,6 +64,12 @@ final class GrassEnemy {
         double impulse=(critical?78:56)*(elite?.65:1);
         Point2D sum=recoil.add(direction.normalize().multiply(impulse));
         recoil=sum.normalize().multiply(Math.min(90,sum.magnitude()));
+    }
+
+    boolean claimDefeatSettlement() {
+        if (defeatSettled) return false;
+        defeatSettled=true;
+        return true;
     }
 
     private void applyRecoil(double dt, ArenaGrid grid, java.util.List<SolidBounds> others) {
