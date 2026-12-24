@@ -1664,9 +1664,10 @@ public final class ChambyrinthApp extends GameApplication {
                 Random outcome=new Random(gameMap.seed()^((long)room.id()*280049));
                 int roll=outcome.nextInt(100);
                 if(roll<35) {
-                    SlotMachine slot=new SlotMachine(null,false,outcome.nextLong(),3);
+                    SlotMachine slot=SlotMachine.chestMachine(outcome.nextLong());
                     themeMachines.put(room.id(),slot);
-                    addFixture("主题机",x,y,slot.title(),"主题改件",Color.AQUAMARINE);
+                    addFixture("主题机",x,y,slot.title(),slot.theme.name+"主题改件 · 最多免费3次",
+                            Color.web(slot.theme.color));
                     continue;
                 }
                 if(roll>=88) {
@@ -1754,6 +1755,7 @@ public final class ChambyrinthApp extends GameApplication {
         ImageView object = art.fixture(portal ? "传送门" : switch(id){
             case "trainingExit"->"传送门";case "trainingChest","拟态箱"->"宝箱";case "主题机"->"改枪老虎机";case "能力选择"->"plant-pot";default->id;});
         Label caption = label(title, 12, "#E2EEF8", true);
+        if (id.equals("主题机")) caption.setTextFill(color);
         caption.setStyle("-fx-background-color: rgba(12,24,34,.85); -fx-padding: 1 3;");
         double width = object.getFitWidth();
         caption.setTranslateY(object.getFitHeight() + 1);
@@ -1764,7 +1766,8 @@ public final class ChambyrinthApp extends GameApplication {
         Group fixture = new Group(object);
         if(id.equals("主题机") || (workshop || training==null && currentRoomId==WorkshopTraining.Area.MACHINE.room.id()) && id.equals("改枪老虎机"))
             WorkshopPanel.circuit(fixture,width,object.getFitHeight(),weapons);
-        settingsStore.visuals().lightFixture(fixture,id,width,object.getFitHeight());
+        settingsStore.visuals().lightFixture(fixture,id,width,object.getFitHeight(),
+                id.equals("主题机") ? color : null);
         double top = y - object.getFitHeight() + (portal ? 0 : 6);
         Label prompt = interactionPrompt(11);
         prompt.translateXProperty().bind(prompt.widthProperty().multiply(-.5).add(width / 2));
