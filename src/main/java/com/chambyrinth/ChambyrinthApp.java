@@ -797,7 +797,10 @@ public final class ChambyrinthApp extends GameApplication {
         if (iceFreeze.active() || vineBinding.active()) return;
         boolean practice = inPractice();
         vitals.clampShield();
-        Point2D launchVelocity = dash.frozen() ? Point2D.ZERO : playerVelocity;
+        // Mouse-down can arrive between update frames. Read the motion state here so
+        // the shot follows the hand immediately instead of using the previous frame.
+        Point2D launchVelocity = dash.frozen() ? Point2D.ZERO
+                : dash.active() ? playerVelocity : walkMotion.slingReady() ? walkMotion.velocity() : Point2D.ZERO;
         boolean moving = dash.active() || launchVelocity.magnitude() > 1e-9;
         var shot = weapons.shoot(workshop,vitals.shield==vitals.shieldCapacity(),
                 moving,economy.power(),economy.saving());
@@ -1660,7 +1663,7 @@ public final class ChambyrinthApp extends GameApplication {
             };
             String title = point.label();
             if (stageNumber==5 && room.kind()==RoomKind.EXIT || room.kind()==RoomKind.ELITE) continue;
-            if(room.kind()==RoomKind.CHEST){
+            if(room.kind()==RoomKind.CHEST && !economy.guaranteedWeaponChestPending()){
                 Random outcome=new Random(gameMap.seed()^((long)room.id()*280049));
                 int roll=outcome.nextInt(100);
                 if(roll<35) {

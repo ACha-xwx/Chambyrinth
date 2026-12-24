@@ -10,17 +10,22 @@ final class WalkMotion {
     private Point2D direction = Point2D.ZERO;
     private double speed;
     private Point2D velocity = Point2D.ZERO;
+    private double topSpeedTime;
 
     Point2D advance(double inputX, double inputY, double maxSpeed, double dt) {
         boolean walking = inputX != 0 || inputY != 0;
         if (walking) {
             Point2D next = new Point2D(inputX, inputY).normalize();
-            if (!next.equals(direction)) speed = Math.max(0, velocity.dotProduct(next));
+            if (!next.equals(direction)) {
+                speed = Math.max(0, velocity.dotProduct(next));
+                topSpeedTime = 0;
+            }
             direction = next;
         } else {
             // Brake only along the component that survived collision.
             speed = velocity.magnitude();
             direction = velocity.normalize();
+            topSpeedTime = 0;
         }
         speed = Math.min(speed, maxSpeed);
 
@@ -31,13 +36,17 @@ final class WalkMotion {
         double distance = (speed + nextSpeed) * .5 * rampTime + target * (dt - rampTime);
         speed = nextSpeed;
         velocity = direction.multiply(speed);
+        if (walking && speed >= maxSpeed - 1e-6) topSpeedTime += dt;
+        else topSpeedTime = 0;
         return direction.multiply(distance);
     }
 
     Point2D velocity() { return velocity; }
+    boolean slingReady() { return topSpeedTime >= 1.0; }
 
     void blockAxes(boolean blockX, boolean blockY) {
         velocity = new Point2D(blockX ? 0 : velocity.getX(), blockY ? 0 : velocity.getY());
+        if (blockX || blockY) topSpeedTime = 0;
         if (velocity.equals(Point2D.ZERO)) reset();
     }
 
@@ -45,5 +54,6 @@ final class WalkMotion {
         direction = Point2D.ZERO;
         speed = 0;
         velocity = Point2D.ZERO;
+        topSpeedTime = 0;
     }
 }
