@@ -34,6 +34,23 @@ class SlimeBattleTest {
         return (SlimeEncounter)field.get(battle);
     }
 
+    private static List<?> finalCrystals(SlimeBattle battle) throws Exception {
+        Field field=SlimeBattle.class.getDeclaredField("finalCrystals");
+        field.setAccessible(true);
+        return (List<?>)field.get(battle);
+    }
+
+    private static SlimeEncounter activateFinalArena(SlimeBattle battle,int survivorIndex) throws Exception {
+        assertTrue(battle.activate());
+        var model=model(battle);
+        for(var body:model.bodies) body.retired=body.index!=survivorIndex;
+        model.alive=1;
+        model.formation=SlimeEncounter.Formation.GIANT;
+        model.settling=0;
+        battle.update(1./60,new Point2D(0,150));
+        return model;
+    }
+
     private static final class World implements GrassBattle.World {
         public Entity place(Node node,Point2D at,int depth) {
             Entity entity=new Entity();
@@ -145,6 +162,50 @@ class SlimeBattleTest {
                 shots.damageOwner(body,50);
                 assertEquals(0,model.shield);
                 assertEquals(0,model.total());
+            } finally {
+                battle.dispose();
+            }
+            return null;
+        });
+    }
+
+    @Test void poisonArenaCrystalsAreShootableDealBossDamageAndAreRemovedAtVictory() throws Exception {
+        onFx(() -> {
+            var shots=new ShotField(List.of());
+            var battle=new SlimeBattle(Point2D.ZERO,shots,new World(),()->{});
+            try {
+                var model=activateFinalArena(battle,1);
+                var crystals=finalCrystals(battle);
+                assertEquals(3,crystals.size());
+                double before=model.total();
+                shots.damageOwner(crystals.getFirst(),12);
+                assertEquals(before-90,model.total());
+
+                Object remainingCrystal=crystals.get(1);
+                battle.completeRoom(Point2D.ZERO);
+                assertTrue(battle.finished());
+                assertEquals(1,battle.dashDistanceMultiplier(Point2D.ZERO));
+                shots.damageOwner(remainingCrystal,12);
+                assertEquals(0,model.total(),"the victory transition must unregister arena targets");
+            } finally {
+                battle.dispose();
+            }
+            return null;
+        });
+    }
+
+    @Test void iceArenaAddsInertiaAndExtendsDashOnlyInsideTheArena() throws Exception {
+        onFx(() -> {
+            var battle=new SlimeBattle(Point2D.ZERO,new ShotField(List.of()),new World(),()->{});
+            try {
+                activateFinalArena(battle,0);
+                var player=Point2D.ZERO;
+                assertEquals(1.30,battle.dashDistanceMultiplier(player),1e-9);
+                var pushed=battle.adjustWalkingTravel(player,new Point2D(10,0),.1);
+                assertTrue(pushed.getX()>10,"ice should carry a moving player slightly farther");
+                var coast=battle.adjustWalkingTravel(player,Point2D.ZERO,.1);
+                assertTrue(coast.getX()>0,"ice should preserve a little momentum after input release");
+                assertEquals(1,battle.dashDistanceMultiplier(new Point2D(SlimeEncounter.EDGE+20,0)));
             } finally {
                 battle.dispose();
             }

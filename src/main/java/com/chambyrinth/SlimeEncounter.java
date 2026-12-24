@@ -11,6 +11,7 @@ final class SlimeEncounter {
     enum Move { NONE, RINGS, CROSS, SLAM, FAN, CHARGE, SWEEP }
     enum Support { NONE, MEND, WARD }
     enum ZoneElement { ICE, POISON, FIRE }
+    enum FinalArena { NONE, ICE, POISON, FIRE }
     static final double CAST_TIME=.72;
     static final int MEND_POINTS=12, WARD_POINTS=16;
 
@@ -34,6 +35,8 @@ final class SlimeEncounter {
     static final double SLAM_ZONE_LIFETIME=GOO_LIFETIME, SLAM_ZONE_RADIUS=GOO_RADIUS;
     static final double FROST_WALK_MULTIPLIER=.55;
     static final double CRYSTAL_DELAY=.30, RUPTURE_DELAY=.45, RUPTURE_FLASH=.20;
+    static final List<Point2D> FINAL_FIRE_VENTS=List.of(
+            new Point2D(-146,-110),new Point2D(153,-82),new Point2D(2,151));
     Point2D goo, gooFrom;
     double gooAge, gooCooldown=2.0;
     static final class SlamZone {
@@ -166,6 +169,9 @@ final class SlimeEncounter {
     final List<Bolt> bolts=new ArrayList<>();
     final List<IndependentAttack> independentAttacks=new ArrayList<>();
     private boolean independentRoundStarted;
+    private FinalArena previousFinalArena=FinalArena.NONE;
+    private double finalArenaAge, finalFireballCooldown;
+    private int finalFireballVent;
     private double health=MAX_TOTAL_HEALTH;
     private boolean phaseChanging;
     int pulseCount;
@@ -199,13 +205,18 @@ final class SlimeEncounter {
         final int damage;
         final boolean freezes;
         final boolean poisons;
+        final boolean finalFireball;
         double fade;
-        Bolt(Point2D at,Point2D v,boolean marked,int damage) {this(at,v,marked,damage,false,false);}
+        Bolt(Point2D at,Point2D v,boolean marked,int damage) {this(at,v,marked,damage,false,false,false);}
         Bolt(Point2D at,Point2D v,boolean marked,int damage,boolean freezes) {
-            this(at,v,marked,damage,freezes,false);
+            this(at,v,marked,damage,freezes,false,false);
         }
         Bolt(Point2D at,Point2D v,boolean marked,int damage,boolean freezes,boolean poisons) {
-            this.at=at;velocity=v;this.marked=marked;this.damage=damage;this.freezes=freezes;this.poisons=poisons;
+            this(at,v,marked,damage,freezes,poisons,false);
+        }
+        Bolt(Point2D at,Point2D v,boolean marked,int damage,boolean freezes,boolean poisons,boolean finalFireball) {
+            this.at=at;velocity=v;this.marked=marked;this.damage=damage;
+            this.freezes=freezes;this.poisons=poisons;this.finalFireball=finalFireball;
         }
     }
 
@@ -220,7 +231,10 @@ final class SlimeEncounter {
         return damage(body,amount,null);
     }
     double damage(Body body,double amount,VolleyBudget volley) {
-        if(body==null || !body.alive() || phaseChanging || hasSuperArmor(body) || !(amount>0)) return 0;
+        return damage(body,amount,volley,false);
+    }
+    private double damage(Body body,double amount,VolleyBudget volley,boolean finalArenaHit) {
+        if(body==null || !body.alive() || phaseChanging || !finalArenaHit && hasSuperArmor(body) || !(amount>0)) return 0;
         double previousHp=total(), previousShield=shield;
         double absorbed=Math.min(shield,amount);
         shield-=absorbed;
@@ -245,6 +259,41 @@ final class SlimeEncounter {
     }
     boolean hasSuperArmor(Body body) { return move==Move.SWEEP && body==attacker; }
     double total() { return health; }
+    double damageFromFinalArena(double amount) {
+        Body survivor=survivor();
+        if(finalArena()!=FinalArena.POISON || survivor==null) return 0;
+        return damage(survivor,amount,null,true);
+    }
+    FinalArena finalArena() {
+        if(formation!=Formation.GIANT || alive!=1 || settling>0 || phaseChanging) return FinalArena.NONE;
+        Body survivor=survivor();
+        if(survivor==null) return FinalArena.NONE;
+        return switch(survivor.index) {
+            case 0 -> FinalArena.ICE;
+            case 1 -> FinalArena.POISON;
+            default -> FinalArena.FIRE;
+        };
+    }
+    double finalArenaAge() { return finalArenaAge; }
+    private Body survivor() { return bodies.stream().filter(Body::alive).findFirst().orElse(null); }
+
+    private void updateFinalArena(double dt,Point2D player) {
+        FinalArena current=finalArena();
+        if(current!=previousFinalArena) {
+            previousFinalArena=current;
+            finalArenaAge=0;
+            finalFireballVent=0;
+            finalFireballCooldown=.42;
+        }
+        if(current==FinalArena.NONE) return;
+        finalArenaAge+=dt;
+        if(current!=FinalArena.FIRE) return;
+        finalFireballCooldown-=dt;
+        if(finalFireballCooldown>0) return;
+        Point2D vent=FINAL_FIRE_VENTS.get(finalFireballVent++%FINAL_FIRE_VENTS.size());
+        bolts.add(new Bolt(vent,direction(vent,player).multiply(235),false,2,false,false,true));
+        finalFireballCooldown+=.86;
+    }
     double attackRate() { return 1+.55*(3-alive); }
     int awakeningLevel() { return 3-alive; }
 
@@ -343,6 +392,7 @@ final class SlimeEncounter {
             shield=0;
             cancelSupport();
             bolts.clear(); orb=null;goo=null;move=Move.NONE;
+            previousFinalArena=FinalArena.NONE;finalArenaAge=0;finalFireballCooldown=0;
             return;
         }
         if (half) {
@@ -378,6 +428,7 @@ final class SlimeEncounter {
                 b.lift=Math.sin(t*Math.PI)*17;
             }
             updateSlamZones(dt,player,events);
+            updateFinalArena(dt,player);
             updateBolts(dt,player,events);
             return;
         }
@@ -390,6 +441,7 @@ final class SlimeEncounter {
             if(specials.skill!=null) specials.advance(dt,this,player,events);
             else if(support!=Support.NONE) updateSupport(dt);
             else if(!specials.begin(this,player)) attemptSupport();
+            updateFinalArena(dt,player);
             updateBolts(dt,player,events);
             return;
         }
@@ -404,6 +456,7 @@ final class SlimeEncounter {
             time+=dt;
             act(dt,player,events);
         }
+        updateFinalArena(dt,player);
         updateBolts(dt,player,events);
     }
     private Formation groupFor(int count) {
@@ -801,7 +854,12 @@ final class SlimeEncounter {
             case STACK -> "叠阵·双环弹幕";
             case CROSS -> "夹击·交叉弹幕";
             case SPLIT -> "散阵·各自出招";
-            case GIANT -> "巨型·扫射与专属招式";
+            case GIANT -> switch(finalArena()) {
+                case ICE -> "青翡翠终局·冰面滑行";
+                case POISON -> "紫晶终局·击碎毒晶";
+                case FIRE -> "琥珀终局·弹反火球";
+                case NONE -> "巨型·扫射与专属招式";
+            };
             case CLEARED -> "平息";
         };
     }
