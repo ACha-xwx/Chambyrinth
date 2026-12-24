@@ -69,6 +69,14 @@ class GrassRulesTest {
         assertEquals(4,GrassBattle.energy(.4999));
         assertEquals(0,GrassBattle.energy(.50));
     }
+    @Test void trapKillAddsTwoCoinsAndDefeatSettlementCanOnlyBeClaimedOnce() {
+        assertEquals(2,GrassBattle.coins(false,.50,true));
+        assertEquals(7,GrassBattle.coins(true,.17999,true));
+        assertEquals(3,GrassBattle.coins(true,.18,false));
+        var mob=new GrassEnemy(EnemyKind.GUARD,false,Point2D.ZERO);
+        assertTrue(mob.claimDefeatSettlement());
+        assertFalse(mob.claimDefeatSettlement());
+    }
     @Test void poisonTrapDealsOneDamageEachSecondForThreeSeconds() {
         var player=new PlayerVitals();
         assertTrue(player.applyPoison());

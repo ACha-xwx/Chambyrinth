@@ -13,12 +13,13 @@ import java.util.Random;
 final class DamageNumbers {
     private static final int LIMIT = 96;
     private static final Color OUTLINE=Color.web("#39272c"), CRITICAL=Color.web("#ff625a"),
-            SHIELD=Color.web("#8be7ff"), HEALTH=Color.web("#ff9a77");
+            SHIELD=Color.web("#8be7ff"), HEALTH=Color.web("#ff9a77"), COIN=Color.web("#ffd467");
     private static final int[] GLYPHS = {
         0b111_101_101_101_111, 0b010_110_010_010_111, 0b111_001_111_100_111,
         0b111_001_111_001_111, 0b101_101_111_001_001, 0b111_100_111_001_111,
         0b111_100_111_101_111, 0b111_001_010_010_010, 0b111_101_111_101_111,
-        0b111_101_111_001_111, 0b000_000_000_000_010, 0b000_000_111_000_000
+        0b111_101_111_001_111, 0b000_000_000_000_010, 0b000_000_111_000_000,
+        0b010_010_111_010_010
     };
     private final Group layer;
     private final Random motion = new Random();
@@ -44,6 +45,10 @@ final class DamageNumbers {
         int loss=shieldLost+healthLost;
         if(loss<=0) return;
         emit(origin,"-"+loss,healthLost>0?HEALTH:SHIELD,true);
+    }
+
+    void emitCoinReward(Point2D origin,int amount) {
+        if(amount>0) emit(origin,"+"+amount,COIN,false);
     }
 
     private void emit(Point2D origin,String label,Color color,boolean player) {
@@ -93,7 +98,7 @@ final class DamageNumbers {
                 g.setFill(pass==0?OUTLINE:tint);
                 for(int i=0;i<value.length();i++) {
                     char c=value.charAt(i);
-                    int glyph=switch(c){case '.'->10;case '-'->11;default->c-'0';};
+                    int glyph=switch(c){case '.'->10;case '-'->11;case '+'->12;default->c-'0';};
                     int bits=GLYPHS[glyph];
                     for(int bit=0;bit<15;bit++) if((bits & (1<<(14-bit)))!=0) {
                         int px=1+i*4+bit%3, py=1+bit/3;
