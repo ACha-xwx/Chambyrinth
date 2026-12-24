@@ -100,6 +100,7 @@ final class RunEconomy {
     private final Map<RoomKey,Shop> shops = new HashMap<>();
     private final Map<Integer,List<Passive>> deals = new HashMap<>();
     private final Set<Integer> awarded = new HashSet<>();
+    private int guaranteedWeaponChestsRemaining = 2;
     private final EnumSet<Passive> acquired = EnumSet.noneOf(Passive.class);
     private int harvestKills;
     private Potion carried;
@@ -133,6 +134,7 @@ final class RunEconomy {
         if (unowned.isEmpty()) chest.part = randomPart(rng);
         else chest.weapon = unowned.get(rng.nextInt(unowned.size()));
     }
+    boolean guaranteedWeaponChestPending() { return guaranteedWeaponChestsRemaining > 0; }
     Chest prepareChest(int stage,int id,ChestKind kind) {
         return chests.computeIfAbsent(new RoomKey(stage,id),key -> {
             Chest chest=new Chest(kind);
@@ -168,6 +170,11 @@ final class RunEconomy {
         RoomKey key=new RoomKey(stage,id);
         Chest chest=prepareChest(stage,id,kind);
         if(!chest.opened) {
+            // The first two standard/elite chests add one progression reward while retaining their roll.
+            if (kind != ChestKind.BOSS && guaranteedWeaponChestPending()
+                    && chest.weapon == null
+                    && (chest.part == null || weapons.unlockedWeapons().size() < WeaponState.WEAPONS.size()))
+                weaponOrPart(chest,stream(key,0x1a2b3c4dL));
             if (chest.weapon != null && weapons.unlocked(chest.weapon)) {
                 chest.weapon = null;
                 weaponOrPart(chest,stream(key,0x6e4f3a91L));
@@ -182,6 +189,8 @@ final class RunEconomy {
                 weapons.unlock(chest.weapon);
                 chest.receipts.add("获得武器 · "+chest.weapon.displayName);
             }
+            if (chest.kind != ChestKind.BOSS && guaranteedWeaponChestsRemaining > 0)
+                guaranteedWeaponChestsRemaining--;
         }
         if(carried==null) exchangeBottle(chest);
         return chest;
