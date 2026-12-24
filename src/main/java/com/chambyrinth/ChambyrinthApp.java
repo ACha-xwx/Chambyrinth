@@ -36,6 +36,8 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.Pane;
@@ -48,8 +50,13 @@ import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import javafx.stage.Screen;
 import javafx.stage.StageStyle;
+import javafx.stage.FileChooser;
 
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.io.IOException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +78,13 @@ public final class ChambyrinthApp extends GameApplication {
     private static final double WINDOW_WIDTH = 1280;
     private static final double WINDOW_HEIGHT = 720;
     private long runSeed;
+    private boolean dailyRun;
+    private LocalDate dailyDate;
+    private double runElapsed;
+    private int parryCount;
+    private int perfectParryCount;
+    private int trapKills;
+    private String lastReportText = "";
     private RunEconomy economy;
     private SlotMachine machine;
     private MimicFight mimic;
@@ -594,6 +608,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (mode != RunMode.PLAYING || player == null) return;
         double dt = hitStop.advance(realFrameElapsed);
         if (dt <= 1e-9) return;
+        runElapsed += dt;
         if (activeBounty!=null) activeBounty.advance(dt);
         var ferry = studyFerries.get(currentRoomId);
         if (ferry!=null) {
@@ -967,10 +982,11 @@ public final class ChambyrinthApp extends GameApplication {
         uiLayer.getChildren().clear();
         String packagedVersion = System.getProperty("jpackage.app-version");
         Pane backdrop = new TitleCover(
-                button("开始游戏", () -> restartStudy(MeadowStudyLayout.THRESHING_YARD), true),
-                button("设置", () -> showSettings(false), false),
-                button("退出", this::exitGame, false),
-                packagedVersion == null ? "开发版" : "V" + packagedVersion);
+                button("\u5f00\u59cb\u6e38\u620f", () -> restartStudy(MeadowStudyLayout.THRESHING_YARD), true),
+                button("\u6bcf\u65e5\u6311\u6218", this::startDailyChallenge, false),
+                button("\u8bbe\u7f6e", () -> showSettings(false), false),
+                button("\u9000\u51fa", this::exitGame, false),
+                packagedVersion == null ? "\u5f00\u53d1\u7248" : "V" + packagedVersion);
         uiLayer.getChildren().add(backdrop);
         GameUi.navigation(backdrop);
     }
@@ -980,9 +996,17 @@ public final class ChambyrinthApp extends GameApplication {
         startNewGame();
     }
 
-    private void startNewGame() {
+    private void startNewGame() { beginRun(false); }
+
+    private void startDailyChallenge() { beginRun(true); }
+
+    private void restartCurrentRun() { beginRun(dailyRun); }
+
+    private void beginRun(boolean daily) {
+        dailyRun = daily;
+        dailyDate = daily ? DailyChallenge.today() : null;
         if (ROOM_STUDY) loadNewRun();
-        else transferTo("角色之家", this::loadNewRun);
+        else transferTo("\u89d2\u8272\u4e4b\u5bb6", this::loadNewRun);
     }
 
     private void loadNewRun() {
@@ -992,8 +1016,14 @@ public final class ChambyrinthApp extends GameApplication {
         iceFreeze.clear();
         vineBinding.clear();
         runSeed=ROOM_STUDY ? MeadowStudyRoom.SEED
+                : dailyRun ? DailyChallenge.seed(dailyDate)
                 : Long.getLong("demo.seed",java.util.concurrent.ThreadLocalRandom.current().nextLong());
         injuryTime=deathTime=poseClock=0;
+        runElapsed=0;
+        parryCount=0;
+        perfectParryCount=0;
+        trapKills=0;
+        lastReportText="";
         savedKit=null;
         potionHintShown=false;
         stageNumber=1; clearedRooms=0; chestsTaken=0;
@@ -1407,8 +1437,11 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void enemyDefeated(Point2D at, boolean burning, boolean environmental) {
                 economy.enemyDefeated();
+                if (environmental) {
+                    trapKills++;
+                    if (activeBounty!=null) activeBounty.trapKill();
+                }
                 shots.enemyDefeated(at,burning);
-                if (environmental && activeBounty!=null) activeBounty.trapKill();
             }
             public void absorbed() {
                 if (training!=null) {
@@ -1419,6 +1452,8 @@ public final class ChambyrinthApp extends GameApplication {
                 }
             }
             public void reflected(Point2D at, ReflectShield.ContactResult result) {
+                parryCount++;
+                if (result.perfect()) perfectParryCount++;
                 if (training!=null) training.reflected(result);
                 if (result.perfect()) {
                     hitStop.request(HitStop.Impact.PERFECT_PARRY);
@@ -1550,7 +1585,11 @@ public final class ChambyrinthApp extends GameApplication {
         dash.thaw();playerSprite.setEffect(null);
         removeWorldEntities();
         solidBounds.clear();
-        shots = new ShotField(solidBounds, ROOM_STUDY ? new Random(MeadowStudyRoom.SEED) : RandomGenerator.getDefault(), uiLayer);
+        RandomGenerator shotRandom = ROOM_STUDY
+                ? new Random(MeadowStudyRoom.SEED)
+                : dailyRun ? new Random(runSeed ^ 0x53484F545F524E47L)
+                : RandomGenerator.getDefault();
+        shots = new ShotField(solidBounds, shotRandom, uiLayer);
         shots.onSniperHit(amount -> weapons.restore(amount));
         shots.onResonanceEnergy(amount -> weapons.restore(amount));
         shots.onBurstFire(GameSound.BURST_PISTOL::play);
@@ -2408,11 +2447,15 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void result(boolean won) {
-        (won? GameSound.VICTORY : GameSound.DEFEAT).play();
+        (won ? GameSound.VICTORY : GameSound.DEFEAT).play();
         setMode(RunMode.DEFEAT);
-        var summary = new OverlayPanel(won ? "草坪通关" : "本局结束", pixelFontFamily);
-        summary.line("1-" + stageNumber + "   ·   清房 " + clearedRooms + "   ·   开箱 " + chestsTaken, 18, "#E2EEF8");
-        summary.line("金币  " + vitals.coins, 18, "#FFE080");
+        var summary = new OverlayPanel(won ? "\u8349\u576a\u901a\u5173" : "\u672c\u5c40\u7ed3\u675f", pixelFontFamily);
+        lastReportText = buildRunReport(won);
+        if (dailyRun) summary.line(DailyChallenge.label(dailyDate) + "  \u00b7  \u79cd\u5b50 " + runSeed, 16, "#FFE080");
+        summary.line("\u7528\u65f6 " + formatDuration(runElapsed) + "  \u00b7  \u5f39\u53cd " + parryCount
+                + "\uff08\u5b8c\u7f8e " + perfectParryCount + "\uff09  \u00b7  \u673a\u5173\u51fb\u6740 " + trapKills, 16, "#B8E6D0");
+        summary.line("1-" + stageNumber + "   \u00b7   \u6e05\u623f " + clearedRooms + "   \u00b7   \u5f00\u7bb1 " + chestsTaken, 18, "#E2EEF8");
+        summary.line("\u91d1\u5e01  " + vitals.coins, 18, "#FFE080");
         String equipment = weapons.loadoutText();
         if (!equipment.isEmpty()) {
             summary.separator();
@@ -2420,8 +2463,67 @@ public final class ChambyrinthApp extends GameApplication {
         }
         summary.passives(economy.passiveNames());
         showOverlay(summary, List.of(
-                overlayButton("重新开始", Tier.PRIMARY, Decoration.NONE, this::startNewGame),
-                overlayButton("返回标题", Tier.STANDARD, Decoration.ESC, this::showTitle)));
+                overlayButton("\u590d\u5236\u6218\u62a5", Tier.STANDARD, Decoration.NONE, this::copyRunReport),
+                overlayButton("\u5bfc\u51fa\u6218\u62a5", Tier.STANDARD, Decoration.NONE, this::exportRunReport),
+                overlayButton("\u91cd\u8bd5", Tier.PRIMARY, Decoration.NONE, this::restartCurrentRun),
+                overlayButton("\u8fd4\u56de\u6807\u9898", Tier.STANDARD, Decoration.ESC, this::showTitle)));
+    }
+
+    private String buildRunReport(boolean won) {
+        StringBuilder report = new StringBuilder("Chambyrinth \u672c\u5730\u6218\u62a5\n");
+        if (dailyRun) report.append("\u65e5\u671f\uff1a").append(dailyDate).append("\n\u6a21\u5f0f\uff1a\u6bcf\u65e5\u6311\u6218\n");
+        else report.append("\u6a21\u5f0f\uff1a\u666e\u901a\n");
+        report.append("\u79cd\u5b50\uff1a").append(runSeed).append("\n")
+                .append("\u7ed3\u679c\uff1a").append(won ? "\u901a\u5173" : "\u5931\u8d25").append("\n")
+                .append("\u7528\u65f6\uff1a").append(formatDuration(runElapsed)).append("\n")
+                .append("\u67aa\u68b0\uff1a").append(weapons.equipped().displayName).append("\n")
+                .append("\u6d41\u6d3e\uff1a").append(archetypeText()).append("\n")
+                .append("\u914d\u4ef6\uff1a").append(weapons.loadoutText()).append("\n")
+                .append("\u80fd\u529b\uff1a").append(economy.passiveText()).append("\n")
+                .append("\u5f39\u53cd\uff1a\u666e\u901a ").append(parryCount - perfectParryCount)
+                .append(" / \u5b8c\u7f8e ").append(perfectParryCount).append("\n")
+                .append("\u673a\u5173\u51fb\u6740\uff1a").append(trapKills).append("\n")
+                .append("\u6e05\u623f\uff1a").append(clearedRooms).append("\n")
+                .append("\u5f00\u7bb1\uff1a").append(chestsTaken).append("\n")
+                .append("\u91d1\u5e01\uff1a").append(vitals.coins);
+        return report.toString();
+    }
+
+    private String archetypeText() {
+        var themes = economy.resonances().stream().map(theme -> theme.name).toList();
+        if (!themes.isEmpty()) return String.join(" \u00b7 ", themes);
+        String passive = economy.passiveText();
+        return passive.isEmpty() ? "\u672a\u5f62\u6210" : passive;
+    }
+
+    private static String formatDuration(double seconds) {
+        long total = Math.max(0, Math.round(seconds));
+        return String.format("%d:%02d", total / 60, total % 60);
+    }
+
+    private void copyRunReport() {
+        var content = new ClipboardContent();
+        content.putString(lastReportText);
+        Clipboard.getSystemClipboard().setContent(content);
+        noticeText.setText("\u6218\u62a5\u5df2\u590d\u5236");
+        noticeTime = 1.5;
+    }
+
+    private void exportRunReport() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("\u5bfc\u51fa\u672c\u5730\u6218\u62a5");
+        chooser.setInitialFileName("chambyrinth-report-" + (dailyRun ? dailyDate : LocalDate.now()) + ".txt");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("\u6587\u672c\u6587\u4ef6", "*.txt"));
+        var file = chooser.showSaveDialog(getPrimaryStage());
+        if (file == null) return;
+        try {
+            Files.writeString(file.toPath(), lastReportText, StandardCharsets.UTF_8);
+            noticeText.setText("\u6218\u62a5\u5df2\u5bfc\u51fa");
+            noticeTime = 1.5;
+        } catch (IOException ex) {
+            noticeText.setText("\u5bfc\u51fa\u5931\u8d25");
+            noticeTime = 1.5;
+        }
     }
     private boolean bossMusicActive() {
         return bossIntroduction!=null || boss!=null && !bossDefeated && (boss.active() || boss.finished());

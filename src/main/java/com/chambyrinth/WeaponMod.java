@@ -106,6 +106,8 @@ enum WeaponMod {
     SHORT_BURST(Theme.PRISM, Slot.ACTION, Quality.RARE, "短连发枪机", "手枪每次扣扳机连射三发，只扣一次耗能，每发造成 45% 武器基值伤害", Weapon.PISTOL),
     DELAYED_SPLIT(Theme.PRISM, Slot.TRAJECTORY, Quality.RARE, "延迟分裂芯", "子弹飞行 4 格后分裂成两发，平分当前伤害并继承剩余射程与适用效果", Weapon.PISTOL_AND_SHOTGUN);
 
+    static final Slot IMPACT = Slot.IMPACT;
+
     enum Theme {
         PRISM("棱镜", "#91e7cc", "同次开火的分光束或破片再次命中同一目标时暴击。"),
         MIRROR("镜面", "#9fc9ef", "满盾开火时，每发子弹可向 2 格内的可见目标自动折射一次。"),
