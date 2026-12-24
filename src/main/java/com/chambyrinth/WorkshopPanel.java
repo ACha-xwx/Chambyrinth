@@ -26,6 +26,7 @@ import javafx.stage.Window;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.function.IntSupplier;
+import java.util.function.Consumer;
 
 /** A physical machine keeps its result; this view only animates the reveal. */
 final class WorkshopPanel {
@@ -38,6 +39,7 @@ final class WorkshopPanel {
     private final IntSupplier tickets;
     private final Runnable spend,changed;
     private final String font;
+    private final Consumer<WeaponMod> discover;
     private final VBox root=new VBox();
     private final WorkshopSlotView slotView;
     private final HBox slots=new HBox(6);
@@ -66,17 +68,24 @@ final class WorkshopPanel {
 
     static VBox create(SlotMachine machine,WeaponState weapons,IntSupplier tickets,Runnable spendTicket,
                        Runnable onChanged,Runnable close,String fontFamily,VisualOptions visualOptions) {
-        return new WorkshopPanel(machine,weapons,tickets,spendTicket,onChanged,close,fontFamily,visualOptions).root;
+        return new WorkshopPanel(machine,weapons,tickets,spendTicket,onChanged,close,fontFamily,visualOptions,null).root;
+    }
+
+    static VBox create(SlotMachine machine,WeaponState weapons,IntSupplier tickets,Runnable spendTicket,
+                       Runnable onChanged,Runnable close,String fontFamily,VisualOptions visualOptions,
+                       Consumer<WeaponMod> discover) {
+        return new WorkshopPanel(machine,weapons,tickets,spendTicket,onChanged,close,fontFamily,visualOptions,discover).root;
     }
 
     private WorkshopPanel(SlotMachine machine,WeaponState weapons,IntSupplier tickets,Runnable spend,Runnable changed,
-                          Runnable close,String font,VisualOptions visualOptions) {
+                          Runnable close,String font,VisualOptions visualOptions,Consumer<WeaponMod> discover) {
         this.machine=machine;
         this.weapons=weapons;
         this.tickets=tickets;
         this.spend=spend;
         this.changed=changed;
         this.font=font;
+        this.discover=discover==null?mod->{}:discover;
 
         root.setId(ID);
         GameUi.theme(root);
@@ -600,6 +609,7 @@ final class WorkshopPanel {
     }
     private VBox prizeCard(SlotMachine.Prize prize) {
         var mod=prize.mod();
+        discover.accept(mod);
         var previous=weapons.installed(mod.slot);
         var required=weapons.compatibleProfile(mod);
         String action=required!=weapons.equipped()?"切枪安装":previous==null?"安装":"替换";

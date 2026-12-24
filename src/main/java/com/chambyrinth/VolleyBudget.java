@@ -21,7 +21,9 @@ final class VolleyBudget {
     private boolean proc;
     private boolean sniperRefunded;
     private int pendingMainRounds;
+    private int slowDrawPiercedPellets;
     private boolean mainHit, criticalHit;
+    private boolean forcedPrismCritical;
     VolleyBudget(ShotSpec spec,double basis) { this(spec,basis,false); }
     VolleyBudget(ShotSpec spec,double basis,boolean practice) {
         this(spec,basis,practice,false);
@@ -39,6 +41,12 @@ final class VolleyBudget {
         sniperRefunded = true;
         return true;
     }
+    void armPrismCritical() { forcedPrismCritical=true; }
+    boolean claimPrismCritical() {
+        if(!forcedPrismCritical) return false;
+        forcedPrismCritical=false;
+        return true;
+    }
     double allocate(Object target, double requested) {
         TargetDamage hits = received.computeIfAbsent(target, key -> new TargetDamage());
         double limit = Math.min(1.50 * basis - hits.weaponDamage, remaining());
@@ -50,6 +58,13 @@ final class VolleyBudget {
     // Split and burst branches share one character hit per original pellet and target.
     double claimCharacterDamage(Object target, int pelletIndex, boolean critical) {
         if (pelletIndex < 0) return 0;
+        if(spec.passive(RunEconomy.Passive.SLOW_DRAW)
+                && (spec.trajectory()==WeaponMod.PIERCE || spec.trajectory()==WeaponMod.LONG_BARREL
+                || spec.trajectory()==WeaponMod.SUPER_PIERCE)) {
+            int mask=1<<pelletIndex;
+            if((slowDrawPiercedPellets&mask)!=0) return 0;
+            slowDrawPiercedPellets|=mask;
+        }
         TargetDamage hits = received.computeIfAbsent(target, key -> new TargetDamage());
         int mask = 1 << pelletIndex;
         if ((hits.characterPellets & mask) != 0) return 0;

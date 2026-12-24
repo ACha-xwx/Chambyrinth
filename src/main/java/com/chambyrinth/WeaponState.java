@@ -49,6 +49,10 @@ final class WeaponState {
     private int paidShots, practiceShots;
     private int alternatingShots, alternatingPracticeShots;
     private int economyShots, homingShots, practiceHomingShots, schedulerShots, practiceSchedulerShots;
+    private boolean economyDamageReady;
+    private int comboCount;
+    private double comboRemaining;
+    private boolean comboExpired;
     private double lock, overheat;
     private ShootingTalents talents = new ShootingTalents(Set.of());
     private Boolean practicing;
@@ -59,6 +63,12 @@ final class WeaponState {
         talents = talents.fresh();
         practicing = null;
     }
+    int recordComboHit() { comboCount++; comboRemaining=2; comboExpired=false; return comboCount; }
+    void resetCombo() { if(comboCount>0) comboExpired=true; comboCount=0; comboRemaining=0; }
+    boolean consumeComboExpired() { boolean expired=comboExpired; comboExpired=false; return expired; }
+    int comboCount() { return comboCount; }
+    private double comboRateBonus() { return comboCount>=30 ? .10 : comboCount>=15 ? .05 : 0; }
+    private double comboDamageBonus() { return comboRateBonus(); }
 
     Profile equipped() { return equipped; }
     boolean unlocked(Profile profile) { return unlocked.contains(profile); }
@@ -81,7 +91,11 @@ final class WeaponState {
     }
     int energy() { return energyQuarters / QUARTERS_PER_ENERGY; }
     double remainingEnergy() { return (double) energyQuarters / QUARTERS_PER_ENERGY; }
-    int capacity() { return baseCapacity; }
+    int capacity() {
+        WeaponMod action=installed(WeaponMod.Slot.ACTION);
+        return baseCapacity + (action==WeaponMod.CAPACITOR || action==WeaponMod.FURNACE ? 25 : 0);
+    }
+    boolean hasPassive(RunEconomy.Passive passive) { return talents.has(passive); }
     int shieldBonus() { return active(WeaponMod.Slot.ACTION)==WeaponMod.HIVE_CELL ? 1 : 0; }
     void increaseCapacity() {
         if (baseCapacity==CAPACITY) { baseCapacity+=100; restore(100); }
@@ -116,19 +130,25 @@ final class WeaponState {
     boolean hasResonance(WeaponMod.Theme theme) { return resonanceCount(theme)==RESONANCE_PARTS; }
     boolean install(WeaponMod mod) {
         if(!mod.supports(equipped) || installed(mod.slot)==mod) return false;
+        int oldCapacity=capacity();
         WeaponMod replaced=installed(mod.slot);
         if(replaced!=null) reserve.add(replaced);
         reserve.remove(mod);
         mods.put(mod.slot,mod);
         if(mod==WeaponMod.THIRD) { paidShots=0; practiceShots=0; }
         if(mod==WeaponMod.ALTERNATOR) { alternatingShots=0; alternatingPracticeShots=0; }
-        if(mod==WeaponMod.ECONOMY) economyShots=0;
+        if(mod==WeaponMod.ECONOMY) { economyShots=0; economyDamageReady=false; }
         if(mod==WeaponMod.HOMING_BEE) { homingShots=0; practiceHomingShots=0; }
         if(mod==WeaponMod.HIVE_SCHEDULER) { schedulerShots=0; practiceSchedulerShots=0; }
+        int newCapacity=capacity();
+        if(newCapacity>oldCapacity) restore(newCapacity-oldCapacity);
+        else energyQuarters=Math.min(energyQuarters,newCapacity*QUARTERS_PER_ENERGY);
         return true;
     }
     boolean uninstall(WeaponMod.Slot slot) {
         WeaponMod removed = mods.remove(slot);
+        if(removed==WeaponMod.CAPACITOR || removed==WeaponMod.FURNACE)
+            energyQuarters=Math.min(energyQuarters,capacity()*QUARTERS_PER_ENERGY);
         return removed != null && reserve.add(removed);
     }
     String loadoutText() {
@@ -169,6 +189,7 @@ final class WeaponState {
         advance(dt, false);
     }
     void advance(double dt, boolean continuousFire) {
+        if(comboCount>0) { comboRemaining-=dt; if(comboRemaining<=0) resetCombo(); }
         double fixedTime = Math.min(overheat, dt);
         overheat -= fixedTime;
         double progress = talents.advance(dt, continuousFire, fixedTime);
@@ -196,25 +217,34 @@ final class WeaponState {
         if (practicing != null && practice != practicing) resetShootingStreaks();
         practicing = practice;
         double passiveFireRate = talents.baseRate();
+        WeaponMod action=active(WeaponMod.Slot.ACTION);
+        WeaponMod impact=active(WeaponMod.Slot.IMPACT);
         int cost=costQuarters(savingPotion);
+        if(action==WeaponMod.AGED_CAPACITOR) cost=Math.max(1,(int)Math.round(cost*.75));
+        if(impact==WeaponMod.OVERLOAD) cost=(int)Math.ceil(cost*1.15);
+        if(impact==WeaponMod.EQUALIZE) cost=(int)Math.ceil(cost*1.25);
         if(!practice && energyQuarters<cost) {
             lock=Profile.EMERGENCY.interval/passiveFireRate;
             return new ShotSpec(Profile.EMERGENCY,null,null,1,440,false,false,false,1,null,
-                    talents.fire(Profile.EMERGENCY, 1));
+                    talents.fire(Profile.EMERGENCY, 1),fullShield);
         }
-        WeaponMod action=active(WeaponMod.Slot.ACTION);
         double bonus=switch(action) {
             case POWER -> .20;
             case LIGHT -> -.05;
             case INTERLOCK -> fullShield ? .15 : 0;
-            case LOW_ENERGY -> energyQuarters<60*QUARTERS_PER_ENERGY ? 1 : 0;
             case CONSTANT -> .20;
             case SHIELD_RESONANCE -> fullShield ? .20 : 0;
             case FULL_CHARGE -> energyQuarters*10>=capacity()*QUARTERS_PER_ENERGY*9 ? .20 : 0;
             case ALTERNATOR -> (practice ? alternatingPracticeShots++ : alternatingShots++)%2==0 ? 1 : -1;
             case HEAT_LOCK -> 1;
+            case AGED_CAPACITOR -> impact==WeaponMod.LOW_ENERGY && energyQuarters<60*QUARTERS_PER_ENERGY ? -.10 : -.20;
+            case PERFECT_REFLECT -> .30;
             case null, default -> 0;
         };
+        if(impact==WeaponMod.LOW_ENERGY && energyQuarters<60*QUARTERS_PER_ENERGY) bonus+=1;
+        if(impact==WeaponMod.OVERLOAD || impact==WeaponMod.EQUALIZE) bonus+=.25;
+        if(economyDamageReady && !practice) { bonus+=.10; economyDamageReady=false; }
+        if (bonus!=-1) bonus+=comboDamageBonus();
         double rate=switch(action) {
             case POWER -> .90;
             case LIGHT, HIGH_FREQUENCY -> 1.20;
@@ -224,6 +254,7 @@ final class WeaponState {
             case ELECTROMAGNETIC -> 1.12;
             case null, default -> 1;
         };
+        rate*=1+comboRateBonus();
         double power=bonus==-1?0:Math.min(1.35,1+bonus+(powerPotion?.5:0));
         // The three high-damage actions boost the direct pellet after setting the capped volley basis.
         double directPower=bonus==1?1.60/power:1;
@@ -241,9 +272,10 @@ final class WeaponState {
         lock += equipped.interval / (rate * passiveFireRate) + overheat;
         if(!practice) {
             energyQuarters-=cost;
-            if(action==WeaponMod.ECONOMY && ++economyShots%3==0) restore(2);
+            if(action==WeaponMod.ECONOMY && ++economyShots%3==0) {
+                if(restore(2)>0 && impact==WeaponMod.EQUALIZE) economyDamageReady=true;
+            }
         }
-        WeaponMod impact=active(WeaponMod.Slot.IMPACT);
         boolean charged=false;
         if(impact==WeaponMod.THIRD) {
             int count=practice?++practiceShots:++paidShots;
@@ -254,6 +286,6 @@ final class WeaponState {
         boolean scheduledBee=action==WeaponMod.HIVE_SCHEDULER
                 && (practice ? ++practiceSchedulerShots : ++schedulerShots)%4==0;
         return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
-                directPower,action,talents.fire(equipped, rate));
+                directPower,action,talents.fire(equipped, rate),fullShield);
     }
 }

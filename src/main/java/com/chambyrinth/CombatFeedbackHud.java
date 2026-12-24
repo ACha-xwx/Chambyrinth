@@ -32,6 +32,18 @@ final class CombatFeedbackHud {
         }
     }
 
+    void hit(double actual, boolean critical, int comboCount) {
+        if (ui == null || !(actual > 0) || !Double.isFinite(actual)) return;
+        if (combo == null) combo = new Banner(true);
+        combo.setCount(ui, comboCount);
+        if (critical) {
+            if (crit == null) crit = new Banner(false);
+            crit.hit(ui);
+        }
+    }
+
+    void resetCombo() { if (combo != null) combo.reset(ui); }
+
     void update(double dt) {
         if (combo != null) combo.update(ui, dt);
         if (crit != null) crit.update(ui, dt);
@@ -106,6 +118,18 @@ final class CombatFeedbackHud {
             if (!visible) ui.getChildren().add(node);
             draw();
         }
+
+        void setCount(Pane ui, int next) {
+            if (next<=0) { reset(ui); return; }
+            boolean visible=node.getParent()==ui;
+            if (!visible || idle>=DISPLAY_HOLD) entrance=0;
+            if (!visible) ui.getChildren().add(node);
+            idle=0; count=next; value.setText("×"+count);
+            double width=value.getLayoutBounds().getWidth(); tag.setX(Math.ceil(width)+5);
+            width+=5+tag.getLayoutBounds().getWidth();
+            double fit=Math.min(1,170/width); words.setScaleX(fit); words.setScaleY(fit); draw();
+        }
+        void reset(Pane ui) { count=0; idle=0; if(node.getParent()==ui) ui.getChildren().remove(node); }
 
         void update(Pane ui, double dt) {
             if (node.getParent() != ui) return;

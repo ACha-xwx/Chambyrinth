@@ -110,6 +110,7 @@ public final class ChambyrinthApp extends GameApplication {
     private final ImageView dashTrail = new ImageView();
     private WeaponState weapons = new WeaponState();
     private ShotField shots;
+    private CodexPanel codexEditor;
     private PixelFxLayer chestEffects;
     private double chestPanelDelay;
     private static final boolean ROOM_STUDY = Boolean.getBoolean("demo.roomStudy");
@@ -680,6 +681,7 @@ public final class ChambyrinthApp extends GameApplication {
         poseClock+=dt;
         updatePose(dashing || playerX != initialX || playerY != initialY);
         weapons.advance(dt, triggerHeld && !iceFreeze.active() && !bound && !introducingBoss);
+        if (weapons.consumeComboExpired()) shots.resetCombo();
         vitals.clampShield();
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
         shots.setOneHitKill(developer.oneHitKill);
@@ -806,13 +808,18 @@ public final class ChambyrinthApp extends GameApplication {
                 moving,economy.power(),economy.saving());
         if (shot == null) return;
         shots.setResonances(economy.resonances());
-        shots.setMirrorResonance(economy.resonance(WeaponMod.Theme.MIRROR)
-                && vitals.shield==vitals.shieldCapacity());
+        boolean shieldFull=vitals.shield==vitals.shieldCapacity();
+        boolean shieldPassive=weapons.hasPassive(RunEconomy.Passive.ARC)
+                || weapons.hasPassive(RunEconomy.Passive.SHIELD);
+        boolean refractionPart=shot.trajectory()==WeaponMod.MIRROR_BULLET
+                || shot.impact()==WeaponMod.REFRACT;
+        shots.setMirrorResonance(shieldFull && (economy.resonance(WeaponMod.Theme.MIRROR)
+                || shieldPassive && refractionPart));
         shots.setLaunchVelocity(launchVelocity);
         reflect.lowerIfDepleted();
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
         var shotSound = switch (shot.profile()) {
-            case PISTOL -> shot.action()==WeaponMod.SHORT_BURST ? GameSound.BURST_PISTOL : GameSound.PISTOL;
+            case PISTOL -> shot.burstCount()>1 ? GameSound.BURST_PISTOL : GameSound.PISTOL;
             case EMERGENCY -> GameSound.PISTOL;
             case SHOTGUN -> GameSound.SHOTGUN;
             case SMG -> GameSound.SMG;
@@ -863,6 +870,8 @@ public final class ChambyrinthApp extends GameApplication {
     private void damagePlayer(int damage) {
         int shieldBefore=vitals.shield;
         int healthBefore=vitals.health;
+        weapons.resetCombo();
+        if (shots != null) shots.resetCombo();
         boolean lastStandReady=vitals.lastStandAvailable();
         developer.applyDamage(vitals,damage);
         reportPlayerDamage(shieldBefore,healthBefore);
@@ -879,6 +888,12 @@ public final class ChambyrinthApp extends GameApplication {
         int shieldLost=Math.max(0,shieldBefore-vitals.shield);
         int healthLost=Math.max(0,healthBefore-vitals.health);
         if(shieldLost+healthLost==0) return;
+        weapons.resetCombo();
+        if (shots != null) shots.resetCombo();
+        WeaponMod trajectory=weapons.active(WeaponMod.Slot.TRAJECTORY);
+        if(shieldBefore>0 && vitals.shield==0 && weapons.active(WeaponMod.Slot.ACTION)==WeaponMod.SHIELD_RESONANCE
+                && (trajectory==WeaponMod.RICOCHET || trajectory==WeaponMod.DOUBLE_BOUNCE
+                || trajectory==WeaponMod.MIRROR_BULLET)) shots.shieldBreakReflect(new Point2D(playerX,playerY),closedDoor());
         reflect.breakStreak();
         shots.showPlayerDamage(new Point2D(playerX,playerY-30),shieldLost,healthLost);
         injuryTime=.24;
@@ -981,7 +996,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void showHome() {
         gameMap = null;
         exploration = null;
-        activeFloor = "654184 角色之家";
+        activeFloor = "角色之家";
         currentRoomId = -1;
         uiLayer.getChildren().clear();
         prepareFloor();
@@ -1174,6 +1189,7 @@ public final class ChambyrinthApp extends GameApplication {
             shots.effects.play("impacts/wood-crate-break",-57,-3,56,.48);
             battle.refreshRoomWalls(currentRoomId,solidBounds);
             weapons.unlock(WeaponState.Profile.SHOTGUN);
+            economy.discover(WeaponState.Profile.SHOTGUN);
             training.boxBroken();
         });
     }
@@ -1254,6 +1270,7 @@ public final class ChambyrinthApp extends GameApplication {
         switch(training.step) {
             case WALK, CRATE, SWITCH_WEAPON -> {
                 if (!weapons.unlocked(WeaponState.Profile.SHOTGUN)) weapons.unlock(WeaponState.Profile.SHOTGUN);
+                economy.discover(WeaponState.Profile.SHOTGUN);
                 training.passage("配枪坪已通过");
             }
             case MACHINE -> training.passage("改枪间已通过");
@@ -1390,6 +1407,8 @@ public final class ChambyrinthApp extends GameApplication {
                 }
                 boolean recovered = result.perfect() && vitals.health>0 && vitals.shield<vitals.shieldCapacity();
                 shots.parryResonance(at);
+                if(result.perfect() && weapons.active(WeaponMod.Slot.ACTION)==WeaponMod.PERFECT_REFLECT
+                        && weapons.active(WeaponMod.Slot.IMPACT)==WeaponMod.PRISM_RESONANCE) shots.armPrismCritical();
                 if (recovered) vitals.shield++;
                 String message = result.perfect() ? "完美弹反" : "弹反成功";
                 if (result.energyRestored() > 0) message += "  能量 +" + DamageNumbers.format(result.energyRestored());
@@ -1474,6 +1493,7 @@ public final class ChambyrinthApp extends GameApplication {
         solidBounds.clear();
         shots = new ShotField(solidBounds, ROOM_STUDY ? new Random(MeadowStudyRoom.SEED) : RandomGenerator.getDefault(), uiLayer);
         shots.onSniperHit(amount -> weapons.restore(amount));
+        shots.onComboHit(weapons::recordComboHit);
         shots.onResonanceEnergy(amount -> weapons.restore(amount));
         shots.onBurstFire(GameSound.BURST_PISTOL::play);
         chestEffects = new PixelFxLayer(shots.layer);
@@ -2002,7 +2022,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private String floorCaption() {
-        return activeFloor.equals("654184 角色之家") ? "角色之家" : activeFloor;
+        return activeFloor;
     }
 
     private void drawRoomMap() {
@@ -2145,7 +2165,7 @@ public final class ChambyrinthApp extends GameApplication {
                     if (practice && training.step==WorkshopTraining.Step.MACHINE
                             && java.util.Arrays.stream(WeaponMod.Slot.values()).anyMatch(part->weapons.installed(part)!=null))
                         training.passage("改件已安装");
-                },this::closeInteraction,pixelFontFamily,settingsStore.visuals()));
+                },this::closeInteraction,pixelFontFamily,settingsStore.visuals(),economy::discover));
             }
             case "能力选择" -> showPassives();
             case "拟态箱" -> startMimic(closest);
@@ -2432,7 +2452,24 @@ public final class ChambyrinthApp extends GameApplication {
     private void showLoadout() {
         setMode(RunMode.LOADOUT);
         var back = submenuButton("返回暂停菜单", Tier.STANDARD, 194, 40, Decoration.ESC, this::showPause);
-        showPauseSubmenu(new LoadoutPanel(weapons, pixelFontFamily, back, art.weaponIcon(weapons.equipped())));
+        var codex = submenuButton("图鉴", Tier.DEV, 194, 40, Decoration.NONE, this::showCodex);
+        showPauseSubmenu(new LoadoutPanel(weapons, pixelFontFamily, back, art.weaponIcon(weapons.equipped()), codex));
+    }
+
+    private void showCodex() {
+        setMode(RunMode.LOADOUT);
+        var back = submenuButton("返回已安装配件", Tier.STANDARD, 194, 40, Decoration.ESC, this::showLoadout);
+        showPauseSubmenu(new CodexPanel(weapons, economy, pixelFontFamily, back, false, null));
+    }
+
+    private void showCodexEditor() {
+        setMode(RunMode.LOADOUT);
+        var back=submenuButton("返回开发者选项", Tier.STANDARD, 194, 40, Decoration.ESC, this::showDeveloperOptions);
+        var save=submenuButton("保存文案", Tier.PRIMARY, 194, 40, Decoration.NONE, () -> {
+            if (codexEditor != null) codexEditor.saveDescription();
+        });
+        codexEditor=new CodexPanel(weapons, economy, pixelFontFamily, back, true, save);
+        showPauseSubmenu(codexEditor);
     }
 
     private void showDeveloperOptions() {
@@ -2457,6 +2494,7 @@ public final class ChambyrinthApp extends GameApplication {
         complete.setDisable(!inBattle() && dormantMimicInRoom() == null);
         var unlockWeapons = submenuButton("获得全部武器", Tier.STANDARD, 322, 40, Decoration.NONE, () -> {
             weapons.unlockAll();
+            for (var profile : WeaponState.WEAPONS) economy.discover(profile);
             refreshStats();
             showDeveloperOptions();
         });
@@ -2475,8 +2513,9 @@ public final class ChambyrinthApp extends GameApplication {
                 }),
                 developerToggle("显示实时 FPS (F3)", developer.showFps, this::setFpsVisible));
         var lab = submenuButton("配件测试", Tier.DEV, 322, 40, Decoration.LAB, this::showModTest);
+        var codex = submenuButton("图鉴文案", Tier.DEV, 322, 40, Decoration.NONE, this::showCodexEditor);
         var back = submenuButton("返回暂停菜单", Tier.PRIMARY, 194, 42, Decoration.ESC, this::showPause);
-        showPauseSubmenu(new DeveloperPanel(pixelFontFamily, runSeed, toggles, List.of(unlockWeapons, lab, complete), floors, back));
+        showPauseSubmenu(new DeveloperPanel(pixelFontFamily, runSeed, toggles, List.of(unlockWeapons, lab, complete, codex), floors, back));
     }
 
     private void showModTest() {

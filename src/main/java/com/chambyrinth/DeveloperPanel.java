@@ -15,7 +15,7 @@ final class DeveloperPanel extends PauseSubmenu {
 
     DeveloperPanel(String font, long seed, List<CheckBox> toggles, List<PauseButton> actions,
                    List<PauseButton> destinations, PauseButton back) {
-        super(780, 548, 108, "开发者选项", font);
+        super(780, 596, 108, "开发者选项", font);
         setId("pause-sub-devtools");
         recess(LEFT, 56, 688, 32);
         var note = label("仅本次运行生效   ·   传送保留随身物品", 15, "#BAD2E7");
@@ -30,14 +30,14 @@ final class DeveloperPanel extends PauseSubmenu {
             place(toggle, LEFT, 132 + 48 * i, COLUMN, 40);
         }
         for (int i = 0; i < actions.size(); i++) place(actions.get(i), RIGHT, 132 + 48 * i, COLUMN, 40);
-        section("传送", RIGHT, 282, COLUMN, CYAN);
-        recess(RIGHT, 314, COLUMN, 112);
+        section("传送", RIGHT, 330, COLUMN, CYAN);
+        recess(RIGHT, 362, COLUMN, 112);
         for (int i = 0; i < destinations.size(); i++) {
-            place(destinations.get(i), RIGHT + 10 + 104 * (i % 3), 326 + 48 * (i / 3), 94, 40);
+            place(destinations.get(i), RIGHT + 10 + 104 * (i % 3), 374 + 48 * (i / 3), 94, 40);
         }
-        rule(LEFT, 466, 688);
-        place(label("地图种子  " + seed, 14, "#ADC5DA"), LEFT, 480, 460, 38);
-        place(back, 540, 478, 194, 42);
+        rule(LEFT, 514, 688);
+        place(label("地图种子  " + seed, 14, "#ADC5DA"), LEFT, 528, 460, 38);
+        place(back, 540, 526, 194, 42);
 
         var controls = new ArrayList<Control>();
         controls.addAll(toggles);

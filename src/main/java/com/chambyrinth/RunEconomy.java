@@ -102,6 +102,12 @@ final class RunEconomy {
     private final Set<Integer> awarded = new HashSet<>();
     private int guaranteedWeaponChestsRemaining = 2;
     private final EnumSet<Passive> acquired = EnumSet.noneOf(Passive.class);
+    private final EnumSet<WeaponMod> codexMods = EnumSet.noneOf(WeaponMod.class);
+    private final EnumSet<Passive> codexPassives = EnumSet.noneOf(Passive.class);
+    private final EnumSet<WeaponState.Profile> codexWeapons = EnumSet.noneOf(WeaponState.Profile.class);
+    private final EnumMap<WeaponMod,String> modDescriptionOverrides = new EnumMap<>(WeaponMod.class);
+    private final EnumMap<Passive,String> passiveDescriptionOverrides = new EnumMap<>(Passive.class);
+    private final EnumMap<WeaponState.Profile,String> weaponDescriptionOverrides = new EnumMap<>(WeaponState.Profile.class);
     private int harvestKills;
     private Potion carried;
     private final EnumMap<Potion,Integer> doses=new EnumMap<>(Potion.class);
@@ -111,6 +117,30 @@ final class RunEconomy {
 
     RunEconomy(long seed,PlayerVitals vitals,WeaponState weapons,IntConsumer addTickets) {
         this.seed=seed; this.vitals=vitals; this.weapons=weapons; this.tickets=addTickets;
+        codexWeapons.add(WeaponState.Profile.PISTOL);
+    }
+    void discover(WeaponMod mod) { if(mod!=null) codexMods.add(mod); }
+    void discover(Passive passive) { if(passive!=null) codexPassives.add(passive); }
+    void discover(WeaponState.Profile profile) { if(profile!=null) codexWeapons.add(profile); }
+    boolean codexUnlocked(WeaponMod mod) { return codexMods.contains(mod); }
+    boolean codexUnlocked(Passive passive) { return codexPassives.contains(passive); }
+    boolean codexUnlocked(WeaponState.Profile profile) { return codexWeapons.contains(profile); }
+    String codexDescription(WeaponMod mod) { return modDescriptionOverrides.getOrDefault(mod,mod.description); }
+    String codexDescription(Passive passive) { return passiveDescriptionOverrides.getOrDefault(passive,passive.effect); }
+    String codexDescription(WeaponState.Profile profile) {
+        return weaponDescriptionOverrides.getOrDefault(profile, profileDescription(profile));
+    }
+    void setCodexDescription(WeaponMod mod,String text) { if(mod!=null) modDescriptionOverrides.put(mod,text==null?"":text); }
+    void setCodexDescription(Passive passive,String text) { if(passive!=null) passiveDescriptionOverrides.put(passive,text==null?"":text); }
+    void setCodexDescription(WeaponState.Profile profile,String text) { if(profile!=null) weaponDescriptionOverrides.put(profile,text==null?"":text); }
+    private static String profileDescription(WeaponState.Profile profile) {
+        return switch(profile) {
+            case PISTOL -> "单发手枪，射速稳定，适合精准点射。";
+            case SHOTGUN -> "近距离霰弹枪，一次发射多枚弹丸。";
+            case SMG -> "冲锋枪，射速较快，适合持续压制。";
+            case SNIPER -> "狙击枪，射程远，暴击威力高。";
+            case EMERGENCY -> "能量耗尽时使用的应急弹。";
+        };
     }
     private Random stream(RoomKey key, long salt) {
         return new Random(seed ^ ((long)key.stage * 0x9e3779b97f4a7c15L) ^ ((long)key.id * 0xbf58476d1ce4e5b9L) ^ salt);
@@ -186,9 +216,11 @@ final class RunEconomy {
                 chest.receipts.add("改枪券 +"+chest.tickets);
             }
             if(chest.weapon!=null) {
+                discover(chest.weapon);
                 weapons.unlock(chest.weapon);
                 chest.receipts.add("获得武器 · "+chest.weapon.displayName);
             }
+            discover(chest.part);
             if (chest.kind != ChestKind.BOSS && guaranteedWeaponChestsRemaining > 0)
                 guaranteedWeaponChestsRemaining--;
         }
@@ -218,6 +250,7 @@ final class RunEconomy {
     }
     void resolvePart(Chest c,boolean install) {
         if(c.part==null) return;
+        discover(c.part);
         if(install && !weapons.installCompatible(c.part)) return;
         c.receipts.add((install?"已安装 · ":"已放弃 · ")+c.part.name);
         c.part=null;
@@ -237,6 +270,7 @@ final class RunEconomy {
                 if (pool.isEmpty()) goods.add(new Offer(null,null,shopPrice(6,stage)));
                 else goods.add(new Offer(null,pool.get(rng.nextInt(pool.size())),shopPrice(slot==WeaponMod.Slot.TRAJECTORY?10:8,stage)));
             }
+            goods.stream().map(Offer::mod).filter(Objects::nonNull).forEach(this::discover);
             return new Shop(goods);
         });
     }
@@ -253,6 +287,7 @@ final class RunEconomy {
     boolean purchase(Shop shop,int index,boolean confirmed) {
         if(index<0 || index>=shop.goods.size() || shop.sold(index)) return false;
         Offer offer=shop.goods.get(index);
+        discover(offer.mod);
         int credit=shopCredit(shop);
         int cost=offer.coinsDue(credit);
         if(vitals.coins<cost || !confirmed && (offer.mod!=null || offer.potion!=null && carried!=null)) return false;
@@ -397,10 +432,12 @@ final class RunEconomy {
                 immune|=p.immunity();
                 if(options.size()==3) break;
             }
+            options.forEach(this::discover);
             return List.copyOf(options);
         });
     }
     boolean choose(int stage, Passive passive) {
+        discover(passive);
         if(!passives(stage).contains(passive)) return false;
         awarded.add(stage); acquired.add(passive);
         weapons.setPassives(acquired);

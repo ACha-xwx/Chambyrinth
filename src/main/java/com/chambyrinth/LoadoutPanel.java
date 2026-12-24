@@ -22,10 +22,14 @@ final class LoadoutPanel extends PauseSubmenu {
     private SlotCard selected;
 
     LoadoutPanel(WeaponState weapons, String font, Button back) {
-        this(weapons, font, back, new PixelArt().weaponIcon(weapons.equipped()));
+        this(weapons, font, back, new PixelArt().weaponIcon(weapons.equipped()), null);
     }
 
     LoadoutPanel(WeaponState weapons, String font, Button back, Image weaponIcon) {
+        this(weapons, font, back, weaponIcon, null);
+    }
+
+    LoadoutPanel(WeaponState weapons, String font, Button back, Image weaponIcon, Button codex) {
         super(760, 468, 100, "已安装配件", font);
         gun = weapons.equipped();
         setId("pause-sub-loadout");
@@ -59,6 +63,7 @@ final class LoadoutPanel extends PauseSubmenu {
                     label("可在工坊改枪机安装", 15, MUTED));
         }
         guide("↑ ↓ 切换槽位", LEFT, 418, 360);
+        if (codex != null) place(codex, 312, 406, 194, 40);
         place(back, 524, 406, 194, 40);
         focusArrows();
     }

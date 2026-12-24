@@ -112,7 +112,7 @@ public class MeadowMusicPlaythrough {
             check(field(app,"floorTransfer") != null && field(field(app,"music"),"indoor")==null,
                     "home music scheduled while transfer curtain was still closed");
             finishTransfer();
-            check(field(app, "mode") == RunMode.PLAYING && field(app, "activeFloor").equals("654184 角色之家"),
+            check(field(app, "mode") == RunMode.PLAYING && field(app, "activeFloor").equals("角色之家"),
                     "opening transfer did not arrive at the house");
             check(titleTransport() == null && title.getStatus() == MediaPlayer.Status.DISPOSED,
                     "title music leaked into the house");

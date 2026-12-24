@@ -35,6 +35,38 @@ class ModifiedShotTest {
         f.fire(s,false,ORIGIN,ORIGIN,0,null);
         for(int i=0;i<60;i++) f.update(1./60,null);
     }
+
+    @Test void perfectParryPrimesOneGuaranteedPrismCritical() {
+        var shots=field();
+        boolean[] critical={false};
+        shots.trackHit(new Object(),()->new SolidBounds(40,-2,4,4),
+                (amount,direction,isCritical)->{critical[0]=isCritical;return amount;});
+        var spec=new ShotSpec(WeaponState.Profile.PISTOL,null,PRISM_RESONANCE,1,440,false,
+                false,false,1,PERFECT_REFLECT,ShootingTalents.Shot.NONE,false);
+        shots.armPrismCritical();
+        shots.fire(spec,false,ORIGIN,ORIGIN,0,null);
+        for(int i=0;i<12;i++) shots.update(1./60,null);
+        assertTrue(critical[0]);
+    }
+
+    @Test void shieldBreakReflectionDealsLowDamageToNearestVisibleTarget() {
+        var shots=field();
+        var hp=target(shots,new Object(),40,-2,4,4);
+        shots.shieldBreakReflect(ORIGIN,null);
+        assertEquals(.8,hp[0],1e-9);
+    }
+
+    @Test void slowDrawExtraDamageIsClaimedOnlyByTheFirstPiercingTarget() {
+        var talents=new ShootingTalents(Set.of(RunEconomy.Passive.SLOW_DRAW));
+        var spec=new ShotSpec(WeaponState.Profile.PISTOL,PIERCE,null,1,440,false,
+                false,false,1,null,talents.fire(WeaponState.Profile.PISTOL,1),false);
+        var volley=new VolleyBudget(spec,spec.baseDamage());
+        assertEquals(3,spec.characterDamage(new Object(),false));
+        var first=new Object();
+        var second=new Object();
+        assertEquals(3,volley.claimCharacterDamage(first,0,false));
+        assertEquals(0,volley.claimCharacterDamage(second,0,false));
+    }
     @Test void hiveKillDuringProjectileUpdateLaunchesBeeOnNextTick() {
         var shots = field();
         shots.setResonances(Set.of(Theme.HIVE));

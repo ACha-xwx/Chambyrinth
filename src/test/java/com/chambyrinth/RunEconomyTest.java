@@ -12,6 +12,24 @@ class RunEconomyTest {
     private final AtomicInteger tickets=new AtomicInteger();
     private final RunEconomy economy=new RunEconomy(134L,vitals,guns,tickets::addAndGet);
 
+    @Test void codexStartsWithPistolAndUnlocksEncounteredEntries() {
+        assertTrue(economy.codexUnlocked(WeaponState.Profile.PISTOL));
+        assertFalse(economy.codexUnlocked(WeaponState.Profile.SMG));
+        assertFalse(economy.codexUnlocked(WeaponMod.SPLITTER));
+        economy.discover(WeaponState.Profile.SMG);
+        economy.discover(WeaponMod.SPLITTER);
+        economy.discover(RunEconomy.Passive.QUICK_SHOOTER);
+        assertTrue(economy.codexUnlocked(WeaponState.Profile.SMG));
+        assertTrue(economy.codexUnlocked(WeaponMod.SPLITTER));
+        assertTrue(economy.codexUnlocked(RunEconomy.Passive.QUICK_SHOOTER));
+    }
+
+    @Test void developerCodexDescriptionOverrideIsRunScoped() {
+        economy.discover(WeaponMod.SPLITTER);
+        economy.setCodexDescription(WeaponMod.SPLITTER,"测试文案");
+        assertEquals("测试文案",economy.codexDescription(WeaponMod.SPLITTER));
+    }
+
     @Test void firstClearOnFormerPartFloorsUsesTheOrdinaryLootTable() {
         for(int seed=0;seed<48;seed++) {
             var run=new RunEconomy(seed,new PlayerVitals(),new WeaponState(),n->{});

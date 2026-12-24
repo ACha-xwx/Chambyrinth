@@ -20,6 +20,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
@@ -109,9 +110,11 @@ final class ShotField {
     private Predicate<WeaponMod.Theme> resonance = theme -> false;
     private final EnumSet<WeaponMod.Theme> resonances=EnumSet.noneOf(WeaponMod.Theme.class);
     private boolean mirrorResonance;
+    private boolean prismCriticalReady;
     private DoubleConsumer resonanceEnergy = amount -> {};
     private double dashResonanceCooldown;
     private Runnable burstFire = () -> {};
+    private IntSupplier comboCounter = () -> -1;
     private final Set<Object> dashTargets=Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean dashRefunded;
     private final PixelFxLayer.Strip tracer=PixelFxLayer.strip("projectiles/bullet-tracer");
@@ -172,7 +175,11 @@ final class ShotField {
             SolidBounds bounds=box.get();
             lastHitDirection=direction;
             double actual=receiver.hit(oneHitKill?1_000_000:value,direction,critical,volley);
-            if(enemy && actual>0) feedback.hit(actual,critical);
+            if(enemy && actual>0) {
+                int comboCount=comboCounter.getAsInt();
+                if(comboCount>=0) feedback.hit(actual,critical,comboCount);
+                else feedback.hit(actual,critical);
+            }
             if (enemy && actual > 0 && volley != null && !volley.practice
                     && volley.spec.profile() == Profile.SNIPER && volley.claimSniperRefund()) {
                 sniperHitEnergy.accept(10);
@@ -273,7 +280,7 @@ final class ShotField {
             this.damage=damage;this.sprite=sprite;
             this.pelletIndex=pelletIndex;this.kind=kind;
             this.homing=homing || (kind!=Projectile.BEE && volley.spec.trajectory()==WeaponMod.MAGNET_STORM);
-            this.refraction=volley.mirrorRefraction;
+            this.refraction=kind==Projectile.MAIN && volley.mirrorRefraction;
             this.origin=origin;this.point=origin;
             double projectileScale=kind==Projectile.SHRAPNEL?.50:1;
             Point2D combinedVelocity=direction.multiply(volley.spec.speed()*projectileScale)
@@ -323,9 +330,12 @@ final class ShotField {
         resonance=theme -> resonances.contains(theme);
     }
     void setMirrorResonance(boolean enabled) { mirrorResonance=enabled; }
+    void armPrismCritical() { prismCriticalReady=true; }
     void setLaunchVelocity(Point2D velocity) { launchVelocity=velocity==null?Point2D.ZERO:velocity; }
     void onResonanceEnergy(DoubleConsumer restore) { resonanceEnergy=restore==null?amount -> {}:restore; }
     void onBurstFire(Runnable callback) { burstFire=callback==null?()->{}:callback; }
+    void onComboHit(IntSupplier callback) { comboCounter=callback==null?()->-1:callback; }
+    void resetCombo() { feedback.resetCombo(); }
     boolean resonance(WeaponMod.Theme theme) { return resonance.test(theme); }
     boolean burning(Object owner) {
         return targets.stream().anyMatch(target->target.owner==owner && target.burn!=null);
@@ -393,13 +403,18 @@ final class ShotField {
         double mainDamageMultiplier = spec.mainDamageMultiplier();
         weaponBasis *= mainDamageMultiplier * spec.burstCount() * spec.burstShare();
         VolleyBudget volley = new VolleyBudget(spec, weaponBasis, practice, mirrorResonance, launchVelocity);
+        if(prismCriticalReady && spec.action()==WeaponMod.PERFECT_REFLECT
+                && spec.impact()==WeaponMod.PRISM_RESONANCE) {
+            volley.armPrismCritical();
+            prismCriticalReady=false;
+        }
         Contact barrel=trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),spec.profile());
         Point2D start=barrel.fraction<=1?feet.interpolate(muzzle,barrel.fraction):muzzle;
         for (int i = 0; i < rolledDamage.length; i++) {
             boolean critical = rolledDamage[i] > spec.profile().damage;
             double weaponDamage = rolledDamage[i] * spec.power() * spec.bulletPower()
                     * spec.directPower() * mainDamageMultiplier * spec.burstShare();
-            if (spec.action()==WeaponMod.SHORT_BURST) {
+            if (spec.burstCount()>1) {
                 launchMainRound(volley,rolledDamage[i],start,angle,barrel,door);
                 burstRounds.addLast(new BurstRound(time+.07,volley,rolledDamage[i],start,angle,barrel));
                 burstRounds.addLast(new BurstRound(time+.14,volley,rolledDamage[i],start,angle,barrel));
@@ -673,11 +688,19 @@ final class ShotField {
             boolean resonanceCritical=resonance(WeaponMod.Theme.PRISM)
                     && (spec.trajectory()==WeaponMod.SPLITTER || p.kind==Projectile.SHRAPNEL)
                     && p.volley.markResonanceHit(target.owner);
+            resonanceCritical |= p.kind==Projectile.MAIN && p.volley.claimPrismCritical();
+            if(spec.passive(RunEconomy.Passive.FIRE)
+                    && (spec.trajectory()==WeaponMod.BURNING || spec.trajectory()==WeaponMod.FIRE_BURST
+                    || spec.trajectory()==WeaponMod.PRESSURIZED || spec.trajectory()==WeaponMod.QUENCH
+                    || spec.trajectory()==WeaponMod.TRACER || spec.action()==WeaponMod.THERMAL)) damage*=1.20;
+            if(p.kind==Projectile.BEE && spec.impact()==WeaponMod.BEE_VENOM
+                    && spec.passive(RunEconomy.Passive.ANTIDOTE)) damage*=1.25;
             if(resonanceCritical) damage*=2;
             if(p.kind==Projectile.BEE && spec.impact()==WeaponMod.PREDATORY && target.fullHealth.getAsBoolean())
                 damage*=1.20;
             if(p.kind!=Projectile.BEE && spec.impact()==WeaponMod.PRECISION && spec.profile()==Profile.PISTOL
-                    && p.origin.distance(target.center())<=spec.profile().range*.20) damage*=.60;
+                    && p.origin.distance(target.center())<=spec.profile().range*.20)
+                damage*=spec.action()==WeaponMod.INTERLOCK && spec.fullShieldAtFire() ? .80 : .60;
             int sniperBonus = p.volley.impactClaimed() ? 0 : spec.sniperImpactBonus(p.bounces > 0);
             damage *= 1 + sniperBonus / 100.0;
             double characterDamage = p.volley.claimCharacterDamage(target.owner, p.pelletIndex, p.critical);
@@ -782,7 +805,7 @@ final class ShotField {
         if(actual>0 && targets.contains(target)) {
             if(volley.spec.impact()==WeaponMod.OVERHEAT_STRIKE) {
                 if(heatTarget!=target) { heatTarget=target; heatStreak=0; }
-                if(!target.overheated && ++heatStreak>=7) target.overheated=true;
+                if(!target.overheated && ++heatStreak>=volley.spec.overheatHitThreshold()) target.overheated=true;
             } else {
                 heatTarget=null;
                 heatStreak=0;
@@ -815,6 +838,16 @@ final class ShotField {
         for (Target target:nearbyEnemies(at,2*TILE,null).stream().limit(2).toList()) {
             discharge(volley,at,target,.25);
         }
+    }
+
+    void shieldBreakReflect(Point2D at,SolidBounds door) {
+        nearbyEnemies(at,3*TILE,door).stream().findFirst().ifPresent(target -> {
+            ShotSpec spec=ShotSpec.plain(Profile.PISTOL);
+            VolleyBudget volley=new VolleyBudget(spec,spec.baseDamage(),false);
+            Point2D direction=target.center().subtract(at).normalize();
+            deal(volley,target,spec.baseDamage()*.20,direction,false);
+            spark(target.center(),hitSpark,direction);
+        });
     }
 
     void enemyDefeated(Point2D at,boolean burning) {

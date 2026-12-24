@@ -33,6 +33,8 @@ final class ShootingTalents {
                 * (passives.contains(SLOW_DRAW) ? .75 : 1);
     }
 
+    boolean has(RunEconomy.Passive passive) { return passives.contains(passive); }
+
     // Apply hit bonuses to the cooldown already in progress, only during their active time.
     double advance(double dt, boolean firing, double fixedTime) {
         double momentumTime = Math.max(0, Math.min(dt, BREAK_SECONDS - sinceShot) - fixedTime);
@@ -51,7 +53,9 @@ final class ShootingTalents {
 
     Shot fire(WeaponState.Profile profile, double modRate) {
         double bonus = passives.contains(SLOW_DRAW) ? profile.damage * .5 : 0;
-        if (passives.contains(QUICK_SHOOTER) && ++quickShots == 6) {
+        boolean quickShooter = passives.contains(QUICK_SHOOTER);
+        boolean sixthShot = quickShooter && ++quickShots == 6;
+        if (sixthShot) {
             bonus += 2;
             quickShots = 0;
         }
@@ -60,7 +64,7 @@ final class ShootingTalents {
         }
         bonus += readyDamage();
         released = sinceShot = 0;
-        return new Shot(bonus, focusedTarget, focusedHits * .2, this);
+        return new Shot(bonus, focusedTarget, focusedHits * .2, this, quickShooter, sixthShot);
     }
 
     void hit(Object target) {
@@ -82,8 +86,11 @@ final class ShootingTalents {
     }
 
     // Freeze damage at launch, even when several shots are travelling at once.
-    record Shot(double bonus, Object focusedTarget, double focusBonus, ShootingTalents source) {
-        static final Shot NONE = new Shot(0, null, 0, null);
+    record Shot(double bonus, Object focusedTarget, double focusBonus, ShootingTalents source,
+                boolean quickShooter, boolean sixthShot) {
+        static final Shot NONE = new Shot(0, null, 0, null, false, false);
+
+        boolean hasPassive(RunEconomy.Passive passive) { return source != null && source.has(passive); }
 
         double bonusFor(Object target) {
             return bonus + (target == focusedTarget ? focusBonus : 0);

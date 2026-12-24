@@ -7,6 +7,105 @@ import static com.chambyrinth.WeaponState.Profile.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WeaponStateTest {
+    @Test void heatLockSynergizesWithOverheatStrikeAcrossSlots() {
+        var w = new WeaponState();
+        assertTrue(w.install(HEAT_LOCK));
+        assertTrue(w.install(OVERHEAT_STRIKE));
+        w.advance(.5);
+        var paired = w.shoot(true, false, false, false, false);
+        assertEquals(5, paired.overheatHitThreshold());
+
+        var other = new WeaponState();
+        assertTrue(other.install(OVERHEAT_STRIKE));
+        other.advance(.5);
+        assertEquals(7, other.shoot(true, false, false, false, false).overheatHitThreshold());
+    }
+
+    @Test void highFrequencySynergizesWithKineticConversionPassive() {
+        var w = new WeaponState();
+        w.setPassives(java.util.Set.of(RunEconomy.Passive.KINETIC_CONVERSION));
+        assertTrue(w.install(HIGH_FREQUENCY));
+        w.advance(.5);
+        var shot = w.shoot(true, false, false, false, false);
+        assertEquals(1.40, shot.characterDamage(false), 1e-9);
+    }
+
+    @Test void quickShooterTurnsEverySixthShortBurstTriggerIntoThreeShots() {
+        var w = new WeaponState();
+        w.setPassives(java.util.Set.of(RunEconomy.Passive.QUICK_SHOOTER));
+        assertTrue(w.install(SHORT_BURST));
+        for(int i=1;i<=6;i++) {
+            if(i>1) w.advance(.5);
+            var shot=w.shoot(true,false,false,false,false);
+            assertEquals(i==6?3:1,shot.burstCount());
+        }
+    }
+
+    @Test void lowEnergyAndAgedCapacitorCanShareTheirDifferentSlots() {
+        var w=new WeaponState();
+        assertTrue(w.install(AGED_CAPACITOR));
+        assertTrue(w.install(LOW_ENERGY));
+        assertTrue(w.spendEnergy(190));
+        w.advance(.5);
+        var shot=w.shoot(true,false,false,false,false);
+        assertEquals(WeaponMod.IMPACT,LOW_ENERGY.slot);
+        assertEquals(1.35,shot.power(),1e-9);
+    }
+
+    @Test void capacitorRaisesCapacityAndOverloadUsesItsExtraReserve() {
+        var w=new WeaponState();
+        assertTrue(w.install(CAPACITOR));
+        assertTrue(w.install(OVERLOAD));
+        assertEquals(265,w.capacity());
+        w.advance(.5);
+        w.shoot(false,false,false,false,false);
+        assertEquals(263.75,w.remainingEnergy(),1e-9);
+    }
+
+    @Test void economyAndEqualizeGiveTheNextShotBonusAfterEnergyReturns() {
+        var w=new WeaponState();
+        assertTrue(w.install(ECONOMY));
+        assertTrue(w.install(EQUALIZE));
+        ShotSpec shot=null;
+        for(int i=0;i<4;i++) {
+            if(i>0) w.advance(.5);
+            shot=w.shoot(false,false,false,false,false);
+        }
+        assertEquals(1.35,shot.power(),1e-9);
+    }
+
+    @Test void fullShieldInterlockSnapshotIsKeptForPrecisionShot() {
+        var w=new WeaponState();
+        assertTrue(w.install(INTERLOCK));
+        assertTrue(w.install(PRECISION));
+        w.advance(.5);
+        assertTrue(w.shoot(true,true,false,false,false).fullShieldAtFire());
+        w.advance(.5);
+        assertFalse(w.shoot(true,false,false,false,false).fullShieldAtFire());
+    }
+
+    @Test void comboRewardsScaleAtFifteenAndThirtyAndExpireAfterTwoSeconds() {
+        var w=new WeaponState();
+        for(int i=0;i<15;i++) w.recordComboHit();
+        w.advance(.5);
+        assertEquals(1.05,w.shoot(true,false,false,false,false).power(),1e-9);
+        for(int i=15;i<30;i++) w.recordComboHit();
+        w.advance(.5);
+        assertEquals(1.10,w.shoot(true,false,false,false,false).power(),1e-9);
+        w.advance(2.01);
+        assertEquals(0,w.comboCount());
+        assertTrue(w.consumeComboExpired());
+    }
+
+    @Test void comboResetClearsRewardsImmediately() {
+        var w=new WeaponState();
+        for(int i=0;i<30;i++) w.recordComboHit();
+        w.resetCombo();
+        w.advance(.01);
+        assertEquals(1,w.shoot(true,false,false,false,false).power(),1e-9);
+        assertTrue(w.consumeComboExpired());
+    }
+
     @Test void profilesMatchTheDesignAndShareEnergy() {
         var w = new WeaponState();
         var first = w.fire(false);
