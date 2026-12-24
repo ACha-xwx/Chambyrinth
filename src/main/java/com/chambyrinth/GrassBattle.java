@@ -108,6 +108,9 @@ final class GrassBattle {
             new StageWaves(20,80,CountUnit.PER_ROOM,22,26));
     static int eliteGroupSize(int stage) { return stage+1; }
     static int coins(boolean elite,double roll) { return (elite?3:0)+(roll<.18?2:0); }
+    static int coins(boolean elite,double roll,boolean trapKill) {
+        return coins(elite,roll)+(trapKill?2:0);
+    }
     static int energy(double roll) { return roll<.50?4:0; }
 
     private static final class SpikeGroup {
@@ -362,7 +365,8 @@ final class GrassBattle {
             a.mob.hp=Math.max(0,a.mob.hp-damage);
             a.health.setVisible(true);
             a.health.setWidth(16.0*a.mob.hp/a.mob.kind.hp(a.mob.elite));
-            if (a.mob.hp==0) {
+            if (a.mob.hp==0 && a.mob.claimDefeatSettlement()) {
+                boolean trapKill=shots.damageSource(a.mob)==ShotField.DamageSource.TRAP;
                 boolean burning=shots.burning(a.mob);
                 shots.untrack(a.mob);
                 r.actors.remove(a);
@@ -375,7 +379,8 @@ final class GrassBattle {
                     FloorHazard cloud=new FloorHazard(FloorHazard.Type.SPORE,a.mob.feet,false);
                     hazards.add(new PlacedHazard(cloud,world.place(cloud.view,a.mob.feet.add(-28,-28),4)));
                 }
-                int gold=coins(a.mob.elite,r.loot.nextDouble()), en=energy(r.loot.nextDouble());
+                int gold=coins(a.mob.elite,r.loot.nextDouble(),trapKill), en=energy(r.loot.nextDouble());
+                if(trapKill) shots.trapKillReward(a.mob.feet);
                 if(gold>0 || en>0) drop(a.mob.feet,gold,en);
             }
             return lost;
@@ -417,7 +422,8 @@ final class GrassBattle {
                     || !active.grid.sight(center,mob.feet)) continue;
             if (delta.equals(Point2D.ZERO)) delta=mob.facing.multiply(-1);
             mob.pushFromBlade(delta,strength);
-            if (damageReadyAt.putIfAbsent(mob,time+.60)==null) shots.damageOwner(mob,3);
+            if (damageReadyAt.putIfAbsent(mob,time+.60)==null)
+                shots.damageOwner(mob,3,ShotField.DamageSource.TRAP);
         }
     }
     void damageNearby(int roomId, Point2D center, double radius, double amount) {
@@ -429,7 +435,7 @@ final class GrassBattle {
         for (Actor actor : List.copyOf(active.actors)) {
             if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet)
                     && (alreadyHit==null || alreadyHit.add(actor.mob)))
-                shots.damageOwner(actor.mob, amount);
+                shots.damageOwner(actor.mob,amount,ShotField.DamageSource.TRAP);
         }
     }
     boolean locked() { return active!=null; }
@@ -642,7 +648,8 @@ final class GrassBattle {
             if (room != active) continue;
             for (var actor : List.copyOf(room.actors)) {
                 if (actor.mob.arrival<=0 && group.spikes.stream().anyMatch(spike -> spike.hits(actor.mob.feet))
-                        && group.victims.add(actor.mob)) shots.damageOwner(actor.mob,4);
+                        && group.victims.add(actor.mob))
+                    shots.damageOwner(actor.mob,4,ShotField.DamageSource.TRAP);
             }
         }
     }

@@ -28,6 +28,7 @@ import static com.chambyrinth.WeaponState.Profile;
 
 /** One world layer per floor. Each volley owns its snapshot, budget and single impact proc. */
 final class ShotField {
+    enum DamageSource { WEAPON, TRAP, OTHER }
     interface PenetrationGroup { Object penetrationGroup(); }
     static final SolidBounds RANGE=new SolidBounds(-24,-128,200,98);
     private static final double EPS=.001;
@@ -163,13 +164,16 @@ final class ShotField {
         VolleyBudget burn;
         double burnAt;
         boolean overheated;
+        DamageSource lastDamageSource=DamageSource.OTHER;
         Point2D lastHitDirection=Point2D.ZERO;
         Target(Object owner,Supplier<SolidBounds> box,VolleyHitReceiver receiver,boolean enemy,BooleanSupplier fullHealth) {
             this.owner=owner; this.box=box; this.receiver=receiver; this.enemy=enemy; this.fullHealth=fullHealth;
         }
-        double apply(double value, Point2D direction, boolean critical, VolleyBudget volley) {
+        double apply(double value, Point2D direction, boolean critical, VolleyBudget volley,
+                     DamageSource source) {
             if(value<=0) return 0;
             SolidBounds bounds=box.get();
+            lastDamageSource=source;
             lastHitDirection=direction;
             double actual=receiver.hit(oneHitKill?1_000_000:value,direction,critical,volley);
             if(enemy && actual>0) feedback.hit(actual,critical);
@@ -230,10 +234,23 @@ final class ShotField {
         if(fire || hive) defeats.addLast(new Defeat(at,defeated.lastHitDirection,fire,hive));
     }
     void damageOwner(Object owner,double amount) {
-        damageOwner(owner,amount,Point2D.ZERO);
+        damageOwner(owner,amount,Point2D.ZERO,DamageSource.OTHER);
     }
     void damageOwner(Object owner,double amount,Point2D direction) {
-        for(Target t:targets) if(t.owner==owner) { t.apply(amount,direction,false,null); return; }
+        damageOwner(owner,amount,direction,DamageSource.OTHER);
+    }
+    void damageOwner(Object owner,double amount,DamageSource source) {
+        damageOwner(owner,amount,Point2D.ZERO,source);
+    }
+    void damageOwner(Object owner,double amount,Point2D direction,DamageSource source) {
+        for(Target target:targets) if(target.owner==owner) {
+            target.apply(amount,direction,false,null,source==null?DamageSource.OTHER:source);
+            return;
+        }
+    }
+    DamageSource damageSource(Object owner) {
+        for(Target target:targets) if(target.owner==owner) return target.lastDamageSource;
+        return DamageSource.OTHER;
     }
     void clearPellets() {
         for(Pellet p:pellets) layer.getChildren().remove(p.sprite);
@@ -778,7 +795,7 @@ final class ShotField {
         if(volley.spec.impact()==WeaponMod.FOCUS_HEAT && isolated(target)) weaponDamage*=1.20;
         if(target.overheated) weaponDamage*=1.20;
         double totalDamage = characterDamage + volley.allocate(target.owner, weaponDamage);
-        double actual=target.apply(totalDamage,direction,critical,volley);
+        double actual=target.apply(totalDamage,direction,critical,volley,DamageSource.WEAPON);
         if(actual>0 && targets.contains(target)) {
             if(volley.spec.impact()==WeaponMod.OVERHEAT_STRIKE) {
                 if(heatTarget!=target) { heatTarget=target; heatStreak=0; }
@@ -1031,5 +1048,8 @@ final class ShotField {
     void coinDrop(Point2D feet) {
         ImageView burst=sprite(coinBurst,.5,0,0,feet);
         flashes.add(new Flash(burst,coinBurst));
+    }
+    void trapKillReward(Point2D feet) {
+        numbers.emitCoinReward(feet.add(0,-8),2);
     }
 }
