@@ -145,6 +145,7 @@ public final class ChambyrinthApp extends GameApplication {
     private GrassBattle battle;
     private final TreeOcclusion treeOcclusion = new TreeOcclusion();
     private MeadowLighting meadowLighting;
+    private MeadowAtmosphere meadowAtmosphere;
     private PracticeDamageMeter practiceMeter;
     private Label practiceReadout;
     private Entity practiceTarget;
@@ -604,6 +605,7 @@ public final class ChambyrinthApp extends GameApplication {
             }
         }
         if (meadowLighting != null) meadowLighting.update(dt);
+        if (meadowAtmosphere != null) meadowAtmosphere.update(dt);
         if (practiceMeter != null) {
             practiceMeter.advance(dt);
             if (practiceReadout != null && practiceMeter.total() > 0)
@@ -1341,9 +1343,11 @@ public final class ChambyrinthApp extends GameApplication {
             addMapRoom(room);
         }
         for (RoomNode room : gameMap.rooms()) drawBridgeConnections(room);
-        meadowLighting = new MeadowLighting(gameMap, seed);
+        meadowLighting = new MeadowLighting(gameMap, seed, stageNumber);
         meadowLighting.view.opacityProperty().bind(settingsStore.visuals().lightProperty());
         addWorldNode(meadowLighting.view, null, 0, 0, false).setZIndex(10000);
+        meadowAtmosphere = new MeadowAtmosphere(meadowLighting,stageNumber,seed,settingsStore.visuals());
+        addWorldNode(meadowAtmosphere.view,null,0,0,false).setZIndex(12000);
         openedChests.clear();
         combatWorld=createCombatWorld();
         battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving);
@@ -1570,6 +1574,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         treeOcclusion.clear();
         meadowLighting = null;
+        meadowAtmosphere = null;
         practiceMeter = null;
         practiceReadout = null;
         practiceTarget = null;
@@ -1656,7 +1661,7 @@ public final class ChambyrinthApp extends GameApplication {
         addWorldNode(ground,null,left,top,false);
         buildWalls(left, top, room.template().widthTiles(), room.template().heightTiles(), round, room.doorSides());
         var meadow=MeadowLayout.grow(room,meadowSeed,stageNumber==5 && room.kind()==RoomKind.EXIT);
-        if(room.kind()==RoomKind.ENTRANCE && !meadow.clusters().isEmpty()) {
+        if(stageNumber==1 && room.kind()==RoomKind.ENTRANCE && !meadow.clusters().isEmpty()) {
             var perch=meadow.clusters().getFirst();
             entranceButterfly=new MeadowFx("critters/butterfly",32);
             entranceButterfly.view.opacityProperty().bind(settingsStore.visuals().particlesProperty());
