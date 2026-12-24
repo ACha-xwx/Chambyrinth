@@ -6,6 +6,7 @@ import javafx.geometry.Point2D;
 import javafx.scene.Group;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,28 @@ class ImpactFeedbackTest {
                 field.update(1,null);
                 assertTrue(field.layer.getChildren().isEmpty());
             }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10,TimeUnit.SECONDS);
+    }
+
+    @Test void enemyHitFlashTurnsSpriteWhiteAndCanBeCleared() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            var image=new WritableImage(2,2);
+            image.getPixelWriter().setColor(0,0,Color.web("#32658a"));
+            var sprite=new ImageView(image);
+            var art=new EnemyArt();
+            art.hitFlash(sprite,0);
+            var normal=sprite.snapshot(null,null).getPixelReader().getColor(0,0);
+            assertEquals(Color.web("#32658a"),normal);
+            art.clearHitFlash(sprite);
+            art.hitFlash(sprite,1);
+            var pixel=sprite.snapshot(null,null).getPixelReader().getColor(0,0);
+            assertTrue(pixel.getRed()>.99 && pixel.getGreen()>.99 && pixel.getBlue()>.99,
+                    "the hit flash should wash the enemy sprite to white");
+            art.clearHitFlash(sprite);
+            assertNull(sprite.getEffect());
             return null;
         });
         Platform.runLater(test);

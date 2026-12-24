@@ -153,6 +153,7 @@ public final class ChambyrinthApp extends GameApplication {
     private final Canvas shieldView = new Canvas(60,60);
     private final javafx.scene.transform.Rotate shieldAngle = new javafx.scene.transform.Rotate(0,30,30);
     private final ParryFeedback parryFeedback = new ParryFeedback();
+    private final HitStop hitStop = new HitStop();
     private CombatHudLayout combatHud;
     private CombatVitalsHud combatVitals;
     private CombatLoadoutHud combatLoadout;
@@ -552,6 +553,8 @@ public final class ChambyrinthApp extends GameApplication {
     @Override
     protected void onUpdate(double tpf) {
         updateFps(tpf);
+        double realFrameElapsed=Math.min(tpf,.05);
+        if (battle!=null) battle.advanceHitFlashes(realFrameElapsed);
         if (floorTransfer != null) {
             if (floorTransfer.advance(Math.min(tpf, .05))) {
                 transferLayer.getChildren().clear();
@@ -568,7 +571,7 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         if (chestEffects!=null && (mode==RunMode.PLAYING || mode==RunMode.INTERACTION)) {
-            double elapsed=Math.min(tpf,.05);
+            double elapsed=realFrameElapsed;
             chestEffects.update(elapsed);
             if (chestPanelDelay>0) {
                 chestPanelDelay=Math.max(0,chestPanelDelay-elapsed);
@@ -580,7 +583,8 @@ public final class ChambyrinthApp extends GameApplication {
             }
         }
         if (mode != RunMode.PLAYING || player == null) return;
-        double dt = Math.min(tpf, 0.05);
+        double dt = hitStop.advance(realFrameElapsed);
+        if (dt <= 1e-9) return;
         var ferry = studyFerries.get(currentRoomId);
         if (ferry!=null) {
             Point2D carry = ferry.advance(dt,playerX,playerY);
@@ -689,6 +693,7 @@ public final class ChambyrinthApp extends GameApplication {
             shots.updateMagneticField(dt,new Point2D(playerX,playerY),door,
                     weapons.active(WeaponMod.Slot.IMPACT)==WeaponMod.MAGNET_LOCK);
             shots.update(dt,door);
+            if (hitStop.active()) return;
         }
         reflect.halfAngle=economy.shieldHalfAngle();
         if (reflect.raised()) reflect.aimAt(aimPoint().subtract(playerX, playerY - 10));
@@ -703,6 +708,7 @@ public final class ChambyrinthApp extends GameApplication {
             var feet = new Point2D(playerX,playerY);
             for (var room : studyRooms) room.update(dt,feet,battle,currentRoomId);
             battle.update(dt,feet,currentRoomId);
+            if (hitStop.active()) return;
         }
         treeOcclusion.update(battle == null ? List.of() : battle.enemyFeet(),
                 new Point2D(playerX, playerY), dt);
@@ -1381,6 +1387,7 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void reflected(Point2D at, ReflectShield.ContactResult result) {
                 if (training!=null) training.reflected(result);
+                if (result.perfect()) hitStop.request(HitStop.Impact.PERFECT_PARRY);
                 (result.perfect() ? GameSound.PERFECT_PARRY : GameSound.REFLECT).play();
                 var visuals = settingsStore.visuals();
                 double particles = visuals.get(VisualOptions.Channel.PARTICLES);
@@ -1463,6 +1470,13 @@ public final class ChambyrinthApp extends GameApplication {
                 economy.prepareChest(stageNumber,currentRoomId,gameMap.room(currentRoomId).kind()==RoomKind.ELITE?
                         RunEconomy.ChestKind.ELITE:RunEconomy.ChestKind.NORMAL);
                 placeRewardChest(p,"清房宝箱","战斗奖励");
+            }
+            public void enemyHit(boolean sniper,boolean critical,boolean majorImpact) {
+                if (majorImpact) hitStop.request(HitStop.Impact.ELITE_DEFEAT_OR_ROOM_CLEAR);
+                else if (sniper || critical) hitStop.request(HitStop.Impact.SNIPER_OR_CRITICAL);
+            }
+            public double flashStrength() {
+                return settingsStore.visuals().get(VisualOptions.Channel.FLASH);
             }
         };
     }

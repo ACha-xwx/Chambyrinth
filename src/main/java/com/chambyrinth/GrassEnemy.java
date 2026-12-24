@@ -10,6 +10,7 @@ final class GrassEnemy {
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
     private static final double MELEE_RECOVERY = .13;
     static final double CASTER_RECOVERY = .32;
+    static final double HIT_FLASH_SECONDS = .06;
     final EnemyKind kind;
     final boolean elite;
     final boolean thunderElite;
@@ -19,6 +20,7 @@ final class GrassEnemy {
     private final RandomGenerator attackRolls;
     Point2D feet, facing = new Point2D(0,1);
     double hp;
+    double hitFlash;
     Action action = Action.WAIT;
     double time, cooldown, arrival;
     private boolean rangedAttack;
