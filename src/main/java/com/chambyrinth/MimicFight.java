@@ -11,6 +11,8 @@ final class MimicFight {
     private final ShotField shots;
     private final GrassBattle.World world;
     private final ArenaGrid grid;
+    private final Object hitOwner;
+    private final MimicRevealState reveal;
     private final Entity entity;
     private final ImageView sprite;
     private final Rectangle teeth=new Rectangle(20,3,Color.web("#ffdab0"));
@@ -21,9 +23,14 @@ final class MimicFight {
     private double timer=.8;
     private boolean jumping,spent;
     private double hp;
-    MimicFight(Point2D start,int stage,ImageView sprite,ArenaGrid grid,ShotField shots,GrassBattle.World world,Runnable victory) {
-        this.grid=grid;this.shots=shots;this.world=world;this.victory=victory;this.feet=start;this.sprite=sprite;
-        hp=18+stage*8;
+    private final double maxHp;
+    MimicFight(Point2D start,int stage,ImageView sprite,ArenaGrid grid,ShotField shots,
+               GrassBattle.World world,Object hitOwner,MimicRevealState reveal,
+               double openingDamage,Runnable victory) {
+        this.grid=grid;this.shots=shots;this.world=world;this.hitOwner=hitOwner;this.reveal=reveal;
+        this.victory=victory;this.feet=start;this.sprite=sprite;
+        maxHp=healthForStage(stage);
+        hp=Math.max(0,maxHp-Math.max(0,openingDamage));
         sprite.setX(-sprite.getFitWidth()/2);
         sprite.setY(-sprite.getFitHeight()+5);
         teeth.setX(-10);teeth.setY(-12);
@@ -31,11 +38,12 @@ final class MimicFight {
         healthFill.setFill(Color.web("#e66a5e"));
         healthTrack.setArcWidth(0);healthTrack.setArcHeight(0);
         healthFill.setArcWidth(0);healthFill.setArcHeight(0);
+        healthFill.setWidth(24*Math.max(0,hp)/maxHp);
         entity=world.place(new Group(sprite,teeth,healthTrack,healthFill),start,20000+(int)start.getY());
-        shots.trackHit(this,()->new SolidBounds(feet.getX()-13,feet.getY()-23,26,24),()->hp>=18+stage*8,(amount,direction,critical)->{
-            double lost=Math.min(amount,hp);
+        shots.trackHit(hitOwner,()->new SolidBounds(feet.getX()-13,feet.getY()-23,26,24),()->hp>=maxHp,(amount,direction,critical)->{
+            double lost=Math.min(amount*reveal.damageMultiplier(),hp);
             hp-=lost;
-            healthFill.setWidth(24*Math.max(0,hp)/(18+stage*8));
+            healthFill.setWidth(24*Math.max(0,hp)/maxHp);
             Point2D step=direction.multiply(critical?3:2);
             Point2D next=feet.add(step);
             if(lost>0 && grid.walkable(next) && grid.sight(feet,next)) {
@@ -47,9 +55,19 @@ final class MimicFight {
             return lost;
         });
     }
+    static double healthForStage(int stage) { return 18+stage*8; }
     Point2D feet() {return feet;}
+    boolean stunned() {return reveal.stunned();}
+    int rewardCoins() {return reveal.rewardCoins(8);}
     void update(double dt,Point2D player) {
+        reveal.advance(dt);
         if(hp<=0) {completeRoom();return;}
+        if(reveal.stunned()) {
+            jumping=false;
+            teeth.setVisible(false);
+            sprite.setTranslateY(0);
+            return;
+        }
         timer-=dt;
         if(!jumping && timer<=0) {
             jumping=true;spent=false;timer=.36;
@@ -68,7 +86,7 @@ final class MimicFight {
     }
 
     void completeRoom() {
-        shots.untrack(this);
+        shots.untrack(hitOwner);
         world.remove(entity);
         victory.run();
     }
