@@ -78,6 +78,10 @@ public final class ChambyrinthApp extends GameApplication {
     private Label tutorialCue;
     private double noticeTime;
     private final Map<Integer,SlotMachine> themeMachines=new java.util.HashMap<>();
+    private final Map<Integer,RoomBounty> roomBounties=new java.util.HashMap<>();
+    private RoomBounty activeBounty;
+    private Label bountyText;
+    private double bountyNoticeTime;
     private final SettingsStore settingsStore = new SettingsStore();
     private TiltShiftDepthOfField depthOfField;
     private final Pane fpsLayer = new Pane();
@@ -581,6 +585,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         if (mode != RunMode.PLAYING || player == null) return;
         double dt = Math.min(tpf, 0.05);
+        if (activeBounty!=null) activeBounty.advance(dt);
         var ferry = studyFerries.get(currentRoomId);
         if (ferry!=null) {
             Point2D carry = ferry.advance(dt,playerX,playerY);
@@ -877,6 +882,7 @@ public final class ChambyrinthApp extends GameApplication {
         int healthLost=Math.max(0,healthBefore-vitals.health);
         if(shieldLost+healthLost==0) return;
         reflect.breakStreak();
+        if (healthLost>0 && activeBounty!=null) activeBounty.healthLost();
         shots.showPlayerDamage(new Point2D(playerX,playerY-30),shieldLost,healthLost);
         injuryTime=.24;
         GameSound.PLAYER_HURT.play();
@@ -1306,6 +1312,9 @@ public final class ChambyrinthApp extends GameApplication {
         gameMap = preview ? MeadowStudyLayout.apply(MeadowStudyLayout.baseMap(seed,stageNumber))
                 : MeadowStudyLayout.campaign(seed,stageNumber);
         themeMachines.clear();
+        roomBounties.clear();
+        activeBounty=null;
+        bountyNoticeTime=0;
         exploration = new ExplorationState(gameMap);
         currentRoomId = gameMap.entranceId();
         activeFloor = "1-"+stageNumber+"  ·  " + roomName(gameMap.room(currentRoomId).kind());
@@ -1313,6 +1322,8 @@ public final class ChambyrinthApp extends GameApplication {
         prepareFloor();
         for (RoomNode room : gameMap.rooms()) {
             if(room.kind()==RoomKind.SHOP) economy.shop(stageNumber,room.id());
+            RoomBounty bounty=RoomBounty.forRoom(runSeed,stageNumber,room.id(),room.kind());
+            if (bounty!=null) roomBounties.put(room.id(),bounty);
             addMapRoom(room);
         }
         for (RoomNode room : gameMap.rooms()) drawBridgeConnections(room);
@@ -1365,8 +1376,12 @@ public final class ChambyrinthApp extends GameApplication {
             public void sound(GameSound cue) { cue.play(); }
             public void enemyDefeated() { economy.enemyDefeated(); }
             public void enemyDefeated(Point2D at, boolean burning) {
+                enemyDefeated(at,burning,false);
+            }
+            public void enemyDefeated(Point2D at, boolean burning, boolean environmental) {
                 economy.enemyDefeated();
                 shots.enemyDefeated(at,burning);
+                if (environmental && activeBounty!=null) activeBounty.trapKill();
             }
             public void absorbed() {
                 if (training!=null) {
@@ -1378,6 +1393,7 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void reflected(Point2D at, ReflectShield.ContactResult result) {
                 if (training!=null) training.reflected(result);
+                if (result.perfect() && activeBounty!=null) activeBounty.perfectParry();
                 (result.perfect() ? GameSound.PERFECT_PARRY : GameSound.REFLECT).play();
                 var visuals = settingsStore.visuals();
                 double particles = visuals.get(VisualOptions.Channel.PARTICLES);
@@ -1457,6 +1473,15 @@ public final class ChambyrinthApp extends GameApplication {
                 economy.clearBattle();
                 clearedRooms++;
                 shots.clearPellets();
+                if (activeBounty!=null) {
+                    boolean earned=activeBounty.completeOnClear();
+                    bountyText.setText(earned
+                            ? "悬赏完成 · 改枪券 +"+activeBounty.rewardTickets()
+                            : "悬赏未完成 · " + activeBounty.description());
+                    bountyNoticeTime=3;
+                    if (earned) tickets+=activeBounty.rewardTickets();
+                    activeBounty=null;
+                }
                 economy.prepareChest(stageNumber,currentRoomId,gameMap.room(currentRoomId).kind()==RoomKind.ELITE?
                         RunEconomy.ChestKind.ELITE:RunEconomy.ChestKind.NORMAL);
                 placeRewardChest(p,"清房宝箱","战斗奖励");
@@ -1527,6 +1552,10 @@ public final class ChambyrinthApp extends GameApplication {
         entranceButterfly=null;
         battleDoors=null;
         mimic=null;
+        activeBounty=null;
+        roomBounties.clear();
+        bountyText=null;
+        bountyNoticeTime=0;
         if(boss!=null){boss.dispose();boss=null;}
         if(bossHud!=null){uiLayer.getChildren().remove(bossHud);bossHud=null;}
         battle = null;
@@ -1952,6 +1981,8 @@ public final class ChambyrinthApp extends GameApplication {
         noticeText = hudText(16, "#edce83");
         noticeTime = 0;
         VBox notices = new VBox(3, noticeText);
+        bountyText = hudText(14, "#ffe7a3");
+        notices.getChildren().add(bountyText);
         if (!studyFerries.isEmpty()) {
             ferryHint = hudText(16, "#f3de9e");
             ferryPrompt = interactionPrompt(14);
@@ -1982,6 +2013,15 @@ public final class ChambyrinthApp extends GameApplication {
     private void updateCombatHud(double dt) {
         if (combatHud == null) return;
         hudClock += dt;
+        bountyNoticeTime=Math.max(0,bountyNoticeTime-dt);
+        if (bountyText!=null) {
+            if (activeBounty!=null) {
+                bountyText.setText(activeBounty.status());
+                bountyText.setVisible(true);
+            } else {
+                bountyText.setVisible(bountyNoticeTime>0);
+            }
+        }
         combatVitals.render(dt, vitals, Math.max(dash.freezeRemaining(), iceFreeze.remaining()), economy);
         combatModHint.update(dt, weapons);
         updateLoadoutHud(dt);
@@ -2332,7 +2372,15 @@ public final class ChambyrinthApp extends GameApplication {
                 if(stageNumber==5 && next.kind()==RoomKind.EXIT && !bossDefeated) beginBossIntroduction(next);
                 if (battle!=null) {
                     battle.enter(neighborId,new Point2D(playerX,playerY));
-                    if(battle.locked()) {GameSound.GATE.play();economy.beginBattle();}
+                    if(battle.locked()) {
+                        GameSound.GATE.play();economy.beginBattle();
+                        activeBounty=roomBounties.get(neighborId);
+                        if (activeBounty!=null) {
+                            activeBounty.start();
+                            bountyText.setText(activeBounty.description());
+                            bountyNoticeTime=0;
+                        }
+                    }
                 }
                 var layout = MeadowStudyLayout.forRoom(next);
                 if (ROOM_STUDY && layout!=null) studyCheckpoint = layout;

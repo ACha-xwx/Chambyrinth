@@ -25,6 +25,9 @@ final class GrassBattle {
         default void freezePlayerFromSeed() {}
         default void enemyDefeated() {}
         default void enemyDefeated(Point2D at, boolean burning) { enemyDefeated(); }
+        default void enemyDefeated(Point2D at, boolean burning, boolean environmental) {
+            enemyDefeated(at, burning);
+        }
         default void poisonPlayer(double duration) {}
         default void poisonPlayer(double duration,double damageMultiplier) { poisonPlayer(duration); }
         default void bossZoneDamage(SlimeEncounter.ZoneElement element) { hurt(1); }
@@ -64,6 +67,7 @@ final class GrassBattle {
     private record PlacedHazard(FloorHazard hazard,Entity entity) {}
     private final List<Remnant> remnants=new ArrayList<>();
     private final List<PlacedHazard> hazards=new ArrayList<>();
+    private final Set<GrassEnemy> environmentalDamage = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<ThunderStrike> thunderStrikes=new ArrayList<>();
     private final List<Missile> missiles=new ArrayList<>();
     private final List<AxeMissile> axeMissiles=new ArrayList<>();
@@ -356,6 +360,7 @@ final class GrassBattle {
     private void wake(Actor a,Room r,Point2D p) {
         a.mob.wake(p,r.spawn.nextDouble()*.24);
         shots.trackHit(a.mob,a.mob::hurtbox,()->a.mob.hp>=a.mob.kind.hp(a.mob.elite),(damage,direction,critical)->{
+            boolean environmental = environmentalDamage.remove(a.mob);
             double lost=Math.min(a.mob.hp,damage);
             a.mob.pushFromHit(direction,critical);
             if (damage > 0) world.sound(a.mob.kind.ranged() ? GameSound.PLANT_HURT : GameSound.ORC_HURT);
@@ -366,7 +371,7 @@ final class GrassBattle {
                 boolean burning=shots.burning(a.mob);
                 shots.untrack(a.mob);
                 r.actors.remove(a);
-                world.enemyDefeated(a.mob.feet,burning);
+                world.enemyDefeated(a.mob.feet,burning,environmental);
                 ((Group)a.sprite.getParent()).getChildren().setAll(a.sprite);
                 a.mob.arrival=0;
                 updateEmergence(a);
@@ -417,7 +422,10 @@ final class GrassBattle {
                     || !active.grid.sight(center,mob.feet)) continue;
             if (delta.equals(Point2D.ZERO)) delta=mob.facing.multiply(-1);
             mob.pushFromBlade(delta,strength);
-            if (damageReadyAt.putIfAbsent(mob,time+.60)==null) shots.damageOwner(mob,3);
+            if (damageReadyAt.putIfAbsent(mob,time+.60)==null) {
+                environmentalDamage.add(mob);
+                shots.damageOwner(mob,3);
+            }
         }
     }
     void damageNearby(int roomId, Point2D center, double radius, double amount) {
@@ -428,8 +436,10 @@ final class GrassBattle {
         if (active == null || active.grid.room.id()!=roomId) return;
         for (Actor actor : List.copyOf(active.actors)) {
             if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet)
-                    && (alreadyHit==null || alreadyHit.add(actor.mob)))
+                    && (alreadyHit==null || alreadyHit.add(actor.mob))) {
+                environmentalDamage.add(actor.mob);
                 shots.damageOwner(actor.mob, amount);
+            }
         }
     }
     boolean locked() { return active!=null; }
@@ -642,7 +652,10 @@ final class GrassBattle {
             if (room != active) continue;
             for (var actor : List.copyOf(room.actors)) {
                 if (actor.mob.arrival<=0 && group.spikes.stream().anyMatch(spike -> spike.hits(actor.mob.feet))
-                        && group.victims.add(actor.mob)) shots.damageOwner(actor.mob,4);
+                        && group.victims.add(actor.mob)) {
+                    environmentalDamage.add(actor.mob);
+                    shots.damageOwner(actor.mob,4);
+                }
             }
         }
     }
