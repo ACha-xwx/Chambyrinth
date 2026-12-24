@@ -797,7 +797,10 @@ public final class ChambyrinthApp extends GameApplication {
         if (iceFreeze.active() || vineBinding.active()) return;
         boolean practice = inPractice();
         vitals.clampShield();
-        Point2D launchVelocity = dash.frozen() ? Point2D.ZERO : playerVelocity;
+        // Mouse-down can arrive between update frames. Read the motion state here so
+        // the shot follows the hand immediately instead of using the previous frame.
+        Point2D launchVelocity = dash.frozen() ? Point2D.ZERO
+                : dash.active() ? playerVelocity : walkMotion.velocity();
         boolean moving = dash.active() || launchVelocity.magnitude() > 1e-9;
         var shot = weapons.shoot(workshop,vitals.shield==vitals.shieldCapacity(),
                 moving,economy.power(),economy.saving());
