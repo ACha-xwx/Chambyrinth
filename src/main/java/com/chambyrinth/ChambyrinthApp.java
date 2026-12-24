@@ -1659,7 +1659,7 @@ public final class ChambyrinthApp extends GameApplication {
             };
             String title = point.label();
             if (stageNumber==5 && room.kind()==RoomKind.EXIT || room.kind()==RoomKind.ELITE) continue;
-            if(room.kind()==RoomKind.CHEST){
+            if(room.kind()==RoomKind.CHEST && !economy.guaranteedWeaponChestPending()){
                 Random outcome=new Random(gameMap.seed()^((long)room.id()*280049));
                 int roll=outcome.nextInt(100);
                 if(roll<35) {
