@@ -78,6 +78,8 @@ public final class ChambyrinthApp extends GameApplication {
     private Label tutorialCue;
     private double noticeTime;
     private final Map<Integer,SlotMachine> themeMachines=new java.util.HashMap<>();
+    private Fixture trackedDormantMimic;
+    private MimicRevealState dormantMimicReveal;
     private final SettingsStore settingsStore = new SettingsStore();
     private TiltShiftDepthOfField depthOfField;
     private final Pane fpsLayer = new Pane();
@@ -683,6 +685,7 @@ public final class ChambyrinthApp extends GameApplication {
         vitals.clampShield();
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
         shots.setOneHitKill(developer.oneHitKill);
+        updateDormantMimic(dt);
         if(bossIntroduction==null) {
             SolidBounds door=closedDoor();
             shots.setResonances(economy.resonances());
@@ -2189,6 +2192,16 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startMimic(Fixture fixture) {
+        startMimic(fixture,new MimicRevealState(),0);
+    }
+
+    private void startMimic(Fixture fixture,MimicRevealState reveal,double openingDamage) {
+        shots.untrack(fixture.entity());
+        if(fixture==trackedDormantMimic) {
+            fixture.sprite().setTranslateX(0);
+            trackedDormantMimic=null;
+            dormantMimicReveal=null;
+        }
         interactables.remove(fixture);combatWorld.remove(fixture.entity());
         combatWorld.remove(fixture.captionEntity());
         // Detach the chest's static plinth before the first hop.
@@ -2200,9 +2213,45 @@ public final class ChambyrinthApp extends GameApplication {
         battleDoors.close(room);
         economy.beginBattle();
         var open=art.fixture("宝箱");art.showOpenedChest(open);
-        mimic=new MimicFight(new Point2D(fixture.x(),fixture.y()),stageNumber,open,new ArenaGrid(room,solidBounds),shots,combatWorld,()->{
-            var at=mimic.feet();mimic=null;battleDoors.open();economy.enemyDefeated();shots.enemyDefeated(at,false);combatWorld.reward(8,0);combatWorld.cleared(at);
+        mimic=new MimicFight(new Point2D(fixture.x(),fixture.y()),stageNumber,open,new ArenaGrid(room,solidBounds),
+                shots,combatWorld,fixture.entity(),reveal,openingDamage,()->{
+            var defeated=mimic;
+            var at=defeated.feet();
+            int coins=defeated.rewardCoins();
+            mimic=null;battleDoors.open();economy.enemyDefeated();shots.enemyDefeated(at,false);
+            combatWorld.reward(coins,0);combatWorld.cleared(at);
         });
+    }
+
+    private void updateDormantMimic(double dt) {
+        Fixture chest=dormantMimicInRoom();
+        if(chest!=trackedDormantMimic) {
+            if(trackedDormantMimic!=null) {
+                shots.untrack(trackedDormantMimic.entity());
+                trackedDormantMimic.sprite().setTranslateX(0);
+            }
+            trackedDormantMimic=chest;
+            dormantMimicReveal=chest==null?null:new MimicRevealState();
+            if(chest!=null) {
+                Fixture target=chest;
+                MimicRevealState reveal=dormantMimicReveal;
+                SolidBounds hitbox=new SolidBounds(chest.x()-14,chest.y()-34,28,20);
+                shots.trackPracticeHit(chest.entity(),()->hitbox,
+                        (amount,direction,critical)->revealMimicFromShot(target,reveal,amount));
+            }
+        }
+        if(trackedDormantMimic!=null) {
+            dormantMimicReveal.advance(dt);
+            trackedDormantMimic.sprite().setTranslateX(dormantMimicReveal.trembleOffset());
+        }
+    }
+
+    private double revealMimicFromShot(Fixture fixture,MimicRevealState reveal,double amount) {
+        if(fixture!=trackedDormantMimic || mimic!=null) return 0;
+        double damage=Math.min(Math.max(0,amount),MimicFight.healthForStage(stageNumber));
+        reveal.revealByShot();
+        startMimic(fixture,reveal,damage);
+        return damage;
     }
 
     private String nextDestination() {

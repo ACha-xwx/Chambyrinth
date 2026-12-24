@@ -501,12 +501,47 @@ public class RewardChestPlaythrough {
         requirePotionArt(RunEconomy.Potion.LIFE_LARGE);snapshot("chest-potions-collected");
         System.out.println("POTION PASS: compare both sprites, exchange, reopen, swap back, drink, auto-collect with receipt sprite");
     }
+
+    private static void verifyMimicReveal() throws Exception {
+        app=FXGL.getAppCast();button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
+        move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
+        long seed=1;
+        while(!scenarioReady() && seed<30)call("startLevel",new Class<?>[]{long.class},seed++);
+        var dormant=fixture("id","拟态箱");
+        var chest=map().rooms().stream().filter(r->r.kind()==RoomKind.CHEST).findFirst().orElseThrow();
+        enter(chest,position(dormant).add(0,30));
+        tick(1);
+        check(state("mimic")==null,"dormant mimic woke before being shot");
+        check(Math.abs(((javafx.scene.image.ImageView)field(dormant,"sprite")).getTranslateX())==1,
+                "dormant chest tell did not tremble");
+        var shots=(ShotField)state("shots");
+        var hitOwner=field(dormant,"entity");
+        teleport(position(dormant).add(-48,-20));
+        Point2D playerAt=feet();
+        shots.fire(ShotSpec.plain(WeaponState.Profile.PISTOL),false,playerAt,playerAt,0,null);
+        tick(20);
+        var mimic=(MimicFight)state("mimic");
+        check(mimic!=null && mimic.stunned(),"preemptive shot did not stun the mimic");
+        check(mimic.rewardCoins()==16,"preemptive mimic did not double its coin drop");
+        check(mimic.healthFill.getWidth()<24,"opening shot did not damage the revealed mimic");
+        double before=mimic.healthFill.getWidth();
+        shots.damageOwner(hitOwner,2,new Point2D(1,0));
+        check(Math.abs((before-mimic.healthFill.getWidth())-72/MimicFight.healthForStage((int)state("stageNumber")))<.01,
+                "stunned mimic did not take exposed damage");
+        tick(70);
+        check(mimic.stunned(),"mimic stun ended before 1.5 seconds");
+        tick(30);
+        check(!mimic.stunned(),"mimic stun lasted beyond 1.5 seconds");
+        System.out.println("MIMIC REVEAL PASS tell, early-shot stun, exposed damage, doubled reward");
+    }
+
     private static void run() throws Exception {
         if (Boolean.getBoolean("play.horizontalBridge")) { verifyHorizontalBridge(); return; }
         if (Boolean.getBoolean("play.footprints")) { verifyGroundClearance(); return; }
         if (Boolean.getBoolean("play.potionExchange")) { verifyPotionExchange(); return; }
         if (Boolean.getBoolean("play.enemyPassage")) { verifyEnemyPassage(); return; }
         if (Boolean.getBoolean("play.developerCommands")) { verifyDeveloperCommands(); return; }
+        if (Boolean.getBoolean("play.mimicReveal")) { verifyMimicReveal(); return; }
         app=FXGL.getAppCast();button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
         long s=1;
