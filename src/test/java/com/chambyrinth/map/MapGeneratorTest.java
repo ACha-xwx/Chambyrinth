@@ -70,7 +70,21 @@ class MapGeneratorTest {
             var map = new MapGenerator(stage).generate(seed);
             long combat = map.rooms().stream().filter(room -> room.kind() == RoomKind.COMBAT).count();
             assertTrue(combat >= 3 && combat <= 5, "stage=" + stage + " seed=" + seed + " combat=" + combat);
-            assertTrue(map.rooms().size() >= 7 && map.rooms().size() <= 9);
+            int maxRooms = stage >= 2 && stage <= 4 ? 10 : 9;
+            assertTrue(map.rooms().size() >= 7 && map.rooms().size() <= maxRooms);
+            var events = map.rooms().stream().filter(room -> room.kind() == RoomKind.EVENT).toList();
+            assertEquals(stage >= 2 && stage <= 4 ? 1 : 0, events.size());
+            if (!events.isEmpty()) {
+                var event = events.getFirst();
+                assertEquals(1, event.doors().size());
+                assertFalse(map.mustPass(event));
+                assertEquals(switch (stage) {
+                    case 2 -> "event-altar";
+                    case 3 -> "event-trial";
+                    case 4 -> "event-forge";
+                    default -> throw new AssertionError("unexpected event floor " + stage);
+                }, event.template().interactions().getFirst().id());
+            }
             assertTrue(MapValidator.validate(map).isEmpty(), "stage=" + stage + " seed=" + seed);
         }
     }

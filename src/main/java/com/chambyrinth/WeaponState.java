@@ -131,6 +131,20 @@ final class WeaponState {
         WeaponMod removed = mods.remove(slot);
         return removed != null && reserve.add(removed);
     }
+    boolean acquire(WeaponMod mod) {
+        if(mod==null || !mod.availableInDemo() || owns(mod) || compatibleProfile(mod)==null) return false;
+        return reserve.add(mod);
+    }
+    boolean forge(WeaponMod first,WeaponMod second,WeaponMod result) {
+        if(first==null || second==null || result==null || first==second || !reserve.contains(first)
+                || !reserve.contains(second) || !result.availableInDemo()
+                || result.quality.rank<=Math.max(first.quality.rank,second.quality.rank)
+                || owns(result) || compatibleProfile(result)==null) return false;
+        reserve.remove(first);
+        reserve.remove(second);
+        reserve.add(result);
+        return true;
+    }
     String loadoutText() {
         java.util.StringJoiner text=new java.util.StringJoiner("  ·  ");
         for (var slot:WeaponMod.Slot.values()) {

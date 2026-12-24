@@ -126,9 +126,10 @@ enum WeaponMod {
         Slot(String name) { this.name=name; }
     }
     enum Quality {
-        COMMON("普通"), RARE("优秀"), TOP("顶级"), FLAWED("差");
+        COMMON("普通", 1), RARE("优秀", 2), TOP("顶级", 3), FLAWED("差", 0);
         final String label;
-        Quality(String label) { this.label=label; }
+        final int rank;
+        Quality(String label, int rank) { this.label=label; this.rank=rank; }
     }
     private enum Weapon { PISTOL, SHOTGUN, SHOTGUN_AND_SMG, PISTOL_AND_SHOTGUN }
     final Theme theme;

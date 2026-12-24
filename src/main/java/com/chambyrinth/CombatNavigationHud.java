@@ -255,6 +255,7 @@ final class CombatNavigationHud {
             case CHEST -> Color.web("#BB9559");
             case SHOP -> Color.web("#62B3A5");
             case ELITE -> Color.web("#BA7584");
+            case EVENT -> Color.web("#AD8BC4");
             case EXIT -> CYAN;
         };
     }

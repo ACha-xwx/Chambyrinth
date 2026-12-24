@@ -56,7 +56,9 @@ public final class MapGenerator {
             occupied.add(chosen);
             specs.add(new RoomSpec(RoomKind.COMBAT, chosen.x(), chosen.y()));
         }
-        for (RoomKind kind : List.of(RoomKind.EXIT, RoomKind.CHEST, special)) {
+        var fixed = new ArrayList<>(List.of(RoomKind.EXIT, RoomKind.CHEST, special));
+        if (hasEventRoom()) fixed.add(RoomKind.EVENT);
+        for (RoomKind kind : fixed) {
             List<Cell> leaves = frontier(occupied);
             leaves.removeIf(cell -> cell.distance(start) <= 1 || cell.neighborsIn(occupied) != 1
                     || specs.stream().anyMatch(room -> room.kind() != RoomKind.COMBAT
@@ -120,19 +122,24 @@ public final class MapGenerator {
         if (featured) {
             // The approach has both an east-west and a north-south straight before the exit.
             var special = new Random(seed).nextDouble()<.65 ? RoomKind.SHOP : RoomKind.ELITE;
-            return buildMap(seed,List.of(new RoomSpec(RoomKind.ENTRANCE,0,0),new RoomSpec(RoomKind.COMBAT,1,0),
+            var specs=new ArrayList<>(List.of(new RoomSpec(RoomKind.ENTRANCE,0,0),new RoomSpec(RoomKind.COMBAT,1,0),
                     new RoomSpec(RoomKind.COMBAT,2,0),new RoomSpec(RoomKind.COMBAT,2,1),new RoomSpec(RoomKind.COMBAT,2,2),
                     new RoomSpec(RoomKind.COMBAT,1,2),new RoomSpec(RoomKind.EXIT,3,2),new RoomSpec(RoomKind.CHEST,2,-1),
-                    new RoomSpec(special,0,2)),new Random(seed));
+                    new RoomSpec(special,0,2)));
+            if(hasEventRoom()) specs.add(new RoomSpec(RoomKind.EVENT,1,3));
+            return buildMap(seed,specs,new Random(seed));
         }
-        List<RoomSpec> specs = List.of(
+        var specs = new ArrayList<>(List.of(
                 new RoomSpec(RoomKind.ENTRANCE, 0, 0), new RoomSpec(RoomKind.COMBAT, 1, 0),
                 new RoomSpec(RoomKind.COMBAT, 1, 1), new RoomSpec(RoomKind.COMBAT, 2, 1),
                 new RoomSpec(RoomKind.COMBAT, 2, 2), new RoomSpec(RoomKind.COMBAT, 1, -1),
                 new RoomSpec(RoomKind.EXIT, 3, 2), new RoomSpec(RoomKind.CHEST, 1, -2),
-                new RoomSpec(RoomKind.SHOP, 2, 3));
+                new RoomSpec(RoomKind.SHOP, 2, 3)));
+        if (hasEventRoom()) specs.add(new RoomSpec(RoomKind.EVENT,2,-1));
         return buildMap(seed, specs, new Random(seed));
     }
+
+    private boolean hasEventRoom() { return stage>=2 && stage<=4; }
 
     private RoomTemplate template(int id, RoomKind kind, Random random, long meadowSeed) {
         boolean combat = kind == RoomKind.COMBAT || kind == RoomKind.ELITE;
@@ -150,13 +157,31 @@ public final class MapGenerator {
             case CHEST -> List.of(new RoomTemplate.InteractionPoint("chest", "普通宝箱", new RoomTemplate.Point(0, 0)));
             case SHOP -> List.of(new RoomTemplate.InteractionPoint("shop", "草坪商店", new RoomTemplate.Point(0, 0)));
             case ELITE -> List.of(new RoomTemplate.InteractionPoint("elite", "精英房", new RoomTemplate.Point(68, -18)));
+            case EVENT -> List.of(new RoomTemplate.InteractionPoint(eventFixtureId(), eventTitle(), new RoomTemplate.Point(0, 0)));
             case EXIT -> List.of(new RoomTemplate.InteractionPoint("portal", "通往下一演示地图", new RoomTemplate.Point(0, 0)));
             default -> List.of();
         };
-        var obstacles = boss || kind == RoomKind.SHOP ? List.<RoomTemplate.Obstacle>of()
+        var obstacles = boss || kind == RoomKind.SHOP || kind == RoomKind.EVENT ? List.<RoomTemplate.Obstacle>of()
                 : MeadowLayout.solids(shape,width,height,interactions,rocky,meadowSeed);
         return new RoomTemplate("room-%02d-%s-%d".formatted(id, shape.name().toLowerCase(), width),
                 shape, width, height, obstacles, new RoomTemplate.Point(0, 0), interactions);
+    }
+
+    private String eventFixtureId() {
+        return switch(stage) {
+            case 2 -> "event-altar";
+            case 3 -> "event-trial";
+            case 4 -> "event-forge";
+            default -> throw new IllegalStateException("event room outside its stage range");
+        };
+    }
+    private String eventTitle() {
+        return switch(stage) {
+            case 2 -> "旧炉祭坛";
+            case 3 -> "试炼钟";
+            case 4 -> "改件熔炉";
+            default -> throw new IllegalStateException("event room outside its stage range");
+        };
     }
 
     private void connect(List<RoomNode> rooms, int firstId, int secondId, DoorSide side) {

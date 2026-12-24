@@ -27,7 +27,9 @@ class BattleDoorsTest {
 
     private static final class World implements GrassBattle.World {
         final List<Placement> layers = new ArrayList<>();
-        int clears;
+        int clears, expired, finished, tickets;
+        boolean trialWon;
+        final EventRoom trialEvent = new EventRoom(EventRoom.Type.TRIAL, 13);
 
         public Entity place(Node visual, Point2D position, int depth) {
             var entity = new Entity();
@@ -40,6 +42,13 @@ class BattleDoorsTest {
         public void hazard(FloorHazard.Type type) {}
         public void reward(int coins, int energy) {}
         public void cleared(Point2D chest) { clears++; }
+        public void trialExpired() { expired++; }
+        public void trialFinished(int roomId, boolean success) {
+            assertEquals(0, roomId);
+            finished++;
+            trialWon = success;
+            tickets += trialEvent.finishTrial(success);
+        }
     }
 
     @Test void lastFloorDoorsStayShutUntilTheLastPlannedWave() throws Exception {
@@ -128,6 +137,67 @@ class BattleDoorsTest {
         });
         Platform.runLater(check);
         check.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test void trialIsOptionalAndAwardsTicketsOnlyWhenClearedBeforeTimeout() throws Exception {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) {}
+        var check = new FutureTask<Void>(() -> {
+            checkTrial(false);
+            checkTrial(true);
+            return null;
+        });
+        Platform.runLater(check);
+        check.get(10, TimeUnit.SECONDS);
+    }
+
+    private static void checkTrial(boolean timeOut) {
+        var fixture = new RoomTemplate.InteractionPoint(EventRoom.Type.TRIAL.fixtureId, "Trial",
+                new RoomTemplate.Point(0, 0));
+        var template = new RoomTemplate("trial", RoomShape.RECTANGLE, 32, 24, List.of(),
+                new RoomTemplate.Point(0, 0), List.of(fixture));
+        var room = new RoomNode(0, RoomKind.EVENT, 0, 0, template, Map.of(DoorSide.NORTH, 1));
+        var map = new GameMap(13, List.of(room), 0, 0, Map.of());
+        var world = new World();
+        var solids = new ArrayList<SolidBounds>();
+        var doors = new BattleDoors(solids, world, new WritableImage(48, 160));
+        var battle = new GrassBattle(map, solids, new ShotField(solids), world, 3, doors);
+        var player = Point2D.ZERO;
+        battle.enter(0, player);
+        battle.update(1, player, 0);
+        assertFalse(battle.locked());
+        assertTrue(battle.enemyFeet().isEmpty());
+        assertNull(battle.eventTrialProgress());
+
+        assertTrue(battle.startEventTrial(0, player));
+        assertFalse(battle.startEventTrial(0, player));
+        assertTrue(battle.locked());
+        assertFalse(doors.bars.isEmpty());
+        assertEquals(3, battle.enemyFeet().size());
+        assertEquals(new GrassBattle.TrialProgress(0, 3, 25), battle.eventTrialProgress());
+        battle.update(.5, player, 0);
+        if (timeOut) {
+            for (int i = 0; i < 24; i++) battle.update(1, player, 0);
+            assertEquals(.5, battle.eventTrialProgress().remaining(), 1e-9);
+            battle.update(.5, player, 0);
+            battle.update(.01, player, 0);
+            assertEquals(1, world.expired);
+            assertTrue(battle.locked());
+            assertFalse(doors.bars.isEmpty());
+            assertNull(battle.eventTrialProgress());
+            assertEquals(0, world.finished);
+        }
+
+        battle.damageNearby(0, player, 500, 999);
+        battle.update(.01, player, 0);
+        battle.update(.01, player, 0);
+        assertFalse(battle.locked());
+        assertTrue(doors.bars.isEmpty());
+        assertFalse(battle.startEventTrial(0, player));
+        assertEquals(timeOut ? 1 : 0, world.expired);
+        assertEquals(1, world.finished);
+        assertEquals(!timeOut, world.trialWon);
+        assertEquals(timeOut ? 0 : 3, world.tickets);
+        assertEquals(0, world.clears);
     }
 
     private static double firstWallBrightness(World world) {

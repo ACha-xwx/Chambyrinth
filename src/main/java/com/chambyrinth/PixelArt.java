@@ -220,6 +220,9 @@ final class PixelArt {
     ImageView fixture(String id) {
         return switch (id) {
             case "改枪老虎机" -> crop(forge, 8, 14, 46, 78, 46, 78);
+            case "event-altar" -> crop(furniture, 0, 144, 74, 56, 56, 42);
+            case "event-trial" -> crop(tools, 114, 262, 60, 44, 60, 44);
+            case "event-forge" -> crop(forge, 8, 14, 46, 78, 46, 78);
             case "bush" -> crop(bush, 15, 15, 35, 36, 35, 36);
             case "tree" -> crop(tree, 33, 25, 62, 74, 62, 74);
             case "plant" -> crop(plant, 12, 12, 40, 40, 40, 40);
