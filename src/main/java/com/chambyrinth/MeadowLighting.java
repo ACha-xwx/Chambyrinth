@@ -19,6 +19,7 @@ import java.util.List;
 final class MeadowLighting {
     private static final int SAMPLE = 4;
     private static final double BRIDGE_LIGHT_FEATHER = 20;
+    record Palette(String name,int lightRgb,int shadeRgb,int baseAlpha,int dynamicAlpha) { }
     private record Bridge(double x, double y, double width, double height) { }
     private record Canopy(double x, double y) { }
 
@@ -29,6 +30,7 @@ final class MeadowLighting {
     private final int worldWidth, worldHeight;
     private final double left, top;
     private final long seed;
+    private final Palette palette;
     private final boolean[] floor;
     private final float[] coverage;
     private final float[] shade;
@@ -40,7 +42,12 @@ final class MeadowLighting {
     private double refresh;
 
     MeadowLighting(GameMap map, long seed) {
+        this(map,seed,1);
+    }
+
+    MeadowLighting(GameMap map, long seed, int stage) {
         this.seed = seed;
+        palette=paletteFor(stage);
         rooms = map.rooms();
         bridges = bridges(map);
         canopies = canopies(map);
@@ -100,6 +107,18 @@ final class MeadowLighting {
         return ix >= 0 && iy >= 0 && ix < pixelWidth && iy < pixelHeight && floor[iy * pixelWidth + ix];
     }
     int pixelArgb(int x, int y) { return pixels.getPixelReader().getArgb(x, y); }
+    Palette palette() { return palette; }
+
+    static Palette paletteFor(int stage) {
+        return switch(stage) {
+            case 1 -> new Palette("清晨微光",0xf1d99a,0x779cac,5,25);
+            case 2 -> new Palette("午后暖阳",0xffe5a0,0x668fa2,7,28);
+            case 3 -> new Palette("林荫斜照",0xb9d39b,0x416558,10,30);
+            case 4 -> new Palette("琥珀黄昏",0xf5a653,0x754752,15,32);
+            case 5 -> new Palette("幽暗青暮",0x74cfdb,0x183354,20,34);
+            default -> throw new IllegalArgumentException("stage must be between 1 and 5");
+        };
+    }
 
     private void bakeFloor() {
         for (int y = 0; y < pixelHeight; y++) for (int x = 0; x < pixelWidth; x++) {
@@ -152,8 +171,9 @@ final class MeadowLighting {
             double broad = Math.sin((wx + driftX) * .014 + (wy + driftY) * .009 + (seed & 1023) * .01);
             double leaf = Math.sin((wx + wy * .4 + driftX) * .041 + elapsed * .32);
             double value = broad * .55 + leaf * .22 - shade[i] * (.74 + .10 * Math.sin(elapsed));
-            int alpha = (int) Math.clamp(Math.abs(value) * 72 * lightCoverage, 0, 38);
-            int rgb = value < -.12 ? 0x183449 : 0xe6c783;
+            int alpha = (int) Math.clamp((palette.baseAlpha()+Math.abs(value)*palette.dynamicAlpha())*lightCoverage,
+                    0,palette.baseAlpha()+palette.dynamicAlpha());
+            int rgb = value < -.12 ? palette.shadeRgb() : palette.lightRgb();
             writer.setArgb(x, y, alpha << 24 | rgb);
         }
         graphics.clearRect(0, 0, worldWidth, worldHeight);

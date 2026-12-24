@@ -43,6 +43,16 @@ class MeadowLightingTest {
         assertEquals(0, MeadowLighting.bridgeFeatherWeight(20), 1e-9);
     }
 
+    @Test void fiveFloorsUseDistinctNamedLightPalettes() {
+        var names=java.util.stream.IntStream.rangeClosed(1,5)
+                .mapToObj(stage->MeadowLighting.paletteFor(stage).name()).toList();
+        assertEquals(java.util.List.of("清晨微光","午后暖阳","林荫斜照","琥珀黄昏","幽暗青暮"),names);
+        assertEquals(5,names.stream().distinct().count());
+        assertTrue(MeadowLighting.paletteFor(5).baseAlpha()>MeadowLighting.paletteFor(1).baseAlpha());
+        assertNotEquals(MeadowLighting.paletteFor(1).lightRgb(),MeadowLighting.paletteFor(5).lightRgb());
+        assertThrows(IllegalArgumentException.class,()->MeadowLighting.paletteFor(0));
+    }
+
     private static int[] pixels(MeadowLighting lighting) {
         int count = lighting.worldWidth() / 4 * (lighting.worldHeight() / 4);
         int width = (int) Math.ceil(lighting.worldWidth() / 4.0);
