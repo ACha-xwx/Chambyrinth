@@ -27,6 +27,9 @@ final class GrassBattle {
         default void freezePlayerFromSeed() {}
         default void enemyDefeated() {}
         default void enemyDefeated(Point2D at, boolean burning) { enemyDefeated(); }
+        default void enemyDefeated(Point2D at, boolean burning, boolean environmental) {
+            enemyDefeated(at, burning);
+        }
         default void poisonPlayer(double duration) {}
         default void poisonPlayer(double duration,double damageMultiplier) { poisonPlayer(duration); }
         default void bossZoneDamage(SlimeEncounter.ZoneElement element) { hurt(1); }
@@ -379,7 +382,7 @@ final class GrassBattle {
                 shots.untrack(a.mob);
                 r.actors.remove(a);
                 roomCleared=r.wave==r.total && r.actors.isEmpty();
-                world.enemyDefeated(a.mob.feet,burning);
+                world.enemyDefeated(a.mob.feet,burning,trapKill);
                 ((Group)a.sprite.getParent()).getChildren().setAll(a.sprite);
                 a.mob.arrival=0;
                 updateEmergence(a);

@@ -1,0 +1,99 @@
+package com.chambyrinth;
+
+import com.chambyrinth.map.RoomKind;
+
+/** A small optional objective attached to one combat room. */
+final class RoomBounty {
+    enum Kind { PERFECT_PARRY, TRAP_KILL, SPEED_CLEAR, NO_HEALTH_LOSS }
+
+    private final Kind kind;
+    private final int target;
+    private final double timeLimit;
+    private final int rewardTickets;
+    private int progress;
+    private double elapsed;
+    private boolean started, failed, resolved;
+
+    RoomBounty(Kind kind, int target, double timeLimit, int rewardTickets) {
+        this.kind = kind;
+        this.target = Math.max(1, target);
+        this.timeLimit = Math.max(0, timeLimit);
+        this.rewardTickets = Math.max(0, rewardTickets);
+    }
+
+    static RoomBounty forRoom(long seed, int stage, int roomId, RoomKind roomKind) {
+        if (roomKind != RoomKind.COMBAT && roomKind != RoomKind.ELITE) return null;
+        long mixed = seed ^ ((long) stage * 0x9e3779b97f4a7c15L)
+                ^ ((long) roomId * 0xc2b2ae3d27d4eb4fL);
+        return switch ((int) Math.floorMod(mixed ^ (mixed >>> 32), 4L)) {
+            case 0 -> new RoomBounty(Kind.PERFECT_PARRY, 2, 0, 1);
+            case 1 -> new RoomBounty(Kind.TRAP_KILL, 3, 0, 1);
+            case 2 -> new RoomBounty(Kind.SPEED_CLEAR, 1, 30, 1);
+            default -> new RoomBounty(Kind.NO_HEALTH_LOSS, 1, 0, 1);
+        };
+    }
+
+    void start() {
+        if (started || resolved) return;
+        started = true;
+        elapsed = 0;
+        progress = 0;
+        failed = false;
+    }
+
+    void advance(double dt) {
+        if (!started || resolved || failed || !Double.isFinite(dt) || dt <= 0) return;
+        elapsed += dt;
+        if (kind == Kind.SPEED_CLEAR && elapsed > timeLimit + 1e-9) failed = true;
+    }
+
+    void perfectParry() { if (counts(Kind.PERFECT_PARRY)) progress = Math.min(target, progress + 1); }
+    void trapKill() { if (counts(Kind.TRAP_KILL)) progress = Math.min(target, progress + 1); }
+    void healthLost() { if (started && !resolved) failed = true; }
+
+    boolean completeOnClear() {
+        if (!started || resolved) return false;
+        resolved = true;
+        return !failed && objectiveComplete();
+    }
+
+    boolean failed() { return failed; }
+    boolean resolved() { return resolved; }
+    int rewardTickets() { return rewardTickets; }
+    Kind kind() { return kind; }
+    int progress() { return progress; }
+    int target() { return target; }
+    double elapsed() { return elapsed; }
+    double timeLimit() { return timeLimit; }
+
+    String title() { return "房间悬赏"; }
+
+    String description() {
+        return switch (kind) {
+            case PERFECT_PARRY -> "精准转机 · 完美弹反 2 次";
+            case TRAP_KILL -> "借力打力 · 机关击倒 3 名敌人";
+            case SPEED_CLEAR -> "疾风清场 · 30 秒内清空房间";
+            case NO_HEALTH_LOSS -> "滴血不沾 · 不损失生命值通关";
+        };
+    }
+
+    String status() {
+        if (failed) return "悬赏失败 · " + description();
+        if (objectiveComplete()) return "悬赏完成 · " + description();
+        return switch (kind) {
+            case PERFECT_PARRY -> "悬赏 " + progress + "/" + target + " 完美弹反";
+            case TRAP_KILL -> "悬赏 " + progress + "/" + target + " 机关击杀";
+            case SPEED_CLEAR -> "悬赏 " + Math.max(0, (int) Math.ceil(timeLimit - elapsed)) + " 秒内清房";
+            case NO_HEALTH_LOSS -> "悬赏 · 生命值保持满";
+        };
+    }
+
+    private boolean counts(Kind expected) { return started && !resolved && !failed && kind == expected; }
+
+    private boolean objectiveComplete() {
+        return switch (kind) {
+            case PERFECT_PARRY, TRAP_KILL -> progress >= target;
+            case SPEED_CLEAR, NO_HEALTH_LOSS -> true;
+        };
+    }
+}
