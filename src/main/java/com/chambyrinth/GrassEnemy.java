@@ -34,6 +34,8 @@ final class GrassEnemy {
     private boolean sees;
     private Point2D recoil = Point2D.ZERO;
     private Point2D magneticPush = Point2D.ZERO;
+    private boolean wallImpactPending;
+    private double wallImpactReady;
 
     void pushMagnetic(Point2D displacement) { magneticPush=magneticPush.add(displacement); }
 
@@ -73,12 +75,28 @@ final class GrassEnemy {
     }
 
     private void applyRecoil(double dt, ArenaGrid grid, java.util.List<SolidBounds> others) {
+        wallImpactReady=Math.max(0,wallImpactReady-dt);
         if(recoil==Point2D.ZERO) return;
         double decay=Math.exp(-14*dt);
         Point2D step=recoil.multiply((1-decay)/14);
         Point2D next=feet.add(step);
         if (!blocked(grid,next,others) && grid.sight(feet,next)) feet=next;
+        else if(wallImpactReady<=0 && blockedByWall(grid,next)) {
+            wallImpactPending=true;
+            wallImpactReady=.50;
+        }
         recoil=recoil.magnitude()*decay<1?Point2D.ZERO:recoil.multiply(decay);
+    }
+
+    boolean consumeWallImpact() {
+        boolean impact=wallImpactPending;
+        wallImpactPending=false;
+        return impact;
+    }
+
+    private boolean blockedByWall(ArenaGrid grid,Point2D point) {
+        SolidBounds body=collisionboxAt(point);
+        return grid.walls.stream().anyMatch(body::overlaps);
     }
 
     GrassEnemy(EnemyKind kind, boolean elite, Point2D feet) {
