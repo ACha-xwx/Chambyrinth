@@ -13,6 +13,7 @@ final class MeadowFerry {
     private static final int DECK_HALF_WIDTH = 42, DECK_HALF_LENGTH = 25;
     private static final int DOCK_Y = 27;
     private static final double SPEED = 46;
+    static final double RAM_RADIUS = 40;
     private static final int SHUTTLE_WEST = -104, SHUTTLE_EAST = 74;
     private static final int SHUTTLE_HALF_WIDTH = 35;
     private static final double SHUTTLE_SPEED = 52;
@@ -29,6 +30,20 @@ final class MeadowFerry {
     private boolean passenger;
     private double shuttleX;
     private double shuttleTravel;
+    private Point2D position;
+    private Point2D movementStart;
+
+    record Sweep(Point2D from,Point2D to) {
+        boolean moved() { return from.distance(to)>.01; }
+        double distanceTo(Point2D point) {
+            Point2D delta=to.subtract(from);
+            double lengthSquared=delta.dotProduct(delta);
+            if(lengthSquared<1e-9) return point.distance(to);
+            double along=Math.clamp(point.subtract(from).dotProduct(delta)/lengthSquared,0,1);
+            return point.distance(from.add(delta.multiply(along)));
+        }
+        boolean hits(Point2D point,double radius) { return distanceTo(point)<=radius; }
+    }
 
     MeadowFerry(RoomNode room, MeadowStudyLayout layout, GrassBattle.World world) {
         riverX = room.centerX()*16;
@@ -44,6 +59,8 @@ final class MeadowFerry {
         var view = MeadowStudyRoom.image(automatic ? "shuttle" : "ferry");
         if (quarterTurn) view.setRotate(90);
         Point2D at = worldVector(automatic ? shuttleX : x,automatic ? 0 : offset).add(riverX,riverY);
+        position=at;
+        movementStart=at;
         hull = world.place(view,at.subtract(view.getImage().getWidth()/2,view.getImage().getHeight()/2),14900);
         if (!automatic) {
             for (int across : new int[]{-43,42}) {
@@ -99,6 +116,7 @@ final class MeadowFerry {
     }
 
     Point2D advance(double dt, double px, double py) {
+        movementStart=position;
         if (!automatic) return worldVector(0,advanceFerry(dt));
         Point2D at = local(px,py);
         boolean ridingShuttle = onShuttle(at.getX(),at.getY());
@@ -107,8 +125,15 @@ final class MeadowFerry {
         double next = shuttleWest+Math.min(shuttleTravel,2*distance-shuttleTravel);
         double slide = next-shuttleX;
         shuttleX = next;
+        position=position.add(worldVector(slide,0));
         hull.translate(worldVector(slide,0));
         return worldVector(ridingShuttle ? slide : 0,0);
+    }
+
+    Sweep consumeSweep() {
+        var sweep=new Sweep(movementStart,position);
+        movementStart=position;
+        return sweep;
     }
 
     private double advanceFerry(double dt) {
@@ -124,6 +149,7 @@ final class MeadowFerry {
         double remaining = destination-offset;
         offset = Math.abs(remaining)<=SPEED*dt ? destination : offset+Math.copySign(SPEED*dt,remaining);
         double step = offset-previous;
+        position=position.add(worldVector(0,step));
         double carry = passenger ? step : 0;
         hull.translate(worldVector(0,step));
         if (!sailing()) passenger = false;

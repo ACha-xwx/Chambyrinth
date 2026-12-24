@@ -26,6 +26,7 @@ final class MeadowStudyRoom {
     static final int BLAST_RADIUS = 5 * RoomLandscape.TILE;
     private static final int POISON_RADIUS = 38;
     private static final int POISON_DAMAGE = 2;
+    private static final int FLOUR_BLAST_RADIUS = 68;
     private static final double POISON_SECONDS = 3.2;
     private static final String POISON_EFFECT = FloorHazard.POISON_EFFECT;
 
@@ -73,8 +74,14 @@ final class MeadowStudyRoom {
     private static final class Dust {
         final Entity view;
         final Point2D at;
+        final SolidBounds shotSurface;
         double time = 3.0;
-        Dust(Entity view, Point2D at) { this.view=view; this.at=at; }
+        Dust(Entity view, Point2D at) {
+            this.view=view;
+            this.at=at;
+            shotSurface=new SolidBounds(at.getX()-FLOUR_RADIUS,at.getY()-FLOUR_RADIUS,
+                    FLOUR_RADIUS*2,FLOUR_RADIUS*2);
+        }
     }
     private final List<Dust> dustClouds = new ArrayList<>();
     private final List<AcidPool> acidPools = new ArrayList<>();
@@ -201,7 +208,7 @@ final class MeadowStudyRoom {
             shots.effects.play("pickups/collect-burst",at.getX(),at.getY(),40,.6);
             revealNote.accept(at);
         }
-        for (var rotor : rotors) updateRotor(rotor,dt,battle);
+        for (var rotor : rotors) updateRotor(rotor,dt,player,battle);
         if (mushrooms!=null) mushrooms.update(dt,player,battle,walls,roomId==currentRoomId);
         for (var it = dustClouds.iterator(); it.hasNext();) {
             var dust = it.next();
@@ -209,6 +216,7 @@ final class MeadowStudyRoom {
             dust.view.getViewComponent().setOpacity(Math.clamp(dust.time/.45,0,1));
             if (dust.time<=0) {
                 world.remove(dust.view);
+                shots.forgetTransientShotSurface(dust.shotSurface);
                 battle.flourScreen(roomId,dust.at,false);
                 it.remove();
             }
@@ -232,7 +240,7 @@ final class MeadowStudyRoom {
         }
     }
 
-    private void updateRotor(Rotor rotor,double dt,GrassBattle battle) {
+    private void updateRotor(Rotor rotor,double dt,Point2D player,GrassBattle battle) {
         rotor.time+=dt;
         if (rotor.speed<=0) return;
         rotor.angle=(rotor.angle+360*rotor.speed*dt)%360;
@@ -244,15 +252,27 @@ final class MeadowStudyRoom {
         if (armed && rotor.pushTimer<=0) {
             rotor.damageReadyAt.values().removeIf(ready -> ready<=rotor.time);
             battle.bladeStrike(rotor.at,120+rotor.speed*68,rotor.damageReadyAt,rotor.time);
+            battle.deflectEnemySeeds(roomId,rotor.at,player);
             rotor.pushTimer=.18;
         }
     }
 
     private void spillFlour(Point2D at,GrassBattle battle) {
         var cloud=world.place(image("flour-dust"),at.add(-52,-52),24000+(int)at.getY());
-        dustClouds.add(new Dust(cloud,at));
+        var dust=new Dust(cloud,at);
+        dustClouds.add(dust);
+        shots.onTransientShotSurface(dust.shotSurface,()->igniteFlour(dust,battle));
         battle.flourScreen(roomId,at,true);
         world.place(image("flour-spill"),at.add(-18,-11),4);
+    }
+
+    private void igniteFlour(Dust dust,GrassBattle battle) {
+        if(!dustClouds.remove(dust)) return;
+        world.remove(dust.view);
+        shots.forgetTransientShotSurface(dust.shotSurface);
+        battle.flourScreen(roomId,dust.at,false);
+        shots.effects.play("fire/crate-burst",dust.at.getX(),dust.at.getY(),FLOUR_BLAST_RADIUS*2,.58);
+        battle.damageNearby(roomId,dust.at,FLOUR_BLAST_RADIUS,8);
     }
 
     private boolean visible(Point2D from,Point2D to) {
@@ -264,6 +284,8 @@ final class MeadowStudyRoom {
         world.place(scorch, at.subtract(scorch.getImage().getWidth()/2, scorch.getImage().getHeight()/2), 3);
         shots.effects.play("fire/crate-burst",at.getX(),at.getY(),BLAST_RADIUS*2,.9);
         battle.damageNearby(roomId,at,BLAST_RADIUS,6);
+        for(var dust:List.copyOf(dustClouds))
+            if(dust.at.distance(at)<=BLAST_RADIUS) igniteFlour(dust,battle);
         if (player.distance(at)<=BLAST_RADIUS && visible(at,player)) world.hurt(2);
     }
     private void startPoison(Point2D at) {

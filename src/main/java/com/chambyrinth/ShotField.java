@@ -73,7 +73,10 @@ final class ShotField {
     }
     private final List<SolidBounds> walls;
     private final Map<SolidBounds,Runnable> reactiveWalls = new HashMap<>();
+    private final Map<SolidBounds,Runnable> transientShotSurfaces = new LinkedHashMap<>();
     void onWallHit(SolidBounds wall, Runnable action) { reactiveWalls.put(wall, action); }
+    void onTransientShotSurface(SolidBounds area, Runnable action) { transientShotSurfaces.put(area, action); }
+    void forgetTransientShotSurface(SolidBounds area) { transientShotSurfaces.remove(area); }
     private final Set<SolidBounds> ordinaryCrates = new HashSet<>();
     void onCrateHit(SolidBounds wall, Runnable action) {
         onWallHit(wall, action);
@@ -519,6 +522,15 @@ final class ShotField {
                     || wall.y()-r>Math.max(y,y+dy) || wall.y()+wall.height()+r<Math.min(y,y+dy)
                     ? Double.POSITIVE_INFINITY : padded(wall,r).hit(x,y,dx,dy);
             if(t<nearest) { nearest=t; surface=padded(wall,r); wallAction=reactiveWalls.get(wall); }
+        }
+        for(var transientSurface:transientShotSurfaces.entrySet()) {
+            SolidBounds area=transientSurface.getKey();
+            double t=padded(area,r).hit(x,y,dx,dy);
+            if(t<nearest) {
+                nearest=t;
+                surface=padded(area,r);
+                wallAction=transientSurface.getValue();
+            }
         }
         for (var plate : shootablePlates.entrySet()) {
             double t = padded(plate.getKey(),r).hit(x,y,dx,dy);
