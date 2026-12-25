@@ -27,7 +27,8 @@ class RunEconomyTest {
         assertEquals(Set.of(WeaponState.Profile.PISTOL),weapons.unlockedWeapons());
         var run=new RunEconomy(51,new PlayerVitals(weapons),weapons,n->{});
         int id=0;
-        while (!weapons.unlockedWeapons().containsAll(Set.copyOf(WeaponState.WEAPONS))) {
+        var seen=EnumSet.of(WeaponState.Profile.PISTOL);
+        while (seen.size()<WeaponState.WEAPONS.size()) {
             var kind = id % 2 == 0 ? RunEconomy.ChestKind.NORMAL : RunEconomy.ChestKind.ELITE;
             int stage = kind == RunEconomy.ChestKind.NORMAL ? 1 : 2;
             while (id < 1000 && run.prepareChest(stage,id,kind).weapon == null) id++;
@@ -35,14 +36,25 @@ class RunEconomyTest {
             var previouslyOwned=weapons.unlockedWeapons();
             var chest=run.chest(stage,id,kind);
             assertNotNull(chest.weapon);
-            assertFalse(previouslyOwned.contains(chest.weapon));
+            assertTrue(seen.add(chest.weapon));
+            if (previouslyOwned.size()==2) {
+                assertFalse(chest.weaponTaken);
+                assertEquals(previouslyOwned,weapons.unlockedWeapons());
+                assertSame(chest,run.chest(stage,id,kind));
+                assertTrue(run.replaceWeapon(chest,weapons.equipped()));
+                assertFalse(run.replaceWeapon(chest,weapons.equipped()));
+            }
+            assertTrue(chest.weaponTaken);
+            assertEquals(2,weapons.unlockedWeapons().size());
             assertTrue(weapons.unlocked(chest.weapon));
             assertNull(chest.part);
             assertSame(chest,run.chest(stage,id,kind));
             assertEquals(1,chest.receipts.stream().filter(text -> text.startsWith("获得武器")).count());
             id++;
         }
-        assertEquals(Set.copyOf(WeaponState.WEAPONS),weapons.unlockedWeapons());
+        var fallback=run.chest(5,id,RunEconomy.ChestKind.BOSS);
+        assertNull(fallback.weapon);
+        assertNotNull(fallback.part);
     }
 
     @Test void bossChestAlwaysContainsRestorationAndAnUnownedWeapon() {
@@ -64,17 +76,18 @@ class RunEconomyTest {
         assertNotNull(full.part);
     }
 
-    @Test void firstTwoOpenedChestRoomsGuaranteeOneNewWeaponEach() {
-        var weapons = new WeaponState();
-        var run = new RunEconomy(9301, new PlayerVitals(weapons), weapons, n -> {});
-        var kinds = List.of(RunEconomy.ChestKind.NORMAL, RunEconomy.ChestKind.ELITE);
-        for (int id = 0; id < kinds.size(); id++) {
-            var before = weapons.unlockedWeapons();
-            var chest = run.chest(1, id, kinds.get(id));
-            assertNotNull(chest.weapon, "guaranteed chest " + id);
-            assertFalse(before.contains(chest.weapon));
-            assertTrue(chest.receipts.stream().anyMatch(line -> line.startsWith("获得武器")));
-            assertEquals(id == 0, run.guaranteedWeaponChestPending());
+    @Test void floorsOneAndTwoShareOneGuaranteeEvenWhenFloorOneIsSkipped() {
+        for (int stage : List.of(1,2)) for (var kind : List.of(RunEconomy.ChestKind.NORMAL,RunEconomy.ChestKind.ELITE)) {
+            var weapons=new WeaponState();
+            var run=new RunEconomy(9301,new PlayerVitals(weapons),weapons,n->{});
+            assertFalse(run.guaranteedWeaponChestPending(3));
+            assertTrue(run.guaranteedWeaponChestPending(stage));
+            var chest=run.chest(stage,0,kind);
+            assertTrue(chest.weaponTaken);
+            assertFalse(run.guaranteedWeaponChestPending(1));
+            assertFalse(run.guaranteedWeaponChestPending(2));
+            var rolled=run.prepareChest(2,1,kind).weapon;
+            assertSame(rolled,run.chest(2,1,kind).weapon);
         }
     }
 
@@ -82,12 +95,10 @@ class RunEconomyTest {
         var weapons = new WeaponState();
         weapons.unlockAll();
         var run = new RunEconomy(9302, new PlayerVitals(weapons), weapons, n -> {});
-        for (int id = 0; id < 2; id++) {
-            var chest = run.chest(1, id, RunEconomy.ChestKind.NORMAL);
-            assertNull(chest.weapon);
-            assertNotNull(chest.part, "guaranteed attachment " + id);
-        }
-        assertFalse(run.guaranteedWeaponChestPending());
+        var chest = run.chest(1, 0, RunEconomy.ChestKind.NORMAL);
+        assertNull(chest.weapon);
+        assertNotNull(chest.part);
+        assertFalse(run.guaranteedWeaponChestPending(2));
     }
 
     @Test void ordinaryAndEliteChestsPayOnlyTheirBaseCoinsOnce() {
@@ -355,7 +366,7 @@ class RunEconomyTest {
         economy.clearBattle();
         economy.chest(1,1,RunEconomy.ChestKind.NORMAL);
         assertTrue(guns.installCompatible(shop.goods.get(4).mod()));
-        assertFalse(economy.purchase(shop,4,true));
+        assertFalse(economy.purchase(shop,4,false));
         assertEquals(3,vitals.coins);
         assertEquals(7,economy.shopCredit(shop));
         assertTrue(economy.purchase(shop,1,true));
@@ -365,6 +376,25 @@ class RunEconomyTest {
         assertTrue(economy.purchase(shop,0,true));
         assertEquals(3,vitals.coins);
         assertEquals(0,economy.shopCredit(shop));
+    }
+
+    @Test void duplicatesFromDifferentSourcesAddOneCopyEachAndCannotBeClaimedTwice() {
+        vitals.coins=20;
+        var part=WeaponMod.POWER;
+        assertTrue(guns.receive(part));
+        var shop=new RunEconomy.Shop(List.of(new RunEconomy.Offer(null,part,10)));
+        assertTrue(economy.storeOnly(part));
+        assertTrue(economy.purchase(shop,0,true));
+        assertFalse(economy.purchase(shop,0,true));
+        assertEquals(10,vitals.coins);
+        assertEquals(1,guns.reserveCount(part));
+        var chest=new RunEconomy.Chest(RunEconomy.ChestKind.NORMAL);
+        chest.part=part;
+        economy.resolvePart(chest,true);
+        economy.resolvePart(chest,true);
+        assertEquals(2,guns.reserveCount(part));
+        assertSame(part,chest.receivedPart);
+        assertSame(part,guns.installed(part.slot));
     }
 
     @Test void passiveOffersAreStableAndFilteredAcrossBothWorkshops() {

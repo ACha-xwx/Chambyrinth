@@ -7,6 +7,56 @@ import static com.chambyrinth.WeaponState.Profile.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WeaponStateTest {
+    @Test void spareCopiesCanBeMovedWithoutSharingSlotsOrResonance() {
+        var w=new WeaponState();
+        assertTrue(w.unlock(SMG));
+        assertFalse(w.unlock(SHOTGUN));
+        for (var mod:java.util.List.of(POWER,SPLITTER,FUSE)) assertTrue(w.receive(mod));
+        assertTrue(w.hasResonance(Theme.PRISM));
+        w.select(SMG);
+        for (var slot:Slot.values()) assertNull(w.installed(slot));
+        assertFalse(w.hasResonance(Theme.PRISM));
+        assertFalse(w.installFromReserve(POWER));
+        assertFalse(w.install(POWER));
+        w.select(PISTOL);
+        assertTrue(w.uninstall(Slot.ACTION));
+        assertFalse(w.uninstall(Slot.ACTION));
+        assertEquals(1,w.reserveCount(POWER));
+        w.select(SMG);
+        assertTrue(w.installFromReserve(POWER));
+        assertEquals(0,w.reserveSize());
+        assertFalse(w.hasResonance(Theme.PRISM));
+        assertEquals(0,w.reserveSize());
+        assertTrue(w.replaceWeapon(PISTOL,SNIPER));
+        w.select(SNIPER);
+        assertEquals(SNIPER,w.equipped());
+        assertTrue(w.collected(PISTOL));
+        assertFalse(w.unlocked(PISTOL));
+        assertFalse(w.replaceWeapon(SMG,PISTOL));
+        assertSame(POWER,w.installed(SMG,Slot.ACTION));
+        assertEquals(2,w.reserveSize());
+        assertEquals(0,w.reserveCount(POWER));
+        assertEquals(1,w.reserveCount(SPLITTER));
+        assertEquals(1,w.reserveCount(FUSE));
+        for (var slot:Slot.values()) assertNull(w.installed(slot));
+        w.unlockAll();
+        w.unlockAll();
+        assertEquals(java.util.Set.copyOf(WeaponState.WEAPONS),w.unlockedWeapons());
+        assertSame(POWER,w.installed(SMG,Slot.ACTION));
+        assertNull(w.installed(PISTOL,Slot.ACTION));
+        assertEquals(2,w.reserveSize());
+    }
+
+    @Test void duplicateCopyTargetsTheOtherGunWhenTheCurrentGunAlreadyHasTheModel() {
+        var w=new WeaponState();
+        assertTrue(w.unlock(SMG));
+        assertTrue(w.receive(POWER));
+        assertSame(POWER,w.installed(PISTOL,Slot.ACTION));
+        assertTrue(w.receive(POWER));
+        assertSame(POWER,w.installed(SMG,Slot.ACTION));
+        assertEquals(0,w.reserveSize());
+    }
+
     @Test void profilesMatchTheDesignAndShareEnergy() {
         var w = new WeaponState();
         var first = w.fire(false);
@@ -49,13 +99,12 @@ class WeaponStateTest {
 
     @Test void rapidFireMaintainsItsCadenceAcrossUnevenFrames() {
         var w = new WeaponState();
-        w.unlock(SHOTGUN);
-        w.unlock(SMG);
+        w.unlockAll();
         w.select(w.nextUnlockedWeapon());
         assertEquals(SHOTGUN, w.equipped());
         w.select(w.nextUnlockedWeapon());
         assertEquals(SMG, w.equipped());
-        assertEquals(PISTOL, w.nextUnlockedWeapon());
+        assertEquals(SNIPER, w.nextUnlockedWeapon());
         w.advance(.18);
         assertEquals(SMG, w.fire(false));
         w.advance(.139);
@@ -177,7 +226,7 @@ class WeaponStateTest {
         assertEquals(236,shotgun.energy());
     }
 
-    @Test void weaponRestrictedPartsStayDormantAndCannotBeInstalledOnTheWrongGun() {
+    @Test void weaponRestrictedPartsStayOnTheirOwnGun() {
         var w = new WeaponState();
         assertFalse(w.install(FOCUS));
         assertNull(w.installed(WeaponMod.Slot.TRAJECTORY));
@@ -192,7 +241,8 @@ class WeaponStateTest {
         assertFalse(w.loadoutText().contains("休眠"));
 
         w.select(PISTOL);
-        assertTrue(w.loadoutText().contains("休眠"));
+        assertTrue(w.loadoutText().isEmpty());
+        assertSame(FOCUS,w.installed(SHOTGUN,Slot.TRAJECTORY));
         w.advance(.18);
         assertEquals(440,w.shoot(true,false,false,false,false).speed());
     }

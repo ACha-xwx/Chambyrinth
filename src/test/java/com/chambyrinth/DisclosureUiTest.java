@@ -17,6 +17,98 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DisclosureUiTest {
+    @Test void developerCodexRevealsLockedNamesInsteadOfQuestionMarks() throws Exception {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyStarted) { }
+        var task = new FutureTask<Void>(() -> {
+            var font = Font.loadFont(getClass().getResourceAsStream(
+                    "/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf"), 12).getName();
+            var root = new StackPane();
+            new Scene(root, 1280, 720);
+            GameUi.theme(root);
+            var weapons = new WeaponState();
+            var economy = new RunEconomy(17, new PlayerVitals(weapons), weapons, n -> {});
+            var back = new Button("返回");
+
+            var player = new CodexPanel(weapons, economy, font, back, false, null);
+            root.getChildren().setAll(player);
+            root.applyCss(); root.layout();
+            assertTrue(player.lookupAll(".list-cell").stream().anyMatch(node ->
+                    ((Labeled) node).getText().startsWith("????")));
+
+            var editor = new CodexPanel(weapons, economy, font, new Button("返回"), true, new Button("保存"));
+            root.getChildren().setAll(editor);
+            root.applyCss(); root.layout();
+            assertFalse(editor.lookupAll(".list-cell").stream().anyMatch(node ->
+                    ((Labeled) node).getText().startsWith("????")));
+            assertFalse(editor.lookupAll(".label").stream().anyMatch(node ->
+                    ((Labeled) node).getText().contains("????")));
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    @Test void swapAndWorkshopControlsMoveOnlyTheChosenCopies() throws Exception {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyStarted) { }
+        var task = new FutureTask<Void>(() -> {
+            var font = Font.loadFont(getClass().getResourceAsStream(
+                    "/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf"), 12).getName();
+            var root = new StackPane();
+            new Scene(root,1280,720);
+            GameUi.theme(root);
+            var problems = new ArrayList<String>();
+            var weapons = new WeaponState();
+            var run = new RunEconomy(3,new PlayerVitals(weapons),weapons,n->{});
+            weapons.unlock(WeaponState.Profile.SMG);
+            weapons.receive(WeaponMod.SPLITTER);
+            var chest = run.chest(5,1,RunEconomy.ChestKind.BOSS);
+            var loot = EconomyPanel.chest(run,chest,()->{},()->{},font);
+            root.getChildren().setAll(loot);
+            inspect(root,problems);
+            assertFalse(action(loot,"换下冲锋枪").isDisabled());
+            action(loot,"换下手枪").fire();
+            inspect(root,problems);
+            assertSame(chest.weapon,weapons.equipped());
+            assertEquals(1,weapons.reserveCount(WeaponMod.SPLITTER));
+            assertFalse(weapons.unlocked(WeaponState.Profile.PISTOL));
+            var workshop = WorkshopPanel.create(new SlotMachine(null,true,7),weapons,
+                    ()->0,()->{},()->{},()->{},font);
+            root.getChildren().setAll(workshop);
+            action(workshop,"我的配件").fire();
+            inspect(root,problems);
+            action(workshop,"重新安装").fire();
+            inspect(root,problems);
+            action(workshop,"卸下").fire();
+            ((Button) workshop.lookup("#workshop-switch-weapon")).fire();
+            action(workshop,"重新安装").fire();
+            inspect(root,problems);
+            assertNull(weapons.installed(chest.weapon,WeaponMod.Slot.TRAJECTORY));
+            assertSame(WeaponMod.SPLITTER,weapons.installed(WeaponState.Profile.SMG,WeaponMod.Slot.TRAJECTORY));
+            assertEquals(0,weapons.reserveSize());
+            var duplicate = new RunEconomy.Chest(RunEconomy.ChestKind.NORMAL);
+            duplicate.part = WeaponMod.SPLITTER;
+            loot = EconomyPanel.chest(run,duplicate,()->{},()->{},font);
+            root.getChildren().setAll(loot);
+            inspect(root,problems);
+            action(loot,"确认安装").fire();
+            inspect(root,problems);
+            assertEquals(0,weapons.reserveSize());
+            assertTrue(loot.lookupAll(".label").stream().anyMatch(node ->
+                    run.partDetails(WeaponMod.SPLITTER).equals(((Labeled)node).getText())));
+            root.getChildren().setAll(workshop);
+            var beforeSwitch = weapons.equipped();
+            var currentWeapon = (Button) workshop.lookup("#workshop-current-weapon");
+            assertNotNull(currentWeapon);
+            assertFalse(currentWeapon.isDisabled());
+            currentWeapon.fire();
+            assertNotEquals(beforeSwitch, weapons.equipped());
+            assertTrue(problems.isEmpty(), () -> "Truncated labels " + problems);
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30,TimeUnit.SECONDS);
+    }
+
     @Test void shopOffersAndConfirmationsChargeTheSameDiscountedAmount() throws Exception {
         try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyStarted) { }
         var task = new FutureTask<Void>(() -> {
@@ -97,8 +189,10 @@ class DisclosureUiTest {
                 assertTrue(offer.getAccessibleHelp().contains(mod.weaponLabel()));
                 offer.fire();
                 var payment = action(panel, "支付 30 金币");
-                var old = weapons.installed(mod.slot);
                 var target = weapons.compatibleProfile(mod);
+                var old = weapons.installed(target,mod.slot);
+                assertTrue(offer.getAccessibleHelp().contains(mod.detailsFor(target)));
+                assertTrue(payment.getAccessibleHelp().contains(mod.detailsFor(target)));
                 if (target != weapons.equipped())
                     assertTrue(payment.getAccessibleHelp().contains("切至" + target.displayName));
                 if (old != null) assertTrue(payment.getAccessibleHelp().contains("收纳" + old.name));

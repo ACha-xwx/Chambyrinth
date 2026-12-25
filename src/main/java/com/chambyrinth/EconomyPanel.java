@@ -182,7 +182,7 @@ final class EconomyPanel {
         }
         int credit = run.shopCredit(shelf);
         int creditHeight = credit > 0 ? 26 : 0;
-        int cardHeight = category == OfferKind.PART ? 176 : 146;
+        int cardHeight = category == OfferKind.PART ? 196 : 146;
         int rows = (items.size() + 1) / 2;
         int height = 208 + creditHeight + rows * (cardHeight + 14) + (selected < 0 ? 0 : 78);
         var page = new PauseSubmenu(SHOP_WIDTH, height, 118, "草坪补给铺", font);
@@ -208,7 +208,8 @@ final class EconomyPanel {
             String pay = due == 0 ? "抵扣 " + item.price() + " 金币" : "支付 " + due + " 金币";
             var payment = button(pay, Tier.PRIMARY, 154, 38,
                     () -> finishPurchase(shelf, categories, selected));
-            payment.setAccessibleHelp(credit > 0 ? message + "，抵扣 " + (item.price() - due) + " 金币" : message);
+            String details = item.mod()==null ? message : message+"。"+run.partDetails(item.mod());
+            payment.setAccessibleHelp(credit > 0 ? details + "，抵扣 " + (item.price() - due) + " 金币" : details);
             page.place(payment, 422, y + 12, 154, 38);
             page.place(button("取消", Tier.STANDARD, 94, 38,
                     () -> shopView(shelf, categories, category, -1)), 586, y + 12, 94, 38);
@@ -244,13 +245,12 @@ final class EconomyPanel {
         Potion left = shelf.leftAt(index);
         Potion potion = left != null ? left : item.potion();
         var mod = item.mod();
-        boolean owned = mod != null && run.owns(mod);
         boolean sold = shelf.sold(index) && left == null;
         int due = item.coinsDue(credit);
-        boolean disabled = sold || owned || left == null && run.vitals.coins < due;
+        boolean disabled = sold || left == null && run.vitals.coins < due;
         String price = due == 0 ? "全额抵扣 " + item.price() + " 金币" : due + " 金币";
         if (due > 0 && due < item.price()) price += " + 抵扣 " + (item.price() - due);
-        String caption = sold ? "售罄" : owned ? "已拥有"
+        String caption = sold ? "售罄"
                 : (disabled ? "金币不足 · " : "购买 · ") + price;
         if (left != null) caption = run.carried() == null ? "取回药水" : "交换随身药";
         var buy = button(caption, Tier.OFFER, 286, 36, () -> {
@@ -275,20 +275,11 @@ final class EconomyPanel {
         if (disabled) art.setOpacity(.52);
         page.place(art, x + 14, y + 14, 52, 52);
         page.place(name, x + 78, y + 12, 226, 26);
-        String description = potion != null ? potion.description() : mod != null ? mod.description : "改枪机摇奖 1 次";
-        if (mod != null) {
-            description = mod.slot.name + "槽 · " + description;
-            if (!mod.weaponLabel().isEmpty()) {
-                var limit = page.label(mod.weaponLabel(), 13, GOLD);
-                limit.setAlignment(Pos.CENTER_RIGHT);
-                page.place(limit, x + 184, y + 12, 120, 26);
-            }
-        }
+        String description = potion != null ? potion.description() : mod != null ? run.partDetails(mod) : "改枪机摇奖 1 次";
         if (left != null) description = "寄放 · " + description;
         buy.setAccessibleText(caption + "，" + name.getText());
-        buy.setAccessibleHelp(mod != null && !mod.weaponLabel().isEmpty()
-                ? mod.weaponLabel() + "，" + description : description);
-        var effect = copy(page, description, 14, disabled ? "#829EB8" : MUTED);
+        buy.setAccessibleHelp(description);
+        var effect = copy(page, description, mod==null ? 14 : 13, disabled ? "#829EB8" : MUTED);
         effect.setAlignment(Pos.TOP_LEFT);
         page.place(effect, x + 78, y + 40, 226, height - 92);
         page.place(buy, x + 16, y + height - 48, 286, 36);
@@ -296,8 +287,9 @@ final class EconomyPanel {
 
     private void finishPurchase(RunEconomy.Shop shelf, List<OfferKind> categories, int index) {
         var item = shelf.goods.get(index);
+        boolean store = item.mod()!=null && run.storeOnly(item.mod());
         boolean bought = run.purchase(shelf, index, true);
-        feedback = bought ? "已购入 " + item.title() : "无法购买，请核对金币和现有配装";
+        feedback = bought ? (store ? "已入库 " : "已购入 ") + item.title() : "无法购买，请核对金币和现有配装";
         if (bought) {
             GameSound.PURCHASE.play();
             changed.run();
@@ -306,6 +298,7 @@ final class EconomyPanel {
     }
 
     private String modReceipt(WeaponMod mod) {
+        if (run.storeOnly(mod)) return mod.name+" 将收入库存，保留当前配装";
         var old = run.replacedBy(mod);
         var next = run.switchFor(mod);
         String action = next != null ? "切至" + next.displayName + "，"
@@ -406,8 +399,9 @@ final class EconomyPanel {
                 .filter(text -> chest.weapon == null || !text.equals("获得武器 · " + chest.weapon.displayName)).toList();
         int bottleHeight = chest.waiting == Potion.POWER || run.carried() == Potion.POWER ? 106 : 88;
         int potionBlock = chest.waiting != null ? bottleHeight + 60 : chest.lastTaken != null ? 98 : 0;
-        int partBlock = chest.part == null ? 0 : 154;
-        int weaponBlock = chest.weapon == null ? 0 : 60;
+        int partBlock = chest.part != null ? 174 : chest.receivedPart != null ? 84 : 0;
+        boolean replacing = chest.weapon != null && !chest.weaponTaken;
+        int weaponBlock = chest.weapon == null ? 0 : replacing ? 112 : 60;
         int rewards = potionBlock + partBlock + weaponBlock;
         int topInset = receipts.isEmpty() ? 58 : 110;
         int height = Math.max(216, topInset + rewards + 76);
@@ -442,24 +436,46 @@ final class EconomyPanel {
         if (chest.part != null) {
             int top = y;
             var mod = chest.part;
-            PauseFramePainter.drawRecessedBox(page.g, LEFT, top, 552, 144, STEEL);
+            PauseFramePainter.drawRecessedBox(page.g, LEFT, top, 552, 164, STEEL);
             page.place(PauseSubmenu.partBadge(mod, 48), 60, top + 16, 48, 48);
             String message = modReceipt(mod);
             page.place(copy(page, message, 15, GOLD), 120, top + 6, 458, 36);
-            page.place(copy(page, mod.description, 14, PAPER), 120, top + 42, 458, 44);
-            var install = button("确认安装", Tier.PRIMARY, 254, 38, () -> resolve(chest, true));
-            install.setAccessibleHelp(message + "。" + mod.description);
-            page.place(install, 60, top + 92, 254, 38);
+            String details=run.partDetails(mod);
+            page.place(copy(page, details, 14, PAPER), 120, top + 42, 458, 64);
+            var install = button(run.storeOnly(mod) ? "收入库存" : "确认安装", Tier.PRIMARY, 254, 38, () -> resolve(chest, true));
+            install.setAccessibleHelp(message + "。" + details);
+            page.place(install, 60, top + 112, 254, 38);
             var discard = button("永久放弃改件", Tier.DANGER, 254, 38, () -> resolve(chest, false));
             discard.setAccessibleText("永久放弃 " + mod.name);
-            page.place(discard, 326, top + 92, 254, 38);
+            discard.setAccessibleHelp(details);
+            page.place(discard, 326, top + 112, 254, 38);
+        } else if (chest.receivedPart != null) {
+            page.place(copy(page,run.partDetails(chest.receivedPart),14,PAPER),LEFT+14,y,524,74);
         }
         y += partBlock;
-        if (chest.weapon != null) {
+        if (replacing) {
+            PauseFramePainter.drawRecessedBox(page.g, LEFT, y, 552, 102, BRASS);
+            String prompt = "发现"+chest.weapon.displayName+"，已携带两把枪。换下的枪本局不再掉落，配件退回库存。";
+            page.place(copy(page,prompt,14,GOLD),60,y+4,520,44);
+            int x = 60;
+            for (var old : run.carriedWeapons()) {
+                var replace=button("换下"+old.displayName,Tier.STANDARD,164,38,()->{
+                    if(run.replaceWeapon(chest,old)) {
+                        feedback="已换下"+old.displayName+"，原配件已收回";
+                        changed.run();
+                        chestView(chest);
+                    }
+                });
+                replace.setAccessibleHelp(prompt);
+                page.place(replace,x,y+50,164,38);
+                x+=176;
+            }
+            page.place(button("留在箱内",Tier.STANDARD,164,38,close),412,y+50,164,38);
+        } else if (chest.weapon != null) {
             PauseFramePainter.drawRecessedBox(page.g, LEFT, y, 552, 50, BRASS);
             page.place(page.label("获得武器", 14, GOLD), 62, y, 72, 50);
             page.place(page.label(chest.weapon.displayName, 18, PAPER), 142, y, 146, 50);
-            page.place(page.label("[Q] 切换武器", 14, MUTED), 472, y, 106, 50);
+            page.place(page.label(run.carriedWeapons().contains(chest.weapon) ? "[Q] 切换武器" : "已换下", 14, MUTED), 472, y, 106, 50);
         }
         display(page, "");
     }

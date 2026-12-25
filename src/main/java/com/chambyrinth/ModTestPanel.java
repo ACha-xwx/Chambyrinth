@@ -14,6 +14,8 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 
+import java.util.EnumMap;
+
 import static com.chambyrinth.PauseButton.Decoration.NONE;
 import static com.chambyrinth.PauseButton.Tier.INSTALL;
 import static com.chambyrinth.PauseButton.Tier.STANDARD;
@@ -21,7 +23,7 @@ import static com.chambyrinth.PauseButton.Tier.STANDARD;
 /** Developer-only inventory for trying every declared weapon modification. */
 final class ModTestPanel extends PauseSubmenu {
     private static final int CONTENT_X = 46, CONTENT_WIDTH = 828;
-    private static final int CARD_WIDTH = 268, CARD_HEIGHT = 64, ROW_HEIGHT = 66;
+    private static final int CARD_WIDTH = 268, CARD_HEIGHT = 64, ROW_HEIGHT = 84;
     private static final String PAPER = "#E2EEF8", MUTED = "#A6BDD4", GOLD = "#FFE080";
 
     private final WeaponState weapons;
@@ -29,6 +31,8 @@ final class ModTestPanel extends PauseSubmenu {
     private final Cursor hand;
     private final HBox slots = new HBox(12);
     private final VBox parts = new VBox(6);
+    private final EnumMap<WeaponMod,Label> descriptions = new EnumMap<>(WeaponMod.class);
+    private final EnumMap<WeaponMod,PauseButton> installers = new EnumMap<>(WeaponMod.class);
     private final Label status;
 
     ModTestPanel(WeaponState weapons, String font, Runnable refresh, Button back, Button resume, Cursor hand) {
@@ -57,13 +61,10 @@ final class ModTestPanel extends PauseSubmenu {
         for (WeaponMod mod : WeaponMod.values()) {
             if (!mod.availableInDemo()) continue;
             var name = label(mod.name, 16, PAPER);
-            String weapon = mod.weaponLabel().isEmpty() ? "通用" : mod.weaponLabel();
-            var details = label(mod.slot.name + "  ·  " + weapon, 12, mod.theme.color);
-            var caption = new HBox(14, name, details);
-            caption.setAlignment(Pos.CENTER_LEFT);
-            var effect = label(mod.description, 13, MUTED);
+            var effect = label("", 13, MUTED);
+            descriptions.put(mod, effect);
             effect.setWrapText(true);
-            var text = new VBox(3, caption, effect);
+            var text = new VBox(3, name, effect);
             text.setMinWidth(0);
             HBox.setHgrow(text, Priority.ALWAYS);
 
@@ -71,7 +72,7 @@ final class ModTestPanel extends PauseSubmenu {
             var install = action(locked ? "武器未获得" : "安装", locked ? 110 : 80, 34, INSTALL, () -> install(mod));
             install.setDisable(locked);
             install.setAccessibleText(install.getText() + " " + mod.name);
-            install.setAccessibleHelp(details.getText() + "，" + mod.description);
+            installers.put(mod, install);
             var row = new HBox(12, partBadge(mod, 44), text, install);
             row.setPadding(new Insets(6, 12, 6, 10));
             row.setAlignment(Pos.CENTER_LEFT);
@@ -89,6 +90,13 @@ final class ModTestPanel extends PauseSubmenu {
     }
 
     private void refreshPanel() {
+        descriptions.forEach((part, label) -> {
+            var target = weapons.compatibleProfile(part);
+            label.setText(part.detailsFor(target));
+            var install = installers.get(part);
+            install.setAccessibleHelp(label.getText());
+            install.setDisable(target == null || weapons.installed(target, part.slot) == part);
+        });
         int index = 0;
         for (WeaponMod.Slot slot : WeaponMod.Slot.values()) {
             WeaponMod mod = weapons.installed(slot);
@@ -104,7 +112,10 @@ final class ModTestPanel extends PauseSubmenu {
                     GameUi.focusFirst(this);
                 }
             });
-            if (mod != null) remove.setAccessibleText("卸下 " + mod.name);
+            if (mod != null) {
+                remove.setAccessibleText("卸下 " + mod.name);
+                remove.setAccessibleHelp(mod.detailsFor(weapons.equipped()));
+            }
             remove.setDisable(mod == null);
             var row = new HBox(8, partBadge(mod, 44), titles, remove);
             row.setPadding(new Insets(6, 10, 6, 10));
@@ -121,7 +132,8 @@ final class ModTestPanel extends PauseSubmenu {
     }
 
     private void install(WeaponMod mod) {
-        if (weapons.installed(mod.slot) != mod && weapons.installCompatible(mod)) {
+        var target = weapons.compatibleProfile(mod);
+        if (target!=null && weapons.installed(target,mod.slot) != mod && weapons.receive(mod)) {
             changed.run();
             refreshPanel();
         }

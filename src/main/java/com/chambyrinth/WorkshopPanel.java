@@ -54,8 +54,9 @@ final class WorkshopPanel {
     private final ChangeListener<Node> rewardFocus=(property,previous,focused)->revealFocusedReward(focused,false);
     private final Button prizesTab, inventoryTab;
     private boolean inventoryOpen, pendingSettlement, jackpotBadge;
-    private final Label status,ticketCount,badge,weaponLabel,resonanceLabel,receipt;
-    private final Button spin,closeButton,help;
+    private final Label status,ticketCount,badge,resonanceLabel,receipt;
+    private final Button weaponLabel;
+    private final Button spin,closeButton,help,switchGun;
     private final Canvas frameBg;
     private final VBox right;
 
@@ -94,7 +95,12 @@ final class WorkshopPanel {
         help.getStyleClass().add("workshop-help");
         help.setFont(Font.font(font,14));
         fixedHeight(help,26);
-        var header=new HBox(10,ticketCount,help);
+        switchGun=button("",this::switchWeapon,false);
+        switchGun.setId("workshop-switch-weapon");
+        switchGun.getStyleClass().add("workshop-help");
+        switchGun.setFont(Font.font(font,14));
+        fixedHeight(switchGun,26);
+        var header=new HBox(10,switchGun,gap(),ticketCount,help);
         header.setAlignment(Pos.CENTER_RIGHT);
         fixedHeight(header,26);
 
@@ -147,10 +153,14 @@ final class WorkshopPanel {
         slots.setId("workshop-slots");
         HBox.setHgrow(slots,Priority.ALWAYS);
         fixedHeight(slots,38);
-        weaponLabel=label("",13,PAPER);
+        weaponLabel=button("",this::switchWeapon,false);
+        weaponLabel.setId("workshop-current-weapon");
         weaponLabel.setAlignment(Pos.CENTER);
+        weaponLabel.setFont(Font.font(font,12));
+        weaponLabel.setPadding(new Insets(0,2,0,2));
         weaponLabel.getStyleClass().add("workshop-weapon");
-        fixedWidth(weaponLabel,76);
+        weaponLabel.setAccessibleHelp("点击切换至下一把已拥有的枪械");
+        fixedWidth(weaponLabel,96);
         fixedHeight(weaponLabel,38);
         var assembly=new HBox(8,weaponLabel,slots);
         assembly.setId("workshop-loadout");
@@ -178,6 +188,7 @@ final class WorkshopPanel {
         fixedHeight(main,600);
 
         receipt=label("",15,PAPER);
+        receipt.setWrapText(true);
         receipt.setMinWidth(0);
         receipt.setMaxWidth(Double.MAX_VALUE);
         closeButton=button(machine.freeMachine()?"返回房间":"返回工坊",close,false);
@@ -388,8 +399,10 @@ final class WorkshopPanel {
         inventoryOpen=false;
         rewardScroll.setVvalue(0);
         receipt.setText("");
+        receipt.setTooltip(null);
         help.getTooltip().hide();
         help.setDisable(true);
+        switchGun.setDisable(true);
         lockPedal();
         choices.setDisable(true);
         prizesTab.setDisable(true);
@@ -441,12 +454,12 @@ final class WorkshopPanel {
 
     private void refreshSpinControls() {
         spin.setText(machine.spinLabel());
-        int stock=remainingStock();
+        int stock=machine.poolSize(weapons);
         boolean canSpin=!pendingSettlement && !slotView.isSpinning() && !machine.exhausted()
                 && (machine.freeMachine() || tickets.getAsInt()>0) && stock>0;
         spin.setDisable(!canSpin);
         slotView.setAccessibleHelp(spin.getText());
-        slotView.setRemainingStock(stock);
+        slotView.setPoolSize(stock);
         slotView.refresh(tickets.getAsInt(),canSpin);
     }
     private void refreshWallet() {
@@ -462,15 +475,13 @@ final class WorkshopPanel {
         if(bounds!=null) help.getTooltip().show(help,bounds.getMaxX()-380,bounds.getMaxY()+4);
     }
 
-    private int remainingStock() {
-        var queued=EnumSet.noneOf(WeaponMod.class);
-        for(var prize:machine.prizes()) queued.add(prize.mod());
-        int count=0;
-        for(var mod:WeaponMod.values()) {
-            if(mod.availableInDemo() && (machine.theme==null || machine.theme==mod.theme)
-                    && !weapons.owns(mod) && !queued.contains(mod) && weapons.compatibleProfile(mod)!=null) count++;
-        }
-        return count;
+    private void switchWeapon() {
+        weapons.select(weapons.nextUnlockedWeapon());
+        receipt.setTooltip(null);
+        receipt.setText("正在改装  "+weapons.equipped().displayName+"    每把枪的三个槽位独立");
+        changed.run();
+        refresh();
+        rewardScroll.setVvalue(0);
     }
 
     private void refreshBadge() {
@@ -488,6 +499,13 @@ final class WorkshopPanel {
     }
 
     private void refreshSlots() {
+        switchGun.setVisible(weapons.canSwitchWeapon());
+        switchGun.setManaged(weapons.canSwitchWeapon());
+        switchGun.setDisable(!weapons.canSwitchWeapon());
+        switchGun.setText("切换至"+weapons.nextUnlockedWeapon().displayName);
+        weaponLabel.setDisable(!weapons.canSwitchWeapon());
+        weaponLabel.setAccessibleText("当前武器  "+weapons.equipped().displayName
+                + (weapons.canSwitchWeapon() ? "，点击切换至"+weapons.nextUnlockedWeapon().displayName : ""));
         slots.getChildren().clear();
         for(var slot:WeaponMod.Slot.values()) {
             var mod=weapons.installed(slot);
@@ -495,6 +513,7 @@ final class WorkshopPanel {
             var chip=button("",()->selectInventory(true),false);
             chip.getStyleClass().add("workshop-slot-chip");
             chip.setAccessibleText(slot.name+"槽  "+(mod==null?"空槽":mod.name));
+            if (mod!=null) chip.setAccessibleHelp(mod.detailsFor(weapons.equipped()));
             chip.setStyle("-workshop-slot-accent: "+accent+";");
             var marker=new Region();
             marker.getStyleClass().add("workshop-slot-marker");
@@ -551,7 +570,7 @@ final class WorkshopPanel {
             }
             var reserve=weapons.reserveMods();
             if(!reserve.isEmpty()) {
-                choices.getChildren().add(label("已收纳  ·  "+reserve.size()+" 件",16,BRASS));
+                choices.getChildren().add(label("已收纳  ·  "+weapons.reserveSize()+" 件",16,BRASS));
                 for(var mod:WeaponMod.values()) {
                     if(reserve.contains(mod)) choices.getChildren().add(ownedCard(mod,false));
                 }
@@ -561,7 +580,7 @@ final class WorkshopPanel {
         }
         var offers=machine.prizes();
         if(offers.isEmpty()) {
-            String next=machine.exhausted()?"免费次数已用完":!machine.hasAvailablePart(weapons)?"配件已领完":
+            String next=machine.exhausted()?"免费次数已用完":!machine.hasAvailablePart(weapons)?"暂无适用配件":
                     !machine.freeMachine() && tickets.getAsInt()<1?"改枪券不足":
                     machine.spins()==0?"三枚相同符号连线，赢取配件":"暂无待领取配件";
             emptyList(next);
@@ -600,36 +619,42 @@ final class WorkshopPanel {
     }
     private VBox prizeCard(SlotMachine.Prize prize) {
         var mod=prize.mod();
-        var previous=weapons.installed(mod.slot);
         var required=weapons.compatibleProfile(mod);
-        String action=required!=weapons.equipped()?"切枪安装":previous==null?"安装":"替换";
+        var previous=weapons.installed(required,mod.slot);
+        boolean store=required==null || previous==mod;
+        String action=store?"收入库存":required!=weapons.equipped()?"切枪安装":previous==null?"安装":"替换";
         var pick=button(action,()->{
-            if(machine.install(prize,weapons)) installed(mod,previous);
+            if(machine.install(prize,weapons)) {
+                if(store) received("已入库  "+mod.name,mod);
+                else installed(mod,previous);
+            }
         },true);
         pick.setId("install-"+mod.name());
         pick.getStyleClass().add("workshop-card-action");
-        pick.setDisable(required==null || weapons.installed(mod.slot)==mod);
         var skip=button("永久放弃",()->{
             machine.discard(prize);
             dismissCelebration();
             receipt.setText("已放弃  "+mod.name);
+            receipt.setTooltip(null);
             refresh();
             focusReward();
         },false);
         skip.getStyleClass().add("workshop-card-secondary");
         skip.setAccessibleText("永久放弃 "+mod.name);
-        String context=mod.slot.name+"槽"+(previous==null?"":" · 收纳「"+previous.name+"」");
+        String context=store?"保留当前配装":required.displayName+" · "+mod.slot.name+"槽"
+                +(previous==null?"":" · 收纳「"+previous.name+"」");
         var position=label(context,14,MUTED);
-        if(previous!=null) position.setTooltip(new Tooltip(previous.name+"\n"+previous.description+"\n替换后收入「我的配件」。"));
+        if(previous!=null && !store) position.setTooltip(new Tooltip(previous.name+"\n"+previous.detailsFor(required)+"\n替换后收入「我的配件」。"));
         position.setWrapText(true);
         var actions=new HBox(8,position,gap(),pick,skip);
         actions.setAlignment(Pos.CENTER_LEFT);
         fixedHeight(actions,30);
         String origin="第 "+prize.spin()+" 转 · "+prize.lineName()+" · "+mod.theme.name;
         pick.setAccessibleText(action+" "+mod.name+"，"+context);
-        pick.setAccessibleHelp((mod.weaponLabel()+" "+mod.description+"。"+origin).strip());
-        pick.setTooltip(new Tooltip(origin+(previous==null?"":"\n收纳 "+previous.name+" · "+previous.description)));
-        var card=partCard(mod,mod.weaponLabel());
+        pick.setAccessibleHelp(mod.detailsFor(required)+"。"+origin);
+        pick.setTooltip(new Tooltip(origin+"\n"+mod.detailsFor(required)
+                +(previous==null || store?"":"\n收纳 "+previous.name+" · "+previous.descriptionFor(required))));
+        var card=partCard(mod,mod.weaponLabel().isEmpty()?"全武器通用":mod.weaponLabel());
         card.setId("prize-"+mod.name());
         card.setUserData(prize);
         card.getStyleClass().add("workshop-prize-card");
@@ -639,20 +664,35 @@ final class WorkshopPanel {
     }
     private VBox ownedCard(WeaponMod mod,boolean installed) {
         var compatible=mod.weaponLabel().isEmpty()?"全武器通用":mod.weaponLabel();
-        var card=partCard(mod,mod.slot.name+"槽 · "+compatible);
+        var card=partCard(mod,(installed?"":"库存 ×"+weapons.reserveCount(mod)+" · ")+compatible);
         card.setId((installed?"equipped-":"reserve-")+mod.name());
         if(installed) {
-            card.getChildren().add(label(mod.supports(weapons.equipped())?"当前生效":"当前武器下休眠",14,MUTED));
+            var gun=weapons.equipped();
+            var remove=button("卸下",()->{
+                if(weapons.equipped()==gun && weapons.installed(mod.slot)==mod && weapons.uninstall(mod.slot))
+                    received("已卸下并收回  "+mod.name,mod);
+            },false);
+            remove.setAccessibleText("卸下 "+mod.name);
+            remove.setAccessibleHelp(mod.detailsFor(gun));
+            remove.getStyleClass().add("workshop-card-secondary");
+            var row=new HBox(8,label(gun.displayName+" · "+mod.slot.name+"槽 · 已生效",14,MUTED),gap(),remove);
+            row.setAlignment(Pos.CENTER_LEFT);
+            card.getChildren().add(row);
         } else {
-            var restore=button(mod.supports(weapons.equipped())?"重新安装":"切枪安装",()->{
-                var previous=weapons.installed(mod.slot);
-                if(weapons.installCompatible(mod)) installed(mod,previous);
+            var target=weapons.compatibleProfile(mod);
+            var replacement=weapons.installed(target,mod.slot);
+            boolean available=target!=null && replacement!=mod;
+            var restore=button(target==null?"无适用枪械":replacement==mod?"已安装":
+                    mod.supports(weapons.equipped())?"重新安装":"切枪安装",()->{
+                if(weapons.installFromReserve(mod)) installed(mod,replacement);
             },true);
+            restore.setDisable(!available);
             restore.setAccessibleText(restore.getText()+" "+mod.name);
-            var replacement=weapons.installed(mod.slot);
-            restore.setAccessibleHelp(mod.description+(replacement==null?"":"，将收纳 "+replacement.name));
+            restore.setAccessibleHelp(mod.detailsFor(target)+(!available || replacement==null?"":"，将收纳 "+replacement.name));
             restore.getStyleClass().add("workshop-card-action");
-            var row=new HBox(8,label(replacement==null?"空槽":"将收纳  "+replacement.name,13,MUTED),gap(),restore);
+            String message=target==null?"保留在库存":target.displayName+" · "+mod.slot.name+"槽"
+                    +(replacement==null?"空闲":replacement==mod?"已装备同款":" · 将收纳 "+replacement.name);
+            var row=new HBox(8,label(message,13,MUTED),gap(),restore);
             row.setAlignment(Pos.CENTER_LEFT);
             fixedHeight(row,30);
             card.getChildren().add(row);
@@ -678,7 +718,8 @@ final class WorkshopPanel {
         origin.setTextAlignment(TextAlignment.RIGHT);
         var title=new HBox(8,name,quality,gap(),origin);
         title.setAlignment(Pos.CENTER_LEFT);
-        var effect=label(mod.description,14,PAPER);
+        var effect=label(mod.theme.name+"流派 · "+mod.slot.name+"槽 · "
+                +mod.descriptionFor(weapons.compatibleProfile(mod)),14,PAPER);
         effect.setWrapText(true);
         var details=new VBox(3,title,effect);
         details.setAlignment(Pos.CENTER_LEFT);
@@ -698,9 +739,13 @@ final class WorkshopPanel {
         return card;
     }
     private void installed(WeaponMod mod,WeaponMod previous) {
-        dismissCelebration();
         GameSound.MOD_INSTALLED.play();
-        receipt.setText("已安装  "+mod.name+(previous==null?"":"    已收纳  "+previous.name));
+        received("已安装  "+mod.name+(previous==null?"":"    已收纳  "+previous.name),mod);
+    }
+    private void received(String message,WeaponMod mod) {
+        dismissCelebration();
+        receipt.setText(message+"    "+mod.theme.name+"流派 · "+mod.descriptionFor(weapons.compatibleProfile(mod)));
+        receipt.setTooltip(new Tooltip(mod.detailsFor(weapons.compatibleProfile(mod))));
         changed.run();
         refresh();
         focusReward();

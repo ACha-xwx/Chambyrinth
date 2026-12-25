@@ -109,7 +109,17 @@ class CombatLoadoutHudTest {
             hint.update(0, weapons);
             assertTrue(hint.isVisible());
             assertTrue(hint.getAccessibleText().contains(WeaponMod.POWER.description));
-            assertTrue(weapons.uninstall(WeaponMod.POWER.slot));
+            weapons.unlock(WeaponState.Profile.SMG);
+            weapons.select(WeaponState.Profile.SMG);
+            hint.update(0, weapons);
+            assertFalse(hint.isVisible());
+            weapons.select(WeaponState.Profile.PISTOL);
+            hint.update(0, weapons);
+            assertFalse(hint.isVisible());
+            assertTrue(weapons.install(WeaponMod.LIGHT));
+            hint.update(0, weapons);
+            assertTrue(hint.isVisible());
+            assertTrue(weapons.uninstall(WeaponMod.LIGHT.slot));
             hint.update(0, weapons);
             assertFalse(hint.isVisible());
             assertNull(hint.getAccessibleText());
