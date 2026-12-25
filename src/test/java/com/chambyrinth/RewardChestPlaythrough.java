@@ -505,8 +505,12 @@ public class RewardChestPlaythrough {
     private static void verifyMimicReveal() throws Exception {
         app=FXGL.getAppCast();button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
-        long seed=1;
-        while(!scenarioReady() && seed<30)call("startLevel",new Class<?>[]{long.class},seed++);
+        RunEconomy economy=(RunEconomy)state("economy");
+        var guaranteed=RunEconomy.class.getDeclaredField("guaranteedWeaponChestsRemaining");
+        guaranteed.setAccessible(true);
+        guaranteed.setInt(economy,0);
+        call("startLevel",new Class<?>[]{long.class},1L);
+        check(scenarioReady(),"deterministic chest seed should generate a mimic after weapon guarantees are consumed");
         var dormant=fixture("id","拟态箱");
         var chest=map().rooms().stream().filter(r->r.kind()==RoomKind.CHEST).findFirst().orElseThrow();
         enter(chest,position(dormant).add(0,30));

@@ -8,6 +8,7 @@ import com.chambyrinth.map.RoomShape;
 import com.chambyrinth.map.RoomTemplate;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
@@ -26,6 +27,7 @@ final class MeadowLighting {
     final Canvas view;
     private final WritableImage pixels;
     private final PixelWriter writer;
+    private final int[] argb;
     private final int pixelWidth, pixelHeight;
     private final int worldWidth, worldHeight;
     private final double left, top;
@@ -80,6 +82,7 @@ final class MeadowLighting {
         view.setTranslateY(top);
         pixels = new WritableImage(pixelWidth, pixelHeight);
         writer = pixels.getPixelWriter();
+        argb = new int[pixelWidth * pixelHeight];
         graphics = view.getGraphicsContext2D();
         graphics.setImageSmoothing(false);
         floor = new boolean[pixelWidth * pixelHeight];
@@ -161,7 +164,7 @@ final class MeadowLighting {
             int i = y * pixelWidth + x;
             double lightCoverage = coverage[i];
             if (lightCoverage <= 0) {
-                writer.setArgb(x, y, 0);
+                argb[i] = 0;
                 continue;
             }
             double wx = left + (x + .5) * SAMPLE;
@@ -174,8 +177,10 @@ final class MeadowLighting {
             int alpha = (int) Math.clamp((palette.baseAlpha()+Math.abs(value)*palette.dynamicAlpha())*lightCoverage,
                     0,palette.baseAlpha()+palette.dynamicAlpha());
             int rgb = value < -.12 ? palette.shadeRgb() : palette.lightRgb();
-            writer.setArgb(x, y, alpha << 24 | rgb);
+            argb[i] = alpha << 24 | rgb;
         }
+        writer.setPixels(0, 0, pixelWidth, pixelHeight, PixelFormat.getIntArgbInstance(),
+                argb, 0, pixelWidth);
         graphics.clearRect(0, 0, worldWidth, worldHeight);
         graphics.drawImage(pixels, 0, 0, worldWidth, worldHeight);
     }

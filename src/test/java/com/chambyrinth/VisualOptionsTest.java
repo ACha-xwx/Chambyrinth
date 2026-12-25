@@ -19,14 +19,50 @@ class VisualOptionsTest {
         player.setPosition(90,60);
         var anchor=camera.follow(player);
         camera.kick(Math.PI,6);
-        assertEquals(84,anchor.getX(),1e-6);
+        assertEquals(90,anchor.getX(),1e-6);
         assertEquals(60,anchor.getY(),1e-6);
         player.translateX(10);
         camera.advance(.03);
         assertTrue(anchor.getX()>94 && anchor.getX()<100);
         assertNotEquals(60,anchor.getY(),1e-6);
-        camera.advance(.2);
+        camera.advance(.5);
         assertEquals(player.getPosition(),anchor.getPosition());
+    }
+
+    @Test void gunfireShakeStartsWithAContinuousSmallImpulse() {
+        var camera = new CameraRecoil();
+        var player = new com.almasb.fxgl.entity.Entity();
+        player.setPosition(90, 60);
+        var anchor = camera.follow(player);
+
+        camera.kick(Math.PI, 6);
+        assertEquals(player.getPosition(), anchor.getPosition(),
+                "firing should not jump the camera directly to peak displacement");
+        camera.advance(1.0 / 240);
+        double firstStep = anchor.distance(player);
+        assertTrue(firstStep > 0 && firstStep < 1,
+                "the first high-refresh frame should have a small, continuous displacement");
+        camera.advance(1.0 / 30);
+        assertTrue(anchor.distance(player) < 4,
+                "gunfire recoil should remain softer than the old full-strength snap");
+        camera.advance(.4);
+        assertEquals(player.getPosition(), anchor.getPosition());
+    }
+
+    @Test void repeatedGunfireAddsSoftImpulsesWithoutSnappingTheCamera() {
+        var camera = new CameraRecoil();
+        var player = new com.almasb.fxgl.entity.Entity();
+        var anchor = camera.follow(player);
+
+        camera.kick(0, 6);
+        for (int i = 0; i < 6; i++) {
+            camera.advance(1.0 / 60);
+            camera.kick(0, 2.5);
+        }
+        assertTrue(anchor.distance(player) < 5,
+                "rapid fire should accumulate soft impulses without a viewport-sized snap");
+        camera.advance(.5);
+        assertEquals(player.getPosition(), anchor.getPosition());
     }
 
     @Test void landingShakeStacksWithGunfireAndRespectsTheSetting() {
@@ -39,7 +75,7 @@ class VisualOptionsTest {
         assertEquals(14,anchor.getY(),1e-8);
         camera.kick(0,6);
         assertEquals(14,anchor.getY(),1e-8);
-        assertEquals(6,anchor.getX(),1e-8);
+        assertEquals(0,anchor.getX(),1e-8);
         camera.advance(.05);
         assertTrue(anchor.getY()<0);
         camera.advance(.4);

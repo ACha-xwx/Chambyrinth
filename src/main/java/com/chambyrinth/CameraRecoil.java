@@ -6,12 +6,14 @@ import javafx.beans.property.SimpleDoubleProperty;
 
 /** A presentation-only camera target. The player and collision geometry never move with the kick. */
 final class CameraRecoil {
-    private static final double DURATION = .18;
+    private static final double GUNFIRE_FREQUENCY = 20;
+    private static final double GUNFIRE_IMPULSE = .85;
+    private static final double GUNFIRE_SIDE_IMPULSE = .22;
     private static final double SLAM_DURATION = .35;
     private final DoubleProperty dx = new SimpleDoubleProperty();
     private final DoubleProperty dy = new SimpleDoubleProperty();
     private final Entity anchor = new Entity();
-    private double age = DURATION, directionX, directionY, amplitude;
+    private double kickX, kickY, kickVelocityX, kickVelocityY;
     private double slamAge = SLAM_DURATION, slamStrength;
     private double aimOffsetX, aimOffsetY;
 
@@ -23,38 +25,45 @@ final class CameraRecoil {
     }
 
     void kick(double angle, double strength) {
-        directionX = Math.cos(angle);
-        directionY = Math.sin(angle);
-        amplitude = strength;
-        age = 0;
-        advance(0);
+        if (!Double.isFinite(angle) || !Double.isFinite(strength) || strength <= 0) return;
+        double x = Math.cos(angle), y = Math.sin(angle);
+        double impulse = strength * GUNFIRE_FREQUENCY * GUNFIRE_IMPULSE;
+        double sideImpulse = impulse * GUNFIRE_SIDE_IMPULSE;
+        // Accumulate shot impulses into a critically damped camera spring.
+        // This begins at zero displacement, so the viewport never snaps to peak kick.
+        kickVelocityX += x * impulse - y * sideImpulse;
+        kickVelocityY += y * impulse + x * sideImpulse;
     }
 
     void advance(double dt) {
-        if (age >= DURATION && slamAge >= SLAM_DURATION) {
-            dx.set(aimOffsetX);
-            dy.set(aimOffsetY);
+        if (!Double.isFinite(dt) || dt < 0) return;
+        double decay = Math.exp(-GUNFIRE_FREQUENCY * dt);
+        double springX = kickVelocityX + GUNFIRE_FREQUENCY * kickX;
+        double springY = kickVelocityY + GUNFIRE_FREQUENCY * kickY;
+        kickX = (kickX + springX * dt) * decay;
+        kickY = (kickY + springY * dt) * decay;
+        kickVelocityX = (kickVelocityX - GUNFIRE_FREQUENCY * springX * dt) * decay;
+        kickVelocityY = (kickVelocityY - GUNFIRE_FREQUENCY * springY * dt) * decay;
+        if (Math.hypot(kickX, kickY) < .02 && Math.hypot(kickVelocityX, kickVelocityY) < .25) {
+            kickX = kickY = kickVelocityX = kickVelocityY = 0;
+        }
+        if (slamAge >= SLAM_DURATION) {
+            dx.set(aimOffsetX + kickX);
+            dy.set(aimOffsetY + kickY);
             return;
         }
-        age = Math.min(DURATION, age + dt);
         slamAge = Math.min(SLAM_DURATION, slamAge + dt);
-        double t = age / DURATION;
-        double envelope = amplitude * (1 - t) * (1 - t);
-        double along = envelope * Math.cos(2 * Math.PI * t);
-        double across = envelope * .25 * Math.sin(3 * Math.PI * t);
         // A positive viewport displacement moves the rendered world in the opposite direction.
         double s = slamAge / SLAM_DURATION;
         double impact = slamStrength * (1-s) * (1-s);
-        dx.set(aimOffsetX + directionX * along - directionY * across
-                + impact * .32 * Math.sin(s * 5 * Math.PI));
-        dy.set(aimOffsetY + directionY * along + directionX * across
-                + impact * Math.cos(s * 6 * Math.PI));
+        dx.set(aimOffsetX + kickX + impact * .32 * Math.sin(s * 5 * Math.PI));
+        dy.set(aimOffsetY + kickY + impact * Math.cos(s * 6 * Math.PI));
     }
 
     void setAimOffset(double x, double y) {
         aimOffsetX = Math.clamp(x, -28, 28);
         aimOffsetY = Math.clamp(y, -22, 22);
-        if (age >= DURATION && slamAge >= SLAM_DURATION) {
+        if (slamAge >= SLAM_DURATION) {
             dx.set(aimOffsetX);
             dy.set(aimOffsetY);
         }
@@ -67,7 +76,7 @@ final class CameraRecoil {
     }
 
     void reset() {
-        age = DURATION;
+        kickX = kickY = kickVelocityX = kickVelocityY = 0;
         slamAge = SLAM_DURATION;
         dx.set(0);
         dy.set(0);
