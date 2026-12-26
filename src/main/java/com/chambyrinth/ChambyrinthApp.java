@@ -132,6 +132,7 @@ public final class ChambyrinthApp extends GameApplication {
     private final PlayerBindingState vineBinding = new PlayerBindingState();
     private final ImageView dashTrail = new ImageView();
     private WeaponState weapons = new WeaponState();
+    private CodexPanel codexEditor;
     private ShotField shots;
     private PixelFxLayer chestEffects;
     private double chestPanelDelay;
@@ -450,6 +451,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         if (weapons.equipped() != profile) GameSound.SWITCH.play();
         weapons.select(profile);
+        vitals.clampShield();
         if (profile == WeaponState.Profile.SNIPER) {
             reflect.release();
             updateShieldView();
@@ -1124,7 +1126,7 @@ public final class ChambyrinthApp extends GameApplication {
         addFurnishing("display-end", 124, 60);
         addResident(-84, 96, null);
         addSolidShape(-119, 80, 70, 16, Color.TRANSPARENT);
-        addFixture("改枪老虎机", -70, -42, "改枪老虎机", "三种武器共用三个配件槽。", Color.web("#e1b45e"));
+        addFixture("改枪老虎机", -70, -42, "改枪老虎机", "每把枪有三个独立配件槽，卸下的配件可重新安装。", Color.web("#e1b45e"));
         addFixture("试射靶", 73, -101, "试射位", "工坊内左键免费试射\nDPS 为最近一秒伤害", Color.web("#d07852"));
         addFixture("workshopExit", 152, 20, "进入 1-"+stageNumber, "离开工坊，进入草坪。", Color.web("#79d5ac"));
         playerX = returning ? 146 : -140;
@@ -1814,7 +1816,7 @@ public final class ChambyrinthApp extends GameApplication {
             };
             String title = point.label();
             if (stageNumber==5 && room.kind()==RoomKind.EXIT || room.kind()==RoomKind.ELITE) continue;
-            if(room.kind()==RoomKind.CHEST && !economy.guaranteedWeaponChestPending()){
+            if(room.kind()==RoomKind.CHEST && !economy.guaranteedWeaponChestPending(stageNumber)){
                 Random outcome=new Random(gameMap.seed()^((long)room.id()*280049));
                 int roll=outcome.nextInt(100);
                 if(roll<35) {
@@ -2110,6 +2112,9 @@ public final class ChambyrinthApp extends GameApplication {
         hudClock = 0;
         lastCoins = lastTickets = -1;
         noticeText = hudText(16, "#edce83");
+        noticeText.setMinWidth(0);
+        noticeText.setMaxWidth(780);
+        noticeText.setWrapText(true);
         noticeTime = 0;
         VBox notices = new VBox(3, noticeText);
         bountyText = hudText(14, "#ffe7a3");
@@ -2674,9 +2679,12 @@ public final class ChambyrinthApp extends GameApplication {
                 } else if (offers.isEmpty()) {
                     panel.line("当前没有可选的顶级改件。",14,"#A9B7C6");
                 } else for(var mod:offers) {
-                    buttons.add(overlayButton(mod.name+"  ·  "+mod.quality.label,Tier.PRIMARY,Decoration.NONE,
-                            ()->claimAltar(event,mod)));
+                    var choice=overlayButton(mod.name+"  ·  "+mod.theme.name+"流派",Tier.PRIMARY,Decoration.NONE,
+                            ()->claimAltar(event,mod));
+                    choice.setAccessibleHelp(mod.name+"\n"+economy.partDetails(mod));
+                    buttons.add(choice);
                 }
+                panel.partPreview(buttons);
             }
             case TRIAL -> {
                 panel.line("敲响试炼钟，%d 秒内击败 %d 只精英，奖励 %d 张改枪券。".formatted(
@@ -2693,8 +2701,8 @@ public final class ChambyrinthApp extends GameApplication {
     private void claimAltar(EventRoom event,WeaponMod mod) {
         if (!event.claimAltar(weapons, vitals, mod)) { closeInteraction(); return; }
         closeInteraction();
-        noticeText.setText("旧炉祭坛  ·  获得 "+mod.name+"  ·  最大生命 -1");
-        noticeTime=3;
+        noticeText.setText("旧炉祭坛  ·  "+mod.name+" 已入库  ·  最大生命 -1\n"+economy.partDetails(mod));
+        noticeTime=5;
         updateCombatHud(0);
     }
 
@@ -2719,11 +2727,15 @@ public final class ChambyrinthApp extends GameApplication {
         int pages = Math.max(1, (choices.size() + pageSize - 1) / pageSize);
         if (pages > 1) panel.line("第 %d / %d 页".formatted(page + 1, pages), 13, "#A9B7C6");
         for (var mod : choices.stream().skip((long) page * pageSize).limit(pageSize).toList()) {
-            buttons.add(overlayButton(mod.name + "  ·  " + mod.quality.label, Tier.STANDARD, Decoration.NONE, () -> {
+            int count=weapons.reserveCount(mod)-(first==mod ? 1 : 0);
+            var choice=overlayButton(mod.name + "  ×" + count + "  ·  " + mod.quality.label, Tier.STANDARD, Decoration.NONE, () -> {
                 if (first == null) showEventForge(event, mod, 0);
                 else confirmEventForge(event, event.forgeOffer(weapons, first, mod), page);
-            }));
+            });
+            choice.setAccessibleHelp(mod.name+"\n"+economy.partDetails(mod));
+            buttons.add(choice);
         }
+        panel.partPreview(buttons);
         if (page > 0) buttons.add(overlayButton("上一页", Tier.STANDARD, Decoration.NONE,
                 () -> showEventForge(event, first, page - 1)));
         if (page + 1 < pages) buttons.add(overlayButton("下一页", Tier.STANDARD, Decoration.NONE,
@@ -2738,7 +2750,8 @@ public final class ChambyrinthApp extends GameApplication {
         if (offer == null) { showEventForge(event, null, 0); return; }
         var panel = new OverlayPanel(event.type.title, pixelFontFamily);
         panel.line("消耗  ·  " + offer.first().name + " + " + offer.second().name, 14, "#F0CF72");
-        panel.line("获得  ·  " + offer.result().name + "（" + offer.result().quality.label + "）", 14, "#91E7CC");
+        panel.line("获得  ·  " + offer.result().name + "（收入库存）", 14, "#91E7CC");
+        panel.line(economy.partDetails(offer.result()),14,"#E2EEF8");
         showOverlay(panel, List.of(
                 overlayButton("确认重铸", Tier.PRIMARY, Decoration.NONE, () -> forgeEvent(event, offer)),
                 overlayButton("重选第二件", Tier.STANDARD, Decoration.NONE,
@@ -2752,8 +2765,8 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         closeInteraction();
-        noticeText.setText("改件熔炉  ·  获得 "+offer.result().name);
-        noticeTime=3;
+        noticeText.setText("改件熔炉  ·  "+offer.result().name+" 已入库\n"+economy.partDetails(offer.result()));
+        noticeTime=5;
         updateCombatHud(0);
     }
 
@@ -2832,7 +2845,24 @@ public final class ChambyrinthApp extends GameApplication {
     private void showLoadout() {
         setMode(RunMode.LOADOUT);
         var back = submenuButton("返回暂停菜单", Tier.STANDARD, 194, 40, Decoration.ESC, this::showPause);
-        showPauseSubmenu(new LoadoutPanel(weapons, pixelFontFamily, back, art.weaponIcon(weapons.equipped())));
+        var codex = submenuButton("图鉴", Tier.DEV, 194, 40, Decoration.NONE, this::showCodex);
+        showPauseSubmenu(new LoadoutPanel(weapons, pixelFontFamily, back, art.weaponIcon(weapons.equipped()), codex));
+    }
+
+    private void showCodex() {
+        setMode(RunMode.LOADOUT);
+        var back = submenuButton("返回已安装配件", Tier.STANDARD, 194, 40, Decoration.ESC, this::showLoadout);
+        showPauseSubmenu(new CodexPanel(weapons, economy, pixelFontFamily, back, false, null));
+    }
+
+    private void showCodexEditor() {
+        setMode(RunMode.LOADOUT);
+        var back = submenuButton("返回开发者选项", Tier.STANDARD, 194, 40, Decoration.ESC, this::showDeveloperOptions);
+        var save = submenuButton("保存文案", Tier.PRIMARY, 194, 40, Decoration.NONE, () -> {
+            if (codexEditor != null) codexEditor.saveDescription();
+        });
+        codexEditor = new CodexPanel(weapons, economy, pixelFontFamily, back, true, save);
+        showPauseSubmenu(codexEditor);
     }
 
     private void showDeveloperOptions() {
@@ -2855,11 +2885,12 @@ public final class ChambyrinthApp extends GameApplication {
             resume();
         });
         complete.setDisable(!inBattle() && dormantMimicInRoom() == null);
-        var unlockWeapons = submenuButton("获得全部武器", Tier.STANDARD, 322, 40, Decoration.NONE, () -> {
+        var unlockWeapons = submenuButton("每种枪各获得一把", Tier.STANDARD, 322, 40, Decoration.NONE, () -> {
             weapons.unlockAll();
             refreshStats();
             showDeveloperOptions();
         });
+        unlockWeapons.setAccessibleHelp("本局解除两把枪的携带限制，保留已有枪械的配件。");
         unlockWeapons.setDisable(weapons.unlockedWeapons().containsAll(WeaponState.WEAPONS));
         var toggles = List.of(
                 developerToggle("无限能量",developer.infiniteEnergy,value->developer.infiniteEnergy=value),
@@ -2875,8 +2906,10 @@ public final class ChambyrinthApp extends GameApplication {
                 }),
                 developerToggle("显示实时 FPS (F3)", developer.showFps, this::setFpsVisible));
         var lab = submenuButton("配件测试", Tier.DEV, 322, 40, Decoration.LAB, this::showModTest);
+        var codex = submenuButton("图鉴编辑", Tier.DEV, 322, 40, Decoration.NONE, this::showCodexEditor);
         var back = submenuButton("返回暂停菜单", Tier.PRIMARY, 194, 42, Decoration.ESC, this::showPause);
-        showPauseSubmenu(new DeveloperPanel(pixelFontFamily, runSeed, toggles, List.of(unlockWeapons, lab, complete), floors, back));
+        showPauseSubmenu(new DeveloperPanel(pixelFontFamily, runSeed, toggles,
+                List.of(unlockWeapons, lab, complete, codex), floors, back));
     }
 
     private void showModTest() {

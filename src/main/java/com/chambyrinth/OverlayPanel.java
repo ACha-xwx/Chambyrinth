@@ -40,14 +40,41 @@ final class OverlayPanel extends VBox {
         var row = label(text, size, color);
         row.setWrapText(true);
         row.setLineSpacing(6);
+        addRow(row, textHeight(row, text));
+        return row;
+    }
+
+    // Reserve enough height for every choice so focus changes never move the buttons.
+    void partPreview(List<PauseButton> choices) {
+        if (choices.isEmpty()) return;
+        var preview = label(choices.getFirst().getAccessibleHelp(), 14, "#E2EEF8");
+        preview.setWrapText(true);
+        preview.setLineSpacing(3);
+        int height = 0;
+        for (var button : choices) {
+            String text = button.getAccessibleHelp();
+            height = Math.max(height, textHeight(preview, text));
+            button.focusedProperty().addListener((o, old, focused) -> {
+                if (focused) preview.setText(text);
+            });
+            button.hoverProperty().addListener((o, old, hovered) -> {
+                if (hovered) preview.setText(text);
+            });
+        }
+        addRow(preview, height);
+    }
+
+    private int textHeight(Label row, String text) {
         var measure = new Text(text);
         measure.setFont(row.getFont());
         measure.setLineSpacing(row.getLineSpacing());
         measure.setWrappingWidth(TEXT_WIDTH - 4);
-        int height = evenCeil(measure.getLayoutBounds().getHeight()) + 6;
+        return evenCeil(measure.getLayoutBounds().getHeight()) + 6;
+    }
+
+    private void addRow(Label row, int height) {
         place(row, y, TEXT_WIDTH, height);
         y += height;
-        return row;
     }
 
     void separator() {

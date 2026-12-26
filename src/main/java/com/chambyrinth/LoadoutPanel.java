@@ -22,10 +22,14 @@ final class LoadoutPanel extends PauseSubmenu {
     private SlotCard selected;
 
     LoadoutPanel(WeaponState weapons, String font, Button back) {
-        this(weapons, font, back, new PixelArt().weaponIcon(weapons.equipped()));
+        this(weapons, font, back, new PixelArt().weaponIcon(weapons.equipped()), null);
     }
 
     LoadoutPanel(WeaponState weapons, String font, Button back, Image weaponIcon) {
+        this(weapons, font, back, weaponIcon, null);
+    }
+
+    LoadoutPanel(WeaponState weapons, String font, Button back, Image weaponIcon, Button codex) {
         super(760, 468, 100, "已安装配件", font);
         gun = weapons.equipped();
         setId("pause-sub-loadout");
@@ -59,6 +63,7 @@ final class LoadoutPanel extends PauseSubmenu {
                     label("可在工坊改枪机安装", 15, MUTED));
         }
         guide("↑ ↓ 切换槽位", LEFT, 418, 360);
+        if (codex != null) place(codex, 312, 406, 194, 40);
         place(back, 524, 406, 194, 40);
         focusArrows();
     }
@@ -70,7 +75,7 @@ final class LoadoutPanel extends PauseSubmenu {
         if (previous != null) previous.paint();
         card.paint();
 
-        var theme = chip(part.theme.name, part.theme.color);
+        var theme = chip(part.theme.name+"流派", part.theme.color);
         var quality = chip(part.quality.label, GOLD);
         var head = new HBox(14, partBadge(part, 56),
                 new VBox(6, label(part.name, 22, "#FFF8E0"), new HBox(8, theme, quality)));
@@ -117,7 +122,7 @@ final class LoadoutPanel extends PauseSubmenu {
             setAlignment(Pos.CENTER_LEFT);
             setStyle("-fx-background-color: transparent; -fx-border-width: 0; -fx-opacity: 1;"
                     + " -fx-focus-color: transparent; -fx-faint-focus-color: transparent; -fx-padding: 0 24 0 14;");
-            if (!empty) setAccessibleHelp(part.descriptionFor(gun) + (part.supports(gun) ? "，已生效" : "，休眠中"));
+            if (!empty) setAccessibleHelp(part.detailsFor(gun) + (part.supports(gun) ? "，已生效" : "，休眠中"));
             var title = new VBox(4, label(slot.name + "槽", 14, MUTED),
                     label(empty ? "空槽" : part.name, 18, empty ? MUTED : PAPER));
             title.setAlignment(Pos.CENTER_LEFT);

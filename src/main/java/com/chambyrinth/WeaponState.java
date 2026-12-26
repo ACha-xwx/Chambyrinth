@@ -1,5 +1,7 @@
 package com.chambyrinth;
 
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
@@ -41,14 +43,17 @@ final class WeaponState {
     static final int CAPACITY = 240;
     static final int RESONANCE_PARTS = 3;
     private static final int QUARTERS_PER_ENERGY = 4;
-    private final java.util.EnumMap<WeaponMod.Slot,WeaponMod> mods = new java.util.EnumMap<>(WeaponMod.Slot.class);
-    private final java.util.EnumSet<WeaponMod> reserve = java.util.EnumSet.noneOf(WeaponMod.class);
-    private final java.util.EnumSet<Profile> unlocked = java.util.EnumSet.of(Profile.PISTOL);
+    static final int CARRY_LIMIT = 2;
+    private static final class Loadout {
+        final EnumMap<WeaponMod.Slot,WeaponMod> mods = new EnumMap<>(WeaponMod.Slot.class);
+        int paidShots, practiceShots, alternatingShots, alternatingPracticeShots;
+        int economyShots, homingShots, practiceHomingShots, schedulerShots, practiceSchedulerShots;
+    }
+    private final EnumMap<Profile,Loadout> carried = new EnumMap<>(Profile.class);
+    private final EnumSet<Profile> collected = EnumSet.noneOf(Profile.class);
+    private final EnumMap<WeaponMod,Integer> reserve = new EnumMap<>(WeaponMod.class);
     private Profile equipped = Profile.PISTOL;
     private int energyQuarters = CAPACITY * QUARTERS_PER_ENERGY, baseCapacity = CAPACITY;
-    private int paidShots, practiceShots;
-    private int alternatingShots, alternatingPracticeShots;
-    private int economyShots, homingShots, practiceHomingShots, schedulerShots, practiceSchedulerShots;
     private double lock, overheat;
     private ShootingTalents talents = new ShootingTalents(Set.of());
     private Boolean practicing;
@@ -60,16 +65,31 @@ final class WeaponState {
         practicing = null;
     }
 
+    WeaponState() { unlock(Profile.PISTOL); }
     Profile equipped() { return equipped; }
-    boolean unlocked(Profile profile) { return unlocked.contains(profile); }
-    java.util.Set<Profile> unlockedWeapons() { return java.util.Set.copyOf(unlocked); }
-    void unlock(Profile profile) {
-        if (WEAPONS.contains(profile)) unlocked.add(profile);
+    boolean unlocked(Profile profile) { return carried.containsKey(profile); }
+    Set<Profile> unlockedWeapons() { return Set.copyOf(carried.keySet()); }
+    boolean collected(Profile profile) { return collected.contains(profile); }
+    boolean unlock(Profile profile) {
+        if (!WEAPONS.contains(profile) || collected(profile) || carried.size() >= CARRY_LIMIT) return false;
+        carried.put(profile, new Loadout());
+        collected.add(profile);
+        return true;
     }
+    boolean replaceWeapon(Profile old, Profile next) {
+        if (!unlocked(old) || !WEAPONS.contains(next) || collected(next) || carried.size()!=CARRY_LIMIT)
+            return false;
+        carried.remove(old).mods.values().forEach(this::store);
+        unlock(next);
+        if (equipped == old) select(next);
+        return true;
+    }
+    // Developer grant only. Keep the existing guns and their attachments intact.
     void unlockAll() {
-        unlocked.addAll(WEAPONS);
+        for (Profile profile : WEAPONS) carried.computeIfAbsent(profile, p -> new Loadout());
+        collected.addAll(WEAPONS);
     }
-    boolean canSwitchWeapon() { return unlocked.size() > 1; }
+    boolean canSwitchWeapon() { return carried.size() > 1; }
     Profile nextUnlockedWeapon() {
         int index = WEAPONS.indexOf(equipped);
         Profile next;
@@ -86,21 +106,47 @@ final class WeaponState {
     void increaseCapacity() {
         if (baseCapacity==CAPACITY) { baseCapacity+=100; restore(100); }
     }
-    WeaponMod installed(WeaponMod.Slot slot) { return mods.get(slot); }
-    boolean owns(WeaponMod mod) { return reserve.contains(mod) || installed(mod.slot)==mod; }
-    java.util.Set<WeaponMod> reserveMods() { return java.util.Set.copyOf(reserve); }
+    WeaponMod installed(WeaponMod.Slot slot) { return installed(equipped,slot); }
+    WeaponMod installed(Profile profile,WeaponMod.Slot slot) {
+        var gun = carried.get(profile);
+        return gun == null ? null : gun.mods.get(slot);
+    }
+    boolean owns(WeaponMod mod) {
+        return reserve.containsKey(mod) || carried.values().stream().anyMatch(g -> g.mods.get(mod.slot)==mod);
+    }
+    Set<WeaponMod> reserveMods() { return Set.copyOf(reserve.keySet()); }
+    int reserveCount(WeaponMod mod) { return reserve.getOrDefault(mod,0); }
+    int reserveSize() { return reserve.values().stream().mapToInt(Integer::intValue).sum(); }
+    private void store(WeaponMod mod) { reserve.merge(mod,1,Integer::sum); }
+    private void take(WeaponMod mod) { reserve.computeIfPresent(mod,(key,n)->n==1 ? null : n-1); }
     Profile compatibleProfile(WeaponMod mod) {
-        if (mod.supports(equipped)) return equipped;
+        // Prefer the current gun, then another carried gun with a free copy of this model.
+        // This lets duplicate rewards occupy separate loadouts without sharing an instance.
+        if (mod.supports(equipped) && installed(equipped,mod.slot) != mod) return equipped;
         for (Profile profile : WEAPONS) {
-            if (unlocked(profile) && mod.supports(profile)) return profile;
+            if (unlocked(profile) && mod.supports(profile) && installed(profile,mod.slot) != mod) return profile;
         }
+        if (mod.supports(equipped)) return equipped;
         return null;
+    }
+    private boolean canInstall(Profile target,WeaponMod mod) {
+        return target!=null && mod.supports(target) && installed(target,mod.slot)!=mod
+                && (reserveCount(mod)>0 || !owns(mod));
     }
     boolean installCompatible(WeaponMod mod) {
         Profile target=compatibleProfile(mod);
-        if(target==null) return false;
+        if(!canInstall(target,mod)) return false;
         select(target);
         return install(mod);
+    }
+    boolean installFromReserve(WeaponMod mod) {
+        return reserveCount(mod)>0 && installCompatible(mod);
+    }
+    // A reward adds exactly one copy. Keep it in stock if its slot already holds this model.
+    boolean receive(WeaponMod mod) {
+        if (!acquire(mod)) return false;
+        installFromReserve(mod);
+        return true;
     }
     WeaponMod active(WeaponMod.Slot slot) {
         WeaponMod mod=installed(slot);
@@ -108,41 +154,44 @@ final class WeaponState {
     }
     int resonanceCount(WeaponMod.Theme theme) {
         int count=0;
-        for (WeaponMod mod:mods.values()) {
+        for (WeaponMod mod:carried.get(equipped).mods.values()) {
             if (mod.theme==theme && mod.supports(equipped)) count++;
         }
         return count;
     }
     boolean hasResonance(WeaponMod.Theme theme) { return resonanceCount(theme)==RESONANCE_PARTS; }
     boolean install(WeaponMod mod) {
-        if(!mod.supports(equipped) || installed(mod.slot)==mod) return false;
-        WeaponMod replaced=installed(mod.slot);
-        if(replaced!=null) reserve.add(replaced);
-        reserve.remove(mod);
-        mods.put(mod.slot,mod);
-        if(mod==WeaponMod.THIRD) { paidShots=0; practiceShots=0; }
-        if(mod==WeaponMod.ALTERNATOR) { alternatingShots=0; alternatingPracticeShots=0; }
-        if(mod==WeaponMod.ECONOMY) economyShots=0;
-        if(mod==WeaponMod.HOMING_BEE) { homingShots=0; practiceHomingShots=0; }
-        if(mod==WeaponMod.HIVE_SCHEDULER) { schedulerShots=0; practiceSchedulerShots=0; }
+        if(!canInstall(equipped,mod)) return false;
+        Loadout gun=carried.get(equipped);
+        WeaponMod replaced=gun.mods.put(mod.slot,mod);
+        if(replaced!=null) store(replaced);
+        take(mod);
+        if(mod==WeaponMod.THIRD) { gun.paidShots=0; gun.practiceShots=0; }
+        if(mod==WeaponMod.ALTERNATOR) { gun.alternatingShots=0; gun.alternatingPracticeShots=0; }
+        if(mod==WeaponMod.ECONOMY) gun.economyShots=0;
+        if(mod==WeaponMod.HOMING_BEE) { gun.homingShots=0; gun.practiceHomingShots=0; }
+        if(mod==WeaponMod.HIVE_SCHEDULER) { gun.schedulerShots=0; gun.practiceSchedulerShots=0; }
         return true;
     }
     boolean uninstall(WeaponMod.Slot slot) {
-        WeaponMod removed = mods.remove(slot);
-        return removed != null && reserve.add(removed);
+        WeaponMod removed = carried.get(equipped).mods.remove(slot);
+        if (removed==null) return false;
+        store(removed);
+        return true;
     }
     boolean acquire(WeaponMod mod) {
-        if(mod==null || !mod.availableInDemo() || owns(mod) || compatibleProfile(mod)==null) return false;
-        return reserve.add(mod);
+        if(mod==null || !mod.availableInDemo()) return false;
+        store(mod);
+        return true;
     }
     boolean forge(WeaponMod first,WeaponMod second,WeaponMod result) {
-        if(first==null || second==null || result==null || first==second || !reserve.contains(first)
-                || !reserve.contains(second) || !result.availableInDemo()
+        if(first==null || second==null || result==null || reserveCount(first)<1
+                || reserveCount(second)<(first==second?2:1) || !result.availableInDemo()
                 || result.quality.rank<=Math.max(first.quality.rank,second.quality.rank)
-                || owns(result) || compatibleProfile(result)==null) return false;
-        reserve.remove(first);
-        reserve.remove(second);
-        reserve.add(result);
+                || compatibleProfile(result)==null) return false;
+        take(first);
+        take(second);
+        store(result);
         return true;
     }
     String loadoutText() {
@@ -217,6 +266,7 @@ final class WeaponState {
                     talents.fire(Profile.EMERGENCY, 1));
         }
         WeaponMod action=active(WeaponMod.Slot.ACTION);
+        Loadout gun=carried.get(equipped);
         double bonus=switch(action) {
             case POWER -> .20;
             case LIGHT -> -.05;
@@ -225,7 +275,7 @@ final class WeaponState {
             case CONSTANT -> .20;
             case SHIELD_RESONANCE -> fullShield ? .20 : 0;
             case FULL_CHARGE -> energyQuarters*10>=capacity()*QUARTERS_PER_ENERGY*9 ? .20 : 0;
-            case ALTERNATOR -> (practice ? alternatingPracticeShots++ : alternatingShots++)%2==0 ? 1 : -1;
+            case ALTERNATOR -> (practice ? gun.alternatingPracticeShots++ : gun.alternatingShots++)%2==0 ? 1 : -1;
             case HEAT_LOCK -> 1;
             case null, default -> 0;
         };
@@ -255,18 +305,18 @@ final class WeaponState {
         lock += equipped.interval / (rate * passiveFireRate) + overheat;
         if(!practice) {
             energyQuarters-=cost;
-            if(action==WeaponMod.ECONOMY && ++economyShots%3==0) restore(2);
+            if(action==WeaponMod.ECONOMY && ++gun.economyShots%3==0) restore(2);
         }
         WeaponMod impact=active(WeaponMod.Slot.IMPACT);
         boolean charged=false;
         if(impact==WeaponMod.THIRD) {
-            int count=practice?++practiceShots:++paidShots;
+            int count=practice?++gun.practiceShots:++gun.paidShots;
             charged=count%3==0;
         }
         boolean homingBee=trajectory==WeaponMod.HOMING_BEE
-                && (practice ? ++practiceHomingShots : ++homingShots)%3==0;
+                && (practice ? ++gun.practiceHomingShots : ++gun.homingShots)%3==0;
         boolean scheduledBee=action==WeaponMod.HIVE_SCHEDULER
-                && (practice ? ++practiceSchedulerShots : ++schedulerShots)%4==0;
+                && (practice ? ++gun.practiceSchedulerShots : ++gun.schedulerShots)%4==0;
         return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
                 directPower,action,talents.fire(equipped, rate));
     }

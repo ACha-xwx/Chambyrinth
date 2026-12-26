@@ -134,6 +134,7 @@ public class GrassPlaythrough {
         verifyWalkSpeed();
         if(Boolean.getBoolean("play.loadout")) {
             verifyLoadoutPanel();
+            verifyWeaponGrantExpires();
             return;
         }
         mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,player().getX()+48,player().getY()-32);
@@ -288,7 +289,7 @@ public class GrassPlaythrough {
         check(effect instanceof Label description && description.getText().equals(WeaponMod.POWER.description),
                 "hover details missing: "+(effect instanceof Label l?l.getText():"none"));
         snapshot("loadout-installed-mods");
-        press(KeyCode.ESCAPE);
+        esc();
         check(root.lookup("#loadout-effect")==null,"Escape did not close loadout details");
         button("继续游戏");
         System.out.println("LOADOUT PASS: installed slots, hover description, Escape and resume");
@@ -422,12 +423,16 @@ public class GrassPlaythrough {
         System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health+" ticks="+ticks);
     }
     private static void verifyWeaponGrantExpires() throws Exception {
-        esc(); button("开发者选项"); button("获得全部武器");
+        var guns = (WeaponState)field(app, "weapons");
+        var original = guns.installed(WeaponMod.Slot.ACTION);
+        esc(); button("开发者选项"); button("每种枪各获得一把");
         var granted = (WeaponState)field(app, "weapons");
         check(granted.unlockedWeapons().containsAll(WeaponState.WEAPONS), "grant all weapons in current run");
         button("返回暂停菜单"); button("继续游戏");
         press(KeyCode.Q);
         check(granted.equipped() != WeaponState.Profile.PISTOL, "granted gun can be equipped");
+        check(granted.installed(WeaponMod.Slot.ACTION)==null, "new weapon has empty slots");
+        check(granted.installed(WeaponState.Profile.PISTOL, WeaponMod.Slot.ACTION)==original, "pistol keeps loadout");
         esc(); button("返回标题"); button("确认返回标题");
         button("开始游戏"); finishTransfer();
         var fresh = (WeaponState)field(app, "weapons");

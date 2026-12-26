@@ -387,14 +387,15 @@ final class WorkshopSlotView extends Canvas {
 
     String rulesText() {
         return "奖池  " + machine.pool() + "\n横、竖或斜向连成三个相同符号，每条线出一件配件。"
-                + "\n已转 " + machine.spins() + " 次，奖池剩余 " + remainingStock + " 件"
+                + "\n已转 " + machine.spins() + " 次，可抽 " + poolSize + " 种配件，可重复获得"
+                + "\n每把枪独立配装，卸下的配件可装到另一把枪。"
                 + (machine.guaranteed() ? "\n下一转保底三连" : "")
                 + (machine.freeMachine() ? "\n免费剩余 " + machine.freeSpinsLeft() + " 次" : "");
     }
 
-    private int remainingStock;
+    private int poolSize;
 
-    void setRemainingStock(int count) { remainingStock = count; }
+    void setPoolSize(int count) { poolSize = count; }
 
     private void mousePressed(MouseEvent event) {
         if (event.getButton() != MouseButton.PRIMARY) return;

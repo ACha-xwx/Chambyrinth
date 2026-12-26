@@ -69,13 +69,13 @@ final class EventRoom {
     List<WeaponMod> forgeMaterials(WeaponState weapons, WeaponMod first) {
         if (used || type != Type.FORGE) return List.of();
         var reserve = weapons.reserveMods().stream().sorted().toList();
-        if (reserve.size() < 2 || first != null && !reserve.contains(first)) return List.of();
+        if (weapons.reserveSize() < 2 || first != null && !reserve.contains(first)) return List.of();
         var rewards = rewardsAbove(weapons, WeaponMod.Quality.FLAWED.rank);
         int best = rewards.stream().mapToInt(mod -> mod.quality.rank).max().orElse(-1);
         if (first != null && first.quality.rank >= best) return List.of();
         var eligible = reserve.stream().filter(mod -> mod.quality.rank < best).toList();
-        if (eligible.size() < 2) return List.of();
-        return eligible.stream().filter(mod -> mod != first).toList();
+        if (eligible.stream().mapToInt(weapons::reserveCount).sum() < 2) return List.of();
+        return eligible.stream().filter(mod -> mod != first || weapons.reserveCount(mod)>=2).toList();
     }
 
     ForgeOffer forgeOffer(WeaponState weapons, WeaponMod first, WeaponMod second) {
@@ -97,7 +97,7 @@ final class EventRoom {
     private static List<WeaponMod> rewardsAbove(WeaponState weapons, int rank) {
         return Arrays.stream(WeaponMod.values())
                 .filter(mod -> mod.quality.rank > rank && mod.availableInDemo()
-                        && !weapons.owns(mod) && weapons.compatibleProfile(mod) != null)
+                        && weapons.compatibleProfile(mod) != null)
                 .toList();
     }
 }
