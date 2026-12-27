@@ -49,6 +49,7 @@ import static com.chambyrinth.GrassPlaythrough.*;
 public final class UiDesignPlaythrough {
     private static final int WIDTH = Integer.getInteger("ui.width",1280);
     private static final int HEIGHT = WIDTH*9/16;
+    private static final boolean TRAINING_KEYCAPS = Boolean.getBoolean("ui.trainingKeycaps");
     private static final boolean COMBAT_HUD = Boolean.getBoolean("ui.combatHud");
     private static final boolean PAUSE_MENU = Boolean.getBoolean("ui.pauseMenu");
     private static final boolean PAUSE_SUBMENUS = Boolean.getBoolean("ui.pauseSubmenus");
@@ -58,6 +59,7 @@ public final class UiDesignPlaythrough {
             : UI_DETAILS ? Path.of("target", "ui-polish-qa")
             : PAUSE_MENU || PAUSE_SUBMENUS ? Path.of("target", "pause-menu-qa")
             : COMBAT_HUD ? Path.of("target", "combat-hud-qa")
+            : TRAINING_KEYCAPS ? Path.of("target", "training-keycaps-qa")
             : Path.of("target", "ui-review", WIDTH+"x"+HEIGHT);
     private static final boolean SAMPLES = Boolean.getBoolean("ui.samples");
     private static final List<String> defects = new ArrayList<>();
@@ -73,10 +75,6 @@ public final class UiDesignPlaythrough {
     }
     private static Scene scene() { return FXGL.getPrimaryStage().getScene(); }
     private static Object state(String name) throws Exception {return field(app,name);}
-    private static void set(String name,Object value) throws Exception {
-        var f=ChambyrinthApp.class.getDeclaredField(name);
-        f.setAccessible(true);f.set(app,value);
-    }
     private static void call(String name,Class<?>[] types,Object...args) throws Exception {
         var method=ChambyrinthApp.class.getDeclaredMethod(name,types);
         method.setAccessible(true);method.invoke(app,args);
@@ -167,10 +165,6 @@ public final class UiDesignPlaythrough {
         }
         throw new AssertionError("Cannot resize native scene to "+WIDTH+"x"+HEIGHT);
     }
-    private static void teleport(Point2D at) throws Exception {
-        player().translate(at.getX()-(double)state("playerX"),at.getY()-(double)state("playerY"));
-        set("playerX",at.getX());set("playerY",at.getY());
-    }
     private static void use(String name) throws Exception {
         for(Object fixture:(List<?>)state("interactables")) {
             if(!name.equals(field(fixture,"id")) && !name.equals(field(fixture,"title")))continue;
@@ -220,6 +214,11 @@ public final class UiDesignPlaythrough {
         }
         if (COMBAT_HUD) {
             captureCombatHud();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
+        if (TRAINING_KEYCAPS) {
+            captureTrainingKeycaps();
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
             return;
         }
@@ -984,6 +983,119 @@ public final class UiDesignPlaythrough {
         });
     }
 
+    private static void captureTrainingKeycaps() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            tick(21);
+            check(!((Node) state("tutorialCue")).isVisible(), "home cue waits for the transfer");
+            finishTransfer();
+            teleport(new Point2D(136, 0));
+            tick(12);
+            var cue = (Labeled) state("tutorialCue");
+            check(drawn(cue) && cue.getLayoutY() == 14, "first visit shows the home cue");
+            boolean interact = false;
+            for (Object fixture : (List<?>) state("interactables")) {
+                if ("homeExit".equals(field(fixture, "id"))) interact = drawn((Node) field(fixture, "prompt"));
+            }
+            check(interact, "the nearby portal displays its interaction prompt");
+        });
+        capture("01-home-pre-hint", false);
+        step(() -> {
+            use("homeExit");
+            finishTransfer();
+            var cue = (Labeled) state("tutorialCue");
+            check(drawn(cue) && cue.getLayoutY() == 14, "workshop cue clears the target readout");
+            use("workshopExit");
+            check(!cue.isVisible(), "the route dialog hides the cue");
+            check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
+                    .anyMatch(label -> label.getText().startsWith("1 配枪") && label.getText().endsWith("5 补给")),
+                    "five-stop preview below the subtitle");
+        });
+        capture("02-workshop-portal-modal", true);
+        step(() -> {
+            button(ChambyrinthApp.BEGIN_TRAINING);
+            tick(21);
+            check(!((Node) state("trainingGuide")).isVisible(), "marker waits for transfer completion");
+            finishTransfer();
+            move(KeyCode.D, 20);
+            checkGuide("左键射击");
+        });
+        capture("03-training-range-keycaps", false);
+        step(() -> {
+            var range = (Node) state("trainingGuide");
+            call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.MELEE);
+            tick(8);
+            check(range.getParent() == null, "room change detaches the old projection");
+            checkGuide("W ＋ 空格   1/3");
+            esc();
+            check(!((Node) state("trainingGuide")).isVisible(), "pause hides the marker");
+            esc();
+            checkGuide("W ＋ 空格   1/3");
+        });
+        capture("04-training-dash-keycaps", false);
+        step(() -> {
+            call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.SHIELD);
+            var battle = (GrassBattle) state("battle");
+            teleport(WorkshopTraining.PAD);
+            mouse(MouseEvent.MOUSE_MOVED, WorkshopTraining.MUZZLE.getX(), WorkshopTraining.MUZZLE.getY());
+            approachShield(battle, .34);
+            FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
+            tick(34);
+            FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
+            approachShield(battle, .12);
+            FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
+            tick(9);
+            FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
+            // A normal parry leaves the next seed and its timing window available for practice.
+            approachShield(battle, .05);
+            FXGL.getGameScene().update(0);
+            checkGuide("按 E 继续");
+            snapshot("05-training-parry-caliper", false);
+            press(KeyCode.E);
+            check(state("mode") == RunMode.INTERACTION && !((Node) state("trainingGuide")).isVisible(),
+                    "briefing hides the projection");
+            button("知道了");
+            check(!((Node) state("trainingGuide")).isVisible(), "the fight starts without a stale E badge");
+            call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.SUPPLIES);
+            checkGuide("按 E 开宝箱");
+            use("trainingChest");
+            check(!((Node) state("trainingGuide")).isVisible(), "opening the chest retires its badge immediately");
+            esc();
+            button("返回工坊");
+            finishTransfer();
+            check(state("trainingGuide") == null, "leaving training releases the guide");
+            use("workshopExit");
+            button(ChambyrinthApp.SKIP_TRAINING);
+            finishTransfer();
+            ((RunEconomy) state("economy")).putInBelt(RunEconomy.Potion.ENERGY_SMALL);
+            tick(2);
+            var notice = (Labeled) state("noticeText");
+            check(notice.isVisible() && notice.getText().equals("[F] 饮用随身药水"), "real potion hint");
+        });
+        capture("06-run-notice-pill", false);
+        step(() -> {
+            var notice = (Labeled) state("noticeText");
+            esc();
+            check(!notice.isVisible(), "pause hides the receipt");
+            esc();
+            check(notice.isVisible(), "resume restores unexpired receipt");
+            tick(160);
+            check(!notice.isVisible(), "expired receipt is hidden");
+        });
+    }
+
+    private static void checkGuide(String text) throws Exception {
+        var marker = (Labeled) state("trainingMarker");
+        var projection = (Canvas) state("trainingGuide");
+        check(marker.getOpacity() == 0 && marker.isVisible() && text.equals(marker.getText())
+                && drawn(projection) && text.equals(projection.getAccessibleText()), "one sharp marker: " + text);
+    }
+
+    private static void approachShield(GrassBattle battle, double seconds) {
+        for (int i = 0; i < 150 && battle.trainingSeedTimeToShield(WorkshopTraining.PAD) > seconds; i++) tick(1);
+        check(battle.trainingSeedTimeToShield(WorkshopTraining.PAD) <= seconds, "incoming seed at " + seconds);
+    }
+
     private static void verifyOtherScreens() throws Exception {
         step(()->press(KeyCode.Z));
         step(()->{
@@ -1035,7 +1147,7 @@ public final class UiDesignPlaythrough {
     }
 
     public static void main(String[] args) {
-        PlaythroughPreferences.isolate();
+        PlaythroughPreferences.isolate(!TRAINING_KEYCAPS);
         System.setProperty("demo.seed", REMAINING_FRAMES ? "28312" : "654184");
         var runner=new Thread(()->{
             try{

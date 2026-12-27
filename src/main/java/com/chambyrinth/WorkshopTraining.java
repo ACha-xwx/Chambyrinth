@@ -7,11 +7,14 @@ import com.chambyrinth.map.RoomShape;
 import com.chambyrinth.map.RoomTemplate;
 import javafx.geometry.Point2D;
 import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Label;
 import javafx.scene.image.ImageView;
 import javafx.scene.paint.Color;
 import java.util.EnumMap;
 import java.util.List;
+
+import static com.chambyrinth.GuidePrompts.*;
 
 /** The practice yard uses campaign movement, projectile, shield and enemy rules. */
 final class WorkshopTraining {
@@ -51,13 +54,22 @@ final class WorkshopTraining {
     static final SolidBounds TARGET_PLATE=new SolidBounds(6,-18,12,12);
     private static final List<Point2D> DASH_TARGETS=List.of(
             new Point2D(-24,-68),new Point2D(50,-68),new Point2D(50,4));
-    private static final List<String> DASH_KEYS=List.of("W","D","S");
+    private static final Point2D CRATE_MARKER = new Point2D(-57, -6);
+    private static final List<String> DASH_KEYS = List.of("W ＋ 空格   1/3", "D ＋ 空格   2/3", "S ＋ 空格   3/3");
+    private static final Color DIM = Color.web("#6E94C6");
+    private static final Color WINDOW_FILL = Color.web("#FFE080", .22);
+    private static final int NO_WINDOW = Integer.MIN_VALUE;
     private static final double PRACTICE_SPEED=230;
     final Area area;
     Step step;
     private final ImageView launcher;
     private final GrassBattle battle;
     final Canvas guides = new Canvas(352,224);
+    private final String passageKey;
+    private double guideClock;
+    private Step paintedStep;
+    private int paintedPhase, paintedTarget, paintedWindow;
+    private Color paintedTone;
     private double countdown=.48;
     private double correctionTime;
     private String correction="";
@@ -77,7 +89,9 @@ final class WorkshopTraining {
         this.step=area.firstStep;
         this.launcher=launcher;
         this.battle=battle;
+        passageKey = area == Area.SUPPLIES ? "" : "前往" + area.next().title + " →";
         guides.setMouseTransparent(true);
+        guides.getGraphicsContext2D().setImageSmoothing(false);
     }
 
     static void markGround(Canvas ground) {
@@ -161,6 +175,8 @@ final class WorkshopTraining {
     }
 
     void startFight(Point2D feet) {
+        // The briefing can close between ticks, while the previous parry window is still painted.
+        guides.getGraphicsContext2D().clearRect(0, 0, guides.getWidth(), guides.getHeight());
         if (area==Area.MELEE) {
             next(Step.MELEE);
             battle.startTrainingFight(area.room.id(),EnemyKind.SCOUT,
@@ -219,6 +235,7 @@ final class WorkshopTraining {
     }
 
     void update(double dt, Point2D feet, boolean dashing, ReflectShield shield) {
+        guideClock += dt;
         correctionTime=Math.max(0,correctionTime-dt);
         if (step==Step.WALK && feet.distance(-58,2)<58) step=Step.CRATE;
         if (step==Step.DASH) {
@@ -308,77 +325,32 @@ final class WorkshopTraining {
     boolean showAchievement() { return !achievement.isEmpty(); }
 
     void drawGuide(Point2D feet, DashState dash, Label marker) {
-        var g=guides.getGraphicsContext2D();
-        g.clearRect(0,0,guides.getWidth(),guides.getHeight());
-        g.save();
-        g.translate(176,112);
-        boolean fightPrompt=readyForFight();
         Point2D target=switch(step) {
-            case WALK, CRATE -> new Point2D(-57,-6);
+            case WALK, CRATE -> CRATE_MARKER;
             case SWITCH_WEAPON -> shotgunSelected ? TARGET : feet;
             case DASH -> DASH_TARGETS.get(dashTarget);
             case MELEE_READY -> feet;
-            case PARRY -> fightPrompt ? feet : null;
+            case PARRY -> readyForFight() ? feet : null;
             case MACHINE -> MACHINE;
             case CHEST -> CHEST;
             case EXIT -> EXIT;
             case PASSAGE -> area==Area.SHIELD ? SHIELD_PASSAGE : EAST_DOOR;
             default -> null;
         };
-        if (area==Area.RANGE) drawRangeTarget(g);
-        if (step==Step.PASSAGE) {
-            g.setFill(Color.web("#bff8d1"));
-            double y=target.getY();
-            for (int x=92;x<=162;x+=16) g.fillPolygon(
-                    new double[]{x,x+7,x},new double[]{y-5,y,y+5},3);
-        }
-        if (step==Step.DASH) {
-            for (int i=0; i<dashTarget; i++) drawPad(g,DASH_TARGETS.get(i),Color.web("#81c7a2",.72));
-        }
-        if (step==Step.WALK) {
-            g.setFill(Color.web("#f8e1a8"));
-            for (int x=-126;x<=-66;x+=20) g.fillPolygon(
-                    new double[]{x,x+7,x},new double[]{52,56,60},3);
-            for (int y=40;y>=22;y-=18) g.fillPolygon(
-                    new double[]{-62,-57,-52},new double[]{y,y-6,y},3);
-        }
-        if (step==Step.BLOCK || step==Step.PARRY && !perfect) {
-            g.setFill(Color.web(respondNow ? "#fff1a8" : armed ? "#d7a26a" : "#a39371",.86));
-            for (int x=step==Step.PARRY ? (int)PAD.getX() : -148;x<MUZZLE.getX();x+=12)
-                g.fillRect(x,MUZZLE.getY(),5,2);
-            drawPad(g,PAD,Color.web(respondNow ? "#ffe29a" : "#e4f4df"));
-            if (step==Step.PARRY && atPad(feet)) drawParryWindow(g,feet);
-        }
-        if (step==Step.DASH) {
-            Point2D from=dashTarget==0 ? PAD : DASH_TARGETS.get(dashTarget-1);
-            Color beacon=dash.cooldownRemaining()>1e-9 ? Color.web("#93a797") : Color.web("#bff8ea");
-            g.setFill(beacon);
-            for (double t : new double[]{.30,.51,.72}) {
-                Point2D at=from.add(target.subtract(from).multiply(t));
-                g.save();
-                g.translate(at.getX(),at.getY());
-                g.rotate(Math.toDegrees(Math.atan2(target.getY()-from.getY(),target.getX()-from.getX())));
-                g.fillPolygon(new double[]{-4,4,-4},new double[]{-4,0,4},3);
-                g.restore();
-            }
-            drawPad(g,from,Color.web("#829c86"));
-            drawPad(g,target,beacon);
-        }
-        g.restore();
-
+        drawGround(feet, dash, target);
         marker.setVisible(target!=null);
         if (target==null) return;
         String key=switch(step) {
             case WALK -> "木箱";
             case CRATE -> "左键射击";
             case SWITCH_WEAPON -> shotgunSelected ? "左键射击" : "按 Q 换枪";
-            case DASH -> DASH_KEYS.get(dashTarget)+" ＋ 空格   "+(dashTarget+1)+"/"+DASH_TARGETS.size();
+            case DASH -> DASH_KEYS.get(dashTarget);
             case MELEE_READY -> "按 E 开始实战";
             case PARRY -> "按 E 继续";
             case MACHINE -> "按 E 打开改枪机";
             case CHEST -> "按 E 开宝箱";
             case EXIT -> "按 E 进入 1-1";
-            case PASSAGE -> "前往"+area.next().title+" →";
+            case PASSAGE -> passageKey;
             default -> "";
         };
         marker.setText(key);
@@ -392,26 +364,123 @@ final class WorkshopTraining {
             default -> 44;
         };
         marker.setLayoutY(target.getY()-lift);
-        boolean interactPrompt=fightPrompt || step==Step.MACHINE || step==Step.CHEST || step==Step.EXIT;
-        marker.setStyle(interactPrompt ? "-fx-background-color: #FFE080; -fx-text-fill: #050A14; -fx-padding: 2 6;"
-                : "-fx-background-color: rgba(12,24,34,.94); -fx-text-fill: #FFE080; -fx-padding: 2 6;");
     }
 
-    private void drawParryWindow(javafx.scene.canvas.GraphicsContext g, Point2D feet) {
+    private void drawGround(Point2D feet, DashState dash, Point2D target) {
+        int phase = switch (step) {
+            case WALK, CRATE, DASH, PASSAGE, BLOCK, PARRY -> (int) (guideClock * 12) % 12;
+            default -> 0;
+        };
+        if (step == Step.PARRY && perfect) phase = -1;
+        int window = step == Step.PARRY && !perfect && atPad(feet) ? parryX(feet) : NO_WINDOW;
+        Color tone = switch (step) {
+            case DASH -> dash.cooldownRemaining() > 1e-9 ? DIM : CYAN;
+            case BLOCK, PARRY -> respondNow ? GOLD : armed ? BRASS : SILVER;
+            default -> null;
+        };
+        if (step == paintedStep && phase == paintedPhase && dashTarget == paintedTarget
+                && window == paintedWindow && tone == paintedTone) return;
+        paintedStep = step;
+        paintedPhase = phase;
+        paintedTarget = dashTarget;
+        paintedWindow = window;
+        paintedTone = tone;
+
+        var g = guides.getGraphicsContext2D();
+        g.clearRect(0, 0, guides.getWidth(), guides.getHeight());
+        g.save();
+        g.translate(176, 112);
+        if (area == Area.RANGE) drawRangeTarget(g);
+        switch (step) {
+            case WALK, CRATE -> {
+                if (step == Step.WALK) {
+                    for (int i = 0; i < 4; i++) arrow(g, -126 + 20 * i, 56, 1, 0, i, GOLD);
+                }
+                arrow(g, -57, 40, 0, -1, 4, GOLD);
+                arrow(g, -57, 22, 0, -1, 5, GOLD);
+            }
+            case PASSAGE -> {
+                for (int i = 0; i < 5; i++) arrow(g, 92 + 16 * i, target.getY(), 1, 0, i, GREEN);
+            }
+            case DASH -> drawDash(g, target, tone);
+            case BLOCK, PARRY -> {
+                if (!perfect) {
+                    g.setFill(tone);
+                    g.setGlobalAlpha(.72);
+                    for (int x = step == Step.PARRY ? (int) PAD.getX() : -148; x < MUZZLE.getX(); x += 12)
+                        g.fillRect(x, MUZZLE.getY(), 5, 2);
+                    g.setGlobalAlpha(1);
+                    drawPad(g, PAD, respondNow ? GOLD : ICE);
+                    if (window != NO_WINDOW) drawParryWindow(g, window);
+                }
+            }
+            default -> { }
+        }
+        g.restore();
+    }
+
+    private void drawDash(GraphicsContext g, Point2D target, Color tone) {
+        Point2D from = dashTarget == 0 ? PAD : DASH_TARGETS.get(dashTarget - 1);
+        double dx = Math.signum(target.getX() - from.getX()), dy = Math.signum(target.getY() - from.getY());
+        // Clear the player's head going north, and the destination's keycap going south.
+        int first = dy < 0 ? 34 : dy > 0 ? 16 : 24;
+        for (int i = 0; i < 3; i++) {
+            int distance = first + i * (dy > 0 ? 8 : 10);
+            arrow(g, from.getX() + dx * distance, from.getY() + dy * distance, dx, dy, i, tone);
+        }
+        for (int i = 0; i < dashTarget - 1; i++) drawPad(g, DASH_TARGETS.get(i), GREEN);
+        drawPad(g, from, dashTarget == 0 ? STEEL : GREEN);
+        drawPad(g, target, tone);
+    }
+
+    private void arrow(GraphicsContext g, double x, double y, double dx, double dy, int index, Color color) {
+        g.save();
+        // Cardinal transforms only. One world pixel becomes two screen pixels at floor zoom.
+        g.transform(dx, dy, -dy, dx, Math.round(x), Math.round(y));
+        g.setFill(INK);
+        for (int row = -4; row <= 4; row++) g.fillRect(-1 - (Math.abs(row) + 1) / 2, row - 1, 4, 3);
+        double wave = .5 + .5 * Math.cos((paintedPhase - index * 3) * Math.PI / 6);
+        g.setFill(color);
+        g.setGlobalAlpha(color == DIM ? .65 : .68 + .32 * wave);
+        for (int row = -4; row <= 4; row++) g.fillRect(-(Math.abs(row) + 1) / 2, row, 2, 1);
+        if (color != DIM && wave > .5) {
+            g.setFill(SPARK);
+            g.setGlobalAlpha(2 * wave - 1);
+            for (int row = -4; row <= 4; row++) g.fillRect(-(Math.abs(row) + 1) / 2, row, 2, 1);
+        }
+        g.restore();
+    }
+
+    private static int parryX(Point2D feet) {
         // The seed travels horizontally. Show the distance it covers in one perfect-parry window.
-        double y=MUZZLE.getY();
-        double offsetY=y-(feet.getY()-10);
-        double radius=ReflectShield.RADIUS;
-        double x=Math.floor(feet.getX()+Math.sqrt(radius*radius-offsetY*offsetY));
-        double width=Math.ceil(PRACTICE_SPEED*ReflectShield.PERFECT_WINDOW);
-        g.setFill(Color.web("#ffe29a",.22));
-        g.fillRect(x,y-8,width,16);
-        g.setStroke(Color.web("#ffe29a"));
-        g.setLineWidth(2);
-        g.strokeRect(x,y-8,width,16);
+        double offsetY = MUZZLE.getY() - (feet.getY() - 10);
+        return (int) Math.floor(feet.getX() + Math.sqrt(ReflectShield.RADIUS * ReflectShield.RADIUS - offsetY * offsetY));
     }
 
-    private void drawRangeTarget(javafx.scene.canvas.GraphicsContext g) {
+    private static void drawParryWindow(GraphicsContext g, int x) {
+        int y = (int) MUZZLE.getY();
+        int width = (int) Math.ceil(PRACTICE_SPEED * ReflectShield.PERFECT_WINDOW);
+        int mid = x + width / 2;
+        g.setFill(INK);
+        g.fillRect(x - 3, y - 11, width + 6, 22);
+        g.clearRect(x, y - 8, width, 16);
+        g.setFill(WINDOW_FILL);
+        g.fillRect(x, y - 8, width, 16);
+        g.setFill(BRASS);
+        g.fillRect(x - 2, y - 10, 2, 20);
+        g.fillRect(x + width, y - 10, 2, 20);
+        for (int sign = -1; sign <= 1; sign += 2) {
+            int rail = y + sign * 9;
+            g.setFill(GOLD);
+            g.fillRect(x - 2, rail - 1, width + 4, 2);
+            g.setFill(INK);
+            g.fillRect(mid - 2, rail - 3, 5, 6);
+            g.setFill(ICE);
+            g.fillRect(mid - 1, rail - 2, 3, 4);
+        }
+    }
+
+    private void drawRangeTarget(GraphicsContext g) {
         double x=TARGET.getX(), y=TARGET.getY();
         g.setFill(Color.web("#66513a"));
         g.fillRect(x-2,y,4,12);
@@ -423,13 +492,38 @@ final class WorkshopTraining {
         g.fillRect(x-3,y-3,6,6);
     }
 
-    private static void drawPad(javafx.scene.canvas.GraphicsContext g, Point2D at,Color color) {
-        g.setFill(color.deriveColor(0,1,1,.20));
-        g.fillRect(at.getX()-16,at.getY()-9,32,18);
-        g.setFill(color);
-        for (int x : new int[]{-16,16}) for (int y : new int[]{-9,9}) {
-            g.fillRect(at.getX()+x-2,at.getY()+y,5,2);
-            g.fillRect(at.getX()+x,at.getY()+y-2,2,5);
+    private void drawPad(GraphicsContext g, Point2D at, Color color) {
+        g.save();
+        g.translate(at.getX(), at.getY());
+        g.setGlobalAlpha(.18);
+        WorkshopFramePainter.fillOctagon(g, -20, -12, 20, 12, 4, color);
+        g.setGlobalAlpha(1);
+        for (int dx = -1; dx <= 1; dx += 2) {
+            for (int dy = -1; dy <= 1; dy += 2) {
+                g.save();
+                g.scale(dx, dy);
+                g.setFill(INK);
+                g.fillRect(10, 9, 9, 4);
+                g.fillRect(17, 3, 4, 8);
+                g.setFill(color);
+                g.fillRect(11, 10, 7, 2);
+                g.fillRect(18, 4, 2, 6);
+                g.fillRect(17, 9, 2, 2);
+                g.restore();
+            }
         }
+        double pulse = .5 + .5 * Math.sin(paintedPhase * Math.PI / 6);
+        for (int y = -3; y <= 3; y++) {
+            int half = 3 - Math.abs(y);
+            g.setFill(INK);
+            g.fillRect(-half, y, 2 * half + 1, 1);
+            if (half > 0) {
+                g.setFill(color);
+                g.setGlobalAlpha(.55 + .45 * pulse);
+                g.fillRect(1 - half, y, 2 * half - 1, 1);
+                g.setGlobalAlpha(1);
+            }
+        }
+        g.restore();
     }
 }
