@@ -554,9 +554,6 @@ final class GrassBattle {
         for(var actor:r.actors) wake(actor,r,p);
     }
     void update(double dt,Point2D p,int currentRoomId) {
-        update(dt,p,currentRoomId,null);
-    }
-    void update(double dt,Point2D p,int currentRoomId,MeadowFerry ferry) {
         drops.removeIf(d->{
             var step=PickupMagnet.advance(d.at,p,dt,d.attracted);
             d.at=step.position();d.attracted=step.attracted();
@@ -581,10 +578,8 @@ final class GrassBattle {
         });
         Room playerRoom = rooms.get(currentRoomId);
         if (playerRoom != null && !playerRoom.spikeGroups.isEmpty()) updateSpikes(playerRoom,dt,p);
-        MeadowFerry.Sweep ferrySweep=ferry==null?null:ferry.consumeSweep();
         Room r=active;
         if(r==null) return;
-        if(ferrySweep!=null && r.grid.room.id()==currentRoomId) ramEnemies(r,ferrySweep);
         if (r.trialRoom && r.trialLeft > 0 && !r.actors.isEmpty()) {
             r.trialLeft = Math.max(0, r.trialLeft - dt);
             if (r.trialLeft == 0) world.trialExpired();
@@ -628,8 +623,6 @@ final class GrassBattle {
             boolean strike=mob.isSupportElite()
                     ? mob.updateSupport(dt,r.grid,allyCenter,push,occupied)
                     : mob.update(dt,r.grid,p,push,occupied);
-            if(mob.consumeWallImpact())
-                shots.damageOwner(mob,4,ShotField.DamageSource.TRAP);
             if(mob.vineElite) {
                 updateVineAttack(a,p,r.grid,strike);
             } else if(strike && mob.thunderElite) {
@@ -671,18 +664,6 @@ final class GrassBattle {
         if (mob.hitFlash <= 0) return;
         mob.hitFlash=Math.max(0,mob.hitFlash-elapsed);
         if (mob.hitFlash == 0) art.clearHitFlash(sprite);
-    }
-
-    private void ramEnemies(Room room,MeadowFerry.Sweep sweep) {
-        if(!sweep.moved()) return;
-        for(Actor actor:List.copyOf(room.actors)) {
-            var mob=actor.mob;
-            if(mob.arrival>0) continue;
-            if(!sweep.hits(mob.feet,MeadowFerry.RAM_RADIUS)) continue;
-            Point2D impact=mob.feet;
-            shots.effects.play("impacts/hit-spark",impact.getX(),impact.getY()-8,42,.30);
-            shots.damageOwner(mob,mob.hp,Point2D.ZERO,ShotField.DamageSource.TRAP);
-        }
     }
 
     private void updateSeeds(Room r,double dt,Point2D chest) {

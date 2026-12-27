@@ -147,9 +147,8 @@ enum MeadowStudyLayout {
     }
 
     boolean hasEnvironmentalTraps() {
-        // Ferry rams and ignited flour also deal DamageSource.TRAP damage.
-        return hasBoat() || props.stream().anyMatch(prop -> switch (prop.kind()) {
-            case BLADE, FIRE, SPIKE, POISON, MUSHROOM, FLOUR -> true;
+        return props.stream().anyMatch(prop -> switch (prop.kind()) {
+            case BLADE, FIRE, SPIKE, POISON, MUSHROOM -> true;
             default -> false;
         });
     }
