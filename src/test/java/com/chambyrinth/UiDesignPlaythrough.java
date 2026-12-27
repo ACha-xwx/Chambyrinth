@@ -54,7 +54,9 @@ public final class UiDesignPlaythrough {
     private static final boolean PAUSE_SUBMENUS = Boolean.getBoolean("ui.pauseSubmenus");
     private static final boolean UI_DETAILS = Boolean.getBoolean("ui.details");
     private static final boolean REMAINING_FRAMES = Boolean.getBoolean("ui.remainingFrames");
-    private static final Path OUT = REMAINING_FRAMES ? Path.of("target", "remaining-frames-qa")
+    private static final boolean PORTAL_TRANSFER = Boolean.getBoolean("ui.portalTransfer");
+    private static final Path OUT = PORTAL_TRANSFER ? Path.of("target", "portal-transfer-qa")
+            : REMAINING_FRAMES ? Path.of("target", "remaining-frames-qa")
             : UI_DETAILS ? Path.of("target", "ui-polish-qa")
             : PAUSE_MENU || PAUSE_SUBMENUS ? Path.of("target", "pause-menu-qa")
             : COMBAT_HUD ? Path.of("target", "combat-hud-qa")
@@ -198,6 +200,11 @@ public final class UiDesignPlaythrough {
         }
         app=fx(FXGL::getAppCast);
         sizeWindow();
+        if (PORTAL_TRANSFER) {
+            step(UiDesignPlaythrough::capturePortalTransfer);
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
         if (REMAINING_FRAMES) {
             captureRemainingFrames();
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
@@ -285,6 +292,41 @@ public final class UiDesignPlaythrough {
         if(!SAMPLES)verifyOtherScreens();
         if(!defects.isEmpty())throw new AssertionError(String.join("\n",defects));
     }
+    private static void capturePortalTransfer() throws Exception {
+        actionMatching("开始游戏"::equals).fire();
+        finishTransfer();
+        use("homeExit");
+        tick(21);
+        check((boolean) state("workshop") && state("mode") == RunMode.TRANSFER, "workshop behind the iris");
+        snapshot("03-transfer-hold-workshop", false);
+        tick(39);
+        check(state("floorTransfer") == null, "workshop transfer finished by tick 60");
+
+        use("workshopExit");
+        button(ChambyrinthApp.SKIP_TRAINING);
+        finishTransfer();
+        enter(RoomKind.EXIT);
+        use("传送门");
+        var previousMap = state("gameMap");
+        // The fixture checkpoint moves the player between scene pulses.
+        FXGL.getGameScene().getViewport().onUpdate(0);
+        actionMatching("确认传送"::equals).fire();
+        tick(10);
+        check(state("gameMap") == previousMap, "departure stays live until the iris closes");
+        FXGL.getGameScene().update(0);
+        snapshot("01-transfer-close", false);
+        tick(11);
+        check(state("gameMap") != previousMap && state("mode") == RunMode.TRANSFER, "load behind sealed iris");
+        FXGL.getGameScene().update(0);
+        snapshot("02-transfer-hold-meadow", false);
+        tick(23);
+        check(state("floorTransfer") != null, "iris still opening at tick 44");
+        FXGL.getGameScene().update(0);
+        snapshot("04-transfer-open", false);
+        tick(16);
+        check(state("floorTransfer") == null && state("mode") == RunMode.PLAYING, "control restored by tick 60");
+    }
+
     private static void captureRemainingFrames() throws Exception {
         step(() -> {
             actionMatching("开始游戏"::equals).fire();

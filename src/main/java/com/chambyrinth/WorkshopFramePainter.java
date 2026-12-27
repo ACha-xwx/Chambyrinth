@@ -55,7 +55,7 @@ final class WorkshopFramePainter {
             new Stop(.55, Color.web("#040B11", .36)),
             new Stop(1, Color.TRANSPARENT));
 
-    private static final String[] CORNER_FILIGREE = {
+    static final String[] CORNER_FILIGREE = {
             "........KKKKKKKK",
             "......KKYYGGGYWK",
             "....KKYGGggGLLSK",
@@ -74,7 +74,7 @@ final class WorkshopFramePainter {
             "KKKK............"
     };
 
-    private static final String[] WING_SCROLL = {
+    static final String[] WING_SCROLL = {
             "........KKKKKK",
             ".....KKKWWLLSK",
             "...KKWLLMMSSNK",
@@ -272,7 +272,7 @@ final class WorkshopFramePainter {
         return ((int) coordinate / PIXEL) * PIXEL;
     }
 
-    private static void drawMatrix(
+    static void drawMatrix(
             GraphicsContext g, String[] rows, int x, int y, boolean mirrorX, boolean mirrorY) {
         int rowCount = rows.length;
         int columnCount = rows[0].length();

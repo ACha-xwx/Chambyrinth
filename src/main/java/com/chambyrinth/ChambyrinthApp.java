@@ -105,6 +105,7 @@ public final class ChambyrinthApp extends GameApplication {
     private TiltShiftDepthOfField depthOfField;
     private final Pane fpsLayer = new Pane();
     private final Pane transferLayer = new Pane();
+    private FloorTransfer.Art transferArt;
     private FloorTransfer floorTransfer;
     private RunMode arrivalMode;
     private final GameMusic music = new GameMusic();
@@ -261,6 +262,7 @@ public final class ChambyrinthApp extends GameApplication {
             if(loaded!=null) pixelFontFamily=loaded.getName();
         } catch(java.io.IOException ex) { throw new IllegalStateException("Failed to load Fusion Pixel",ex); }
         art = new PixelArt();
+        transferArt = new FloorTransfer.Art(getAppWidth(), getAppHeight(), pixelFontFamily);
         GameUi.theme(uiLayer);
         depthOfField = new TiltShiftDepthOfField(getGameScene(), settingsStore.visuals());
         fpsLabel = label("FPS --", 12, "#DAFDFF", true);
@@ -2456,16 +2458,42 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void transferTo(String destination, Runnable loadFloor) {
         if (floorTransfer != null) return;
+        Point2D departure = transferAnchor(true);
         if (mode == RunMode.INTERACTION) uiLayer.getChildren().remove(modalOverlay);
         setMode(RunMode.TRANSFER);
         GameSound.TELEPORT.play();
-        floorTransfer = new FloorTransfer(getAppWidth(), getAppHeight(), pixelFontFamily, destination, () -> {
+        floorTransfer = new FloorTransfer(transferArt, destination, departure, settingsStore.visuals(), () -> {
             loadFloor.run();
+            floorTransfer.arriveAt(transferAnchor(false));
             arrivalMode = mode;
             mode = RunMode.TRANSFER;
         });
         transferLayer.getChildren().add(floorTransfer.view);
         floorTransfer.view.requestFocus();
+    }
+
+    private Point2D transferAnchor(boolean departing) {
+        if (player == null || mode == RunMode.TITLE || mode == RunMode.DEFEAT)
+            return new Point2D(getAppWidth() / 2.0, getAppHeight() / 2.0);
+
+        double x = playerX, y = playerY;
+        if (departing && (mode == RunMode.PLAYING || mode == RunMode.INTERACTION)) {
+            // By the time the player confirms, the modal has disabled interactionTarget().
+            for (Fixture fixture : interactables) {
+                boolean portal = switch (fixture.id()) {
+                    case "homeExit", "workshopExit", "trainingExit", "传送门" -> true;
+                    default -> false;
+                };
+                if (portal && Math.hypot(fixture.x() - playerX, fixture.y() - playerY) < 84) {
+                    x = fixture.x();
+                    y = fixture.entity().getY() + fixture.sprite().getFitHeight() / 2;
+                    break;
+                }
+            }
+        }
+        var viewport = getGameScene().getViewport();
+        return new Point2D((x - viewport.getX()) * viewport.getZoom(),
+                           (y - viewport.getY()) * viewport.getZoom());
     }
 
     private void advanceStage() {
