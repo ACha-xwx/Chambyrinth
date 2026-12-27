@@ -86,6 +86,12 @@ class RunEconomyTest {
         assertNotNull(fallback.part);
     }
 
+    private static void collectAllModels(WeaponState weapons) {
+        assertTrue(weapons.unlock(WeaponState.Profile.SHOTGUN));
+        assertTrue(weapons.replaceWeapon(WeaponState.Profile.SHOTGUN, WeaponState.Profile.SMG));
+        assertTrue(weapons.replaceWeapon(WeaponState.Profile.SMG, WeaponState.Profile.SNIPER));
+    }
+
     @Test void bossChestAlwaysContainsRestorationAndAnUnownedWeapon() {
         var weapons=new WeaponState();
         var run=new RunEconomy(77,new PlayerVitals(weapons),weapons,n->{});
@@ -96,7 +102,7 @@ class RunEconomyTest {
         assertEquals(0,chest.coins);
         assertEquals(0,chest.tickets);
         assertNull(chest.part);
-        weapons.unlockAll();
+        collectAllModels(weapons);
         var full=run.chest(5,8,kind);
         assertSame(chest,full);
         assertNotNull(run.carried());
@@ -122,7 +128,7 @@ class RunEconomyTest {
 
     @Test void exhaustedWeaponPoolTurnsRemainingGuaranteesIntoParts() {
         var weapons = new WeaponState();
-        weapons.unlockAll();
+        collectAllModels(weapons);
         var run = new RunEconomy(9302, new PlayerVitals(weapons), weapons, n -> {});
         var chest = run.chest(1, 0, RunEconomy.ChestKind.NORMAL);
         assertNull(chest.weapon);
@@ -450,7 +456,7 @@ class RunEconomyTest {
             boolean elite=kind==RunEconomy.ChestKind.ELITE;
             for (boolean allWeapons : List.of(false,true)) {
                 var weapons=new WeaponState();
-                if (allWeapons) weapons.unlockAll();
+                if (allWeapons) collectAllModels(weapons);
                 var run=new RunEconomy(414L,new PlayerVitals(),weapons,n->{});
                 int ticketDrops=0, restorativeDrops=0, temporaryDrops=0, partDrops=0, weaponDrops=0;
                 int sampleSize=5000;

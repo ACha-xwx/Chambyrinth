@@ -125,6 +125,10 @@ public class GrassPlaythrough {
             return;
         }
         app=FXGL.getAppCast();snapshot("title-campaign");button("开始游戏");finishTransfer();
+        if (Boolean.getBoolean("play.switch")) {
+            verifySwitchControls();
+            return;
+        }
         if(Boolean.getBoolean("play.defense")) {
             verifyWeaponGrantExpires();
             verifyInteractionHint();
@@ -422,12 +426,79 @@ public class GrassPlaythrough {
                 +" enemies="+battle.enemyFeet().size());
         System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health()+" ticks="+ticks);
     }
+    private static void verifySwitchControls() throws Exception {
+        var guns=(WeaponState)field(app,"weapons");
+        var shield=(ReflectShield)field(app,"reflect");
+        esc(); button("开发者选项"); button("选择武器"); button("获取狙击枪");
+        button("选择武器"); button("获取冲锋枪"); button("放弃新枪");
+        check(guns.unlocked(WeaponState.Profile.SNIPER) && !guns.unlocked(WeaponState.Profile.SMG), "decline");
+        button("选择武器"); button("获取霰弹枪"); button("换下手枪");
+        check(guns.equipped()==WeaponState.Profile.SHOTGUN && guns.unlockedWeapons().size()==2,"replace active gun");
+        button("返回暂停菜单"); button("继续游戏"); tick(20);
+        getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
+        getInput().mockButtonPress(javafx.scene.input.MouseButton.PRIMARY);
+        tick(90);
+        check(shield.raised() && guns.remainingEnergy()==228,"no firing while holding shield");
+        press(KeyCode.DIGIT2);
+        check(shield.raised(),"same weapon keeps shield raised");
+        press(KeyCode.Q);
+        check(!shield.raised() && guns.equipped()==WeaponState.Profile.SNIPER,"switch lowers shield");
+        tick(15);
+        check(guns.remainingEnergy()==218,"held trigger fires after switch");
+        getInput().mockButtonRelease(javafx.scene.input.MouseButton.PRIMARY);
+        getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
+        press(KeyCode.DIGIT2);
+        tick(60);
+        var prompt=(SwitchPrompt)field(app,"switchPrompt");
+        var dummy=new Object();
+        guns.shoot(false,false,false,false,false).round().hit(guns.equipped(),dummy);
+        tick(1);
+        check(!prompt.isVisible() && prompt.getAccessibleText()==null,"streak stays hidden before Q unlock");
+        snapshot("switch-streak");
+        press(KeyCode.Q);
+        check(guns.equipped()==WeaponState.Profile.SNIPER && guns.combos.active()==null
+                && guns.combos.hits()==0,"early Q switches normally");
+        press(KeyCode.DIGIT2);
+        for(int i=0;i<3;i++) {
+            tick(31);
+            guns.shoot(false,false,false,false,false).round().hit(guns.equipped(),dummy);
+        }
+        tick(1);
+        check(prompt.isVisible() && "[Q] 完美切枪".equals(prompt.getAccessibleText()),"charged Q prompt");
+        var vitals=(javafx.scene.Node)field(app,"combatVitals");
+        check(!prompt.getBoundsInParent().intersects(vitals.getBoundsInParent()),"prompt avoids health HUD");
+        snapshot("switch-edge");
+        mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,player().getX()+56,player().getY()-36);
+        tick(1);
+        snapshot("switch-charged");
+        press(KeyCode.Q);
+        check(guns.combos.active().skill()==SwitchCombo.Skill.PIERCE,"charged Q activates gun combo");
+        check(prompt.getAccessibleText().contains("贯穿重击"),"skill name revealed after Q");
+        press(KeyCode.DIGIT2);
+        guns.combos.parry(new Object());
+        press(KeyCode.DIGIT4);
+        check(guns.equipped()==WeaponState.Profile.SNIPER && guns.combos.active()==null,
+                "number keys never activate a combo");
+        press(KeyCode.DIGIT2);
+        guns.combos.parry(new Object());
+        tick(2);
+        check(prompt.isVisible() && prompt.getAccessibleText().contains("完美切枪"),"perfect prompt");
+        snapshot("switch-perfect");
+        tick(10);
+        check(prompt.getAccessibleText().contains("普通快切"),"normal prompt");
+        press(KeyCode.Q);
+        check(guns.combos.active().skill()==SwitchCombo.Skill.RIPOSTE,"Q activates parry without gun hits");
+        tick(1);
+        snapshot("switch-ready");
+        System.out.println("SWITCH CONTROLS PASS");
+    }
+
     private static void verifyWeaponGrantExpires() throws Exception {
         var guns = (WeaponState)field(app, "weapons");
         var original = guns.installed(WeaponMod.Slot.ACTION);
-        esc(); button("开发者选项"); button("每种枪各获得一把");
+        esc(); button("开发者选项"); button("选择武器"); button("获取狙击枪");
         var granted = (WeaponState)field(app, "weapons");
-        check(granted.unlockedWeapons().containsAll(WeaponState.WEAPONS), "grant all weapons in current run");
+        check(granted.unlockedWeapons().equals(Set.of(WeaponState.Profile.PISTOL,WeaponState.Profile.SNIPER)), "grant second weapon");
         button("返回暂停菜单"); button("继续游戏");
         press(KeyCode.Q);
         check(granted.equipped() != WeaponState.Profile.PISTOL, "granted gun can be equipped");
@@ -452,17 +523,18 @@ public class GrassPlaythrough {
         move(KeyCode.D, 33);
         press(KeyCode.E);
         check(field(app, "mode") == RunMode.PLAYING && !prompt.isVisible(), "84-unit boundary");
-        move(KeyCode.D, 1);
+        // Walking accelerates and coasts. Cross the actual interaction boundary in both directions.
+        for (int i=0; i<12 && !prompt.isVisible(); i++) move(KeyCode.D, 1);
         tick(8);
         check(prompt.isVisible() && prompt.getOpacity() == 1, "portal prompt in range");
         snapshot("portal-interaction-hint");
-        move(KeyCode.A, 1);
+        for (int i=0; i<12 && prompt.getOpacity()==1; i++) move(KeyCode.A, 1);
         check(prompt.getOpacity() > 0 && prompt.getOpacity() < 1, "prompt fading outside range");
         press(KeyCode.E);
         check(field(app, "mode") == RunMode.PLAYING, "fading prompt cannot activate portal");
         tick(16);
         check(!prompt.isVisible(), "prompt faded out");
-        move(KeyCode.D, 1);
+        for (int i=0; i<12 && !prompt.isVisible(); i++) move(KeyCode.D, 1);
         press(KeyCode.E);
         finishTransfer();
     }
@@ -504,7 +576,7 @@ public class GrassPlaythrough {
         tick(1);
         check(vitals.shield()==4,"perfect parry restores one shield");
         check(weapons.energy()==Math.min(energyBefore+20,weapons.capacity()),"perfect parry restores shared energy");
-        check(((Label)field(app,"defenseText")).getText().contains("展开中"),"active shield HUD");
+        check(((CombatLoadoutHud)field(app,"combatLoadout")).getAccessibleText().contains("−8 能量/秒"),"active shield HUD");
         check(((Label)field(app,"noticeText")).getText().contains("护盾 +1"),"parry receipt");
         var feedback = (ParryFeedback)field(app, "parryFeedback");
         check(feedback.glow.isVisible() && feedback.badge.isVisible(), "perfect parry badge and glow");
@@ -518,7 +590,8 @@ public class GrassPlaythrough {
         tick(3);
         snapshot("ordinary-parry-combo");
         for (int expected = 3; expected <= 12; expected++) {
-            var next = shield.intercept(.04, true);
+            // Hit stop delays shield age, so keep every contact in the ordinary parry window.
+            var next = shield.intercept(.08, true);
             check(next.combo() == expected, "successive parries increment the combo");
             world.reflected(contact, next);
         }

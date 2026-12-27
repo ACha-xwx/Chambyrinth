@@ -63,7 +63,7 @@ class ObjectOrientedAuditTest {
                 case 0 -> w.acquire(mod);
                 case 1 -> w.installCompatible(mod);
                 case 2 -> w.uninstall(WeaponMod.Slot.values()[r.nextInt(3)]);
-                case 3 -> { w.unlockAll(); w.select(WeaponState.WEAPONS.get(r.nextInt(4))); }
+                case 3 -> { var next=WeaponState.WEAPONS.get(r.nextInt(4)); if(!w.unlock(next)) w.replaceForTesting(w.nextUnlockedWeapon(),next); w.select(next); }
                 default -> { var reserve=w.reserveMods().stream().sorted().toList(); if(reserve.size()>1) {
                     var a=reserve.get(0); var b=reserve.get(1);
                     var result=Arrays.stream(WeaponMod.values()).filter(m->m.availableInDemo() && m.quality.rank>Math.max(a.quality.rank,b.quality.rank)).findFirst().orElse(null);
@@ -161,14 +161,23 @@ class ObjectOrientedAuditTest {
         s.release(); s.release(); assertFalse(s.raised()); assertTrue(s.start(Point2D.ZERO,false));
     }
 
-    @Test void shieldOverheatRequiresReleaseBeforeRestart() {
-        var s=new ReflectShield(); assertTrue(s.start(new Point2D(1,0),false)); s.advance(ReflectShield.MAX_HOLD);
-        assertTrue(s.overheated()); assertFalse(s.start(new Point2D(1,0),false)); s.release(); assertTrue(s.start(new Point2D(1,0),false));
+    @Test void shieldChargesShortTapsAndLongHoldsAtTheSameRate() {
+        var s=new ReflectShield();
+        for (int i=0; i<120; i++) {
+            assertTrue(s.start(new Point2D(1,0),false));
+            s.advance(1./120);
+            s.release();
+        }
+        assertEquals(29,s.holdRemaining(),1e-8);
+        assertEquals(.4,ReflectShield.WALK_MULTIPLIER);
+        assertTrue(s.start(Point2D.ZERO,false));
+        s.advance(2);
+        assertTrue(s.raised());
     }
 
     @Test void shieldRoomTransitionBreaksParryStreak() {
         var s=new ReflectShield(); s.start(new Point2D(1,0),false); assertEquals(1,s.intercept(0,true).combo());
-        s.enterRoom(1,2); assertEquals(0,s.intercept(ReflectShield.MAX_HOLD,false).combo());
+        s.enterRoom(1,2); assertEquals(1,s.intercept(.1,true).combo());
     }
 
     @Test void shotSpecFactoriesHonorPolymorphicWeaponRules() {
@@ -465,7 +474,7 @@ class ObjectOrientedAuditTest {
         w.spendEnergy(235);
         assertTrue(s.start(Point2D.ZERO,false));
         assertEquals(ReflectShield.Interception.ABSORBED,s.intercept(.3,true).type());
-        w.restore(1); assertFalse(s.raised());
+        s.advance(.625); w.restore(1); assertFalse(s.raised());
         s.enterRoom(1,3); assertTrue(s.start(Point2D.ZERO,false));
         assertEquals(1,s.intercept(.1,true).combo());
         assertEquals(2,s.intercept(.1,true).combo());
@@ -479,7 +488,7 @@ class ObjectOrientedAuditTest {
         for(var mod:WeaponMod.values()) {
             assertFalse(mod.supports(EMERGENCY));
             for(var profile:WeaponState.WEAPONS) {
-                var w=new WeaponState(); w.unlockAll(); w.select(profile);
+                var w=new WeaponState(); w.unlock(profile); w.select(profile);
                 boolean supported=switch(mod.weaponLabel()) {
                     case "" -> true;
                     default -> mod.weaponLabel().contains(profile.displayName);

@@ -59,12 +59,12 @@ class CombatLoadoutHudTest {
             }
 
             var ready = dashFace(hud);
-            assertTrue(hud.getAccessibleText().contains("右键盾 1.0s"));
+            assertTrue(hud.getAccessibleText().contains("右键盾 −8 能量/秒"));
             assertTrue(hud.getAccessibleText().contains("冲刺 就绪"));
             hud.update(0, weapons, reflect, dash, economy, vitals, true, false, options);
             assertNotEquals(ready.getPixelReader().getArgb(74, 168), dashFace(hud).getPixelReader().getArgb(74, 168));
             assertTrue(hud.getAccessibleText().contains("冰冻锁定"));
-            assertTrue(hud.getAccessibleText().contains("右键盾 1.0s"));
+            assertTrue(hud.getAccessibleText().contains("右键盾 −8 能量/秒"));
         });
     }
 
@@ -126,7 +126,7 @@ class CombatLoadoutHudTest {
 
             var hud = new CombatLoadoutHud("System", new PixelArt());
             var vitals = new PlayerVitals(weapons);
-            weapons.unlockAll();
+            assertTrue(weapons.replaceWeapon(WeaponState.Profile.SMG, WeaponState.Profile.SNIPER));
             weapons.select(WeaponState.Profile.SNIPER);
             hud.update(0, weapons, new ReflectShield(weapons), new DashState(),
                     new RunEconomy(0, vitals, weapons, amount -> {}), vitals, false, false, options);

@@ -199,6 +199,8 @@ final class SlimeEncounter {
         ReflectShield reflector();
     }
     static final class Bolt {
+        Body owner;
+        Bolt from(Body source) { owner=source; return this; }
         Point2D at,velocity;
         final boolean marked;
         boolean friendly;
@@ -510,7 +512,7 @@ final class SlimeEncounter {
                         int count=awakeningLevel()==1?3:5;
                         for(int i=0;i<count;i++) {
                             Point2D dir=rotate(action.aim,(i-(count-1)/2.0)*18);
-                            bolts.add(new Bolt(action.mark,dir.multiply(177),true,1,true));
+                            bolts.add(new Bolt(action.mark,dir.multiply(177),true,1,true).from(action.body));
                         }
                     }
                 }
@@ -521,7 +523,7 @@ final class SlimeEncounter {
                     int count=fanCount(false);
                     for(int i=0;i<count;i++) {
                         Point2D dir=rotate(action.aim,(i-(count-1)/2.0)*FAN_STEP);
-                        bolts.add(new Bolt(action.origin.add(0,-9),dir.multiply(233),i==count/2,1,false,true));
+                        bolts.add(new Bolt(action.origin.add(0,-9),dir.multiply(233),i==count/2,1,false,true).from(action.body));
                     }
                 }
                 if(active>=CRYSTAL_DELAY && !action.followupReleased) {
@@ -529,7 +531,7 @@ final class SlimeEncounter {
                     Point2D side=rotate(action.aim,90);
                     for(int sign:new int[]{-1,1}) {
                         Point2D source=clampArena(action.origin.add(0,-9).add(side.multiply(24*sign)),EDGE);
-                        bolts.add(new Bolt(source,direction(source,action.mark).multiply(233),true,1,false,true));
+                        bolts.add(new Bolt(source,direction(source,action.mark).multiply(233),true,1,false,true).from(action.body));
                     }
                 }
             } else {
@@ -547,7 +549,7 @@ final class SlimeEncounter {
                     double distance=player.distance(action.mark);
                     double inner=8*scaleFor(action.body),outer=20*scaleFor(action.body);
                     if(distance>=inner && distance<=outer) events.hurt(1);
-                    radialBurst(action.mark,ruptureBoltCount(),cycle*17);
+                    radialBurst(action.body,action.mark,ruptureBoltCount(),cycle*17);
                 }
             }
         }
@@ -616,11 +618,11 @@ final class SlimeEncounter {
     }
     private Point2D previousFan=new Point2D(1,0);
     private Point2D previousCharge=new Point2D(1,0);
-    private void shoot(Point2D from,Point2D dir,double speed,boolean marked) {
-        bolts.add(new Bolt(from,dir.multiply(speed),marked,1));
+    private void shoot(Body owner,Point2D from,Point2D dir,double speed,boolean marked) {
+        bolts.add(new Bolt(from,dir.multiply(speed),marked,1).from(owner));
     }
     private void shoot(Point2D from,Point2D dir,double speed,boolean marked,boolean freezes,boolean poisons) {
-        bolts.add(new Bolt(from,dir.multiply(speed),marked,1,freezes,poisons));
+        bolts.add(new Bolt(from,dir.multiply(speed),marked,1,freezes,poisons).from(attacker));
     }
     int fanCount(boolean enraged) {
         return 9+awakeningLevel()*2+(enraged?2:0);
@@ -628,15 +630,15 @@ final class SlimeEncounter {
     private int ruptureBoltCount() {
         return switch(awakeningLevel()) {case 0 -> 0; case 1 -> 10; default -> 22;};
     }
-    private void radialBurst(Point2D from,int count,double offset) {
+    private void radialBurst(Body owner,Point2D from,int count,double offset) {
         Point2D origin=clampArena(from,EDGE-28);
-        for(int i=0;i<count;i++) shoot(origin,rotate(new Point2D(1,0),offset+i*360.0/count),136,false);
+        for(int i=0;i<count;i++) shoot(owner,origin,rotate(new Point2D(1,0),offset+i*360.0/count),136,false);
     }
     private void ring(Body source,double offset) {
         Point2D gap=rotate(aim,offset);
         for(int i=RING_FIRST_LANE;i<=RING_BULLETS-RING_FIRST_LANE;i++) {
             Point2D dir=rotate(gap,i*360.0/RING_BULLETS);
-            shoot(source.feet.add(0,-8),dir,136,false);
+            shoot(source,source.feet.add(0,-8),dir,136,false);
         }
     }
     private void irregularRing(Point2D from,int count) {
@@ -647,13 +649,13 @@ final class SlimeEncounter {
         for(double gap:gaps) {
             Point2D direction=rotate(new Point2D(1,0),angle);
             double speed=82+patterns.nextDouble()*28;
-            shoot(from.add(direction.multiply(28+patterns.nextDouble()*5)),direction,speed,false);
+            shoot(attacker,from.add(direction.multiply(28+patterns.nextDouble()*5)),direction,speed,false);
             angle+=gap*360/total;
         }
     }
     private void lanes(Body source,Point2D dir) {
         Point2D normal=rotate(dir,90);
-        for(int i=-CROSS_LANES_PER_SIDE;i<=CROSS_LANES_PER_SIDE;i++) shoot(source.feet.add(normal.multiply(i*CROSS_LANE_SPACING)),dir,200,i==0);
+        for(int i=-CROSS_LANES_PER_SIDE;i<=CROSS_LANES_PER_SIDE;i++) shoot(source,source.feet.add(normal.multiply(i*CROSS_LANE_SPACING)),dir,200,i==0);
     }
     private void act(double dt,Point2D player,Events events) {
         if(time<warning) return;
@@ -704,7 +706,7 @@ final class SlimeEncounter {
                         for(int i=0;i<shards;i++) {
                             double angle=(i-(shards-1)/2.0)*18;
                             Point2D dir=rotate(aim,angle);
-                            bolts.add(new Bolt(mark,dir.multiply(177),true,1,true));
+                            bolts.add(new Bolt(mark,dir.multiply(177),true,1,true).from(attacker));
                         }
                     }
                     if(combo) irregularRing(mark,24);
@@ -734,7 +736,7 @@ final class SlimeEncounter {
                     double distance=player.distance(mark);
                     if(distance>=ruptureInner() && distance<=ruptureOuter()) events.hurt(1);
                     if(attacker.index==2 && awakeningLevel()>0)
-                        radialBurst(mark,ruptureBoltCount(),cycle*17);
+                        radialBurst(attacker,mark,ruptureBoltCount(),cycle*17);
                 }
                 if(afterImpact>=RUPTURE_DELAY+RUPTURE_FLASH) finishMove(player);
             }
@@ -771,7 +773,7 @@ final class SlimeEncounter {
             var result = shield.intercept(dt*t,false);
             if (result.reflected()) {
                 Bolt echo=new Bolt(from.add(step.multiply(t)),shield.direction.multiply(300),true,2);
-                events.reflected(echo.at,result);
+                events.reflected(echo.at,result.from(attacker));
                 echo.friendly=true;
                 bolts.add(echo);contact=true;
                 return;
@@ -826,7 +828,7 @@ final class SlimeEncounter {
                     }
                     if (result.reflected()) {
                         b.at=from.add(step.multiply(contact));
-                        events.reflected(b.at,result);
+                        events.reflected(b.at,result.from(b.owner));
                         b.friendly=true;b.velocity=shield.direction.multiply(300);
                         continue;
                     }

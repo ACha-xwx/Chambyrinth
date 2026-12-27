@@ -19,6 +19,7 @@ final class SlimeSpecials {
     private double cooldown=3.5;
     double age;
     Skill skill;
+    private SlimeEncounter.Body caster;
     Point2D origin=Point2D.ZERO, aim=new Point2D(1,0);
     List<Point2D> marks=List.of();
     boolean ringHit;
@@ -35,6 +36,7 @@ final class SlimeSpecials {
             skill=Skill.values()[2*index+(casts[index]++%2)];
             age=0;beats=0;ringHit=false;
             origin=body.feet;
+            caster=body;
             Point2D delta=player.subtract(origin);
             aim=delta.magnitude()<1?new Point2D(1,0):delta.normalize();
             Point2D side=SlimeEncounter.rotate(aim,90);
@@ -70,7 +72,7 @@ final class SlimeSpecials {
                     if(icy && (angle<SPECIAL_HALF_ANGLE || angle>360-SPECIAL_HALF_ANGLE)) continue;
                     var dir=SlimeEncounter.rotate(aim,angle);
                     boss.bolts.add(new SlimeEncounter.Bolt(origin.add(dir.multiply(15)),dir.multiply(icy?115:187),
-                            icy,1,icy,!icy));
+                            icy,1,icy,!icy).from(caster));
                 }
                 beats++;
             }

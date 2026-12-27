@@ -200,7 +200,7 @@ class RobustnessAuditTest {
 
     @Test @Timeout(value = 5, unit = TimeUnit.SECONDS)
     void fullyOwnedThemeRejectsUnfundedSpinsAndRepeatedPrizeResolution() {
-        var weapons = new WeaponState(); weapons.unlockAll();
+        var weapons = new WeaponState(); weapons.unlock(WeaponState.Profile.SHOTGUN);
         var machine = new SlotMachine(WeaponMod.Theme.PRISM, false, 3);
         for (var mod : WeaponMod.values()) if (mod.availableInDemo() && mod.theme == WeaponMod.Theme.PRISM)
             weapons.acquire(mod);
@@ -314,7 +314,7 @@ class RobustnessAuditTest {
         shield.advance(Double.NaN);
         shield.advance(Double.POSITIVE_INFINITY);
         assertEquals(ReflectShield.Interception.MISS, shield.intercept(Double.NaN, true).type());
-        assertEquals(ReflectShield.MAX_HOLD, shield.holdRemaining());
+        assertEquals(30, shield.holdRemaining());
         assertTrue(shield.raised());
         assertTrue(Double.isFinite(shield.holdRemaining()));
     }

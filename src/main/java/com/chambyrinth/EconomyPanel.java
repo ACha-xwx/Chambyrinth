@@ -473,7 +473,12 @@ final class EconomyPanel {
                 page.place(replace,x,y+50,164,38);
                 x+=176;
             }
-            page.place(button("留在箱内",Tier.STANDARD,164,38,close),412,y+50,164,38);
+            page.place(button("放弃新枪",Tier.DANGER,164,38,()->{
+                if (run.declineWeapon(chest)) {
+                    changed.run();
+                    chestView(chest);
+                }
+            }),412,y+50,164,38);
         } else if (chest.weapon != null) {
             PauseFramePainter.drawRecessedBox(page.g, LEFT, y, 552, 50, BRASS);
             page.place(page.label("获得武器", 14, GOLD), 62, y, 72, 50);

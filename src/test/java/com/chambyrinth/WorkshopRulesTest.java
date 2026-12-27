@@ -10,7 +10,7 @@ class WorkshopRulesTest {
         assertEquals(List.of(6), SlotMachine.lines(new int[]{0,2,1,2,0,1,1,5,0}));
         for(int seed=0;seed<256;seed++) {
             WeaponState w=new WeaponState();
-            w.unlockAll();
+            w.unlock(WeaponState.Profile.SHOTGUN);
             SlotMachine m=new SlotMachine(null,true,seed);
             int[] money={3};
             for(int i=0;i<3;i++) assertTrue(m.spin(w,money[0],()->money[0]--));
@@ -25,7 +25,7 @@ class WorkshopRulesTest {
         }
     }
     @Test void themeBoardsAndReplacementAreConfinedToThemeAndSlot() {
-        WeaponState w=new WeaponState(); w.unlockAll(); w.install(SPLITTER);w.install(FUSE);w.install(POWER);
+        WeaponState w=new WeaponState(); w.unlock(WeaponState.Profile.SHOTGUN); w.install(SPLITTER);w.install(FUSE);w.install(POWER);
         assertFalse(new SlotMachine(null,false,0).spin(w,0,()->fail("spent absent ticket")));
         int wins=0;
         for(int seed=0;seed<500;seed++) {
@@ -64,7 +64,7 @@ class WorkshopRulesTest {
     }
     @Test void chestMachineProvidesExactlyThreeFreeSpinsWithoutSpendingTickets() {
         var machine=new SlotMachine(null,false,654184,3);
-        var weapons=new WeaponState(); weapons.unlockAll();
+        var weapons=new WeaponState(); weapons.unlock(WeaponState.Profile.SHOTGUN);
         int[] tickets={0};
         for(int spin=1;spin<=3;spin++) {
             assertEquals(4-spin,machine.freeSpinsLeft());
@@ -91,7 +91,7 @@ class WorkshopRulesTest {
             seen.add(machine.theme);
 
             var weapons=new WeaponState();
-            weapons.unlockAll();
+            weapons.unlock(WeaponState.Profile.SHOTGUN);
             int[] tickets={0};
             assertTrue(machine.spin(weapons,tickets[0],()->tickets[0]--));
             assertEquals(0,tickets[0]);
@@ -100,7 +100,7 @@ class WorkshopRulesTest {
         assertEquals(EnumSet.allOf(Theme.class),seen);
     }
     @Test void independentLineAwardsSurviveMenuReopenAndCanBeResolvedSeparately() {
-        var w=new WeaponState(); w.unlockAll();
+        var w=new WeaponState(); w.unlock(WeaponState.Profile.SHOTGUN);
         boolean sawMixed=false,sawThree=false;
         int wins=0;
         for(int seed=0;seed<12_000;seed++) {
@@ -125,7 +125,7 @@ class WorkshopRulesTest {
         assertTrue(wins>6800 && wins<7600, "normal hit rate: "+wins+"/12000");
     }
     @Test void queuedPrizesCanRepeatAndOwnedPartsCanBeWonAgain() {
-        var w=new WeaponState();w.unlockAll();w.install(SPLITTER);w.install(FUSE);w.install(POWER);
+        var w=new WeaponState();w.unlock(WeaponState.Profile.SHOTGUN);w.install(SPLITTER);w.install(FUSE);w.install(POWER);
         var machine=new SlotMachine(Theme.PRISM,false,654184);
         var expected=Arrays.stream(WeaponMod.values())
                 .filter(mod->mod.availableInDemo() && mod.theme==Theme.PRISM)
@@ -150,17 +150,17 @@ class WorkshopRulesTest {
             assertTrue(machine.install(prize,w));
             assertFalse(machine.install(prize,w));
         }
-        assertEquals(0,w.reserveCount(SPLITTER));
+        assertEquals(1,w.reserveCount(SPLITTER));
         assertSame(SPLITTER,w.installed(Slot.TRAJECTORY));
         assertSame(SPLITTER,w.installed(WeaponState.Profile.SHOTGUN,Slot.TRAJECTORY));
-        assertSame(SPLITTER,w.installed(WeaponState.Profile.SMG,Slot.TRAJECTORY));
+        assertFalse(w.unlocked(WeaponState.Profile.SMG));
     }
     @Test void everyVisibleTriplePaysOutEvenWithOlderUnclaimedRewards() {
         assertEquals(List.of(2),SlotMachine.lines(new int[]{3,3,5,5,2,5,4,4,4}));
         var markets=new ArrayList<>(Arrays.asList(Theme.values()));
         markets.add(null); // The shared workshop in the reported screenshot.
         for(var market:markets) for(int seed=0;seed<24;seed++) {
-            var weapons=new WeaponState(); weapons.unlockAll();
+            var weapons=new WeaponState(); weapons.unlock(WeaponState.Profile.SHOTGUN);
             var machine=new SlotMachine(market,false,seed);
             for(int spin=1;spin<=240 && machine.hasAvailablePart(weapons);spin++) {
                 int start=machine.prizes().size();

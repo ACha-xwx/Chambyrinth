@@ -16,6 +16,7 @@ import javafx.scene.transform.Scale;
 
 import java.util.*;
 import java.util.function.DoubleConsumer;
+import java.util.function.DoubleSupplier;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -167,6 +168,7 @@ final class ShotField {
         final VolleyHitReceiver receiver;
         final boolean enemy;
         final BooleanSupplier fullHealth;
+        DoubleSupplier healthFraction = () -> 1;
         VolleyBudget burn;
         double burnAt;
         boolean overheated;
@@ -221,6 +223,14 @@ final class ShotField {
     }
     void trackPracticeHit(Object owner,Supplier<SolidBounds> box,HitReceiver receiver) {
         targets.add(new Target(owner,box,(amount,direction,critical,volley)->receiver.hit(amount,direction,critical),false,()->true));
+    }
+    void healthFraction(Object owner, DoubleSupplier fraction) {
+        Target target = findTarget(owner);
+        if (target != null) target.healthFraction = fraction;
+    }
+    private Target findTarget(Object owner) {
+        if (owner != null) for (Target target : targets) if (target.owner == owner) return target;
+        return null;
     }
     void untrack(Object owner) {
         targets.removeIf(t->t.owner==owner);
@@ -289,6 +299,7 @@ final class ShotField {
         final int pelletIndex;
         int bounces, penetrations;
         boolean delayedSplit;
+        Target pursuit;
         Pellet(VolleyBudget volley,boolean practice,boolean critical,double damage,ImageView sprite,
                Point2D origin,Point2D direction,int pelletIndex,Projectile kind,double range,boolean homing,
                double flightTime) {
@@ -353,7 +364,11 @@ final class ShotField {
     boolean burning(Object owner) {
         return targets.stream().anyMatch(target->target.owner==owner && target.burn!=null);
     }
-    void cancelBurst() { burstRounds.clear(); }
+    void cancelBurst() {
+        for (BurstRound round : burstRounds)
+            for (int i=0; i<round.volley.spec.branches(); i++) round.volley.finishMainRound();
+        burstRounds.clear();
+    }
     private record Defeat(Point2D at, Point2D direction, boolean fire, boolean hive) {}
     private static final class Flash {
         final Node node;
@@ -399,23 +414,44 @@ final class ShotField {
     }
     void fire(ShotSpec spec,boolean practice,Point2D feet,Point2D muzzle,double angle,SolidBounds door,
               boolean sniperScoped) {
+        var move = spec.move();
+        boolean sniperMove = move != null && spec.profile() == Profile.SNIPER;
+        Target locked = spec.uses(SwitchCombo.Skill.RIPOSTE) || spec.uses(SwitchCombo.Skill.MARK)
+                ? findTarget(move.target()) : null;
+        if (locked != null) {
+            Point2D delta = locked.center().subtract(muzzle);
+            angle = Math.atan2(delta.getY(), delta.getX());
+        }
         if(visuals!=null && shake!=null) {
             double strength=visuals.get(VisualOptions.Channel.SHAKE)*(spec.profile()==Profile.SHOTGUN ? 6 : 2.5);
             if(strength>0) shake.accept(angle,strength);
         }
         if (spec.profile() == Profile.SMG
-                || (spec.profile() == Profile.SNIPER && !sniperScoped)) {
+                || (spec.profile() == Profile.SNIPER && !sniperScoped && !sniperMove)) {
             angle += Math.toRadians((rolls.nextDouble() - .5) * spec.profile().spread);
         }
         int[] rolledDamage = new int[spec.profile().pellets];
         double weaponBasis = 0;
         for (int i = 0; i < rolledDamage.length; i++) {
-            rolledDamage[i] = spec.profile().pelletDamage(rolls.nextDouble());
+            rolledDamage[i] = spec.profile().pelletDamage(rolls.nextDouble() - (move == null ? 0 : move.critBonus()));
             weaponBasis += rolledDamage[i] * spec.power();
         }
         double mainDamageMultiplier = spec.mainDamageMultiplier();
         weaponBasis *= mainDamageMultiplier * spec.burstCount() * spec.burstShare();
-        VolleyBudget volley = new VolleyBudget(spec, weaponBasis, practice, mirrorResonance, launchVelocity);
+        VolleyBudget volley = new VolleyBudget(spec, weaponBasis, practice, mirrorResonance,
+                sniperMove ? Point2D.ZERO : launchVelocity);
+        if (locked != null && spec.uses(SwitchCombo.Skill.RIPOSTE)) {
+            // Resolve exactly one hit on the attacker. No ray test against walls or intervening bodies.
+            Point2D at = locked.center();
+            var pellet = createPellet(volley, practice, rolledDamage[0] > Profile.SNIPER.damage,
+                    weaponBasis * spec.bulletPower() * spec.directPower(), 0, muzzle, angle,
+                    Projectile.MAIN, spec.flightDistance(), false);
+            pellet.point = at;
+            beam(muzzle, at, SNIPER_SILVER);
+            contact(pellet, new Contact(1, locked, null, null), door);
+            removePellet(pellet);
+            return;
+        }
         Contact barrel=trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),spec.profile());
         Point2D start=barrel.fraction<=1?feet.interpolate(muzzle,barrel.fraction):muzzle;
         for (int i = 0; i < rolledDamage.length; i++) {
@@ -457,6 +493,79 @@ final class ShotField {
                     0,start,dir,Projectile.MAIN,spec.flightDistance(),false);
             launch(pellet,barrel,door);
         }
+    }
+    // Free switch attacks never spend ammo or produce new combo windows or talent stacks.
+    boolean fireAutomatic(SwitchCombo.Move move, boolean practice, Point2D feet, Point2D muzzle,
+                          double angle, SolidBounds door) {
+        var skill = move.skill();
+        if (skill.to == Profile.SHOTGUN) {
+            shockwave(move, practice, feet, angle, door);
+            return true;
+        }
+        Target lock = findTarget(move.target());
+        if (skill == SwitchCombo.Skill.EXECUTE) {
+            double threshold = move.perfect() ? .40 : .25;
+            lock = targets.stream().filter(t -> t.enemy && t.healthFraction.getAsDouble() <= threshold
+                            && t.center().distance(muzzle) <= Profile.PISTOL.range && visible(muzzle,t.center(),door))
+                    .min(Comparator.comparingDouble(t -> t.owner == move.target() ? 0 : t.center().distance(muzzle)))
+                    .orElse(null);
+            if (lock == null) return false;
+        }
+        boolean pursuit = skill == SwitchCombo.Skill.PURSUIT;
+        if (lock != null && skill != SwitchCombo.Skill.BURST) {
+            var aim = lock.center().subtract(muzzle);
+            angle = Math.atan2(aim.getY(),aim.getX());
+        }
+        var spec = ShotSpec.plain(skill.to);
+        double damage = skill == SwitchCombo.Skill.EXECUTE ? 6 : skill.to.damage;
+        var volley = new VolleyBudget(spec, damage, practice);
+        Contact barrel = trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),skill.to);
+        Point2D start = barrel.fraction <= 1 ? feet.interpolate(muzzle,barrel.fraction) : muzzle;
+        var pellet = createPellet(volley,practice,false,damage,-1,start,angle,Projectile.MAIN,
+                spec.flightDistance(),false);
+        if (pursuit) pellet.pursuit = lock;
+        launch(pellet,barrel,door);
+        return true;
+    }
+
+    private void shockwave(SwitchCombo.Move move, boolean practice, Point2D feet, double angle, SolidBounds door) {
+        boolean ring = move.skill() == SwitchCombo.Skill.RING;
+        boolean parry = move.skill() == SwitchCombo.Skill.WAVE;
+        double radius = (ring ? 64 : parry ? 112 : 96) * (move.perfect() ? 1 : .75);
+        double halfAngle = ring ? Math.PI : Math.toRadians((parry ? 80 : 60) * (move.perfect() ? 1 : .7));
+        Point2D origin = feet.add(0,-10);
+        Point2D forward = new Point2D(Math.cos(angle),Math.sin(angle));
+        double damage = move.perfect() ? 8 : 5;
+        var volley = new VolleyBudget(ShotSpec.plain(Profile.SHOTGUN), damage, practice);
+        for (Target target : List.copyOf(targets)) {
+            Point2D at = target.center();
+            Point2D delta = at.subtract(origin);
+            if (delta.magnitude() > radius || delta.dotProduct(forward) < delta.magnitude()*Math.cos(halfAngle)
+                    || !visible(origin,at,door) || !targets.contains(target)) continue;
+            var direction = delta.normalize();
+            if (target.apply(damage,direction,false,volley,DamageSource.WEAPON) <= 0) continue;
+            if (target.owner instanceof GrassEnemy mob)
+                mob.pushMagnetic(direction.multiply(TILE * (parry ? 2 : 1) * (move.perfect() ? 1 : .6)));
+            spark(at,hitSpark,direction);
+        }
+        int rays = ring ? 24 : 13;
+        for (int i=0; i<rays; i++) {
+            double a=angle-halfAngle+2*halfAngle*i/(ring ? rays : rays-1);
+            Point2D ray=new Point2D(Math.cos(a), Math.sin(a)).multiply(radius);
+            double fraction=door == null ? 1 : Math.min(1,door.hit(origin.getX(),origin.getY(),ray.getX(),ray.getY()));
+            for (SolidBounds wall : walls)
+                fraction=Math.min(fraction,wall.hit(origin.getX(),origin.getY(),ray.getX(),ray.getY()));
+            beam(origin,origin.add(ray.multiply(fraction)),move.perfect()?Color.web("#ffce70"):SNIPER_BLUE);
+        }
+    }
+
+    private void beam(Point2D from, Point2D to, Color color) {
+        if (visuals != null && visuals.get(VisualOptions.Channel.PARTICLES) == 0) return;
+        var line = new javafx.scene.shape.Line(from.getX(),from.getY(),to.getX(),to.getY());
+        line.setStroke(color);
+        line.setOpacity(.75);
+        layer.getChildren().add(line);
+        addFlash(new Flash(line,5));
     }
     private void launchBee(VolleyBudget volley,boolean practice,double ratio,Point2D start,double angle,
                            Contact barrel,SolidBounds door,boolean homing) {
@@ -646,6 +755,8 @@ final class ShotField {
     }
     private boolean advance(Pellet p,double dt,SolidBounds door) {
         Target guidance=null;
+        if (p.pursuit != null && targets.contains(p.pursuit) && visible(p.point,p.pursuit.center(),door))
+            guidance = p.pursuit;
         double trackingRange=Math.min(p.remaining,TRACKING_RADIUS);
         if(p.kind==Projectile.BEE && p.volley.spec.impact()==WeaponMod.QUEEN_MARK && markedTarget!=null
                 && time<markedUntil && p.point.distance(markedTarget.center())<=trackingRange
@@ -739,7 +850,7 @@ final class ShotField {
             if(p.kind==Projectile.BEE || p.penetrations>=spec.penetrations()) return false;
             p.penetrations++;
             if(target.owner instanceof PenetrationGroup g && g.penetrationGroup()!=null) p.struck.add(g.penetrationGroup());
-            if(spec.trajectory()!=WeaponMod.SUPER_PIERCE) p.damage*=.50;
+            if(spec.trajectory()!=WeaponMod.SUPER_PIERCE && !spec.uses(SwitchCombo.Skill.PIERCE)) p.damage*=.50;
             return true;
         }
         if (hit.wallAction != null) hit.wallAction.run();

@@ -231,6 +231,12 @@ final class RunEconomy {
     List<WeaponState.Profile> carriedWeapons() {
         return WeaponState.WEAPONS.stream().filter(weapons::unlocked).toList();
     }
+    boolean declineWeapon(Chest chest) {
+        if (!chest.opened || chest.weaponTaken || chest.weapon==null) return false;
+        chest.receipts.add("已放弃 · " + chest.weapon.displayName);
+        chest.weapon = null;
+        return true;
+    }
     boolean replaceWeapon(Chest chest, WeaponState.Profile old) {
         if (!chest.opened || chest.weaponTaken || chest.weapon==null
                 || !weapons.replaceWeapon(old,chest.weapon)) return false;

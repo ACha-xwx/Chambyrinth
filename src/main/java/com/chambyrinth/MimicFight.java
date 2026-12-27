@@ -51,9 +51,10 @@ final class MimicFight {
                 entity.setPosition(feet);
                 entity.setZIndex(20000+(int)feet.getY());
             }
-            if(hp<=0) shots.untrack(this);
+            if(hp<=0) shots.untrack(hitOwner);
             return lost;
         });
+        shots.healthFraction(hitOwner, () -> hp / maxHp);
     }
     static double healthForStage(int stage) { return 18+stage*8; }
     Point2D feet() {return feet;}

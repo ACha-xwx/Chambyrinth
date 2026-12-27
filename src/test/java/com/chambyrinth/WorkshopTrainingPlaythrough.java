@@ -159,8 +159,8 @@ public class WorkshopTrainingPlaythrough {
         check(parryText.contains("金框") && !meter.isVisible() && !marker.isVisible(),
                 "the timing cue is the only instruction during parry practice");
         getInput().mockButtonPress(MouseButton.SECONDARY);tick(65);
-        check(shield.overheated() && hint.getText().equals(parryText) && feedback.getText().equals("松开右键"),
-                "shield expiry adds a short release cue while the timing instruction stays in place");
+        check(shield.raised() && hint.getText().equals(parryText) && feedback.getText().equals("松开右键"),
+                "release the held shield before another parry attempt");
         getInput().mockButtonRelease(MouseButton.SECONDARY);
 
         for(int i=0;i<170 && battle.trainingSeedTimeToShield(feet())>.12;i++) tick(1);

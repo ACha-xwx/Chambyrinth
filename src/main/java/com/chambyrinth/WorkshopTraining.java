@@ -199,8 +199,7 @@ final class WorkshopTraining {
         if (step==Step.MELEE) feedback("被追近时，按空格拉开距离");
         else if (step==Step.RANGED) feedback("先瞄准吐籽花");
         else if (step==Step.BLOCK) {
-            feedback(shield.overheated() ? "松开右键复位"
-                    : "鼠标对准靶口");
+            feedback("鼠标对准靶口");
         }
     }
 
@@ -256,7 +255,7 @@ final class WorkshopTraining {
         }
         if (perfect) return;
         if (!armed) {
-            if (!atPad(feet) || shield.raised() || shield.overheated()) return;
+            if (!atPad(feet) || shield.raised()) return;
             armed=true;
             GameSound.WARNING.play();
         }
@@ -301,11 +300,11 @@ final class WorkshopTraining {
 
     String feedbackText(ReflectShield shield) {
         if (step==Step.PASSAGE || step==Step.EXIT) return "";
-        if (step==Step.PARRY && !perfect && shield.overheated()) return "松开右键";
+        if (step==Step.PARRY && !perfect && !flying && shield.parryWindowExpired()) return "松开右键";
         return !achievement.isEmpty() ? achievement : correctionTime>0 ? correction : "";
     }
 
-    boolean showAchievement() { return !achievement.isEmpty(); }
+    boolean isAchievement(String feedback) { return !achievement.isEmpty() && achievement.equals(feedback); }
 
     void drawGuide(Point2D feet, DashState dash, Label marker) {
         var g=guides.getGraphicsContext2D();

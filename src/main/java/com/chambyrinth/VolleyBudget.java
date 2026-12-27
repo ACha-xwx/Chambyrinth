@@ -59,23 +59,25 @@ final class VolleyBudget {
     // One stack per trigger pull, including bursts, spread, penetration and split rounds.
     void recordMainHit(Object target, boolean critical) {
         var talents = spec.talents().source();
-        if (talents == null) return;
         if (!mainHit) {
             mainHit = true;
-            talents.hit(target);
+            if (talents != null) talents.hit(target);
+            if (spec.round() != null) spec.round().hit(spec.profile(), target);
         }
-        if (critical && !criticalHit) {
+        if (talents != null && critical && !criticalHit) {
             criticalHit = true;
             talents.critical();
         }
     }
     void addSplitRounds(int count) { pendingMainRounds += count; }
     void finishMainRound() {
-        if (--pendingMainRounds == 0 && !mainHit && spec.talents().source() != null)
-            spec.talents().source().miss();
+        if (--pendingMainRounds == 0 && !mainHit) {
+            if (spec.talents().source() != null) spec.talents().source().miss();
+            if (spec.round() != null) spec.round().miss(spec.profile());
+        }
     }
     double remaining() {
-        return spec.trajectory()==WeaponMod.SUPER_PIERCE
+        return spec.trajectory()==WeaponMod.SUPER_PIERCE || spec.uses(SwitchCombo.Skill.PIERCE)
                 ? Double.POSITIVE_INFINITY
                 : Math.max(0,1.85*basis-spent);
     }
