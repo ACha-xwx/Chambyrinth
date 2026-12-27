@@ -148,8 +148,7 @@ public final class ChambyrinthApp extends GameApplication {
     static final String BEGIN_TRAINING="进入新手教程";
     static final String SKIP_TRAINING="跳过教程，进入 1-1";
     private Label trainingHint, trainingFeedback, trainingMarker, trainingMeterText;
-    private static final double TRAINING_METER_WIDTH=180;
-    private Rectangle trainingMeterFill;
+    private TrainingHud trainingHud;
     private VBox trainingMeterPanel;
     private record WorkshopKit(WeaponState weapons, PlayerVitals vitals, RunEconomy economy,
                                ReflectShield shield, SlotMachine machine, int tickets) {}
@@ -472,6 +471,7 @@ public final class ChambyrinthApp extends GameApplication {
             resetWalkMotion();
         }
         mode = next;
+        syncTrainingHud();
         if (noticeText != null) noticeText.setVisible(next == RunMode.PLAYING && noticeTime > 0);
         if (tutorialCue != null) tutorialCue.setVisible(next == RunMode.PLAYING);
         if (next != RunMode.PLAYING) updateInteractionHints(1);
@@ -600,6 +600,7 @@ public final class ChambyrinthApp extends GameApplication {
                 transferLayer.getChildren().clear();
                 floorTransfer = null;
                 mode = arrivalMode;
+                syncTrainingHud();
                 updateMusic();
             }
             return;
@@ -758,8 +759,8 @@ public final class ChambyrinthApp extends GameApplication {
             battle.update(dt,feet,currentRoomId,ferry);
             if (hitStop.active()) return;
         }
-        treeOcclusion.update(battle == null ? List.of() : battle.enemyFeet(),
-                new Point2D(playerX, playerY), dt);
+        var feet = new Point2D(playerX, playerY);
+        treeOcclusion.update(battle == null ? List.of() : battle.enemyFeet(), feet, dt);
         if(boss!=null && vitals.health()>0) boss.update(dt,new Point2D(playerX,playerY));
         if(mimic!=null && vitals.health()>0) mimic.update(dt,new Point2D(playerX,playerY));
         if(entranceButterfly!=null && currentRoomId==gameMap.entranceId())
@@ -776,14 +777,12 @@ public final class ChambyrinthApp extends GameApplication {
         }
         if (training!=null) {
             if (!weapons.hasEnergy()) weapons.restore(weapons.capacity());
-            var feet=new Point2D(playerX,playerY);
             training.update(dt,feet,dashing,reflect);
             if (training.step==WorkshopTraining.Step.PASSAGE) battleDoors.open();
-            updateTrainingPrompt();
             training.drawGuide(feet,dash,trainingMarker);
-            updateTrainingMeter();
         }
         reflect.advance(dt);
+        if (trainingHud != null) trainingHud.update(training, feet, dash, reflect);
         updateScopePosition();
         if (battle != null && battle.eventTrialProgress() instanceof GrassBattle.TrialProgress trial) {
             int remainingTenths = Math.max(0, (int) Math.ceil(trial.remaining() * 10));
@@ -1208,21 +1207,12 @@ public final class ChambyrinthApp extends GameApplication {
         attachPlayer();
         showHud();
         training.drawGuide(new Point2D(playerX,playerY),dash,trainingMarker);
-        showTrainingPrompt();
-        trainingMeterText=label("",14,"#E2EEF8",true);
-        Rectangle meterTrack=new Rectangle(TRAINING_METER_WIDTH,6,Color.web("#263E52"));
-        trainingMeterFill=new Rectangle(TRAINING_METER_WIDTH,6,Color.web("#58E6FF"));
-        StackPane meter=new StackPane(meterTrack,trainingMeterFill);
-        meter.setAlignment(Pos.CENTER_LEFT);
-        meter.setMaxWidth(TRAINING_METER_WIDTH);
-        trainingMeterPanel=new VBox(6,trainingMeterText,meter);
-        trainingMeterPanel.setAlignment(Pos.CENTER);
-        trainingMeterPanel.setMouseTransparent(true);
-        hudSurface(trainingMeterPanel);
-        trainingMeterPanel.layoutXProperty().bind(trainingMeterPanel.widthProperty().multiply(-.5).add(getAppWidth()/2.0));
-        trainingMeterPanel.setLayoutY(getAppHeight()-82);
-        uiLayer.getChildren().add(trainingMeterPanel);
-        updateTrainingMeter();
+        trainingHud = new TrainingHud(pixelFontFamily, getAppWidth(), getAppHeight());
+        trainingHint = trainingHud.hint;
+        trainingFeedback = trainingHud.feedback;
+        trainingMeterText = trainingHud.meterText;
+        trainingMeterPanel = trainingHud.meterPanel;
+        uiLayer.getChildren().add(trainingHud);
         setFloorZoom();
         setMode(RunMode.PLAYING);
         // Keep the whole practice area in view while allowing small camera shifts with movement.
@@ -1288,45 +1278,10 @@ public final class ChambyrinthApp extends GameApplication {
         uiLayer.getChildren().add(cue);
     }
 
-    private void showTrainingPrompt() {
-        Label section=label(training.section(),16,"#E2EEF8",true);
-        trainingHint=label("",28,"#FFE080",true);
-        trainingFeedback=label("",16,"#DAFDFF",true);
-        trainingFeedback.managedProperty().bind(trainingFeedback.visibleProperty());
-        var prompt=new VBox(6,section,trainingHint,trainingFeedback);
-        prompt.setAlignment(Pos.CENTER);
-        prompt.setMouseTransparent(true);
-        prompt.setMinWidth(440);
-        hudSurface(prompt);
-        prompt.layoutXProperty().bind(prompt.widthProperty().multiply(-.5).add(getAppWidth()/2.0));
-        prompt.setLayoutY(24);
-        uiLayer.getChildren().add(prompt);
-        updateTrainingPrompt();
-    }
-
-    private void updateTrainingPrompt() {
-        trainingHint.setText(training.hint(new Point2D(playerX,playerY)));
-        String feedback=training.feedbackText(reflect);
-        trainingFeedback.setText(feedback);
-        trainingFeedback.setVisible(!feedback.isEmpty());
-        trainingFeedback.setTextFill(Color.web(training.showAchievement() ? "#DAFDFF" : "#FFE080"));
-    }
-
-    private void updateTrainingMeter() {
-        var step=training.step;
-        boolean showShield=step==WorkshopTraining.Step.BLOCK;
-        boolean showDash=step==WorkshopTraining.Step.DASH || step==WorkshopTraining.Step.MELEE;
-        trainingMeterPanel.setVisible(showShield || showDash);
-        if (showShield) {
-            double remaining=reflect.overheated() ? 0 :
-                    reflect.raised() ? reflect.holdRemaining()/ReflectShield.MAX_HOLD : 1;
-            trainingMeterFill.setWidth(TRAINING_METER_WIDTH*remaining);
-            trainingMeterText.setText("举盾 1 秒 · 松开复位");
-        }
-        if (showDash) {
-            trainingMeterFill.setWidth(TRAINING_METER_WIDTH * dash.cooldownProgress());
-            trainingMeterText.setText(dash.cooldownRemaining()>0 ? "冲刺冷却中" : "冲刺就绪");
-        }
+    private void syncTrainingHud() {
+        if (trainingHud == null) return;
+        trainingHud.setPlaying(mode == RunMode.PLAYING && floorTransfer == null);
+        trainingHud.update(training, new Point2D(playerX, playerY), dash, reflect);
     }
 
     private void showTrainingExit() {
@@ -1371,6 +1326,7 @@ public final class ChambyrinthApp extends GameApplication {
                     reflect.release();
                     battleDoors.close(training.area.room);
                     training.startFight(new Point2D(playerX,playerY));
+                    syncTrainingHud();
                 })));
     }
 
@@ -1648,11 +1604,12 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void removeWorldEntities() {
+        if (trainingHud != null) uiLayer.getChildren().remove(trainingHud);
+        trainingHud = null;
         training=null;
         eventRooms.clear();
         tutorialCue=null;
         trainingHint=trainingFeedback=trainingMarker=trainingMeterText=null;
-        trainingMeterFill=null;
         trainingMeterPanel=null;
         studyRooms.clear();
         studyFerries.clear();
