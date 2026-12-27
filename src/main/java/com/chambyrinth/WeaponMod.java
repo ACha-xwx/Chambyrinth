@@ -171,6 +171,10 @@ enum WeaponMod {
         };
         return "狙击枪保持单发，" + trigger + "伤害 +" + sniperDamageBonus() + "%";
     }
+    String detailsFor(WeaponState.Profile profile) {
+        return theme.name+"流派 · "+quality.label+" · "+slot.name+"槽 · "
+                +(weaponLabel().isEmpty() ? "通用" : weaponLabel())+"\n"+descriptionFor(profile);
+    }
     String weaponLabel() {
         return switch (weapon) {
             case PISTOL -> "手枪限定";
