@@ -5,6 +5,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EventRoomTest {
+    @Test void forgeUsesTwoSpareCopiesAndNeverTheEquippedOne() {
+        var weapons=new WeaponState();
+        var room=new EventRoom(EventRoom.Type.FORGE,99);
+        var part=WeaponMod.POWER;
+        assertTrue(weapons.receive(part));
+        assertTrue(weapons.acquire(part));
+        assertNull(room.forgeOffer(weapons,part,part));
+        assertTrue(weapons.acquire(part));
+        var offer=room.forgeOffer(weapons,part,part);
+        assertNotNull(offer);
+        assertTrue(weapons.acquire(offer.result()));
+        assertTrue(room.claimForge(weapons,offer));
+        assertSame(part,weapons.installed(part.slot));
+        assertEquals(0,weapons.reserveCount(part));
+        assertEquals(2,weapons.reserveCount(offer.result()));
+    }
+
     @Test void altarConsumesOneMaxHealthAndCanOnlyBeUsedOnce() {
         var weapons = new WeaponState();
         var vitals = new PlayerVitals(weapons);

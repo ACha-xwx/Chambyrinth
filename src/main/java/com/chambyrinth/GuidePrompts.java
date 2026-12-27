@@ -25,7 +25,7 @@ final class GuidePrompts {
     private static final Color FACE = Color.web("#EEF5FC"), BEVEL = Color.web("#6E94C6");
     private static final Color NOTICE = Color.web("#0B1622", .93), RULE = Color.web("#263E52");
     private static final Pattern KEYS = Pattern.compile("WASD|\\[(E|F|Tab)]|Tab");
-    private static final int HEIGHT = 34;
+    private static final int HEIGHT = 34, LINE_STEP = 20, MAX_NOTICE_WIDTH = 780;
 
     private GuidePrompts() {}
 
@@ -65,6 +65,13 @@ final class GuidePrompts {
     private record Part(String text, int width, boolean key) {}
 
     private static void paintStrip(Canvas art, String title, String text, Font body, Font keyFont) {
+        if (title == null) {
+            var lines = wrapNoticeLines(text, body, MAX_NOTICE_WIDTH - 36);
+            if (lines.size() > 1) {
+                paintMultiLineNotice(art, lines, body);
+                return;
+            }
+        }
         var parts = new ArrayList<Part>();
         var keys = KEYS.matcher(text);
         int start = 0;
@@ -87,6 +94,7 @@ final class GuidePrompts {
         for (var part : parts) width += part.width + 6;
         width = (width + 3) & ~3;
         art.setWidth(width);
+        art.setHeight(HEIGHT);
         var g = art.getGraphicsContext2D();
         g.clearRect(0, 0, width, HEIGHT);
         frame(g, width, HEIGHT, STEEL, SILVER, title == null ? NOTICE : LINING);
@@ -113,6 +121,46 @@ final class GuidePrompts {
                 words(g, part.text, body, x, 16, color);
             }
             x += part.width + 6;
+        }
+    }
+
+    private static ArrayList<String> wrapNoticeLines(String text, Font body, int maxLineWidth) {
+        var lines = new ArrayList<String>();
+        for (String raw : text.split("\n", -1)) {
+            if (raw.isEmpty() || measure(body, raw) <= maxLineWidth) {
+                lines.add(raw);
+                continue;
+            }
+            var current = new StringBuilder();
+            for (int i = 0; i < raw.length(); i++) {
+                char c = raw.charAt(i);
+                if (!current.isEmpty() && measure(body, current.toString() + c) > maxLineWidth) {
+                    lines.add(current.toString());
+                    current.setLength(0);
+                }
+                current.append(c);
+            }
+            if (!current.isEmpty()) lines.add(current.toString());
+        }
+        return lines;
+    }
+
+    private static void paintMultiLineNotice(Canvas art, ArrayList<String> lines, Font body) {
+        int widest = 0;
+        for (String line : lines) widest = Math.max(widest, measure(body, line));
+        int width = Math.min(MAX_NOTICE_WIDTH, (18 + widest + 16 + 3) & ~3);
+        int height = 14 + lines.size() * LINE_STEP;
+        art.setWidth(width);
+        art.setHeight(height);
+        var g = art.getGraphicsContext2D();
+        g.clearRect(0, 0, width, height);
+        frame(g, width, height, STEEL, SILVER, NOTICE);
+        g.setFill(BRASS);
+        g.fillRect(8, 8, 2, height - 16);
+        g.setFill(GOLD);
+        g.fillRect(8, 8, 2, 8);
+        for (int i = 0; i < lines.size(); i++) {
+            words(g, lines.get(i), body, 18, 16 + i * LINE_STEP, i == 0 ? GOLD : PAPER);
         }
     }
 

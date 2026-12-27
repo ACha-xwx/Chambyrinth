@@ -199,13 +199,21 @@ class RobustnessAuditTest {
     }
 
     @Test @Timeout(value = 5, unit = TimeUnit.SECONDS)
-    void depletedSlotMachineRejectsRepeatSpinAndRepeatedPrizeResolution() {
+    void fullyOwnedThemeRejectsUnfundedSpinsAndRepeatedPrizeResolution() {
         var weapons = new WeaponState(); weapons.unlockAll();
         var machine = new SlotMachine(WeaponMod.Theme.PRISM, false, 3);
         for (var mod : WeaponMod.values()) if (mod.availableInDemo() && mod.theme == WeaponMod.Theme.PRISM)
             weapons.acquire(mod);
-        assertFalse(machine.hasAvailablePart(weapons));
-        assertFalse(machine.spin(weapons, 1, () -> fail("empty pool must not charge")));
+        assertTrue(machine.hasAvailablePart(weapons));
+        assertFalse(machine.spin(weapons, 0, () -> fail("no ticket must not charge")));
+        assertEquals(0, machine.spins());
+        for (int i = 0; i < 10 && machine.prizes().isEmpty(); i++)
+            assertTrue(machine.spin(weapons, 1, () -> {}));
+        var prize = machine.prizes().getFirst();
+        assertTrue(machine.install(prize, weapons));
+        assertFalse(machine.install(prize, weapons));
+        assertFalse(machine.discard(prize));
+        assertEquals(1, weapons.reserveCount(prize.mod()));
         assertFalse(machine.install(new SlotMachine.Prize(1, 0, WeaponMod.POWER), weapons));
         assertFalse(machine.discard(new SlotMachine.Prize(1, 0, WeaponMod.POWER)));
     }

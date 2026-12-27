@@ -15,6 +15,7 @@ final class CombatModHint extends Canvas {
     private Color accent = Color.WHITE;
     private double remaining;
     private WeaponMod shown;
+    private WeaponState.Profile gun;
 
     CombatModHint(String fontFamily, WeaponState weapons) {
         super(254, 20);
@@ -25,10 +26,20 @@ final class CombatModHint extends Canvas {
         g.setFont(Font.font(fontFamily, 12));
         g.setTextBaseline(VPos.TOP);
         g.setImageSmoothing(false);
+        gun = weapons.equipped();
         for (var slot : WeaponMod.Slot.values()) seen.put(slot, weapons.installed(slot));
     }
 
     void update(double dt, WeaponState weapons) {
+        if (gun!=weapons.equipped()) {
+            gun=weapons.equipped();
+            for (var slot : WeaponMod.Slot.values()) seen.put(slot, weapons.installed(slot));
+            remaining=0;
+            shown=null;
+            setVisible(false);
+            setAccessibleText(null);
+            return;
+        }
         WeaponMod installed = null;
         for (var slot : WeaponMod.Slot.values()) {
             WeaponMod next = weapons.installed(slot);
@@ -42,8 +53,8 @@ final class CombatModHint extends Canvas {
                 case MAGNET, FIRE, HIVE -> Color.web(installed.theme.color);
             };
             shown = installed;
-            String message = "已安装 " + installed.name;
-            setAccessibleText(message + "，" + installed.descriptionFor(weapons.equipped()));
+            String message = "已安装 " + installed.name+" · "+installed.theme.name+"流派";
+            setAccessibleText(message + "，" + installed.detailsFor(gun));
             paint(message);
             remaining = SHOW_TIME;
             setOpacity(1);

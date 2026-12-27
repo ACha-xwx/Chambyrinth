@@ -55,7 +55,7 @@ final class WorkshopFramePainter {
             new Stop(.55, Color.web("#040B11", .36)),
             new Stop(1, Color.TRANSPARENT));
 
-    private static final String[] CORNER_FILIGREE = {
+    static final String[] CORNER_FILIGREE = {
             "........KKKKKKKK",
             "......KKYYGGGYWK",
             "....KKYGGggGLLSK",
@@ -74,7 +74,7 @@ final class WorkshopFramePainter {
             "KKKK............"
     };
 
-    private static final String[] WING_SCROLL = {
+    static final String[] WING_SCROLL = {
             "........KKKKKK",
             ".....KKKWWLLSK",
             "...KKWLLMMSSNK",
@@ -233,8 +233,12 @@ final class WorkshopFramePainter {
     private static void drawClasps(GraphicsContext g, int right, int bottom) {
         int sideY = gridFloor((18 + bottom) / 2.0) - 8;
         drawMatrix(g, CLASP_H, gridFloor((2 + right) / 2.0) - 10, bottom - 8, false, false);
-        drawMatrix(g, CLASP_V, 0, sideY, false, false);
-        drawMatrix(g, CLASP_V, right - 14, sideY, true, false);
+        drawSideClasps(g, 0, right - 14, sideY);
+    }
+
+    static void drawSideClasps(GraphicsContext g, int leftX, int rightX, int y) {
+        drawMatrix(g, CLASP_V, leftX, y, false, false);
+        drawMatrix(g, CLASP_V, rightX, y, true, false);
     }
 
     private static void drawTitle(
@@ -276,7 +280,7 @@ final class WorkshopFramePainter {
         return ((int) coordinate / PIXEL) * PIXEL;
     }
 
-    private static void drawMatrix(
+    static void drawMatrix(
             GraphicsContext g, String[] rows, int x, int y, boolean mirrorX, boolean mirrorY) {
         int rowCount = rows.length;
         int columnCount = rows[0].length();

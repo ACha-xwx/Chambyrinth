@@ -69,15 +69,13 @@ final class SlotMachine {
     WeaponMod.Theme symbolTheme(int symbol) {
         return theme!=null?theme:WeaponMod.Theme.values()[Math.floorMod(symbol,WeaponMod.Theme.values().length)];
     }
-    boolean hasAvailablePart(WeaponState weapons) {
-        var queued=EnumSet.noneOf(WeaponMod.class);
-        for(var prize:pending) queued.add(prize.mod());
-        for(var mod:WeaponMod.values()) {
-            if(mod.availableInDemo() && (theme==null || mod.theme==theme)
-                    && !weapons.owns(mod) && !queued.contains(mod) && weapons.compatibleProfile(mod)!=null) return true;
-        }
-        return false;
+    private boolean eligible(WeaponMod mod,WeaponState weapons) {
+        return mod.availableInDemo() && (theme==null || mod.theme==theme) && weapons.compatibleProfile(mod)!=null;
     }
+    int poolSize(WeaponState weapons) {
+        return (int)Arrays.stream(WeaponMod.values()).filter(mod->eligible(mod,weapons)).count();
+    }
+    boolean hasAvailablePart(WeaponState weapons) { return poolSize(weapons)>0; }
     private int symbol() {
         if(theme==null) return random.nextInt(WeaponMod.Theme.values().length);
         return Math.min(3,random.nextInt(100)/31);
@@ -99,11 +97,8 @@ final class SlotMachine {
             spend.run();
         }
         var pools = new EnumMap<WeaponMod.Theme,List<WeaponMod>>(WeaponMod.Theme.class);
-        var queued=EnumSet.noneOf(WeaponMod.class);
-        for(var prize:pending) queued.add(prize.mod());
         for(var mod:WeaponMod.values()) {
-            if(mod.availableInDemo() && (theme==null || theme==mod.theme)
-                    && !weapons.owns(mod) && !queued.contains(mod) && weapons.compatibleProfile(mod)!=null) {
+            if(eligible(mod,weapons)) {
                 pools.computeIfAbsent(mod.theme,ignored->new ArrayList<>()).add(mod);
             }
         }
@@ -163,8 +158,7 @@ final class SlotMachine {
     }
     boolean discard(Prize prize) { return pending.remove(prize); }
     boolean install(Prize prize,WeaponState weapons) {
-        if(weapons.installed(prize.mod.slot)==prize.mod || !pending.contains(prize)) return false;
-        if(!weapons.installCompatible(prize.mod())) return false;
+        if(!pending.contains(prize) || !weapons.receive(prize.mod())) return false;
         return pending.remove(prize);
     }
 }

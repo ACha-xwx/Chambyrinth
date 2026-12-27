@@ -250,6 +250,11 @@ class TrainingGuideOverlayTest {
                     if (image.getColor(x, 11).equals(GuidePrompts.GOLD)) keycap = true;
                 assertEquals(!text.equals("护盾 +1"), keycap, text);
             }
+            notice.setText("旧炉祭坛  ·  棱镜弹幕 已入库  ·  最大生命 -1\n" + "伤害提高并附带穿透效果，".repeat(6));
+            root.applyCss();
+            root.layout();
+            var multiArt = (Canvas) notice.getGraphic();
+            assertTrue(multiArt.getWidth() <= 780 && multiArt.getHeight() > 34);
             return null;
         });
     }

@@ -209,9 +209,9 @@ final class CombatLoadoutHud extends Group {
                 : raised ? CYAN : standby ? ICE : MUTE;
         int badgeX = REFLECT_X + (REFLECT_WIDTH - BADGE_SIZE) / 2;
         if (hot) {
-            drawBadge(SHIELD_ICON, badgeX, SHIELD_HOT, SHIELD_HOT_FACE, reflectColor);
+            drawShieldBadge(brush, badgeX, BADGE_TOP, true, reflectColor);
         } else if (raised) {
-            drawBadge(SHIELD_ICON, badgeX, SHIELD_RAISED, SHIELD_RAISED_FACE, SHIELD_RAISED_EDGE);
+            drawShieldBadge(brush, badgeX, BADGE_TOP, false, SHIELD_RAISED_EDGE);
         } else if (standby) {
             drawBadge(SHIELD_ICON, badgeX, SHIELD_STANDBY, SHIELD_STANDBY_FACE, SHIELD_STANDBY_EDGE);
         } else {
@@ -247,6 +247,16 @@ final class CombatLoadoutHud extends Group {
     }
 
     private void drawBadge(String[] pixels, int left, BadgeTones tones, Color face, Color edge) {
+        drawBadge(brush, pixels, left, BADGE_TOP, tones, face, edge);
+    }
+
+    static void drawShieldBadge(GraphicsContext g, int left, int top, boolean hot, Color rim) {
+        drawBadge(g, SHIELD_ICON, left, top, hot ? SHIELD_HOT : SHIELD_RAISED,
+                hot ? SHIELD_HOT_FACE : SHIELD_RAISED_FACE, rim);
+    }
+
+    private static void drawBadge(GraphicsContext g, String[] pixels, int left, int top,
+                                  BadgeTones tones, Color face, Color edge) {
         for (int row = 0; row < pixels.length; row++) {
             for (int col = 0; col < pixels[row].length(); col++) {
                 Color fill = switch (pixels[row].charAt(col)) {
@@ -259,7 +269,10 @@ final class CombatLoadoutHud extends Group {
                     case 'D' -> tones.dark();
                     default -> null;
                 };
-                if (fill != null) rect(left + col * CELL, BADGE_TOP + row * CELL, CELL, CELL, fill);
+                if (fill != null) {
+                    g.setFill(fill);
+                    g.fillRect(left + col * CELL, top + row * CELL, CELL, CELL);
+                }
             }
         }
     }
@@ -297,8 +310,7 @@ final class CombatLoadoutHud extends Group {
             rect(DASH_X - 6, DASH_Y, 12, 8, ICE);
             rect(DASH_X, DASH_Y + 2, 2, 4, INK);
         } else {
-            chevron(DASH_X - 8, DASH_Y, ready ? WHITE : CYAN);
-            chevron(DASH_X, DASH_Y, ready ? WHITE : CYAN);
+            drawDashChevrons(brush, DASH_X, DASH_Y, ready ? WHITE : CYAN);
             rect(DASH_X, DASH_Y - 16, 2, 2, WHITE);
         }
         int percentage = Math.min(99, (int) (progress * 100 + 1e-9));
@@ -315,15 +327,19 @@ final class CombatLoadoutHud extends Group {
         return angle < 0 ? angle + TURN : angle;
     }
 
-    private void chevron(int x, int y, Color color) {
-        rect(x, y - 6, 4, 4, INK);
-        rect(x + 2, y - 4, 4, 4, INK);
-        rect(x + 4, y - 2, 4, 4, INK);
-        rect(x + 2, y, 4, 4, INK);
-        rect(x, y + 2, 4, 4, INK);
-        rect(x + 2, y - 4, CELL, CELL, color);
-        rect(x + 4, y - 2, CELL, CELL, color);
-        rect(x + 2, y, CELL, CELL, color);
+    static void drawDashChevrons(GraphicsContext g, int centerX, int y, Color color) {
+        for (int x = centerX - 8; x <= centerX; x += 8) {
+            g.setFill(INK);
+            g.fillRect(x, y - 6, 4, 4);
+            g.fillRect(x + 2, y - 4, 4, 4);
+            g.fillRect(x + 4, y - 2, 4, 4);
+            g.fillRect(x + 2, y, 4, 4);
+            g.fillRect(x, y + 2, 4, 4);
+            g.setFill(color);
+            g.fillRect(x + 2, y - 4, CELL, CELL);
+            g.fillRect(x + 4, y - 2, CELL, CELL);
+            g.fillRect(x + 2, y, CELL, CELL);
+        }
     }
 
     private String drawEquipment(WeaponState weapons, RunEconomy economy, PlayerVitals vitals) {

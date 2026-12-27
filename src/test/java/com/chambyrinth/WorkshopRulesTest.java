@@ -34,7 +34,7 @@ class WorkshopRulesTest {
             assertEquals(m.winningLines().size(),m.prizes().size());
             for(var prize:m.prizes()) {
                 var mod=prize.mod();
-                assertEquals(Theme.PRISM,mod.theme);assertNotSame(mod,w.installed(mod.slot));
+                assertEquals(Theme.PRISM,mod.theme);
             }
         }
         assertTrue(wins>370 && wins<445, "theme hit rate: "+wins+"/500");
@@ -124,32 +124,36 @@ class WorkshopRulesTest {
         assertTrue(sawMixed && sawThree);
         assertTrue(wins>6800 && wins<7600, "normal hit rate: "+wins+"/12000");
     }
-    @Test void queuedPrizesNeverRepeatAndExhaustedThemesStopAwardingParts() {
+    @Test void queuedPrizesCanRepeatAndOwnedPartsCanBeWonAgain() {
         var w=new WeaponState();w.unlockAll();w.install(SPLITTER);w.install(FUSE);w.install(POWER);
         var machine=new SlotMachine(Theme.PRISM,false,654184);
         var expected=Arrays.stream(WeaponMod.values())
-                .filter(mod->mod.availableInDemo() && mod.theme==Theme.PRISM && w.installed(mod.slot)!=mod)
+                .filter(mod->mod.availableInDemo() && mod.theme==Theme.PRISM)
                 .collect(java.util.stream.Collectors.toSet());
         var awarded=new HashSet<WeaponMod>();
         for(int spin=1;spin<=300;spin++) {
             var earlier=machine.prizes();
-            if(!machine.hasAvailablePart(w)) {
-                int lastSpin=machine.spins();
-                assertFalse(machine.spin(w,1,()->fail("charged after stock ran out")));
-                assertEquals(lastSpin,machine.spins());
-                break;
-            }
+            assertTrue(machine.hasAvailablePart(w));
             assertTrue(machine.spin(w,1,()->{}));
             var queue=machine.prizes();
             var fresh=queue.subList(earlier.size(),queue.size());
             assertEquals(machine.winningLines(),fresh.stream().map(SlotMachine.Prize::line).toList());
             assertEquals(fresh.size(),fresh.stream().map(SlotMachine.Prize::mod).distinct().count());
             assertTrue(fresh.stream().allMatch(p->expected.contains(p.mod())));
-            for(var prize:fresh) assertTrue(awarded.add(prize.mod()),"queued prizes must not repeat");
+            for(var prize:fresh) awarded.add(prize.mod());
         }
-        assertEquals(expected.size(),machine.prizes().size());
+        assertTrue(machine.prizes().size()>expected.size());
         assertEquals(expected,awarded);
-        assertFalse(machine.hasAvailablePart(w));
+        var copies=machine.prizes().stream().filter(p->p.mod()==SPLITTER).limit(2).toList();
+        assertEquals(2,copies.size());
+        for(var prize:copies) {
+            assertTrue(machine.install(prize,w));
+            assertFalse(machine.install(prize,w));
+        }
+        assertEquals(0,w.reserveCount(SPLITTER));
+        assertSame(SPLITTER,w.installed(Slot.TRAJECTORY));
+        assertSame(SPLITTER,w.installed(WeaponState.Profile.SHOTGUN,Slot.TRAJECTORY));
+        assertSame(SPLITTER,w.installed(WeaponState.Profile.SMG,Slot.TRAJECTORY));
     }
     @Test void everyVisibleTriplePaysOutEvenWithOlderUnclaimedRewards() {
         assertEquals(List.of(2),SlotMachine.lines(new int[]{3,3,5,5,2,5,4,4,4}));
@@ -167,13 +171,13 @@ class WorkshopRulesTest {
                 var fresh=queue.subList(start,queue.size());
                 assertEquals(lines,machine.winningLines(),"grid highlights must match all visible triples");
                 assertEquals(lines,fresh.stream().map(SlotMachine.Prize::line).toList());
-                assertEquals(queue.size(),queue.stream().map(SlotMachine.Prize::mod).distinct().count());
+                assertEquals(fresh.size(),fresh.stream().map(SlotMachine.Prize::mod).distinct().count());
                 for(var prize:fresh) {
                     assertEquals(spin,prize.spin());
                     assertSame(machine.symbolTheme(board[SlotMachine.LINES[prize.line()][0]]),prize.mod().theme);
                 }
             }
-            assertFalse(machine.hasAvailablePart(weapons),"remaining stock must be reachable");
+            assertTrue(machine.hasAvailablePart(weapons));
         }
     }
     @Test void actionModsAndPotionsSnapshotConditionalStatsAndCost() {
@@ -202,10 +206,20 @@ class WorkshopRulesTest {
         assertFalse(w.shoot(false,false,false,false,false).thirdCharge());
         for(int i=0;i<3;i++){w.advance(.50);assertEquals(i==2,w.shoot(true,false,false,false,false).thirdCharge());}
         w.advance(.50); w.select(WeaponState.Profile.SHOTGUN);w.advance(.18);
+        assertNull(w.installed(Slot.IMPACT));
+        assertTrue(w.receive(THIRD));
         w.setPassives(java.util.Set.of(RunEconomy.Passive.QUICK_SHOOTER));
         var fast=w.shoot(false,false,false,false,false);assertEquals(440,fast.speed(),1e-8);assertFalse(fast.thirdCharge());
         w.advance(.5);var normal=w.shoot(false,false,false,false,false);
-        assertTrue(normal.thirdCharge());assertEquals(440,normal.speed());
+        assertFalse(normal.thirdCharge());assertEquals(440,normal.speed());
+        w.select(WeaponState.Profile.PISTOL);
+        w.advance(.5);
+        assertFalse(w.shoot(false,false,false,false,false).thirdCharge());
+        w.advance(.5);
+        assertTrue(w.shoot(false,false,false,false,false).thirdCharge());
+        w.select(WeaponState.Profile.SHOTGUN);
+        w.advance(.5);
+        assertTrue(w.shoot(false,false,false,false,false).thirdCharge());
     }
     @Test void oneVolleyCapsIndividualAndCombinedDamageAndAllPelletsShareOneProc() {
         var budget=new VolleyBudget(ShotSpec.plain(WeaponState.Profile.PISTOL),2);

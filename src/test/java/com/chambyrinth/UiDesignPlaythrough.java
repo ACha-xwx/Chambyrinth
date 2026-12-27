@@ -55,7 +55,13 @@ public final class UiDesignPlaythrough {
     private static final boolean PAUSE_SUBMENUS = Boolean.getBoolean("ui.pauseSubmenus");
     private static final boolean UI_DETAILS = Boolean.getBoolean("ui.details");
     private static final boolean REMAINING_FRAMES = Boolean.getBoolean("ui.remainingFrames");
-    private static final Path OUT = REMAINING_FRAMES ? Path.of("target", "remaining-frames-qa")
+    private static final boolean PORTAL_TRANSFER = Boolean.getBoolean("ui.portalTransfer");
+    private static final boolean TRAINING_SWEEP = Boolean.getBoolean("ui.trainingSweep");
+    private static final boolean TRAINING_HUD = Boolean.getBoolean("ui.trainingHud");
+    private static final Path OUT = PORTAL_TRANSFER ? Path.of("target", "portal-transfer-qa")
+            : TRAINING_SWEEP ? Path.of("target", "training-sweep-qa")
+            : TRAINING_HUD ? Path.of("target", "training-hud-qa")
+            : REMAINING_FRAMES ? Path.of("target", "remaining-frames-qa")
             : UI_DETAILS ? Path.of("target", "ui-polish-qa")
             : PAUSE_MENU || PAUSE_SUBMENUS ? Path.of("target", "pause-menu-qa")
             : COMBAT_HUD ? Path.of("target", "combat-hud-qa")
@@ -192,6 +198,26 @@ public final class UiDesignPlaythrough {
         }
         app=fx(FXGL::getAppCast);
         sizeWindow();
+        if (PORTAL_TRANSFER) {
+            step(UiDesignPlaythrough::capturePortalTransfer);
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
+        if (TRAINING_SWEEP) {
+            step(UiDesignPlaythrough::captureTrainingSweep);
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
+        if (TRAINING_HUD) {
+            captureTrainingHud();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
+        if (Boolean.getBoolean("ui.loop")) {
+            verifyLoopPortal();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
         if (REMAINING_FRAMES) {
             captureRemainingFrames();
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
@@ -284,6 +310,277 @@ public final class UiDesignPlaythrough {
         if(!SAMPLES)verifyOtherScreens();
         if(!defects.isEmpty())throw new AssertionError(String.join("\n",defects));
     }
+    private static void capturePortalTransfer() throws Exception {
+        actionMatching("开始游戏"::equals).fire();
+        finishTransfer();
+        use("homeExit");
+        tick(21);
+        check((boolean) state("workshop") && state("mode") == RunMode.TRANSFER, "workshop behind the iris");
+        snapshot("03-transfer-hold-workshop", false);
+        tick(39);
+        check(state("floorTransfer") == null, "workshop transfer finished by tick 60");
+
+        use("workshopExit");
+        button(ChambyrinthApp.SKIP_TRAINING);
+        finishTransfer();
+        enter(RoomKind.EXIT);
+        use("传送门");
+        var previousMap = state("gameMap");
+        // The fixture checkpoint moves the player between scene pulses.
+        FXGL.getGameScene().getViewport().onUpdate(0);
+        actionMatching("确认传送"::equals).fire();
+        tick(10);
+        check(state("gameMap") == previousMap, "departure stays live until the iris closes");
+        FXGL.getGameScene().update(0);
+        snapshot("01-transfer-close", false);
+        tick(11);
+        check(state("gameMap") != previousMap && state("mode") == RunMode.TRANSFER, "load behind sealed iris");
+        FXGL.getGameScene().update(0);
+        snapshot("02-transfer-hold-meadow", false);
+        tick(23);
+        check(state("floorTransfer") != null, "iris still opening at tick 44");
+        FXGL.getGameScene().update(0);
+        snapshot("04-transfer-open", false);
+        tick(16);
+        check(state("floorTransfer") == null && state("mode") == RunMode.PLAYING, "control restored by tick 60");
+    }
+
+    private static void captureTrainingSweep() throws Exception {
+        button("开始游戏");
+        finishTransfer();
+        use("homeExit");
+        finishTransfer();
+        use("workshopExit");
+        button(ChambyrinthApp.BEGIN_TRAINING);
+        tick(21);
+        check(state("training") != null && state("trainingRoomSweep") == null
+                && state("floorTransfer") != null, "first room uses only the floor transfer");
+        tick(39);
+
+        var layer = (Pane) state("transferLayer");
+        walkThroughTrainingDoor(WorkshopTraining.Area.MACHINE);
+        double spawnX = (double) state("playerX");
+        FXGL.getInput().mockKeyPress(KeyCode.D);
+        try {
+            app.onUpdate(.02);
+            check((double) state("playerX") > spawnX, "movement works on the first reveal frame");
+            FXGL.getGameScene().update(0);
+            snapshot("01-sweep-start", false);
+            tick(6);
+            check(state("trainingRoomSweep") != null && state("mode") == RunMode.PLAYING,
+                    "mid-reveal remains playable");
+            FXGL.getGameScene().update(0);
+            snapshot("02-sweep-mid", false);
+            tick(9);
+            check(state("trainingRoomSweep") == null && layer.getChildren().isEmpty(),
+                    "no overlay remains after the reveal");
+            FXGL.getGameScene().update(0);
+            snapshot("03-sweep-done", false);
+        } finally {
+            FXGL.getInput().mockKeyRelease(KeyCode.D);
+        }
+
+        walkThroughTrainingDoor(WorkshopTraining.Area.MELEE);
+        esc();
+        button("返回工坊");
+        check(state("trainingRoomSweep") == null && layer.getChildren().size() == 1,
+                "leaving mid-reveal keeps only the floor transfer");
+        finishTransfer();
+        check(state("training") == null && layer.getChildren().isEmpty(), "clean return to workshop");
+    }
+
+    private static void walkThroughTrainingDoor(WorkshopTraining.Area next) throws Exception {
+        esc();
+        button("跳过本站");
+        tick(1);
+        teleport(WorkshopTraining.EAST_DOOR);
+        for (int i = 0; i < 20 && state("trainingRoomSweep") == null; i++) move(KeyCode.D, 1);
+        var sweep = (TrainingRoomSweep) state("trainingRoomSweep");
+        check(((WorkshopTraining) state("training")).area == next && state("mode") == RunMode.PLAYING
+                && state("floorTransfer") == null && sweep != null && sweep.view.getParent() == state("transferLayer"),
+                "east door immediately loads " + next + " under a non-blocking reveal");
+    }
+
+    private static void captureTrainingHud() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            use("homeExit");
+            finishTransfer();
+            use("workshopExit");
+            button(ChambyrinthApp.BEGIN_TRAINING);
+            finishTransfer();
+            call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.MELEE);
+            var hud = (TrainingHud) state("trainingHud");
+            FXGL.getInput().mockKeyPress(KeyCode.W);
+            press(KeyCode.SPACE);
+            tick(25);
+            FXGL.getInput().mockKeyRelease(KeyCode.W);
+            move(KeyCode.S, 22);
+            tick(2);
+            FXGL.getGameScene().update(0);
+            check(drawn(hud.hint) && drawn(hud.meterPanel) && hud.meterText.getText().equals("冲刺冷却中"),
+                    "dash lesson shows live cooldown");
+            snapshot("01-hud-dash-meter", false);
+            esc();
+            check(state("mode") == RunMode.PAUSED && !drawn(hud.hint) && !hud.meterPanel.isVisible(),
+                    "pause hides the instruction and active meter");
+            esc();
+            check(drawn(hud.hint) && drawn(hud.meterPanel), "resume immediately restores dash HUD");
+        });
+        step(() -> {
+            call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.SHIELD);
+            var training = (WorkshopTraining) state("training");
+            var hud = (TrainingHud) state("trainingHud");
+            var battle = (GrassBattle) state("battle");
+            teleport(WorkshopTraining.PAD);
+            mouse(MouseEvent.MOUSE_MOVED, WorkshopTraining.MUZZLE.getX(), WorkshopTraining.MUZZLE.getY());
+            waitForTrainingSeed(battle, .34);
+            FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
+            tick(12);
+            FXGL.getGameScene().update(0);
+            check(training.step == WorkshopTraining.Step.BLOCK && ((ReflectShield) state("reflect")).raised()
+                    && drawn(hud.meterPanel), "a raised shield shows its remaining hold time");
+            snapshot("02-hud-shield-meter", false);
+            tick(22);
+            FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
+            check(training.step == WorkshopTraining.Step.PARRY, "holding the shield blocked a practice seed");
+            waitForTrainingSeed(battle, .12);
+            FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
+            tick(9);
+            FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
+            // Capture the next incoming seed after the parry impact has cleared the interaction marker.
+            waitForTrainingSeed(battle, .05);
+            FXGL.getGameScene().update(0);
+            check(training.readyForFight() && drawn(hud.feedback) && hud.feedback.getText().equals("弹反成功")
+                    && !hud.meterPanel.isVisible(), "normal parry shows independent feedback without a meter");
+            snapshot("03-hud-parry-feedback", false);
+            press(KeyCode.E);
+            check(state("mode") == RunMode.INTERACTION && !drawn(hud.hint) && !drawn(hud.feedback)
+                    && hud.feedback.isVisible() && !hud.meterPanel.isVisible(), "briefing covers all tutorial HUD");
+        });
+        capture("04-hud-modal-hidden", true);
+        step(() -> {
+            var hud = (TrainingHud) state("trainingHud");
+            button("知道了");
+            check(drawn(hud.hint) && !hud.feedback.isVisible() && !hud.meterPanel.isVisible(),
+                    "the fight starts with its current instruction");
+            esc();
+            button("返回工坊");
+            finishTransfer();
+            check(state("trainingHud") == null && hud.getParent() == null, "leaving detaches the training HUD");
+        });
+    }
+
+    private static void waitForTrainingSeed(GrassBattle battle, double seconds) {
+        for (int i = 0; i < 150; i++) {
+            if (battle.trainingSeedTimeToShield(WorkshopTraining.PAD) <= seconds) return;
+            tick(1);
+        }
+        throw new AssertionError("No practice seed reached the " + seconds + "s window");
+    }
+
+    private static void openBossExit() throws Exception {
+        enter(RoomKind.EXIT);
+        if (state("bossIntroduction") != null) press(KeyCode.SPACE);
+        press(KeyCode.Z);
+        check((boolean)state("bossDefeated"), "boss defeated before using exit");
+        use("传送门");
+    }
+
+    private static void verifyLoopPortal() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            set("stageNumber", 5);
+            call("startCampaignStage", new Class<?>[0]);
+            openBossExit();
+        });
+        capture("loop-choice", true);
+        step(() -> {
+            int tickets = (int)state("tickets");
+            checkFocused("凯旋回家");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("再转一轮");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("继续探索");
+            menuKey(KeyCode.ENTER, false);
+            check(state("mode") == RunMode.PLAYING && (int)state("tickets") == tickets, "cancel grants nothing");
+            use("传送门");
+            esc();
+            check(state("mode") == RunMode.PLAYING && (int)state("tickets") == tickets, "Escape cancels");
+            use("传送门");
+            actionMatching("凯旋回家"::equals).fire();
+            finishTransfer();
+            check(state("mode") == RunMode.DEFEAT && (int)state("tickets") == tickets+1
+                    && state("lastReportText").toString().contains("关卡：1-5"), "settle first loop");
+            esc();
+            actionMatching("每日挑战"::equals).fire();
+            finishTransfer();
+            set("stageNumber", 5);
+            call("startCampaignStage", new Class<?>[0]);
+            openBossExit();
+        });
+        step(() -> {
+            long seed = (long)state("runSeed");
+            int tickets = (int)state("tickets");
+            var weapons = (WeaponState)state("weapons");
+            var economy = (RunEconomy)state("economy");
+            weapons.unlock(WeaponState.Profile.SHOTGUN);
+            weapons.install(WeaponMod.FIRE_BURST);
+            economy.putInBelt(RunEconomy.Potion.ARMOR);
+            economy.choose(3, economy.passives(3).getFirst());
+            var repeat = actionMatching("再转一轮"::equals);
+            repeat.fire();
+            repeat.fire();
+            finishTransfer();
+            check(state("loop") == CampaignLoop.SECOND && (int)state("stageNumber") == 1
+                    && state("mode") == RunMode.PLAYING && state("boss") == null && !(boolean)state("bossDefeated"),
+                    "enter 2-1 directly with a clean arena");
+            check((int)state("tickets") == tickets+1 && (long)state("runSeed") == seed && (boolean)state("dailyRun"),
+                    "one exit reward and original daily identity");
+            check(weapons == state("weapons") && economy == state("economy")
+                    && weapons.unlocked(WeaponState.Profile.SHOTGUN) && weapons.owns(WeaponMod.FIRE_BURST)
+                    && economy.carried() == RunEconomy.Potion.ARMOR && economy.passiveNames().size() == 1,
+                    "loop preserves the current loadout");
+        });
+        capture("loop-2-1", false);
+        for (int stage = 1; stage <= 5; stage++) {
+            final int floor = stage;
+            step(() -> {
+                var map = (GameMap)state("gameMap");
+                check(state("activeFloor").toString().startsWith("2-"+floor+" ")
+                        && map.seed() == (long)state("runSeed")+4+floor, "wrong second-loop floor " + floor);
+                if (floor == 5) {
+                    openBossExit();
+                    return;
+                }
+                enter(RoomKind.EXIT);
+                use("传送门");
+                actionMatching("确认传送"::equals).fire();
+                finishTransfer();
+                if (floor == 2 || floor == 4) {
+                    check((boolean)state("workshop"), "workshop after 2-"+floor);
+                    use("workshopExit");
+                    if (state("mode") == RunMode.INTERACTION) actionMatching("直接离开"::equals).fire();
+                    finishTransfer();
+                }
+            });
+        }
+        capture("loop-final-exit", true);
+        step(() -> {
+            check(visibleUi().lookupAll(".button").stream().map(Button.class::cast)
+                    .noneMatch(b -> "再转一轮".equals(b.getText())), "no third loop");
+            actionMatching("凯旋回家"::equals).fire();
+            finishTransfer();
+            check(state("lastReportText").toString().contains("关卡：2-5"), "settle second loop");
+            actionMatching("重试"::equals).fire();
+            finishTransfer();
+            check(state("loop") == CampaignLoop.FIRST && (int)state("stageNumber") == 1
+                    && ((RunEconomy)state("economy")).passiveNames().isEmpty(), "retry starts a fresh first loop");
+        });
+    }
+
     private static void captureRemainingFrames() throws Exception {
         step(() -> {
             actionMatching("开始游戏"::equals).fire();
@@ -423,16 +720,13 @@ public final class UiDesignPlaythrough {
             weapons.install(WeaponMod.ECONOMY);
             set("stageNumber", 5);
             call("startLevel", new Class<?>[]{long.class}, 654188L);
-            enter(RoomKind.EXIT);
-            press(KeyCode.SPACE);
-            press(KeyCode.Z);
-            use("传送门");
-            actionMatching("确认传送"::equals).fire();
+            openBossExit();
+            actionMatching("凯旋回家"::equals).fire();
             finishTransfer();
         });
         capture("05-result-settlement", true);
         step(() -> {
-            checkFocused("重新开始");
+            checkFocused("复制战报");
             var names = visibleUi().lookupAll(".label").stream().map(Labeled.class::cast).map(Labeled::getText).toList();
             check(names.contains("草坪通关") && names.containsAll(((RunEconomy) state("economy")).passiveNames()),
                     "victory archive includes both passive chips");
@@ -445,7 +739,7 @@ public final class UiDesignPlaythrough {
         });
         step(() -> {
             snapshot("08-defeat", true);
-            checkFocused("重新开始");
+            checkFocused("复制战报");
             check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
                     .anyMatch(label -> "本局结束".equals(label.getText())), "defeat title");
             esc();

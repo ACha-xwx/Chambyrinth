@@ -1,0 +1,47 @@
+package com.chambyrinth;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.stream.IntStream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CampaignLoopTest {
+    @Test void onlyTheFirstBossUnlocksAnotherLoop() {
+        assertTrue(CampaignLoop.FIRST.canRepeat(5, true));
+        assertFalse(CampaignLoop.FIRST.canRepeat(5, false));
+        for (int stage = 1; stage <= 5; stage++) {
+            if (stage < 5) assertFalse(CampaignLoop.FIRST.canRepeat(stage, true));
+            assertFalse(CampaignLoop.SECOND.canRepeat(stage, true));
+        }
+        assertTrue(CampaignLoop.FIRST.isOpening(1));
+        assertFalse(CampaignLoop.SECOND.isOpening(1));
+    }
+
+    @Test void bothRoutesKeepTheirOwnFloorNumbersAndWorkshopStops() {
+        for (var loop : CampaignLoop.values()) {
+            String prefix = loop == CampaignLoop.FIRST ? "1-" : "2-";
+            assertEquals(prefix + "1", loop.label(1));
+            assertEquals(List.of("草坪 " + prefix + "2", "独立改枪层", "草坪 " + prefix + "4", "独立改枪层", "草坪结算"),
+                    IntStream.rangeClosed(1, 5).mapToObj(loop::destinationAfter).toList());
+        }
+    }
+
+    @Test void newFloorsUseDistinctRoomKeysAndReproducibleMapSeeds() {
+        long seed = 654184L;
+        assertEquals(seed, CampaignLoop.FIRST.seed(seed));
+        var ids = new HashSet<Integer>();
+        var seeds = new HashSet<Long>();
+        for (var loop : CampaignLoop.values()) {
+            for (int stage = 1; stage <= 5; stage++) {
+                assertTrue(ids.add(loop.floorId(stage)));
+                long floorSeed = loop.seed(seed) + stage - 1;
+                assertTrue(seeds.add(floorSeed));
+                var map = MeadowStudyLayout.campaign(floorSeed, stage);
+                assertEquals(map, MeadowStudyLayout.campaign(floorSeed, stage));
+            }
+        }
+    }
+}
