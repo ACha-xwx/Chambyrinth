@@ -93,9 +93,9 @@ final class EconomyPanel {
         return panel.root;
     }
 
-    static VBox passives(RunEconomy run, int stage, Runnable changed, Runnable close, String font) {
+    static VBox passives(RunEconomy run, int stage, String floorLabel, Runnable changed, Runnable close, String font) {
         var panel = new EconomyPanel(run, changed, close, font);
-        panel.passiveView(stage);
+        panel.passiveView(stage, floorLabel);
         return panel.root;
     }
 
@@ -306,9 +306,9 @@ final class EconomyPanel {
         return action + mod.slot.name + "槽装入" + mod.name + (old == null ? "" : "，收纳" + old.name);
     }
 
-    private void passiveView(int stage) {
+    private void passiveView(int stage, String floorLabel) {
         var page = new PauseSubmenu(SHOP_WIDTH, 464, 118, "工坊能力台", font);
-        String prompt = "1-" + stage + "   ·   只能领取一项";
+        String prompt = floorLabel + "   ·   只能领取一项";
         page.place(centered(page.label(prompt, 16, GOLD)), LEFT, 58, 652, 36);
         for (int x : new int[]{253, 487}) WorkshopFramePainter.drawDiamond(page.g, x, 75, BRASS);
         var choices = run.passives(stage);

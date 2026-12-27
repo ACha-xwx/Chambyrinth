@@ -1,0 +1,30 @@
+package com.chambyrinth;
+
+/** Stage numbers stay in 1..5 for maps and combat. Each loop has its own floor IDs and seeds. */
+enum CampaignLoop {
+    FIRST(1), SECOND(2);
+
+    static final int LAST_STAGE = 5;
+    private final int number;
+
+    CampaignLoop(int number) { this.number = number; }
+
+    String label(int stage) { return number + "-" + stage; }
+
+    int floorId(int stage) { return (number - 1) * LAST_STAGE + stage; }
+
+    long seed(long runSeed) { return runSeed + floorId(1) - 1; }
+
+    boolean isOpening(int stage) { return this == FIRST && stage == 1; }
+
+    boolean canRepeat(int stage, boolean bossDefeated) {
+        return this == FIRST && stage == LAST_STAGE && bossDefeated;
+    }
+
+    static boolean workshopBefore(int stage) { return stage == 3 || stage == LAST_STAGE; }
+
+    String destinationAfter(int stage) {
+        if (stage == LAST_STAGE) return "草坪结算";
+        return workshopBefore(stage + 1) ? "独立改枪层" : "草坪 " + label(stage + 1);
+    }
+}

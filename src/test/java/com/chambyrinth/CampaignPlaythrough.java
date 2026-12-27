@@ -277,7 +277,9 @@ public final class CampaignPlaythrough {
             vitals.setShield(vitals.maxShield());
             check(vitals.hit(1), "damage before transfer");
         }
-        press(KeyCode.E);named("确认传送"::equals).fire();
+        press(KeyCode.E);
+        String exitAction = stage == 5 ? "凯旋回家" : "确认传送";
+        named(exitAction::equals).fire();
         if (captureTransfer) {
             tick(10);
             check(state("gameMap")==map,"destination loaded before screen was covered");

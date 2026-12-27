@@ -219,6 +219,11 @@ public final class UiDesignPlaythrough {
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
             return;
         }
+        if (Boolean.getBoolean("ui.loop")) {
+            verifyLoopPortal();
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
         if (REMAINING_FRAMES) {
             captureRemainingFrames();
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
@@ -476,6 +481,107 @@ public final class UiDesignPlaythrough {
         throw new AssertionError("No practice seed reached the " + seconds + "s window");
     }
 
+    private static void openBossExit() throws Exception {
+        enter(RoomKind.EXIT);
+        if (state("bossIntroduction") != null) press(KeyCode.SPACE);
+        press(KeyCode.Z);
+        check((boolean)state("bossDefeated"), "boss defeated before using exit");
+        use("传送门");
+    }
+
+    private static void verifyLoopPortal() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            set("stageNumber", 5);
+            call("startCampaignStage", new Class<?>[0]);
+            openBossExit();
+        });
+        capture("loop-choice", true);
+        step(() -> {
+            int tickets = (int)state("tickets");
+            checkFocused("凯旋回家");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("再转一轮");
+            menuKey(KeyCode.DOWN, false);
+            checkFocused("继续探索");
+            menuKey(KeyCode.ENTER, false);
+            check(state("mode") == RunMode.PLAYING && (int)state("tickets") == tickets, "cancel grants nothing");
+            use("传送门");
+            esc();
+            check(state("mode") == RunMode.PLAYING && (int)state("tickets") == tickets, "Escape cancels");
+            use("传送门");
+            actionMatching("凯旋回家"::equals).fire();
+            finishTransfer();
+            check(state("mode") == RunMode.DEFEAT && (int)state("tickets") == tickets+1
+                    && state("lastReportText").toString().contains("关卡：1-5"), "settle first loop");
+            esc();
+            actionMatching("每日挑战"::equals).fire();
+            finishTransfer();
+            set("stageNumber", 5);
+            call("startCampaignStage", new Class<?>[0]);
+            openBossExit();
+        });
+        step(() -> {
+            long seed = (long)state("runSeed");
+            int tickets = (int)state("tickets");
+            var weapons = (WeaponState)state("weapons");
+            var economy = (RunEconomy)state("economy");
+            weapons.unlock(WeaponState.Profile.SHOTGUN);
+            weapons.install(WeaponMod.FIRE_BURST);
+            economy.putInBelt(RunEconomy.Potion.ARMOR);
+            economy.choose(3, economy.passives(3).getFirst());
+            var repeat = actionMatching("再转一轮"::equals);
+            repeat.fire();
+            repeat.fire();
+            finishTransfer();
+            check(state("loop") == CampaignLoop.SECOND && (int)state("stageNumber") == 1
+                    && state("mode") == RunMode.PLAYING && state("boss") == null && !(boolean)state("bossDefeated"),
+                    "enter 2-1 directly with a clean arena");
+            check((int)state("tickets") == tickets+1 && (long)state("runSeed") == seed && (boolean)state("dailyRun"),
+                    "one exit reward and original daily identity");
+            check(weapons == state("weapons") && economy == state("economy")
+                    && weapons.unlocked(WeaponState.Profile.SHOTGUN) && weapons.owns(WeaponMod.FIRE_BURST)
+                    && economy.carried() == RunEconomy.Potion.ARMOR && economy.passiveNames().size() == 1,
+                    "loop preserves the current loadout");
+        });
+        capture("loop-2-1", false);
+        for (int stage = 1; stage <= 5; stage++) {
+            final int floor = stage;
+            step(() -> {
+                var map = (GameMap)state("gameMap");
+                check(state("activeFloor").toString().startsWith("2-"+floor+" ")
+                        && map.seed() == (long)state("runSeed")+4+floor, "wrong second-loop floor " + floor);
+                if (floor == 5) {
+                    openBossExit();
+                    return;
+                }
+                enter(RoomKind.EXIT);
+                use("传送门");
+                actionMatching("确认传送"::equals).fire();
+                finishTransfer();
+                if (floor == 2 || floor == 4) {
+                    check((boolean)state("workshop"), "workshop after 2-"+floor);
+                    use("workshopExit");
+                    if (state("mode") == RunMode.INTERACTION) actionMatching("直接离开"::equals).fire();
+                    finishTransfer();
+                }
+            });
+        }
+        capture("loop-final-exit", true);
+        step(() -> {
+            check(visibleUi().lookupAll(".button").stream().map(Button.class::cast)
+                    .noneMatch(b -> "再转一轮".equals(b.getText())), "no third loop");
+            actionMatching("凯旋回家"::equals).fire();
+            finishTransfer();
+            check(state("lastReportText").toString().contains("关卡：2-5"), "settle second loop");
+            actionMatching("重试"::equals).fire();
+            finishTransfer();
+            check(state("loop") == CampaignLoop.FIRST && (int)state("stageNumber") == 1
+                    && ((RunEconomy)state("economy")).passiveNames().isEmpty(), "retry starts a fresh first loop");
+        });
+    }
+
     private static void captureRemainingFrames() throws Exception {
         step(() -> {
             actionMatching("开始游戏"::equals).fire();
@@ -615,16 +721,13 @@ public final class UiDesignPlaythrough {
             weapons.install(WeaponMod.ECONOMY);
             set("stageNumber", 5);
             call("startLevel", new Class<?>[]{long.class}, 654188L);
-            enter(RoomKind.EXIT);
-            press(KeyCode.SPACE);
-            press(KeyCode.Z);
-            use("传送门");
-            actionMatching("确认传送"::equals).fire();
+            openBossExit();
+            actionMatching("凯旋回家"::equals).fire();
             finishTransfer();
         });
         capture("05-result-settlement", true);
         step(() -> {
-            checkFocused("重新开始");
+            checkFocused("复制战报");
             var names = visibleUi().lookupAll(".label").stream().map(Labeled.class::cast).map(Labeled::getText).toList();
             check(names.contains("草坪通关") && names.containsAll(((RunEconomy) state("economy")).passiveNames()),
                     "victory archive includes both passive chips");
@@ -637,7 +740,7 @@ public final class UiDesignPlaythrough {
         });
         step(() -> {
             snapshot("08-defeat", true);
-            checkFocused("重新开始");
+            checkFocused("复制战报");
             check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
                     .anyMatch(label -> "本局结束".equals(label.getText())), "defeat title");
             esc();
