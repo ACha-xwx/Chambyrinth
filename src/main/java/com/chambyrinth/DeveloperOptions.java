@@ -11,14 +11,14 @@ final class DeveloperOptions {
 
     void applyDamage(PlayerVitals vitals,int damage) {
         if(ignoreDamage) return;
-        int health=vitals.health;
+        int health=vitals.health();
         vitals.hit(damage);
-        if(infiniteHealth) vitals.health=health;
+        if(infiniteHealth) vitals.setHealth(health);
     }
 
     void updateVitals(PlayerVitals vitals,double dt,boolean moving) {
         if(ignoreDamage) vitals.clearPoison();
         vitals.update(dt,moving);
-        if(infiniteHealth) vitals.health=vitals.maxHealth;
+        if(infiniteHealth) vitals.setHealth(vitals.maxHealth());
     }
 }

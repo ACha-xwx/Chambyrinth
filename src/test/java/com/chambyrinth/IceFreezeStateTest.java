@@ -100,10 +100,10 @@ class IceFreezeStateTest {
         player.applyPoison();
         ice.advance(1);
         player.update(1,false);
-        assertEquals(4,player.shield);
+        assertEquals(4,player.shield());
         player.update(.51,false);
         assertTrue(ice.active());
         assertTrue(player.hit(2));
-        assertEquals(2,player.shield);
+        assertEquals(2,player.shield());
     }
 }

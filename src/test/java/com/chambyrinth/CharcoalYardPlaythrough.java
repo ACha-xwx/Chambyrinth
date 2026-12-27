@@ -71,13 +71,13 @@ final class CharcoalYardPlaythrough extends GrassPlaythrough {
         var bounds = (List<?>)field(app,"solidBounds");
         SolidBounds crate = crateAt(bounds,box);
         var vitals = (PlayerVitals)field(app,"vitals");
-        int startShield = vitals.shield;
+        int startShield = vitals.shield();
         tick(delay);
         breakCrate(bounds,crate,box);
         tick(5);
         if (delay>0) snapshot("charcoal-blast");
         return new Result((int)scouts.stream().filter(m -> m.hp<m.kind.hp(m.elite)).count(),
-                startShield-vitals.shield);
+                startShield-vitals.shield());
     }
 
     private static SolidBounds crateAt(List<?> walls, Point2D at) {

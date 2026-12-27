@@ -163,7 +163,8 @@ final class WeaponState {
     }
     boolean hasEnergy() { return energyQuarters > 0; }
     boolean spendEnergy(int amount) {
-        int cost = amount * QUARTERS_PER_ENERGY;
+        if (amount <= 0) return false;
+        long cost = (long) amount * QUARTERS_PER_ENERGY;
         if (energyQuarters < cost) return false;
         energyQuarters -= cost;
         return true;
@@ -183,6 +184,7 @@ final class WeaponState {
         advance(dt, false);
     }
     void advance(double dt, boolean continuousFire) {
+        if (!Double.isFinite(dt) || dt <= 0) return;
         double fixedTime = Math.min(overheat, dt);
         overheat -= fixedTime;
         double progress = talents.advance(dt, continuousFire, fixedTime);

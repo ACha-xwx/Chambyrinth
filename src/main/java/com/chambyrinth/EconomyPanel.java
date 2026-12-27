@@ -188,7 +188,7 @@ final class EconomyPanel {
         var page = new PauseSubmenu(SHOP_WIDTH, height, 118, "草坪补给铺", font);
         page.recess(LEFT, 56, 652, 42);
         CombatNavigationHud.coin(page.g, 68, 76);
-        page.place(page.label("金币  " + run.vitals.coins, 16, GOLD), 84, 56, 124, 42);
+        page.place(page.label("金币  " + run.vitals.coins(), 16, GOLD), 84, 56, 124, 42);
         if (category == OfferKind.POTION && run.carried() != null)
             page.place(page.label("随身  " + run.slotText(), 15, MUTED), 196, 56, 166, 42);
         if (credit > 0) {
@@ -247,7 +247,7 @@ final class EconomyPanel {
         boolean owned = mod != null && run.owns(mod);
         boolean sold = shelf.sold(index) && left == null;
         int due = item.coinsDue(credit);
-        boolean disabled = sold || owned || left == null && run.vitals.coins < due;
+        boolean disabled = sold || owned || left == null && run.vitals.coins() < due;
         String price = due == 0 ? "全额抵扣 " + item.price() + " 金币" : due + " 金币";
         if (due > 0 && due < item.price()) price += " + 抵扣 " + (item.price() - due);
         String caption = sold ? "售罄" : owned ? "已拥有"

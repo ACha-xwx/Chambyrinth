@@ -79,8 +79,8 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
         var west=(Point2D)field(first,"at");
         CampaignPlaythrough.go((int)west.getX(),(int)west.getY(),8);
         var vitals=(PlayerVitals)field(app,"vitals");
-        for (int i=0; i<250 && vitals.poison<0; i++) tick(1);
-        check(vitals.poison>=0,"a repeated spore pulse poisons the player in the cleared room");
+        for (int i=0; i<250 && vitals.poison()<0; i++) tick(1);
+        check(vitals.poison()>=0,"a repeated spore pulse poisons the player in the cleared room");
         System.out.println("GARDEN PASS: cleared, safe reward, warned on revisit and poisoned in the active circle");
     }
 
@@ -119,7 +119,7 @@ final class MushroomGardenPlaythrough extends GrassPlaythrough {
                         "a single spore burst removes six enemy health");
             }
         }
-        return new Result(vitals.poison>=0,(int)scouts.stream().filter(m -> m.hp<m.kind.hp(m.elite)).count(),order);
+        return new Result(vitals.poison()>=0,(int)scouts.stream().filter(m -> m.hp<m.kind.hp(m.elite)).count(),order);
     }
 
     private static void verifyRepeatedDamage() throws Exception {

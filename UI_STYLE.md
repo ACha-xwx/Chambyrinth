@@ -1,32 +1,47 @@
 # Chambyrinth UI Style
 
-## Direction
+## V3 visual language
 
-Use the existing Fusion Pixel font, square pixel-art geometry, forest greens and the warm brass accent already present in the game. Keep the meadow and workshop art visible around focused interface panels. Text, counters, inventory and controls remain native JavaFX elements so they stay legible and functional.
+Use Fusion Pixel, dark blue panels and brass edges. Leave the meadow and workshop visible around panels. JavaFX controls handle focus and input. Canvas artwork supplies the custom frames, crystalline meters and badges. Use the shared rules in [chambyrinth.css](src/main/resources/ui/chambyrinth.css) for new controls. The V1 green panel palette and dashed focus outline are retired.
 
-## Tokens
+## Shared tokens
 
-| Role | Value | Use |
+| Role | V3 value | Owner and use |
 |---|---|---|
-| Deep green | `#142623` | Main panel surface |
-| Forest green | `#243A34` | Cards, secondary controls |
-| Brass | `#EDCE83` | Primary action, selection, currency |
-| Ivory | `#EEF0DE` | Primary copy and values |
-| Sage | `#A9BAAD` | Supporting copy |
-| Focus cream | `#FFF8D4` | Keyboard focus outline |
-| Health red | `#DD7668` | Health icon and bar, accompanied by a heart and value |
-| Shield blue | `#75BCE0` | Shield icon and bar, accompanied by a shield and value |
-| Energy violet | `#BDA7F0` | Energy icon and bar, accompanied by a bolt and value |
+| Panel | `rgba(12, 24, 34, 0.94)` | `.game-panel` uses `#0C1822` at 94% opacity with a 2 px `#365280` border and a hard shadow |
+| Card | `#0E1B29` | `.game-card` and the resting economy offer |
+| Action | `#122334` | `.game-action` uses `#1C364E` on hover and `#0B1622` while pressed |
+| Primary text | `#E2EEF8` | Standard action text, pause headings and economy labels |
+| Brass | `#D6A03E` | `.game-primary` border over a `#1B483E` face with `#F6F0D4` text |
+| Keyboard focus | `#FFE080` | `.game-action:focused` uses a solid 2px border. Keep the focus order consistent with the visual order. |
+| Secondary text | `#9AB4AE` | WorkshopPanel muted copy. Other panels use their own contrast pairs below. |
+| Disabled action | `#70859A` | Text on `#0D1722` at 78% control opacity. Include the reason when an action is unavailable. |
 
-Use 4, 8, 12, 16 and 24 logical-pixel spacing. Interface headings use Fusion Pixel 24-32, section labels 16-18, body and action text 14-18, secondary copy 12-14. Use one-pixel square borders for cards and two-pixel state/focus outlines. Do not use rounded corners or blur filtering on pixel icons.
+Use 4, 8, 12, 16 and 24 logical-pixel spacing. Prefer Fusion Pixel 24–32 for headings, 16–18 for section labels, 14–18 for body and actions, and 12–14 for supporting text. Keep shared controls square. Use native-sized icon crops and nearest-neighbor rendering. Preserve source-pack license files and attribution.
 
-## Components
+## Component exceptions
 
-- One brass primary button per view. Secondary buttons use forest green. Disabled controls remain readable and include an explicit state.
-- Hover brightens a control. Pressed darkens it. Keyboard focus uses a high-contrast dashed cream outline and follows the same action order as the visual layout.
-- Modal panels use a deep-green surface over a dark translucent veil. Avoid nested frames. Cards use the forest-green surface with an accent only for rarity, selection or result quality.
-- Keep section headings left-aligned and align values along shared edges. Use text labels alongside health, shield, energy and resource colors.
-- Use native-sized icon crops and nearest-neighbor rendering. Preserve source-pack license files and attribution.
+- **PauseMenu and EconomyPanel** use `#ADC5DA` for supporting copy. Pause uses a translucent dark veil and `#EABFCB` for confirmation context. Economy uses `#FFE080` for prices and focused rims, and brass for pending offers.
+- **WorkshopPanel** uses `#EEF2E8` paper text and `#FFE080` for its local BRASS label. Its scoped CSS permits rounded pills, tabs and part cards. Part cards use `#13232A` with a `#324C56` rim. Keep these overrides inside the workshop. Its focused actions retain the shared gold border.
+- **ChambyrinthApp** uses `#162720` behind the scene and `#58E6FF` for the training meter. Keep scene colors separate from panel surfaces.
+
+## Combat HUD
+
+| Component | State | Color and cue |
+|---|---|---|
+| CombatVitalsHud | Health | `#D83E62` heart cells with numeric health. Poison uses `#55D873`. |
+| CombatVitalsHud | Rechargeable shield | Crystal facets use `#9EF4FF`, `#5ADEEF` and `#259CC0`. Partial fill shows recharge. |
+| CombatLoadoutHud | Reflect shield | The standby badge uses `#70CCE0`. The raised face uses `#58E6FF`, hot face `#D83E62` and depleted face `#1C2E46`. Sniper replaces the shield readout with a scope prompt. |
+| CombatLoadoutHud | Energy | Use the bolt icon, numeric amount, shot cost and crystal states below. The V1 violet `#BDA7F0` is retired. |
+
+In `CombatLoadoutHud.drawEnergy`, read the first matching row. A normal meter has eight steps and an extended meter has ten.
+
+| Priority | Crystal fill | Condition |
+|---|---|---|
+| 1 | `#FF7B92` pulsing toward `#FFE49A` | Outside the workshop, the next shot costs more than the remaining energy. Flash settings scale the pulse. |
+| 2 | `#E07C2E` | Reserve at or below 25% of capacity |
+| 3 | `#4BE0F6` | Extended capacity |
+| 4 | `#F6BC50` | Normal capacity |
 
 ## Layout
 

@@ -22,7 +22,8 @@ final class HitStop {
 
     /** Returns the portion of elapsed time that gameplay may advance. */
     double advance(double elapsed) {
-        if (elapsed <= 0 || remaining <= 0) return Math.max(0, elapsed);
+        if (!Double.isFinite(elapsed) || elapsed <= 0) return 0;
+        if (remaining <= 0) return elapsed;
         double stopped = Math.min(remaining, elapsed);
         remaining -= stopped;
         if (remaining < 1e-9) remaining = 0;

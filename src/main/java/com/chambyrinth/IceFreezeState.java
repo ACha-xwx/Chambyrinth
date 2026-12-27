@@ -49,6 +49,7 @@ final class IceFreezeState {
     }
 
     void advance(double dt) {
+        if (!Double.isFinite(dt) || dt <= 0) return;
         if (!active) {
             thawGrace = Math.max(0, thawGrace - dt);
             return;

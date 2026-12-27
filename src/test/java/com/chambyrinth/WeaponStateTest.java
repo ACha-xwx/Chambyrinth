@@ -265,15 +265,15 @@ class WeaponStateTest {
         var vitals = new PlayerVitals(w);
         assertTrue(w.install(HIVE_CELL));
         assertEquals(7,vitals.shieldCapacity());
-        assertEquals(6,vitals.shield);
+        assertEquals(6,vitals.shield());
         vitals.update(6,false);
-        assertEquals(7,vitals.shield);
+        assertEquals(7,vitals.shield());
         assertTrue(w.install(POWER));
         vitals.update(0,false);
-        assertEquals(6,vitals.shield);
+        assertEquals(6,vitals.shield());
         assertTrue(w.install(HIVE_CELL));
         assertEquals(7,vitals.shieldCapacity());
-        assertEquals(6,vitals.shield);
+        assertEquals(6,vitals.shield());
         assertEquals(240,w.capacity());
     }
 

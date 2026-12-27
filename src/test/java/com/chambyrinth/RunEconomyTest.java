@@ -7,6 +7,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RunEconomyTest {
+    @Test void nullPassiveDoesNotConsumeOrChangeTheDeal() {
+        var guns = new WeaponState();
+        var run = new RunEconomy(16, new PlayerVitals(guns), guns, ignored -> {});
+        var offered = run.passives(3);
+        assertFalse(run.choose(3, null));
+        assertEquals(offered, run.passives(3));
+        assertTrue(run.choose(3, offered.getFirst()));
+    }
+
     private final PlayerVitals vitals=new PlayerVitals();
     private final WeaponState guns=new WeaponState();
     private final AtomicInteger tickets=new AtomicInteger();
@@ -97,29 +106,29 @@ class RunEconomyTest {
             var run=new RunEconomy(134,player,weapons,n->{});
             int id=0;
             int expectedCoins=kind==RunEconomy.ChestKind.ELITE?4:3;
-            assertEquals(0,player.coins);
+            assertEquals(0,player.coins());
             assertTrue(weapons.spendEnergy(60));
             var chest=run.chest(1,id,kind);
             assertTrue(chest.receipts.contains("金币 +"+expectedCoins));
-            assertEquals(expectedCoins,player.coins);
+            assertEquals(expectedCoins,player.coins());
             assertEquals(180,weapons.energy());
             assertSame(chest,run.chest(1,id,kind));
-            assertEquals(expectedCoins,player.coins);
+            assertEquals(expectedCoins,player.coins());
         }
     }
 
     @Test void potionPaymentWaitsForConfirmationAndCannotRepeat() {
         var shop=economy.shop(1,3);
         assertFalse(economy.purchase(shop,0,false));
-        vitals.coins=100;
+        vitals.setCoins(100);
         assertTrue(economy.purchase(shop,0,false));
-        assertEquals(94,vitals.coins);
+        assertEquals(94,vitals.coins());
         assertTrue(economy.drink().contains("已满"));
         assertFalse(economy.purchase(shop,1,false));
-        assertEquals(94,vitals.coins);
+        assertEquals(94,vitals.coins());
         assertFalse(shop.sold(1));
         assertTrue(economy.purchase(shop,1,true));
-        assertEquals(90,vitals.coins);
+        assertEquals(90,vitals.coins());
         assertSame(shop,economy.shop(1,3));
         assertFalse(economy.purchase(shop,1,true));
         assertEquals(RunEconomy.Potion.ENERGY_SMALL,economy.carried());
@@ -131,11 +140,11 @@ class RunEconomyTest {
         assertTrue(economy.retrieveBottle(economy.shop(1,3),1));
         assertNull(shop.leftAt(1));
         assertEquals(RunEconomy.Potion.LIFE_SMALL,economy.carried());
-        assertEquals(90,vitals.coins);
+        assertEquals(90,vitals.coins());
         assertFalse(economy.retrieveBottle(shop,1));
     }
     @Test void buyingAModKeepsThePotionAlreadyInTheBelt() {
-        vitals.coins=100;
+        vitals.setCoins(100);
         assertTrue(economy.purchase(economy.shop(1,3),0,false));
         var shelf=new RunEconomy.Shop(List.of(new RunEconomy.Offer(null,WeaponMod.THIRD,24)));
         assertTrue(economy.purchase(shelf,0,true));
@@ -149,27 +158,27 @@ class RunEconomyTest {
         assertNotEquals(original.goods.get(2).potion(),original.goods.get(3).potion());
     }
     @Test void bossRewardCanStayInTheChestAndBePickedUpOnce() {
-        vitals.coins=20;
+        vitals.setCoins(20);
         assertTrue(economy.purchase(economy.shop(1,0),1,false));
         economy.prepareChest(5,8,RunEconomy.ChestKind.BOSS).waiting=RunEconomy.Potion.LIFE_LARGE;
         var chest=economy.chest(5,8,RunEconomy.ChestKind.BOSS);
-        assertEquals(16,vitals.coins);
+        assertEquals(16,vitals.coins());
         assertEquals(RunEconomy.Potion.LIFE_LARGE,chest.waiting);
         assertEquals(RunEconomy.Potion.ENERGY_SMALL,economy.carried());
         assertSame(chest,economy.chest(5,8,RunEconomy.ChestKind.BOSS));
-        assertEquals(16,vitals.coins);
+        assertEquals(16,vitals.coins());
         guns.fire(false);economy.drink();
         economy.chest(5,8,RunEconomy.ChestKind.BOSS);
         assertEquals(RunEconomy.Potion.LIFE_LARGE,chest.lastTaken);
-        vitals.health=2;economy.drink();
-        assertEquals(4,vitals.health);
+        vitals.setHealth(2);economy.drink();
+        assertEquals(4,vitals.health());
         assertNull(chest.waiting);assertNull(economy.carried());
         economy.chest(5,8,RunEconomy.ChestKind.BOSS);
-        assertEquals(16,vitals.coins);
+        assertEquals(16,vitals.coins());
         assertNull(economy.carried());
     }
     @Test void replacingTheCarriedPotionLeavesItInTheChestForRevisit() {
-        vitals.coins=100;
+        vitals.setCoins(100);
         economy.purchase(economy.shop(1,4),1,true);
         economy.prepareChest(5,9,RunEconomy.ChestKind.BOSS).waiting=RunEconomy.Potion.LIFE_LARGE;
         var chest=economy.chest(5,9,RunEconomy.ChestKind.BOSS);
@@ -187,7 +196,7 @@ class RunEconomyTest {
         assertEquals(receipts,chest.receipts);
     }
     @Test void effectStartsWithBattleAndClearsOnlyOncePerRoom() {
-        vitals.coins=100;
+        vitals.setCoins(100);
         var shop=economy.shop(1,6);
         var potion=shop.goods.get(2).potion();
         economy.purchase(shop,2,false);
@@ -239,14 +248,14 @@ class RunEconomyTest {
 
     @Test void bothRestorativeBottleSizesUseTheirOwnAmountAndCapAtMaximum() {
         economy.beginBattle();
-        vitals.health=1;
+        vitals.setHealth(1);
         use(RunEconomy.Potion.LIFE_SMALL);
-        assertEquals(2,vitals.health);
+        assertEquals(2,vitals.health());
         use(RunEconomy.Potion.LIFE_LARGE);
-        assertEquals(4,vitals.health);
-        vitals.health=vitals.maxHealth-1;
+        assertEquals(4,vitals.health());
+        vitals.setHealth(vitals.maxHealth()-1);
         use(RunEconomy.Potion.LIFE_LARGE);
-        assertEquals(vitals.maxHealth,vitals.health);
+        assertEquals(vitals.maxHealth(),vitals.health());
         var chest=new RunEconomy.Chest(RunEconomy.ChestKind.NORMAL);
         chest.waiting=RunEconomy.Potion.LIFE_SMALL;
         economy.exchangeBottle(chest);
@@ -266,12 +275,12 @@ class RunEconomyTest {
         economy.beginBattle();
         assertTrue(vitals.hit(5));
         use(RunEconomy.Potion.ARMOR);
-        assertEquals(4,vitals.shield);
+        assertEquals(4,vitals.shield());
         vitals.update(3,false);
-        assertEquals(5,vitals.shield);
+        assertEquals(5,vitals.shield());
         vitals.applyPoison();
         use(RunEconomy.Potion.LIFE_SMALL);
-        assertTrue(vitals.poison<0,"full health still permits an antidote");
+        assertTrue(vitals.poison()<0,"full health still permits an antidote");
         use(RunEconomy.Potion.STRIDE);use(RunEconomy.Potion.DASH);
         assertEquals(1.3,economy.walkMultiplier());
         assertEquals(.55,economy.dashCooldownMultiplier());
@@ -299,18 +308,18 @@ class RunEconomyTest {
                     var shop=run.shop(stage,9); // shelves are created before entering combat
                     assertEquals(0,run.shopCredit(shop));
                     run.beginBattle();
-                    player.coins=balance;
+                    player.setCoins(balance);
                     run.clearBattle();
                     int kit=shop.goods.get(0).price()+shop.goods.get(1).price();
                     int credit=Math.max(0,kit-balance);
                     assertEquals(credit,run.shopCredit(shop));
-                    assertEquals(balance,player.coins);
+                    assertEquals(balance,player.coins());
                     if(buyPart) {
                         assertFalse(run.purchase(shop,4,false));
                         assertEquals(credit,run.shopCredit(shop));
                         assertTrue(run.purchase(shop,4,true));
                         assertSame(shop.goods.get(4).mod(),weapons.installed(WeaponMod.Slot.TRAJECTORY));
-                        assertEquals(balance-Math.max(0,shop.goods.get(4).price()-credit),player.coins);
+                        assertEquals(balance-Math.max(0,shop.goods.get(4).price()-credit),player.coins());
                         assertFalse(run.purchase(shop,4,true));
                     } else {
                         assertTrue(run.purchase(shop,0,false));
@@ -318,7 +327,7 @@ class RunEconomyTest {
                         assertTrue(run.purchase(shop,1,true));
                         assertEquals(RunEconomy.Potion.LIFE_SMALL,shop.leftAt(1));
                         assertEquals(RunEconomy.Potion.ENERGY_SMALL,run.carried());
-                        assertEquals(Math.max(0,balance-kit),player.coins);
+                        assertEquals(Math.max(0,balance-kit),player.coins());
                         assertEquals(0,run.shopCredit(shop));
                     }
                 }
@@ -336,14 +345,14 @@ class RunEconomyTest {
         economy.chest(1,2,RunEconomy.ChestKind.NORMAL);
         assertEquals(4,economy.shopCredit(shop));
         assertTrue(economy.purchase(shop,1,false));
-        assertEquals(6,vitals.coins);
+        assertEquals(6,vitals.coins());
         economy.beginBattle();
         economy.clearBattle();
         assertSame(shop,economy.shop(1,9));
         assertEquals(0,economy.shopCredit(shop));
         assertFalse(economy.purchase(shop,4,true));
         assertTrue(economy.purchase(shop,0,true));
-        assertEquals(0,vitals.coins);
+        assertEquals(0,vitals.coins());
         assertFalse(economy.purchase(shop,2,true));
         economy.enterFreshFloor(2);
         assertEquals(0,economy.shopCredit(economy.shop(2,9)));
@@ -356,14 +365,14 @@ class RunEconomyTest {
         economy.chest(1,1,RunEconomy.ChestKind.NORMAL);
         assertTrue(guns.installCompatible(shop.goods.get(4).mod()));
         assertFalse(economy.purchase(shop,4,true));
-        assertEquals(3,vitals.coins);
+        assertEquals(3,vitals.coins());
         assertEquals(7,economy.shopCredit(shop));
         assertTrue(economy.purchase(shop,1,true));
         assertEquals(3,economy.shopCredit(shop));
         economy.chest(1,2,RunEconomy.ChestKind.NORMAL);
         assertEquals(3,economy.shopCredit(economy.shop(1,9)));
         assertTrue(economy.purchase(shop,0,true));
-        assertEquals(3,vitals.coins);
+        assertEquals(3,vitals.coins());
         assertEquals(0,economy.shopCredit(shop));
     }
 
@@ -380,8 +389,8 @@ class RunEconomyTest {
             assertTrue(run.choose(3,picked));assertFalse(run.choose(3,picked));
             assertFalse(run.passives(5).contains(picked));
             if(picked==RunEconomy.Passive.CELL) assertEquals(340,w.capacity());
-            if(picked==RunEconomy.Passive.HEART) assertEquals(7,v.maxHealth);
-            if(picked==RunEconomy.Passive.SHIELD) assertEquals(7,v.maxShield);
+            if(picked==RunEconomy.Passive.HEART) assertEquals(7,v.maxHealth());
+            if(picked==RunEconomy.Passive.SHIELD) assertEquals(7,v.maxShield());
             if(picked==RunEconomy.Passive.ARC) assertEquals(180,run.shieldHalfAngle());
         }
         assertEquals(EnumSet.allOf(RunEconomy.Passive.class),reached);
@@ -501,51 +510,51 @@ class RunEconomyTest {
 
         var player=new PlayerVitals();
         var harvest=passive(RunEconomy.Passive.HARVEST,player,new WeaponState());
-        player.health=3;
+        player.setHealth(3);
         for(int i=0;i<14;i++) harvest.enemyDefeated();
-        assertEquals(3,player.health);
+        assertEquals(3,player.health());
         harvest.enemyDefeated();
-        assertEquals(4,player.health);
+        assertEquals(4,player.health());
     }
 
     @Test void renewalRestoresHealthOnFloorEntryAndLastStandTriggersOnlyOnce() {
         var player=new PlayerVitals();
         var renewal=passive(RunEconomy.Passive.RENEWAL,player,new WeaponState());
-        player.health=3;
+        player.setHealth(3);
         renewal.enterFreshFloor(2);
-        assertEquals(4,player.health);
+        assertEquals(4,player.health());
 
         var protectedPlayer=new PlayerVitals();
         var lastStand=passive(RunEconomy.Passive.LAST_STAND,protectedPlayer,new WeaponState());
         assertFalse(lastStand.passivePending(3));
-        protectedPlayer.health=1;
-        protectedPlayer.shield=0;
+        protectedPlayer.setHealth(1);
+        protectedPlayer.setShield(0);
         protectedPlayer.applyPoison();
         protectedPlayer.update(2,false);
-        assertEquals(1,protectedPlayer.health);
+        assertEquals(1,protectedPlayer.health());
         assertTrue(protectedPlayer.recentlyHit());
-        assertTrue(protectedPlayer.poison<0);
+        assertTrue(protectedPlayer.poison()<0);
         assertFalse(protectedPlayer.lastStandAvailable());
         protectedPlayer.update(2,false);
         assertTrue(protectedPlayer.hit(2));
-        assertEquals(0,protectedPlayer.health);
+        assertEquals(0,protectedPlayer.health());
     }
 
     @Test void trickleReducesShieldRechargeWaitByOneSecond() {
         var player=new PlayerVitals();
         var trickle=passive(RunEconomy.Passive.TRICKLE,player,new WeaponState());
-        assertEquals(4,player.regenDelay);
+        assertEquals(4,player.regenDelay());
         player.hit(1);
         player.update(4.99,false);
-        assertEquals(5,player.shield);
+        assertEquals(5,player.shield());
         player.update(.01,false);
-        assertEquals(6,player.shield);
+        assertEquals(6,player.shield());
         trickle.beginBattle();
         var armor=new RunEconomy.Chest(RunEconomy.ChestKind.NORMAL);
         armor.waiting=RunEconomy.Potion.ARMOR;
         trickle.exchangeBottle(armor);
         trickle.drink();
-        assertEquals(1,player.regenDelay);
+        assertEquals(1,player.regenDelay());
     }
 
     @Test void fullCircleReflectShieldAcceptsProjectilesFromBehind() {

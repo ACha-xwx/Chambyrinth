@@ -146,6 +146,14 @@ enum MeadowStudyLayout {
         this.scouts = scouts;
     }
 
+    boolean hasEnvironmentalTraps() {
+        // Ferry rams and ignited flour also deal DamageSource.TRAP damage.
+        return hasBoat() || props.stream().anyMatch(prop -> switch (prop.kind()) {
+            case BLADE, FIRE, SPIKE, POISON, MUSHROOM, FLOUR -> true;
+            default -> false;
+        });
+    }
+
     static MeadowStudyLayout forRoom(RoomNode room) {
         for (var layout : values()) if (layout.id.equals(room.template().id())) return layout;
         return null;

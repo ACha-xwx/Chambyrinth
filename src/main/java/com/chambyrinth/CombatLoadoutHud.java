@@ -348,7 +348,7 @@ final class CombatLoadoutHud extends Group {
         }
 
         var potion = economy.carried();
-        boolean blocked = potion != null && (potion.life() ? vitals.health == vitals.maxHealth && vitals.poison < 0
+        boolean blocked = potion != null && (potion.life() ? vitals.health() == vitals.maxHealth() && vitals.poison() < 0
                 : potion.rooms == 0 && weapons.energy() == weapons.capacity());
         boolean pending = potion != null && potion.rooms > 0 && !economy.inBattle();
         Color potionColor = potion == null || blocked ? MUTE : pending ? SILVER : RED;

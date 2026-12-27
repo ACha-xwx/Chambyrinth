@@ -52,7 +52,8 @@ final class ReflectShield {
     }
 
     boolean start(Point2D aim, boolean dashing) {
-        if (raised || overheated || dashing || !weapons.hasEnergy()) return false;
+        if (raised || overheated || dashing || !weapons.hasEnergy()
+                || aim == null || !Double.isFinite(aim.magnitude())) return false;
         aimAt(aim);
         heldTime = 0;
         raised = true;
@@ -60,7 +61,7 @@ final class ReflectShield {
     }
 
     void aimAt(Point2D aim) {
-        if (aim.magnitude() > .001) direction = aim.normalize();
+        if (aim != null && Double.isFinite(aim.magnitude()) && aim.magnitude() > .001) direction = aim.normalize();
     }
 
     boolean raised() { return raised && weapons.hasEnergy(); }
@@ -77,6 +78,7 @@ final class ReflectShield {
     }
 
     void advance(double dt) {
+        if (!Double.isFinite(dt) || dt <= 0) return;
         lowerIfDepleted();
         if (!raised) return;
         heldTime += dt;
@@ -87,6 +89,7 @@ final class ReflectShield {
     }
 
     ContactResult intercept(double timeToContact, boolean canAbsorb) {
+        if (!Double.isFinite(timeToContact) || timeToContact < 0) return ContactResult.MISS;
         double age = heldTime + timeToContact;
         if (!raised() || age >= MAX_HOLD - 1e-9) {
             breakStreak();
@@ -110,7 +113,8 @@ final class ReflectShield {
 
     /** First entry into the shield band along an inward-moving projectile's displacement. */
     double contact(Point2D fromCenter, Point2D step) {
-        if (!raised()) return Double.POSITIVE_INFINITY;
+        if (!raised() || !Double.isFinite(fromCenter.magnitude()) || !Double.isFinite(step.magnitude()))
+            return Double.POSITIVE_INFINITY;
         double startRadiusSquared = fromCenter.dotProduct(fromCenter);
         double radialStep = fromCenter.dotProduct(step);
         double innerRadiusSquared = INNER_RADIUS * INNER_RADIUS;

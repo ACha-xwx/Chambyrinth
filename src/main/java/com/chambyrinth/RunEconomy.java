@@ -29,7 +29,7 @@ final class RunEconomy {
         SHADOW_STEP("影步","冲刺冷却 −25%",7),
         ARC("展盾","格挡与弹反覆盖 360°",8),
         QUICK_SHOOTER("快枪手","射速 +15%，每第 6 枪角色伤害 +2，停火 2 秒重计",9),
-        SLOW_DRAW("慢拔out","射速 −25%，角色额外伤害等于，主弹基础伤害的 50%",9),
+        SLOW_DRAW("慢拔","射速 −25%，角色额外伤害等于主弹基础伤害的 50%",9),
         KINETIC_CONVERSION("动能转换","配件每增加 10% 射速，角色伤害 +0.2",9),
         READY_SHOT("蓄势待发","松开扳机每 0.2 秒，下一枪角色伤害 +0.5，最多 +3",9),
         MOMENTUM("越战越勇","连续命中每枪射速 +3%，最多 +30%，落空或停火 2 秒清空",9),
@@ -202,7 +202,7 @@ final class RunEconomy {
     }
     private void awardCoins(Chest c,int n) {
         int amount=acquired.contains(Passive.PICKER)?(int)Math.ceil(n*1.5):n;
-        vitals.coins+=amount;
+        vitals.addCoins(amount);
         c.receipts.add("金币 +"+amount);
     }
     boolean exchangeBottle(Chest c) {
@@ -247,7 +247,7 @@ final class RunEconomy {
     int shopCredit(Shop shop) {
         if (!clearedOnFloor) return 0;
         // Shops are stocked on floor entry. Only lock the shortfall on the first successful sale.
-        if (shop.sold.isEmpty()) return Math.max(0,shop.basicKitPrice-vitals.coins);
+        if (shop.sold.isEmpty()) return Math.max(0,shop.basicKitPrice-vitals.coins());
         return shop.remainingCredit;
     }
     boolean purchase(Shop shop,int index,boolean confirmed) {
@@ -255,11 +255,11 @@ final class RunEconomy {
         Offer offer=shop.goods.get(index);
         int credit=shopCredit(shop);
         int cost=offer.coinsDue(credit);
-        if(vitals.coins<cost || !confirmed && (offer.mod!=null || offer.potion!=null && carried!=null)) return false;
+        if(vitals.coins()<cost || !confirmed && (offer.mod!=null || offer.potion!=null && carried!=null)) return false;
         if(offer.mod!=null && (weapons.owns(offer.mod)
                 || !offer.mod.availableInDemo() || weapons.compatibleProfile(offer.mod)==null)) return false;
         if(offer.mod!=null && !weapons.installCompatible(offer.mod)) return false;
-        vitals.coins-=cost;
+        vitals.setCoins(vitals.coins() - cost);
         shop.remainingCredit=Math.max(0,credit-offer.price);
         shop.sold.add(index);
         if(offer.ticket()) tickets.accept(1);
@@ -307,8 +307,8 @@ final class RunEconomy {
         if(carried==null) return "药槽为空";
         var used=carried;
         if(used.life()) {
-            if(vitals.health==vitals.maxHealth && vitals.poison<0) return "生命已满，药水保留";
-            vitals.health=Math.min(vitals.health+used.restore,vitals.maxHealth);
+            if(vitals.health()==vitals.maxHealth() && vitals.poison()<0) return "生命已满，药水保留";
+            vitals.setHealth(Math.min(vitals.health()+used.restore,vitals.maxHealth()));
             vitals.clearPoison();
         } else if(used.rooms==0) {
             if(weapons.energy()==weapons.capacity()) return "能量已满，药水保留";
@@ -318,7 +318,7 @@ final class RunEconomy {
             doses.merge(used,duration,Integer::sum);
             refreshDoses();
             if(used==Potion.ARMOR) {
-                vitals.shield=Math.min(vitals.shield+3,vitals.shieldCapacity());
+                vitals.setShield(Math.min(vitals.shield()+3,vitals.shieldCapacity()));
                 if(fighting) vitals.shortenRechargeDelay(shieldRechargeDelay(2));
             }
         }
@@ -329,14 +329,14 @@ final class RunEconomy {
     void beginBattle() {
         fighting=true;
         refreshDoses();
-        vitals.regenDelay=active(Potion.ARMOR)?shieldRechargeDelay(2):shieldRechargeDelay(5);
+        vitals.setRegenDelay(active(Potion.ARMOR)?shieldRechargeDelay(2):shieldRechargeDelay(5));
     }
     void enterFreshFloor(int stage) {
         fighting = false;
         clearedOnFloor = false;
         refreshDoses();
-        vitals.regenDelay = shieldRechargeDelay(5);
-        if(acquired.contains(Passive.RENEWAL)) vitals.health=Math.min(vitals.maxHealth,vitals.health+1);
+        vitals.setRegenDelay(shieldRechargeDelay(5));
+        if(acquired.contains(Passive.RENEWAL)) vitals.setHealth(Math.min(vitals.maxHealth(),vitals.health()+1));
         chests.keySet().removeIf(key -> key.stage() == stage);
         shops.keySet().removeIf(key -> key.stage() == stage);
     }
@@ -347,7 +347,7 @@ final class RunEconomy {
         doses.replaceAll((p,rooms)->rooms-1);
         doses.values().removeIf(rooms -> rooms<=0);
         refreshDoses();
-        vitals.regenDelay=shieldRechargeDelay(5);
+        vitals.setRegenDelay(shieldRechargeDelay(5));
     }
     private boolean active(Potion p) { return fighting && doses.containsKey(p); }
     boolean power() { return active(Potion.POWER); }
@@ -363,7 +363,7 @@ final class RunEconomy {
     }
     void enemyDefeated() {
         if(!acquired.contains(Passive.HARVEST)) return;
-        if(++harvestKills%15==0) vitals.health=Math.min(vitals.maxHealth,vitals.health+1);
+        if(++harvestKills%15==0) vitals.setHealth(Math.min(vitals.maxHealth(),vitals.health()+1));
     }
     void bossDefeated() { enemyDefeated(); }
     boolean trapImmune() { return acquired.contains(Passive.TRAP); }
@@ -386,8 +386,8 @@ final class RunEconomy {
         if(!passivePending(stage)) return List.of();
         return deals.computeIfAbsent(stage,k -> {
             var pool=new ArrayList<>(List.of(Passive.values())); pool.removeAll(acquired);
-            if(vitals.maxHealth>=10) pool.remove(Passive.HEART);
-            if(vitals.maxShield>=10) pool.remove(Passive.SHIELD);
+            if(vitals.maxHealth()>=10) pool.remove(Passive.HEART);
+            if(vitals.maxShield()>=10) pool.remove(Passive.SHIELD);
             Collections.shuffle(pool,stream(new RoomKey(k,0),0x3daed018L));
             var options=new ArrayList<Passive>();
             boolean immune=false;
@@ -401,13 +401,14 @@ final class RunEconomy {
         });
     }
     boolean choose(int stage, Passive passive) {
-        if(!passives(stage).contains(passive)) return false;
+        if(passive == null || acquired.contains(passive) || !passives(stage).contains(passive)) return false;
         awarded.add(stage); acquired.add(passive);
+        deals.values().removeIf(offers -> offers.contains(passive));
         weapons.setPassives(acquired);
         switch(passive) {
             case CELL -> weapons.increaseCapacity();
-            case HEART -> { vitals.maxHealth++; vitals.health++; }
-            case SHIELD -> { vitals.maxShield++; vitals.shield++; }
+            case HEART -> { vitals.setMaxHealth(vitals.maxHealth() + 1); vitals.setHealth(vitals.health() + 1); }
+            case SHIELD -> { vitals.setMaxShield(vitals.maxShield() + 1); vitals.setShield(vitals.shield() + 1); }
             case ANTIDOTE -> vitals.clearPoison();
             case LAST_STAND -> vitals.enableLastStand();
             case TRICKLE -> {

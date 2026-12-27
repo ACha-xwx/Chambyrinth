@@ -383,6 +383,8 @@ final class SlimeEncounter {
                 ((attacker!=null && attacker.shift>=.5) || (partner!=null && partner.shift>=.5));
         double total=total();
         int count=(int)bodies.stream().filter(Body::alive).count();
+        boolean countChanged=alive!=count;
+        alive=count;
         boolean half=!dropTriggered && total<=MAX_TOTAL_HEALTH*.5;
         if (count==0) {
             formation=Formation.CLEARED;
@@ -400,11 +402,8 @@ final class SlimeEncounter {
             Point2D inward=player.magnitude()>.001?player.normalize().multiply(-30):new Point2D(0,30);
             orb=clampArena(player.add(inward),EDGE-18);
         }
-        if (alive!=count || half) {
+        if (countChanged || half) {
             cancelSupport();
-            if(alive!=count) {
-                alive=count;
-            }
             reform(groupFor(count),player,half?1.2:RELOCATE,true);
             specials.reset();
             goo=null;gooCooldown=1.8;
