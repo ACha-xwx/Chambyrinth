@@ -145,6 +145,7 @@ public final class ChambyrinthApp extends GameApplication {
     private Cursor lastDepthCursor;
     private boolean workshop;
     private WorkshopTraining training;
+    private TrainingRoomSweep trainingRoomSweep;
     static final String BEGIN_TRAINING="进入新手教程";
     static final String SKIP_TRAINING="跳过教程，进入 1-1";
     private Label trainingHint, trainingFeedback, trainingMarker, trainingMeterText;
@@ -468,6 +469,7 @@ public final class ChambyrinthApp extends GameApplication {
         parryFeedback.clear();
         updateShieldView();
         if (next != RunMode.PLAYING) {
+            clearTrainingRoomSweep();
             shootingCamera.reset();
             resetWalkMotion();
         }
@@ -593,6 +595,7 @@ public final class ChambyrinthApp extends GameApplication {
     @Override
     protected void onUpdate(double tpf) {
         updateFps(tpf);
+        if (trainingRoomSweep != null && trainingRoomSweep.advance(tpf)) clearTrainingRoomSweep();
         double realFrameElapsed=Math.min(tpf,.05);
         if (battle!=null) battle.advanceHitFlashes(realFrameElapsed);
         if (floorTransfer != null) {
@@ -711,6 +714,8 @@ public final class ChambyrinthApp extends GameApplication {
             player.setZIndex(depth(playerY));
             if (training!=null && training.passedEastDoor(playerX)) {
                 loadTrainingArea(training.area.next());
+                trainingRoomSweep = new TrainingRoomSweep(settingsStore.visuals().get(VisualOptions.Channel.FLASH));
+                transferLayer.getChildren().add(trainingRoomSweep.view);
                 return;
             }
             checkRoomTransition();
@@ -1647,7 +1652,14 @@ public final class ChambyrinthApp extends GameApplication {
         player = null;
     }
 
+    private void clearTrainingRoomSweep() {
+        if (trainingRoomSweep == null) return;
+        transferLayer.getChildren().remove(trainingRoomSweep.view);
+        trainingRoomSweep = null;
+    }
+
     private void removeWorldEntities() {
+        clearTrainingRoomSweep();
         training=null;
         eventRooms.clear();
         tutorialCue=null;
