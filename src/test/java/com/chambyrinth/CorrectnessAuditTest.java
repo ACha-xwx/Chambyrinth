@@ -104,11 +104,11 @@ class CorrectnessAuditTest {
         assertEquals(12, mimic.rewardCoins(6));
     }
     @Test
-    void trapBountyReproduciblyAppearsInRoomsWithoutEnvironmentalMechanics() {
+    void trapBountyOnlyAppearsInRoomsWithDamagingTraps() {
         int impossible = 0, valid = 0, trapFree = 0;
         var sources = Set.of(MeadowStudyLayout.Kind.BLADE, MeadowStudyLayout.Kind.FIRE,
                 MeadowStudyLayout.Kind.SPIKE, MeadowStudyLayout.Kind.POISON,
-                MeadowStudyLayout.Kind.MUSHROOM, MeadowStudyLayout.Kind.FLOUR);
+                MeadowStudyLayout.Kind.MUSHROOM);
         for (long seed = 0; seed < 100; seed++) for (int floor = 1; floor <= 5; floor++) {
             var map = MeadowStudyLayout.campaign(seed, floor);
             for (var room : map.rooms()) {
@@ -120,8 +120,8 @@ class CorrectnessAuditTest {
                 assertNotNull(bounty);
                 assertEquals(bounty.kind(), RoomBounty.forRoom(seed, floor, room).kind());
                 var layout = MeadowStudyLayout.forRoom(room);
-                boolean hasTrap = layout != null && (layout.hasBoat()
-                        || layout.props.stream().anyMatch(prop -> sources.contains(prop.kind())));
+                boolean hasTrap = layout != null
+                        && layout.props.stream().anyMatch(prop -> sources.contains(prop.kind()));
                 if (!hasTrap) trapFree++;
                 if (bounty.kind() == RoomBounty.Kind.TRAP_KILL) {
                     if (hasTrap) valid++;

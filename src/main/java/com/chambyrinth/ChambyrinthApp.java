@@ -755,7 +755,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (battle != null) {
             var feet = new Point2D(playerX,playerY);
             for (var room : studyRooms) room.update(dt,feet,battle,currentRoomId);
-            battle.update(dt,feet,currentRoomId,ferry);
+            battle.update(dt,feet,currentRoomId);
             if (hitStop.active()) return;
         }
         treeOcclusion.update(battle == null ? List.of() : battle.enemyFeet(),
