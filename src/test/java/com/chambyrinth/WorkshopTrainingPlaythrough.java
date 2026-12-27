@@ -214,7 +214,9 @@ public class WorkshopTrainingPlaythrough {
         snapshot("training-chest-guide");
 
         yard=yard();
-        move(KeyCode.D,18);press(KeyCode.E);
+        // Walking accelerates from rest at the new spawn. Approach the chest before pressing E.
+        for (int i=0; i<30 && feet().distance(WorkshopTraining.CHEST)>40; i++) move(KeyCode.D,1);
+        press(KeyCode.E);
         check(yard.step==WorkshopTraining.Step.SUPPLY,"opened the training chest");
         var trainingEconomy=(RunEconomy)state("economy");
         check(trainingEconomy.carried()==RunEconomy.Potion.ENERGY_SMALL,"chest reward goes to the potion slot");

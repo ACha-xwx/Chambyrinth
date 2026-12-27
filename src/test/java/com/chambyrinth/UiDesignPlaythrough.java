@@ -55,7 +55,9 @@ public final class UiDesignPlaythrough {
     private static final boolean UI_DETAILS = Boolean.getBoolean("ui.details");
     private static final boolean REMAINING_FRAMES = Boolean.getBoolean("ui.remainingFrames");
     private static final boolean PORTAL_TRANSFER = Boolean.getBoolean("ui.portalTransfer");
+    private static final boolean TRAINING_SWEEP = Boolean.getBoolean("ui.trainingSweep");
     private static final Path OUT = PORTAL_TRANSFER ? Path.of("target", "portal-transfer-qa")
+            : TRAINING_SWEEP ? Path.of("target", "training-sweep-qa")
             : REMAINING_FRAMES ? Path.of("target", "remaining-frames-qa")
             : UI_DETAILS ? Path.of("target", "ui-polish-qa")
             : PAUSE_MENU || PAUSE_SUBMENUS ? Path.of("target", "pause-menu-qa")
@@ -205,6 +207,11 @@ public final class UiDesignPlaythrough {
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
             return;
         }
+        if (TRAINING_SWEEP) {
+            step(UiDesignPlaythrough::captureTrainingSweep);
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
         if (REMAINING_FRAMES) {
             captureRemainingFrames();
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
@@ -325,6 +332,62 @@ public final class UiDesignPlaythrough {
         snapshot("04-transfer-open", false);
         tick(16);
         check(state("floorTransfer") == null && state("mode") == RunMode.PLAYING, "control restored by tick 60");
+    }
+
+    private static void captureTrainingSweep() throws Exception {
+        button("开始游戏");
+        finishTransfer();
+        use("homeExit");
+        finishTransfer();
+        use("workshopExit");
+        button(ChambyrinthApp.BEGIN_TRAINING);
+        tick(21);
+        check(state("training") != null && state("trainingRoomSweep") == null
+                && state("floorTransfer") != null, "first room uses only the floor transfer");
+        tick(39);
+
+        var layer = (Pane) state("transferLayer");
+        walkThroughTrainingDoor(WorkshopTraining.Area.MACHINE);
+        double spawnX = (double) state("playerX");
+        FXGL.getInput().mockKeyPress(KeyCode.D);
+        try {
+            app.onUpdate(.02);
+            check((double) state("playerX") > spawnX, "movement works on the first reveal frame");
+            FXGL.getGameScene().update(0);
+            snapshot("01-sweep-start", false);
+            tick(6);
+            check(state("trainingRoomSweep") != null && state("mode") == RunMode.PLAYING,
+                    "mid-reveal remains playable");
+            FXGL.getGameScene().update(0);
+            snapshot("02-sweep-mid", false);
+            tick(9);
+            check(state("trainingRoomSweep") == null && layer.getChildren().isEmpty(),
+                    "no overlay remains after the reveal");
+            FXGL.getGameScene().update(0);
+            snapshot("03-sweep-done", false);
+        } finally {
+            FXGL.getInput().mockKeyRelease(KeyCode.D);
+        }
+
+        walkThroughTrainingDoor(WorkshopTraining.Area.MELEE);
+        esc();
+        button("返回工坊");
+        check(state("trainingRoomSweep") == null && layer.getChildren().size() == 1,
+                "leaving mid-reveal keeps only the floor transfer");
+        finishTransfer();
+        check(state("training") == null && layer.getChildren().isEmpty(), "clean return to workshop");
+    }
+
+    private static void walkThroughTrainingDoor(WorkshopTraining.Area next) throws Exception {
+        esc();
+        button("跳过本站");
+        tick(1);
+        teleport(WorkshopTraining.EAST_DOOR);
+        for (int i = 0; i < 20 && state("trainingRoomSweep") == null; i++) move(KeyCode.D, 1);
+        var sweep = (TrainingRoomSweep) state("trainingRoomSweep");
+        check(((WorkshopTraining) state("training")).area == next && state("mode") == RunMode.PLAYING
+                && state("floorTransfer") == null && sweep != null && sweep.view.getParent() == state("transferLayer"),
+                "east door immediately loads " + next + " under a non-blocking reveal");
     }
 
     private static void captureRemainingFrames() throws Exception {
