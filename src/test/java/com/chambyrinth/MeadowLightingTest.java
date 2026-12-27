@@ -53,6 +53,35 @@ class MeadowLightingTest {
         assertThrows(IllegalArgumentException.class,()->MeadowLighting.paletteFor(0));
     }
 
+    @Test void clippedUploadsMatchFullFramesAndPreserveOffscreenPixels() {
+        var map = MeadowStudyLayout.campaign(16, 5);
+        var full = new MeadowLighting(map, 16, 5);
+        var clipped = new MeadowLighting(map, 16, 5);
+        var before = pixels(clipped);
+        double x = full.left() + 500, y = full.top() + 600;
+        clipped.update(Double.NaN, x, y, x + 640, y + 360);
+        clipped.update(Double.POSITIVE_INFINITY);
+        clipped.update(.1, Double.NaN, y, x + 640, y + 360);
+        clipped.update(.1, x, y, x + 640, Double.POSITIVE_INFINITY);
+        clipped.update(.1, x, y, x, y + 360);
+        clipped.update(.1, x, y + 1, x + 640, y);
+        assertArrayEquals(before, pixels(clipped));
+        clipped.update(.1, x, y, x + 640, y + 360);
+        full.update(.1);
+        int width = full.worldWidth() / 4;
+        int[] expected = pixels(full);
+        for (int i = 0; i < expected.length; i++) {
+            int px = i % width * 4, py = i / width * 4;
+            if (px < 404 || px >= 1236 || py < 504 || py >= 1056) expected[i] = before[i];
+        }
+        assertArrayEquals(expected, pixels(clipped));
+        // A sudden zoom-out must not wait another 100 ms to fill exposed samples.
+        clipped.update(.01, full.left(), full.top(), full.left() + full.worldWidth(), full.top() + full.worldHeight());
+        var reference = new MeadowLighting(map, 16, 5);
+        reference.update(.1 + .01);
+        assertArrayEquals(pixels(reference), pixels(clipped));
+    }
+
     private static int[] pixels(MeadowLighting lighting) {
         int count = lighting.worldWidth() / 4 * (lighting.worldHeight() / 4);
         int width = (int) Math.ceil(lighting.worldWidth() / 4.0);

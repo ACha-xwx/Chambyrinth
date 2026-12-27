@@ -85,11 +85,11 @@ final class SpikeGatePlaythrough extends GrassPlaythrough {
         for (int i=0;i<215 && phase(spikes)>=0;i++) tick(1);
         waitUntilPhase(.76, spikes);
         var vitals = (PlayerVitals)field(app,"vitals");
-        int protection = vitals.health + vitals.shield;
+        int protection = vitals.health() + vitals.shield();
         walkNorthTo(gate.getY()-15);
         var rooms = (java.util.Map<?,?>)field(battle,"rooms");
         var group = ((List<?>)field(rooms.get(GATE.roomId),"spikeGroups")).getFirst();
-        check((boolean)field(group,"playerHit") && vitals.health+vitals.shield==protection-1,
+        check((boolean)field(group,"playerHit") && vitals.health()+vitals.shield()==protection-1,
                 "raised plates still deal one damage after revisiting a cleared room");
         snapshot("spike-gate-cleared-live");
         System.out.println("SPIKE PASS: clear, reward, exit, re-entry and live damage without resetting combat");

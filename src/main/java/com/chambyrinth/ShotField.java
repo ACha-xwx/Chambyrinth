@@ -104,7 +104,13 @@ final class ShotField {
     private final Deque<BurstRound> burstRounds=new ArrayDeque<>();
     private final Deque<Defeat> defeats=new ArrayDeque<>();
     private final List<SniperTrail> sniperTrails = new ArrayList<>();
-    private final List<Flash> flashes=new ArrayList<>();
+    private static final int MAX_FLASHES = 96;
+    private final ArrayDeque<Flash> flashes = new ArrayDeque<>(MAX_FLASHES);
+
+    private void addFlash(Flash flash) {
+        if (flashes.size() == MAX_FLASHES) layer.getChildren().remove(flashes.removeFirst().node);
+        flashes.addLast(flash);
+    }
     private double time;
     private Target markedTarget, heatTarget;
     private double markedUntil, magneticClock;
@@ -385,7 +391,7 @@ final class ShotField {
         var view = sprite(strip,HeldWeapon.FLASH_SCALE,HeldWeapon.SOURCE_BARREL_HEIGHT,barrelAngle,muzzle);
         view.setId("muzzle-residue");
         if (visuals != null) view.opacityProperty().bind(visuals.particlesProperty());
-        flashes.add(new Flash(view,strip));
+        addFlash(new Flash(view,strip));
     }
     void emitSniperMuzzleFlash(Point2D muzzle, double barrelAngle) {
         double flash = visuals == null ? 1 : visuals.get(VisualOptions.Channel.FLASH);
@@ -882,7 +888,7 @@ final class ShotField {
         }
         place(ring,at);
         layer.getChildren().add(ring);
-        flashes.add(new Flash(ring,5));
+        addFlash(new Flash(ring,5));
     }
 
     void dashResonance(Point2D from,Point2D to,SolidBounds door) {
@@ -931,7 +937,7 @@ final class ShotField {
         place(ring,p.point);
         if(visuals!=null) ring.setOpacity(.4+.6*visuals.get(VisualOptions.Channel.FLASH));
         layer.getChildren().add(ring);
-        flashes.add(new Flash(ring,4));
+        addFlash(new Flash(ring,4));
     }
     private void proc(Pellet p,Target original,SolidBounds door) {
         ShotSpec spec=p.volley.spec;
@@ -1005,7 +1011,7 @@ final class ShotField {
                     Math.rint(d*offset.getY()+jitter*offset.getX()),2,2);
             bit.setFill(Color.web("#d5b9ff")); line.getChildren().add(bit);
         }
-        place(line,from);layer.getChildren().add(line);flashes.add(new Flash(line,4));
+        place(line,from);layer.getChildren().add(line);addFlash(new Flash(line,4));
     }
     private void impactSpark(Pellet pellet, PixelFxLayer.Strip strip) {
         if (pellet.sniperTrail == null) {
@@ -1034,7 +1040,7 @@ final class ShotField {
         layer.getChildren().add(flash);
         // Keep the configured opacity while the group fades.
         for (Node part : flash.getChildren()) part.setOpacity(opacity);
-        flashes.add(new Flash(flash, 3));
+        addFlash(new Flash(flash, 3));
     }
 
     private void spark(Point2D point,PixelFxLayer.Strip strip,Point2D direction) {
@@ -1044,7 +1050,7 @@ final class ShotField {
         ImageView core=sprite(strip,.5,elevation,angle,point);
         // The small impact silhouette remains visible when flashes are turned down.
         if(visuals!=null) core.setOpacity(.4+.6*visuals.get(VisualOptions.Channel.FLASH));
-        flashes.add(new Flash(core,strip));
+        addFlash(new Flash(core,strip));
         if(visuals==null || flashes.size()>85) return;
         int count=(int)Math.round(visuals.get(VisualOptions.Channel.PARTICLES)*(strip==critSpark?5:3));
         for(int i=0;i<count;i++) {
@@ -1054,12 +1060,12 @@ final class ShotField {
             bit.setRotate(Math.toDegrees(a));
             place(bit,point.add(Math.cos(a)*radius,Math.sin(a)*radius));
             layer.getChildren().add(bit);
-            flashes.add(new Flash(bit,3+i%2));
+            addFlash(new Flash(bit,3+i%2));
         }
     }
     void coinDrop(Point2D feet) {
         ImageView burst=sprite(coinBurst,.5,0,0,feet);
-        flashes.add(new Flash(burst,coinBurst));
+        addFlash(new Flash(burst,coinBurst));
     }
     void trapKillReward(Point2D feet) {
         numbers.emitCoinReward(feet.add(0,-8),2);

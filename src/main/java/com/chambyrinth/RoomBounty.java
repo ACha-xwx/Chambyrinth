@@ -1,6 +1,7 @@
 package com.chambyrinth;
 
 import com.chambyrinth.map.RoomKind;
+import com.chambyrinth.map.RoomNode;
 
 /** A small optional objective attached to one combat room. */
 final class RoomBounty {
@@ -21,11 +22,24 @@ final class RoomBounty {
         this.rewardTickets = Math.max(0, rewardTickets);
     }
 
+    static RoomBounty forRoom(long seed, int stage, RoomNode room) {
+        var layout = MeadowStudyLayout.forRoom(room);
+        return forRoom(seed, stage, room.id(), room.kind(), layout != null && layout.hasEnvironmentalTraps());
+    }
+
+    /** Legacy roll for callers without layout data. Assumes all objectives are available. */
     static RoomBounty forRoom(long seed, int stage, int roomId, RoomKind roomKind) {
+        return forRoom(seed, stage, roomId, roomKind, true);
+    }
+
+    private static RoomBounty forRoom(long seed, int stage, int roomId, RoomKind roomKind, boolean hasTraps) {
         if (roomKind != RoomKind.COMBAT && roomKind != RoomKind.ELITE) return null;
         long mixed = seed ^ ((long) stage * 0x9e3779b97f4a7c15L)
                 ^ ((long) roomId * 0xc2b2ae3d27d4eb4fL);
-        return switch ((int) Math.floorMod(mixed ^ (mixed >>> 32), 4L)) {
+        long roll = mixed ^ (mixed >>> 32);
+        int index = Math.floorMod(roll, hasTraps ? 4 : 3);
+        if (!hasTraps && index >= 1) index++; // Skip TRAP_KILL.
+        return switch (index) {
             case 0 -> new RoomBounty(Kind.PERFECT_PARRY, 2, 0, 1);
             case 1 -> new RoomBounty(Kind.TRAP_KILL, 3, 0, 1);
             case 2 -> new RoomBounty(Kind.SPEED_CLEAR, 1, 30, 1);
@@ -49,7 +63,7 @@ final class RoomBounty {
 
     void perfectParry() { if (counts(Kind.PERFECT_PARRY)) progress = Math.min(target, progress + 1); }
     void trapKill() { if (counts(Kind.TRAP_KILL)) progress = Math.min(target, progress + 1); }
-    void healthLost() { if (started && !resolved) failed = true; }
+    void healthLost() { if (kind == Kind.NO_HEALTH_LOSS && started && !resolved) failed = true; }
 
     boolean completeOnClear() {
         if (!started || resolved) return false;

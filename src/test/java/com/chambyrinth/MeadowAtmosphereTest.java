@@ -31,6 +31,27 @@ class MeadowAtmosphereTest {
         assertEquals(0,morning.view.getOpacity());
         visuals.set(VisualOptions.Channel.PARTICLES,before);
         morning.update(1);
+        double x = lighting.left(), y = lighting.top();
+        morning.update(.08, x, y, x + 640, y + 360);
+        assertEquals(x, morning.view.getTranslateX());
+        assertEquals(y, morning.view.getTranslateY());
+        assertEquals(736, morning.view.getWidth());
+        assertEquals(456, morning.view.getHeight());
+        morning.update(.08, Double.NaN, y, x + 1280, y + 720);
+        morning.update(.08, x, y, x + 1280, Double.POSITIVE_INFINITY);
+        morning.update(.08, x, y, x, y + 720);
+        morning.update(.08, x, y + 1, x + 1280, y);
+        assertEquals(x, morning.view.getTranslateX());
+        assertEquals(y, morning.view.getTranslateY());
+        assertEquals(736, morning.view.getWidth());
+        assertEquals(456, morning.view.getHeight());
+        double right = x + lighting.worldWidth(), bottom = y + lighting.worldHeight();
+        morning.update(.01, right - 1280, bottom - 720, right, bottom);
+        assertEquals(right, morning.view.getTranslateX() + morning.view.getWidth());
+        assertEquals(bottom, morning.view.getTranslateY() + morning.view.getHeight());
+        assertTrue(morning.view.getWidth() >= 1280 && morning.view.getHeight() >= 720);
+        morning.update(Double.NaN, x, y, x + 640, y + 360);
+        assertEquals(right, morning.view.getTranslateX() + morning.view.getWidth());
 
         var afternoon=new MeadowAtmosphere(new MeadowLighting(map,654184L,2),2,654184L,visuals);
         var canopy=new MeadowAtmosphere(new MeadowLighting(map,654184L,3),3,654184L,visuals);

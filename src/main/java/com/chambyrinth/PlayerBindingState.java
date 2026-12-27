@@ -9,12 +9,13 @@ final class PlayerBindingState {
     double remaining() { return Math.max(0, untilNextBind - RELEASE_GRACE); }
 
     boolean bind(double duration) {
-        if (untilNextBind > 1e-9 || duration <= 0) return false;
+        if (untilNextBind > 1e-9 || !Double.isFinite(duration) || duration <= 0) return false;
         untilNextBind = duration + RELEASE_GRACE;
         return true;
     }
 
     void advance(double dt) {
+        if (!Double.isFinite(dt) || dt <= 0) return;
         untilNextBind = Math.max(0, untilNextBind - dt);
     }
 

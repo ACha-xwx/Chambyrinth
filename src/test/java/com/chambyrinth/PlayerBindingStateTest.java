@@ -47,7 +47,7 @@ class PlayerBindingStateTest {
         binding.bind(1.5);
         assertTrue(binding.active());
         assertTrue(vitals.hit(1));
-        assertEquals(5,vitals.shield);
+        assertEquals(5,vitals.shield());
         binding.advance(1.5);
         assertFalse(binding.active());
     }

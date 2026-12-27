@@ -14,12 +14,12 @@ class EventRoomTest {
         assertEquals(3, offers.size());
         assertTrue(offers.stream().allMatch(mod -> mod.quality == WeaponMod.Quality.TOP));
 
-        int beforeMax = vitals.maxHealth;
+        int beforeMax = vitals.maxHealth();
         assertFalse(room.claimAltar(weapons, vitals, WeaponMod.POWER));
-        assertEquals(beforeMax, vitals.maxHealth);
+        assertEquals(beforeMax, vitals.maxHealth());
         assertTrue(room.claimAltar(weapons, vitals, offers.getFirst()));
-        assertEquals(beforeMax - 1, vitals.maxHealth);
-        assertEquals(vitals.maxHealth, vitals.health);
+        assertEquals(beforeMax - 1, vitals.maxHealth());
+        assertEquals(vitals.maxHealth(), vitals.health());
         assertTrue(weapons.reserveMods().contains(offers.getFirst()));
         assertTrue(room.used());
         assertFalse(room.claimAltar(weapons, vitals, offers.get(1)));
@@ -28,13 +28,13 @@ class EventRoomTest {
     @Test void altarCannotBeUsedAtOneMaxHealth() {
         var weapons = new WeaponState();
         var vitals = new PlayerVitals(weapons);
-        vitals.maxHealth = 1;
-        vitals.health = 1;
+        vitals.setMaxHealth(1);
+        vitals.setHealth(1);
         var room = new EventRoom(EventRoom.Type.ALTAR, 42);
 
         var offer = room.altarOffers(weapons).getFirst();
         assertFalse(room.claimAltar(weapons, vitals, offer));
-        assertEquals(1, vitals.maxHealth);
+        assertEquals(1, vitals.maxHealth());
         assertFalse(weapons.owns(offer));
         assertFalse(room.used());
     }

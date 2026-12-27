@@ -395,14 +395,14 @@ public final class UiDesignPlaythrough {
             }
             Event.fireEvent(scene().getFocusOwner(), new KeyEvent(KeyEvent.KEY_RELEASED, "", "",
                     KeyCode.ENTER, false, false, false, false));
-            check(((PlayerVitals) state("vitals")).coins == 100, "holding Enter cannot authorize payment");
+            check(((PlayerVitals) state("vitals")).coins() == 100, "holding Enter cannot authorize payment");
         });
         capture("02-shop-parts-confirm", true);
         step(() -> {
             checkFocused("支付 14 金币");
             actionMatching("取消"::equals).fire();
             var run = (RunEconomy) state("economy");
-            check(run.vitals.coins == 100, "cancel leaves the wallet untouched");
+            check(run.vitals.coins() == 100, "cancel leaves the wallet untouched");
             run.putInBelt(RunEconomy.Potion.DASH);
             actionMatching("药水"::equals).fire();
             actionMatching("购买 · 8 金币"::equals).fire();
@@ -413,7 +413,7 @@ public final class UiDesignPlaythrough {
             menuKey(KeyCode.ENTER, false);
             actionMatching("交换随身药"::equals).fire();
             var run = (RunEconomy) state("economy");
-            check(run.carried() == RunEconomy.Potion.DASH && run.vitals.coins == 92, "free counter swap");
+            check(run.carried() == RunEconomy.Potion.DASH && run.vitals.coins() == 92, "free counter swap");
             esc();
             call("startLevel", new Class<?>[]{long.class}, 3L);
             enter(RoomKind.ELITE);
@@ -979,11 +979,11 @@ public final class UiDesignPlaythrough {
             tick(24);
             var vitals = (PlayerVitals) state("vitals");
             vitals.enableLastStand();
-            vitals.coins = 120;
+            vitals.setCoins(120);
             ((RunEconomy) state("economy")).putInBelt(RunEconomy.Potion.LIFE_SMALL);
             set("tickets", 1);
-            vitals.health = 2;
-            vitals.shield = 2;
+            vitals.setHealth(2);
+            vitals.setShield(2);
             vitals.shortenRechargeDelay(0);
             vitals.update(.52, false);
             vitals.applyPoison();
@@ -1005,8 +1005,8 @@ public final class UiDesignPlaythrough {
         });
         step(() -> {
             var vitals = (PlayerVitals) state("vitals");
-            vitals.health = vitals.maxHealth;
-            vitals.shield = vitals.shieldCapacity();
+            vitals.setHealth(vitals.maxHealth());
+            vitals.setShield(vitals.shieldCapacity());
             vitals.clearPoison();
             var weapons = (WeaponState) state("weapons");
             weapons.restore(weapons.capacity());
@@ -1046,11 +1046,11 @@ public final class UiDesignPlaythrough {
         click("枪械配件");
         capture("shop-parts",true);
         step(()->{
-            int coins=((PlayerVitals)state("vitals")).coins;
+            int coins=((PlayerVitals)state("vitals")).coins();
             actionMatching("购买 · 14 金币"::equals).fire();
-            check(((PlayerVitals)state("vitals")).coins==coins,"part payment before confirmation");
+            check(((PlayerVitals)state("vitals")).coins()==coins,"part payment before confirmation");
             actionMatching("支付 14 金币"::equals).fire();
-            check(((PlayerVitals)state("vitals")).coins==coins-14,"stage 1-3 part price");
+            check(((PlayerVitals)state("vitals")).coins()==coins-14,"stage 1-3 part price");
         });
         click("药水");
         step(()->check(actionMatching("购买 · 8 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
@@ -1062,14 +1062,14 @@ public final class UiDesignPlaythrough {
     }
     private static void openShop() throws Exception {
         var run = (RunEconomy) state("economy");
-        run.vitals.coins = 100;
+        run.vitals.setCoins(100);
         long seed = 100;
         while (MeadowStudyLayout.baseMap(seed, 3).rooms().stream().noneMatch(r -> r.kind() == RoomKind.SHOP)) seed++;
         call("startLevel", new Class<?>[]{long.class}, seed);
         enter(RoomKind.SHOP);
         if (REMAINING_FRAMES) {
             var shelf = run.shop(3, (int) state("currentRoomId"));
-            run.vitals.coins += shelf.goods.get(3).price();
+            run.vitals.addCoins(shelf.goods.get(3).price());
             check(run.purchase(shelf, 3, false), "one potion sold before entering the shop");
             run.drink();
         }

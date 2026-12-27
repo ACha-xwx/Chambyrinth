@@ -92,17 +92,17 @@ final class CombatVitalsHud extends Canvas {
         shards.removeIf(shard -> clock - shard.started() >= SHARD_DURATION);
         int capacity = vitals.shieldCapacity();
         int oldShield = Math.min(previousShield, capacity);
-        if (previousHealth >= 0 && (vitals.health < previousHealth || vitals.shield < oldShield)) {
+        if (previousHealth >= 0 && (vitals.health() < previousHealth || vitals.shield() < oldShield)) {
             hitRemaining = HIT_DURATION;
         }
-        for (int i = Math.max(0, vitals.shield); i < oldShield; i++) burstCrystal(i, capacity);
-        previousHealth = vitals.health;
-        previousShield = vitals.shield;
+        for (int i = Math.max(0, vitals.shield()); i < oldShield; i++) burstCrystal(i, capacity);
+        previousHealth = vitals.health();
+        previousShield = vitals.shield();
 
         double flash = options.get(VisualOptions.Channel.FLASH);
         double warning = (.5 + .5 * Math.sin(clock * 8)) * flash;
-        boolean critical = vitals.health <= 2;
-        boolean poisoned = vitals.poison >= 0;
+        boolean critical = vitals.health() <= 2;
+        boolean poisoned = vitals.poison() >= 0;
         g.clearRect(0, 0, WIDTH, HEIGHT);
         drawHeart(vitals, critical, warning, flash);
         drawHealthTrack(vitals, critical, poisoned, warning);
@@ -124,8 +124,8 @@ final class CombatVitalsHud extends Canvas {
         if (hit > 0 && flash > 0) {
             stamp(HEART, HEART_KEYS, HEART_PALETTE, x, y, WHITE, hit * flash * .9);
         }
-        String current = padded(vitals.health);
-        String maximum = "/" + padded(vitals.maxHealth);
+        String current = padded(vitals.health());
+        String maximum = "/" + padded(vitals.maxHealth());
         int textX = 34, textY = 0;
         drawText(current, textX, textY, largeFont, critical ? PINK.interpolate(WHITE, warning) : WHITE, true);
         int maximumX = textX + textWidth(current, largeFont);
@@ -153,12 +153,12 @@ final class CombatVitalsHud extends Canvas {
         rect(x + 2, y + 4, 2, 8, critical ? GOLD.interpolate(RED_HI, warning) : GOLD);
         rect(x + TRACK_WIDTH - 4, y + 4, 2, 8, GOLD);
 
-        int slots = Math.max(1, vitals.maxHealth);
+        int slots = Math.max(1, vitals.maxHealth());
         int slotWidth = (TRACK_WIDTH - 8 - (slots - 1) * 4) / slots / 2 * 2;
         for (int i = 0; i < slots; i++) {
             int slotX = x + 4 + i * (slotWidth + 4);
-            boolean lit = i < vitals.health;
-            drawHealthCell(slotX, y + 2, slotWidth, lit, i == vitals.health - 1, poisoned, warning);
+            boolean lit = i < vitals.health();
+            drawHealthCell(slotX, y + 2, slotWidth, lit, i == vitals.health() - 1, poisoned, warning);
         }
     }
 
@@ -196,10 +196,10 @@ final class CombatVitalsHud extends Canvas {
         boolean recharging = vitals.shieldRecharging();
         double progress = vitals.shieldRechargeFraction();
         for (int i = 0; i < capacity; i++) {
-            boolean fills = i == vitals.shield && recharging;
-            drawCrystal(CRYSTAL_X + i * pitch, CRYSTAL_Y, i < vitals.shield ? 1 : fills ? progress : 0, fills);
+            boolean fills = i == vitals.shield() && recharging;
+            drawCrystal(CRYSTAL_X + i * pitch, CRYSTAL_Y, i < vitals.shield() ? 1 : fills ? progress : 0, fills);
         }
-        String count = vitals.shield + "/" + capacity;
+        String count = vitals.shield() + "/" + capacity;
         int countX = CRYSTAL_X + capacity * pitch + 2;
         int countWidth = evenCeil(textWidth(count, smallFont)) + 12;
         chamfer(countX, CRYSTAL_Y, countWidth, 18, 4, INK);
@@ -267,11 +267,11 @@ final class CombatVitalsHud extends Canvas {
     }
 
     private void drawStatuses(PlayerVitals vitals, double freezeRemaining, List<RunEconomy.HudDose> doses) {
-        if (vitals.poison < 0 && freezeRemaining <= 0 && doses.isEmpty()) return;
+        if (vitals.poison() < 0 && freezeRemaining <= 0 && doses.isEmpty()) return;
         var statuses = new ArrayList<StatusChip>(doses.size() + 2);
-        if (vitals.poison >= 0) {
-            statuses.add(new StatusChip("中毒 " + seconds(vitals.poison), POISON_HI, POISON_MID,
-                    vitals.poison / vitals.poisonDuration, StatusIcon.POISON));
+        if (vitals.poison() >= 0) {
+            statuses.add(new StatusChip("中毒 " + seconds(vitals.poison()), POISON_HI, POISON_MID,
+                    vitals.poison() / vitals.poisonDuration(), StatusIcon.POISON));
         }
         if (freezeRemaining > 0) {
             statuses.add(new StatusChip("冰冻 " + seconds(freezeRemaining), ICE_WHITE, ICE_MID, 0, StatusIcon.ICE));

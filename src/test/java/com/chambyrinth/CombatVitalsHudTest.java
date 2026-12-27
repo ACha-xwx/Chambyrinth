@@ -19,11 +19,11 @@ class CombatVitalsHudTest {
         vitals.update(.5, true);
         assertEquals(.25, vitals.shieldRechargeFraction(), 1e-9);
         vitals.update(.75, false);
-        assertEquals(5, vitals.shield);
+        assertEquals(5, vitals.shield());
         assertTrue(vitals.shieldRecharging());
         assertEquals(0, vitals.shieldRechargeFraction(), 1e-9);
         vitals.update(1, false);
-        assertEquals(6, vitals.shield);
+        assertEquals(6, vitals.shield());
         assertFalse(vitals.shieldRecharging());
     }
 

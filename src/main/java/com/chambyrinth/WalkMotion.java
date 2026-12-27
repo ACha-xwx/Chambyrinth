@@ -13,6 +13,9 @@ final class WalkMotion {
     private double topSpeedTime;
 
     Point2D advance(double inputX, double inputY, double maxSpeed, double dt) {
+        if (!Double.isFinite(inputX) || !Double.isFinite(inputY)
+                || !Double.isFinite(maxSpeed) || maxSpeed < 0
+                || !Double.isFinite(dt) || dt <= 0) return Point2D.ZERO;
         boolean walking = inputX != 0 || inputY != 0;
         if (walking) {
             Point2D next = new Point2D(inputX, inputY).normalize();

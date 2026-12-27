@@ -197,19 +197,19 @@ public class GrassPlaythrough {
             GrassEnemy nearest=null;
             for(Object a:actors){var m=(GrassEnemy)field(a,"mob");if(nearest==null||m.feet.distance(x,y)<nearest.feet.distance(x,y))nearest=m;}
             if(i%18==0 && nearest!=null){double mx=nearest.feet.getX(),my=nearest.feet.getY()-12;hold(mx,my);release(mx,my);fired=true;}
-            tick(1);damaged=vitals.shield<6;
+            tick(1);damaged=vitals.shield()<6;
         }
         check(fired && damaged,"natural attack reaches player");snapshot("grass-under-fire-"+map.seed());
         if(Boolean.getBoolean("play.real")) {
             playRoom(battle,active,vitals);
             return;
         }
-        int shieldAtLastWave=vitals.shield;
+        int shieldAtLastWave=vitals.shield();
         for(int wave=1;wave<=total;wave++){
             if(wave==total) {
                 vitals.update(.51,false);
                 check(vitals.hit(1),"damage before the final clear");
-                shieldAtLastWave=vitals.shield;
+                shieldAtLastWave=vitals.shield();
             }
             var actors=(List<?>)field(active,"actors");
             for(Object a:List.copyOf(actors)) shots.damageOwner(field(a,"mob"),999);
@@ -239,7 +239,7 @@ public class GrassPlaythrough {
                 }
             }
         }
-        check(!battle.locked() && vitals.shield==shieldAtLastWave,"clear unlocks without restoring the shield");
+        check(!battle.locked() && vitals.shield()==shieldAtLastWave,"clear unlocks without restoring the shield");
         battle.enter(node.id(),javafx.geometry.Point2D.ZERO);check(!battle.locked(),"no respawn");
         tick(16);
         check(gates.bars.isEmpty() && ((List<?>)field(gates,"courses")).isEmpty(),"clear lowers all wall courses");
@@ -382,7 +382,7 @@ public class GrassPlaythrough {
         press(KeyCode.DIGIT2);
         hold(player().getX()+100,player().getY());
         int ticks=0;
-        for(;battle.locked() && vitals.health>0 && ticks<18000;ticks++){
+        for(;battle.locked() && vitals.health()>0 && ticks<18000;ticks++){
             var feet=new javafx.geometry.Point2D(player().getX()+48,player().getY()+60);
             var actors=(List<?>)field(room,"actors");
             if(ticks%5==0 && !actors.isEmpty()){
@@ -417,9 +417,9 @@ public class GrassPlaythrough {
             if(ticks==450)snapshot("grass-live-"+grid.room.id());
         }
         keys.forEach(getInput()::mockKeyRelease);release(0,0);
-        check(vitals.health>0 && !battle.locked(),"live clear hp="+vitals.health+" ticks="+ticks
+        check(vitals.health()>0 && !battle.locked(),"live clear hp="+vitals.health()+" ticks="+ticks
                 +" enemies="+battle.enemyFeet().size());
-        System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health+" ticks="+ticks);
+        System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health()+" ticks="+ticks);
     }
     private static void verifyWeaponGrantExpires() throws Exception {
         esc(); button("开发者选项"); button("获得全部武器");
@@ -481,10 +481,10 @@ public class GrassPlaythrough {
         getInput().mockKeyRelease(KeyCode.W);
         check(ice.active() && !dash.active() && player().getPosition().equals(position),"ice movement lock");
         world.hurt(1);
-        check(vitals.shield==4,"subsequent attack during freeze");
+        check(vitals.shield()==4,"subsequent attack during freeze");
         world.hazard(FloorHazard.Type.SPORE);
         tick(61);
-        check(ice.active() && vitals.shield==3,"poison during freeze");
+        check(ice.active() && vitals.shield()==3,"poison during freeze");
         check(shots.layer.lookupAll("#player-damage").size()==1,"poison tick displays a number");
         getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
         var shield=world.reflector();
@@ -497,7 +497,7 @@ public class GrassPlaythrough {
         check(parry.perfect(),"immediate parry is perfect");
         world.reflected(contact,parry);
         tick(1);
-        check(vitals.shield==4,"perfect parry restores one shield");
+        check(vitals.shield()==4,"perfect parry restores one shield");
         check(weapons.energy()==Math.min(energyBefore+20,weapons.capacity()),"perfect parry restores shared energy");
         check(((Label)field(app,"defenseText")).getText().contains("展开中"),"active shield HUD");
         check(((Label)field(app,"noticeText")).getText().contains("护盾 +1"),"parry receipt");

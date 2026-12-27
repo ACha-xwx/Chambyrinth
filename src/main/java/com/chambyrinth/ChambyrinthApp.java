@@ -27,7 +27,6 @@ import javafx.scene.Cursor;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
-import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
@@ -38,7 +37,6 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
@@ -641,8 +639,11 @@ public final class ChambyrinthApp extends GameApplication {
                 player.setZIndex(depth(playerY));
             }
         }
-        if (meadowLighting != null) meadowLighting.update(dt);
-        if (meadowAtmosphere != null) meadowAtmosphere.update(dt);
+        if (meadowLighting != null) {
+            var visible = getGameScene().getViewport().getVisibleArea();
+            meadowLighting.update(dt, visible.getMinX(), visible.getMinY(), visible.getMaxX(), visible.getMaxY());
+            if (meadowAtmosphere != null) meadowAtmosphere.update(dt, visible.getMinX(), visible.getMinY(), visible.getMaxX(), visible.getMaxY());
+        }
         if (practiceMeter != null) {
             practiceMeter.advance(dt);
             if (practiceReadout != null && practiceMeter.total() > 0)
@@ -746,12 +747,12 @@ public final class ChambyrinthApp extends GameApplication {
         }
         reflect.halfAngle=economy.shieldHalfAngle();
         if (reflect.raised()) reflect.aimAt(aimPoint().subtract(playerX, playerY - 10));
-        int shieldBeforeTick=vitals.shield;
-        int healthBeforeTick=vitals.health;
+        int shieldBeforeTick=vitals.shield();
+        int healthBeforeTick=vitals.health();
         boolean lastStandReady=vitals.lastStandAvailable();
         developer.updateVitals(vitals,dt,playerX != initialX || playerY != initialY);
         reportPlayerDamage(shieldBeforeTick,healthBeforeTick);
-        if(lastStandReady && !vitals.lastStandAvailable() && vitals.health>0) announceLastStand();
+        if(lastStandReady && !vitals.lastStandAvailable() && vitals.health()>0) announceLastStand();
         if (battleDoors != null) battleDoors.update(dt);
         if (battle != null) {
             var feet = new Point2D(playerX,playerY);
@@ -761,12 +762,12 @@ public final class ChambyrinthApp extends GameApplication {
         }
         treeOcclusion.update(battle == null ? List.of() : battle.enemyFeet(),
                 new Point2D(playerX, playerY), dt);
-        if(boss!=null && vitals.health>0) boss.update(dt,new Point2D(playerX,playerY));
-        if(mimic!=null && vitals.health>0) mimic.update(dt,new Point2D(playerX,playerY));
+        if(boss!=null && vitals.health()>0) boss.update(dt,new Point2D(playerX,playerY));
+        if(mimic!=null && vitals.health()>0) mimic.update(dt,new Point2D(playerX,playerY));
         if(entranceButterfly!=null && currentRoomId==gameMap.entranceId())
             entranceButterfly.sample(poseClock/3.2);
-        poisonPulse.view.setVisible(vitals.poison>=0);
-        if(vitals.poison>=0) poisonPulse.sample((vitals.poisonDuration-vitals.poison)/1.6);
+        poisonPulse.view.setVisible(vitals.poison()>=0);
+        if(vitals.poison()>=0) poisonPulse.sample((vitals.poisonDuration()-vitals.poison())/1.6);
         boolean inGoo=boss!=null && boss.walkMultiplier(new Point2D(playerX,playerY))<1;
         slowDial.view.setVisible(inGoo);
         if(inGoo) slowDial.sample(poseClock/2.4);
@@ -809,7 +810,7 @@ public final class ChambyrinthApp extends GameApplication {
             playerSprite.setViewport(new Rectangle2D(Math.min(4,(int)((.24-injuryTime)*20))*64,facingRow*64,64,64));
         }
         playerSprite.setOpacity(vitals.recentlyHit() ? .75 : 1);
-        if (vitals.health==0) {
+        if (vitals.health()==0) {
             updateCombatHud(dt);
             setMode(RunMode.DYING);
             deathTime=0; playerSprite.setImage(deathSheet);equippedGun.setVisible(false);
@@ -871,12 +872,12 @@ public final class ChambyrinthApp extends GameApplication {
         Point2D launchVelocity = dash.frozen() ? Point2D.ZERO
                 : dash.active() ? playerVelocity : walkMotion.slingReady() ? walkMotion.velocity() : Point2D.ZERO;
         boolean moving = dash.active() || launchVelocity.magnitude() > 1e-9;
-        var shot = weapons.shoot(workshop,vitals.shield==vitals.shieldCapacity(),
+        var shot = weapons.shoot(workshop,vitals.shield()==vitals.shieldCapacity(),
                 moving,economy.power(),economy.saving());
         if (shot == null) return;
         shots.setResonances(economy.resonances());
         shots.setMirrorResonance(economy.resonance(WeaponMod.Theme.MIRROR)
-                && vitals.shield==vitals.shieldCapacity());
+                && vitals.shield()==vitals.shieldCapacity());
         shots.setLaunchVelocity(launchVelocity);
         reflect.lowerIfDepleted();
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
@@ -930,12 +931,12 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void damagePlayer(int damage) {
-        int shieldBefore=vitals.shield;
-        int healthBefore=vitals.health;
+        int shieldBefore=vitals.shield();
+        int healthBefore=vitals.health();
         boolean lastStandReady=vitals.lastStandAvailable();
         developer.applyDamage(vitals,damage);
         reportPlayerDamage(shieldBefore,healthBefore);
-        if(lastStandReady && !vitals.lastStandAvailable() && vitals.health>0) announceLastStand();
+        if(lastStandReady && !vitals.lastStandAvailable() && vitals.health()>0) announceLastStand();
     }
 
     private void announceLastStand() {
@@ -945,8 +946,8 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void reportPlayerDamage(int shieldBefore,int healthBefore) {
-        int shieldLost=Math.max(0,shieldBefore-vitals.shield);
-        int healthLost=Math.max(0,healthBefore-vitals.health);
+        int shieldLost=Math.max(0,shieldBefore-vitals.shield());
+        int healthLost=Math.max(0,healthBefore-vitals.health());
         if(shieldLost+healthLost==0) return;
         reflect.breakStreak();
         if (healthLost>0 && activeBounty!=null) activeBounty.healthLost();
@@ -1404,7 +1405,7 @@ public final class ChambyrinthApp extends GameApplication {
         prepareFloor();
         for (RoomNode room : gameMap.rooms()) {
             if(room.kind()==RoomKind.SHOP) economy.shop(stageNumber,room.id());
-            RoomBounty bounty=RoomBounty.forRoom(runSeed,stageNumber,room.id(),room.kind());
+            RoomBounty bounty=RoomBounty.forRoom(runSeed,stageNumber,room);
             if (bounty!=null) roomBounties.put(room.id(),bounty);
             if(room.kind()==RoomKind.EVENT) eventRooms.put(room.id(),new EventRoom(
                     EventRoom.Type.fromFixtureId(room.template().interactions().getFirst().id()),
@@ -1496,9 +1497,9 @@ public final class ChambyrinthApp extends GameApplication {
                 if (particles > 0) {
                     shots.effects.play("impacts/parry",at.getX(),at.getY(),32,.28);
                 }
-                boolean recovered = result.perfect() && vitals.health>0 && vitals.shield<vitals.shieldCapacity();
+                boolean recovered = result.perfect() && vitals.health()>0 && vitals.shield()<vitals.shieldCapacity();
                 shots.parryResonance(at);
-                if (recovered) vitals.shield++;
+                if (recovered) vitals.setShield(vitals.shield() + 1);
                 String message = result.perfect() ? "完美弹反" : "弹反成功";
                 if (result.energyRestored() > 0) message += "  能量 +" + DamageNumbers.format(result.energyRestored());
                 else if (!result.perfect() && reflect.normalParryEnergyRemaining() == 0)
@@ -1554,7 +1555,7 @@ public final class ChambyrinthApp extends GameApplication {
                 damagePlayer(1);
             }
             public void reward(int coins,int energy) {
-                vitals.coins+=coins;
+                vitals.addCoins(coins);
                 weapons.restore(energy);
                 updateLoadoutHud(0);
             }
@@ -2163,14 +2164,14 @@ public final class ChambyrinthApp extends GameApplication {
         combatVitals.render(dt, vitals, Math.max(dash.freezeRemaining(), iceFreeze.remaining()), economy);
         combatModHint.update(dt, weapons);
         updateLoadoutHud(dt);
-        if (lastCoins != vitals.coins || lastTickets != tickets) {
+        if (lastCoins != vitals.coins() || lastTickets != tickets) {
             var wallet = combatNavigation.wallet();
-            if (lastCoins >= 0 && vitals.coins > lastCoins && shots != null && wallet.getScene() != null) {
+            if (lastCoins >= 0 && vitals.coins() > lastCoins && shots != null && wallet.getScene() != null) {
                 var center = uiLayer.sceneToLocal(wallet.localToScene(combatNavigation.coinAnchor()));
                 shots.effects.collectCoins(center.getX(), center.getY(), settingsStore.visuals().get(VisualOptions.Channel.PARTICLES));
             }
-            combatNavigation.drawWallet(vitals.coins, tickets);
-            lastCoins = vitals.coins;
+            combatNavigation.drawWallet(vitals.coins(), tickets);
+            lastCoins = vitals.coins();
             lastTickets = tickets;
         }
         drawRoomMap();
@@ -2516,7 +2517,7 @@ public final class ChambyrinthApp extends GameApplication {
         summary.line("\u7528\u65f6 " + formatDuration(runElapsed) + "  \u00b7  \u5f39\u53cd " + parryCount
                 + "\uff08\u5b8c\u7f8e " + perfectParryCount + "\uff09  \u00b7  \u673a\u5173\u51fb\u6740 " + trapKills, 16, "#B8E6D0");
         summary.line("1-" + stageNumber + "   \u00b7   \u6e05\u623f " + clearedRooms + "   \u00b7   \u5f00\u7bb1 " + chestsTaken, 18, "#E2EEF8");
-        summary.line("\u91d1\u5e01  " + vitals.coins, 18, "#FFE080");
+        summary.line("\u91d1\u5e01  " + vitals.coins(), 18, "#FFE080");
         String equipment = weapons.loadoutText();
         if (!equipment.isEmpty()) {
             summary.separator();
@@ -2546,7 +2547,7 @@ public final class ChambyrinthApp extends GameApplication {
                 .append("\u673a\u5173\u51fb\u6740\uff1a").append(trapKills).append("\n")
                 .append("\u6e05\u623f\uff1a").append(clearedRooms).append("\n")
                 .append("\u5f00\u7bb1\uff1a").append(chestsTaken).append("\n")
-                .append("\u91d1\u5e01\uff1a").append(vitals.coins);
+                .append("\u91d1\u5e01\uff1a").append(vitals.coins());
         return report.toString();
     }
 
@@ -2597,7 +2598,7 @@ public final class ChambyrinthApp extends GameApplication {
         if(boss!=null) return;
         Point2D center=new Point2D(room.centerX()*16,room.centerY()*16);
         boss=new SlimeBattle(center,shots,combatWorld,()->{
-            if(vitals.health==0 || bossDefeated) return;
+            if(vitals.health()==0 || bossDefeated) return;
             economy.bossDefeated();
             shots.enemyDefeated(center,false);
             bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;
@@ -2622,7 +2623,7 @@ public final class ChambyrinthApp extends GameApplication {
         bossIntroduction=new SlimeIntroduction(pixelFontFamily,()->{
             uiLayer.getChildren().remove(bossIntroduction.view());
             bossIntroduction=null;
-            if(vitals.health>0 && !bossDefeated && boss!=null) boss.activate();
+            if(vitals.health()>0 && !bossDefeated && boss!=null) boss.activate();
             updateMusic();
         });
         bossIntroduction.view().setPrefSize(getAppWidth(),getAppHeight());
@@ -2697,7 +2698,7 @@ public final class ChambyrinthApp extends GameApplication {
             case ALTAR -> {
                 var offers=event.altarOffers(weapons);
                 panel.line("献出 1 点最大生命，选择一件顶级改件放入库存。",14,"#F0CF72");
-                if (vitals.maxHealth <= 1) {
+                if (vitals.maxHealth() <= 1) {
                     panel.line("最大生命只剩 1 点，无法继续献祭。",14,"#A9B7C6");
                 } else if (offers.isEmpty()) {
                     panel.line("当前没有可选的顶级改件。",14,"#A9B7C6");
@@ -2950,7 +2951,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void completeCurrentRoom() {
-        if (gameMap == null || vitals.health <= 0) return;
+        if (gameMap == null || vitals.health() <= 0) return;
         var feet = new Point2D(playerX, playerY);
         if (battle.locked()) {
             battle.completeRoom(feet);

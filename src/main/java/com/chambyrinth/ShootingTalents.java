@@ -35,13 +35,14 @@ final class ShootingTalents {
 
     // Apply hit bonuses to the cooldown already in progress, only during their active time.
     double advance(double dt, boolean firing, double fixedTime) {
+        if (!Double.isFinite(dt) || dt <= 0 || !Double.isFinite(fixedTime) || fixedTime < 0) return 0;
         double momentumTime = Math.max(0, Math.min(dt, BREAK_SECONDS - sinceShot) - fixedTime);
         double precisionTime = Math.max(0, Math.min(dt, criticalTime) - fixedTime);
         double progress = dt + momentumTime * consecutiveHits * .03 + precisionTime * .20
                 + Math.min(momentumTime, precisionTime) * consecutiveHits * .03 * .20;
         criticalTime = Math.max(0, criticalTime - dt);
-        sinceShot += dt;
-        if (!firing) released += dt;
+        sinceShot = Math.min(BREAK_SECONDS, sinceShot + dt);
+        if (!firing) released = Math.min(1.2, released + dt);
         if (sinceShot + EPS >= BREAK_SECONDS) {
             quickShots = 0;
             consecutiveHits = 0;
@@ -50,6 +51,7 @@ final class ShootingTalents {
     }
 
     Shot fire(WeaponState.Profile profile, double modRate) {
+        if (!Double.isFinite(modRate) || modRate <= 0) return Shot.NONE;
         double bonus = passives.contains(SLOW_DRAW) ? profile.damage * .5 : 0;
         if (passives.contains(QUICK_SHOOTER) && ++quickShots == 6) {
             bonus += 2;

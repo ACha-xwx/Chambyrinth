@@ -221,7 +221,7 @@ public class RewardChestPlaythrough {
         check(!sprite.isSmooth() && closed.getWidth()==sprite.getFitWidth() && closed.getHeight()==sprite.getFitHeight(),
                 "chest uses its native pixel size");
         check(closed.getMinY()==(kind==RunEconomy.ChestKind.BOSS ? 36 : 0),"chest style in "+label);
-        int coins=economy.vitals.coins,tickets=(int)state("tickets");
+        int coins=economy.vitals.coins(),tickets=(int)state("tickets");
         press(KeyCode.E);
         check(sprite.getViewport().equals(new javafx.geometry.Rectangle2D(36,closed.getMinY(),36,36)),
                 "opening preserves the chest style");
@@ -245,7 +245,7 @@ public class RewardChestPlaythrough {
         if(reward.waiting!=null) button("换入药槽并留下旧药");
         if(reward.part!=null) button("确认安装");
         check(reward.opened && (!reward.receipts.isEmpty() || reward.lastTaken!=null),"empty receipt");
-        check(economy.vitals.coins==coins+reward.coins && (int)state("tickets")==tickets+reward.tickets,"wallet mismatch");
+        check(economy.vitals.coins()==coins+reward.coins && (int)state("tickets")==tickets+reward.tickets,"wallet mismatch");
         button("返回");
         if (label.equals("normal")) {
             tick(61);
@@ -253,14 +253,14 @@ public class RewardChestPlaythrough {
             tick(144);
             snapshot("reward-chest-fading-dust");
         }
-        int coinsBeforeReopen=economy.vitals.coins, ticketsBeforeReopen=(int)state("tickets");
+        int coinsBeforeReopen=economy.vitals.coins(), ticketsBeforeReopen=(int)state("tickets");
         long burstsBefore=layer.getChildren().stream().filter(v->v instanceof javafx.scene.image.ImageView i && i.getImage()==strip.image()).count();
         press(KeyCode.E);check((int)state("chestsTaken")==opens+1,"duplicate chest");
         check(((javafx.scene.Node)state("modalOverlay")).isVisible(),"reopen shows loot immediately");
         check(layer.getChildren().stream().filter(v->v instanceof javafx.scene.image.ImageView i && i.getImage()==strip.image()).count()==burstsBefore,
                 "reopen does not replay coins");
         button("返回");
-        check(economy.vitals.coins==coinsBeforeReopen && (int)state("tickets")==ticketsBeforeReopen,"duplicate award");
+        check(economy.vitals.coins()==coinsBeforeReopen && (int)state("tickets")==ticketsBeforeReopen,"duplicate award");
         System.out.printf("DROP PASS %s start=(%.0f,%.0f) chest=(%.0f,%.0f) distance=%.2f walkSteps=%d E+reopen%n",
                 label,start.getX(),start.getY(),site.getX(),site.getY(),site.distance(start),route.size());
     }
@@ -329,18 +329,18 @@ public class RewardChestPlaythrough {
         var vitals = (PlayerVitals)state("vitals");
         vitals.hit(4);
         tick(300);
-        check(vitals.shield == 2, "shield recovered during five-second delay");
+        check(vitals.shield() == 2, "shield recovered during five-second delay");
         Point2D start=feet();
         // move() advances four pixels per tick; use half-second legs at the current speed.
         int halfSecond = (int) Math.ceil(ChambyrinthApp.PLAYER_SPEED / 8);
         move(KeyCode.D,halfSecond);
         check(feet().distance(start)>71, "walking test path blocked");
         move(KeyCode.A,halfSecond);
-        check(vitals.shield == 2, "walking recovered a whole point in one second");
+        check(vitals.shield() == 2, "walking recovered a whole point in one second");
         move(KeyCode.D,halfSecond); move(KeyCode.A,halfSecond);
-        check(vitals.shield == 3, "two seconds walking");
+        check(vitals.shield() == 3, "two seconds walking");
         tick(60);
-        check(vitals.shield == 4, "one second standing");
+        check(vitals.shield() == 4, "one second standing");
         System.out.println("SHIELD PASS normal input: 5s delay, 2s walking, 1s standing");
         press(KeyCode.Z);
         for (int stage : List.of(2,4,1,3)) warp(stage);
@@ -429,9 +429,9 @@ public class RewardChestPlaythrough {
         enemy.facing=new Point2D(-1,0);
         enemy.time=Math.max(0,enemy.kind.windup-.20);
         var vitals=(PlayerVitals)state("vitals");
-        int shield=vitals.shield;
+        int shield=vitals.shield();
         walkThrough(lane,"ordinary melee");
-        check(vitals.shield<shield,"walking through a swing cancelled its damage");
+        check(vitals.shield()<shield,"walking through a swing cancelled its damage");
         press(KeyCode.Z);
         var site=position(fixture("title","清房宝箱"));
         var footprint=ArenaGrid.chestFootprint(site.getX(),site.getY());
@@ -481,7 +481,7 @@ public class RewardChestPlaythrough {
         press(KeyCode.Z);
         teleport(position(fixture("title","清房宝箱")).add(0,28));
         var economy=(RunEconomy)state("economy");
-        economy.vitals.coins=20;
+        economy.vitals.setCoins(20);
         check(economy.purchase(economy.shop(1,0),1,false),"start with energy potion");
         var chest=economy.prepareChest(1,room.id(),RunEconomy.ChestKind.NORMAL);
         chest.waiting=RunEconomy.Potion.LIFE_LARGE;

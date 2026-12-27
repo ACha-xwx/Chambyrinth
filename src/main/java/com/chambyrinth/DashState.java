@@ -13,7 +13,9 @@ final class DashState {
     boolean start(double x,double y) {return start(x,y,1,1);}
     boolean start(double x, double y,double distanceScale,double cooldownScale) {
         double length = Math.hypot(x, y);
-        if (frozen() || cooldown > 1e-9 || length < 1e-9) return false;
+        if (frozen() || cooldown > 1e-9 || !Double.isFinite(length) || length < 1e-9
+                || distanceScale <= 0 || !Double.isFinite(DISTANCE * distanceScale)
+                || cooldownScale <= 0 || !Double.isFinite(COOLDOWN * cooldownScale)) return false;
         dx = x / length;
         dy = y / length;
         elapsed = 0;
@@ -37,12 +39,14 @@ final class DashState {
     boolean frozen() { return freezeRemaining > 1e-9; }
     double freezeRemaining() { return freezeRemaining; }
     void freeze(double seconds) {
+        if (!Double.isFinite(seconds) || seconds <= 0) return;
         freezeRemaining = Math.max(freezeRemaining, seconds);
         elapsed = DURATION;
     }
     void thaw() { freezeRemaining = 0; }
 
     double advance(double seconds) {
+        if (!Double.isFinite(seconds) || seconds <= 0) return 0;
         freezeRemaining = Math.max(0, freezeRemaining - seconds);
         cooldown = Math.max(0, cooldown - seconds);
         double before = 1 - progress();

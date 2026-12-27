@@ -62,8 +62,8 @@ class ShootingTalentsTest {
         assertEquals(1, fire(guns).characterDamage(false));
     }
 
-    @Test void slowDrawKeepsItsNameAndCombinesWithQuickShooterAndWeaponRate() {
-        assertEquals("慢拔out", SLOW_DRAW.title);
+    @Test void slowDrawHasCorrectTitleAndCombinesWithQuickShooterAndWeaponRate() {
+        assertEquals("慢拔", SLOW_DRAW.title);
         var guns = guns(SLOW_DRAW, QUICK_SHOOTER);
         guns.install(LIGHT);
         var shot = fire(guns);

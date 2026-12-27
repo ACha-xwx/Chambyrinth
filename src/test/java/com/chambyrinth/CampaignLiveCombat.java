@@ -215,21 +215,21 @@ final class CampaignLiveCombat {
         }
     }
     private void play() throws Exception {
-        int tickNo=0,initialEnergy=guns.energy(),minimumShield=vitals.shield;
+        int tickNo=0,initialEnergy=guns.energy(),minimumShield=vitals.shield();
         String id="stage="+stage+" room="+grid.room.id()+" "+grid.room.kind();
         try{
-            while((slime==null?grass.locked():!(boolean)field(game,"bossDefeated"))&&vitals.health>0&&tickNo<18000){
+            while((slime==null?grass.locked():!(boolean)field(game,"bossDefeated"))&&vitals.health()>0&&tickNo<18000){
                 if(tickNo%5==0) {
                     getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
                     decide();
                 }
                 tick(1);tickNo++;
-                minimumShield=Math.min(minimumShield,vitals.shield);
+                minimumShield=Math.min(minimumShield,vitals.shield());
             }
-            String status=id+" steps="+tickNo+" health="+vitals.health+" shield="+vitals.shield
+            String status=id+" steps="+tickNo+" health="+vitals.health()+" shield="+vitals.shield()
                     +" lowShield="+minimumShield+" energy="+initialEnergy+"->"+guns.energy()
                     +" enemies="+grass.enemyFeet().size();
-            if(vitals.health==0||tickNo>=18000){
+            if(vitals.health()==0||tickNo>=18000){
                 snapshot("campaign-live-"+System.getProperty("demo.seed","default")+"-stopped");
                 throw new AssertionError("LIVE STOP "+status+" feet="+feet()+" targets="+targets());
             }

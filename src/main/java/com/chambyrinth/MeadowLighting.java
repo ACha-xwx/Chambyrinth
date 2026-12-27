@@ -6,12 +6,10 @@ import com.chambyrinth.map.MeadowLayout;
 import com.chambyrinth.map.RoomNode;
 import com.chambyrinth.map.RoomShape;
 import com.chambyrinth.map.RoomTemplate;
-import javafx.scene.canvas.Canvas;
-import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
-import javafx.scene.paint.Color;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +22,7 @@ final class MeadowLighting {
     private record Bridge(double x, double y, double width, double height) { }
     private record Canopy(double x, double y) { }
 
-    final Canvas view;
+    final ImageView view;
     private final WritableImage pixels;
     private final PixelWriter writer;
     private final int[] argb;
@@ -39,7 +37,9 @@ final class MeadowLighting {
     private final List<RoomNode> rooms;
     private final List<Bridge> bridges;
     private final List<Canopy> canopies;
-    private final GraphicsContext graphics;
+    private static final int MARGIN = 96;
+    private final double[] colDriftY;
+    private int renderedX0, renderedY0, renderedX1, renderedY1;
     private double elapsed;
     private double refresh;
 
@@ -76,28 +76,49 @@ final class MeadowLighting {
         worldHeight = (int) (Math.ceil(maxY / SAMPLE) * SAMPLE - top);
         pixelWidth = Math.max(1, worldWidth / SAMPLE);
         pixelHeight = Math.max(1, worldHeight / SAMPLE);
-        view = new Canvas(worldWidth, worldHeight);
+        pixels = new WritableImage(pixelWidth, pixelHeight);
+        view = new ImageView(pixels);
+        view.setFitWidth(worldWidth);
+        view.setFitHeight(worldHeight);
+        view.setSmooth(false);
         view.setMouseTransparent(true);
         view.setTranslateX(left);
         view.setTranslateY(top);
-        pixels = new WritableImage(pixelWidth, pixelHeight);
         writer = pixels.getPixelWriter();
         argb = new int[pixelWidth * pixelHeight];
-        graphics = view.getGraphicsContext2D();
-        graphics.setImageSmoothing(false);
+        colDriftY = new double[pixelWidth];
         floor = new boolean[pixelWidth * pixelHeight];
         coverage = new float[floor.length];
         shade = new float[floor.length];
         bakeFloor();
-        render();
+        render(0, 0, pixelWidth, pixelHeight);
+    }
+
+    static boolean validViewport(double minX, double minY, double maxX, double maxY) {
+        return Double.isFinite(minX) && Double.isFinite(minY)
+                && Double.isFinite(maxX) && Double.isFinite(maxY)
+                && minX < maxX && minY < maxY;
     }
 
     void update(double dt) {
-        elapsed += Math.max(0, dt);
-        refresh += Math.max(0, dt);
-        if (refresh < .10) return;
+        update(dt, left, top, left + worldWidth, top + worldHeight);
+    }
+
+    void update(double dt, double minX, double minY, double maxX, double maxY) {
+        if (!Double.isFinite(dt) || dt <= 0 || !validViewport(minX, minY, maxX, maxY)) return;
+        elapsed += dt;
+        refresh += dt;
+        // Refresh early if a camera cut or zoom exposes samples outside the last upload.
+        if (refresh < .10 && Math.max(left, minX) >= left + renderedX0 * SAMPLE
+                && Math.max(top, minY) >= top + renderedY0 * SAMPLE
+                && Math.min(left + worldWidth, maxX) <= left + renderedX1 * SAMPLE
+                && Math.min(top + worldHeight, maxY) <= top + renderedY1 * SAMPLE) return;
         refresh %= .10;
-        render();
+        int x0 = Math.max(0, (int) Math.floor((minX - MARGIN - left) / SAMPLE));
+        int y0 = Math.max(0, (int) Math.floor((minY - MARGIN - top) / SAMPLE));
+        int x1 = Math.min(pixelWidth, (int) Math.ceil((maxX + MARGIN - left) / SAMPLE));
+        int y1 = Math.min(pixelHeight, (int) Math.ceil((maxY + MARGIN - top) / SAMPLE));
+        if (x1 > x0 && y1 > y0) render(x0, y0, x1, y1);
     }
 
     double left() { return left; }
@@ -123,76 +144,105 @@ final class MeadowLighting {
         };
     }
 
+    // Sample centres are half a cell from the origin. Bounds use an exclusive end.
+    private static int first(double offset) {
+        return Math.max(0, (int) Math.ceil(offset / SAMPLE - .5));
+    }
+
+    private static int end(double offset, int limit) {
+        return Math.min(limit, (int) Math.floor(offset / SAMPLE - .5) + 1);
+    }
+
+    private void markFloor(int i) {
+        floor[i] = true;
+        coverage[i] = 1;
+    }
+
     private void bakeFloor() {
-        for (int y = 0; y < pixelHeight; y++) for (int x = 0; x < pixelWidth; x++) {
-            double wx = left + (x + .5) * SAMPLE, wy = top + (y + .5) * SAMPLE;
-            int index = y * pixelWidth + x;
-            floor[index] = insideRoom(wx, wy) || insideBridge(wx, wy);
-            coverage[index] = (float) (floor[index] ? 1 : bridgeFeather(wx, wy));
-            if (!floor[index]) continue;
-            double shadow = 0;
-            for (Canopy tree : canopies) {
-                double dx = wx - tree.x(), dy = wy - tree.y();
+        for (RoomNode room : rooms) {
+            double cx = room.centerX() * 16.0, cy = room.centerY() * 16.0;
+            boolean circle = room.template().shape() == RoomShape.CIRCLE;
+            double rx = room.template().widthTiles() * 8.0;
+            double ry = circle ? rx : room.template().heightTiles() * 8.0;
+            int x0 = first(cx - rx - left), x1 = end(cx + rx - left, pixelWidth);
+            int y0 = first(cy - ry - top), y1 = end(cy + ry - top, pixelHeight);
+            for (int y = y0; y < y1; y++) {
+                double dy = top + (y + .5) * SAMPLE - cy;
+                for (int x = x0; x < x1; x++) {
+                    if (!circle || Math.hypot(left + (x + .5) * SAMPLE - cx, dy) <= rx)
+                        markFloor(y * pixelWidth + x);
+                }
+            }
+        }
+        for (Bridge b : bridges) {
+            int x0 = first(b.x - left), x1 = Math.min(pixelWidth, first(b.x + b.width - left));
+            int y0 = first(b.y - top), y1 = Math.min(pixelHeight, first(b.y + b.height - top));
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++) markFloor(y * pixelWidth + x);
+        }
+        for (Bridge b : bridges) {
+            double pad = BRIDGE_LIGHT_FEATHER;
+            int x0 = first(b.x - pad - left), x1 = end(b.x + b.width + pad - left, pixelWidth);
+            int y0 = first(b.y - pad - top), y1 = end(b.y + b.height + pad - top, pixelHeight);
+            for (int y = y0; y < y1; y++) {
+                double wy = top + (y + .5) * SAMPLE;
+                double dy = Math.max(Math.max(b.y - wy, 0), wy - (b.y + b.height));
+                for (int x = x0; x < x1; x++) {
+                    int i = y * pixelWidth + x;
+                    if (floor[i]) continue;
+                    double wx = left + (x + .5) * SAMPLE;
+                    double dx = Math.max(Math.max(b.x - wx, 0), wx - (b.x + b.width));
+                    coverage[i] = Math.max(coverage[i], (float) bridgeFeatherWeight(Math.hypot(dx, dy)));
+                }
+            }
+        }
+        for (Canopy tree : canopies) {
+            // The rotated ellipse reaches at most 22 + 42 * 1.15 pixels from the tree.
+            int x0 = first(tree.x - 88 - left), x1 = end(tree.x + 88 - left, pixelWidth);
+            int y0 = first(tree.y - 88 - top), y1 = end(tree.y + 88 - top, pixelHeight);
+            for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
+                int i = y * pixelWidth + x;
+                if (!floor[i]) continue;
+                double dx = left + (x + .5) * SAMPLE - tree.x;
+                double dy = top + (y + .5) * SAMPLE - tree.y;
                 double along = (-dx + dy) * .707;
                 double across = (dx + dy) * .707;
                 double dist = Math.hypot((along - 22) / 42, across / 30);
-                if (dist < 1.15) shadow = Math.max(shadow, Math.clamp((1.15 - dist) * .82, 0, .82));
+                if (dist < 1.15) shade[i] = Math.max(shade[i], (float) Math.clamp((1.15 - dist) * .82, 0, .82));
             }
-            shade[index] = (float) shadow;
         }
     }
 
-    private boolean insideRoom(double x, double y) {
-        for (RoomNode room : rooms) {
-            double cx = room.centerX() * 16.0, cy = room.centerY() * 16.0;
-            double dx = x - cx, dy = y - cy;
-            if (room.template().shape() == RoomShape.CIRCLE) {
-                if (Math.hypot(dx, dy) <= room.template().widthTiles() * 8.0) return true;
-            } else if (Math.abs(dx) <= room.template().widthTiles() * 8.0
-                    && Math.abs(dy) <= room.template().heightTiles() * 8.0) return true;
-        }
-        return false;
-    }
-
-    private boolean insideBridge(double x, double y) {
-        return bridges.stream().anyMatch(b -> x >= b.x() && x < b.x() + b.width()
-                && y >= b.y() && y < b.y() + b.height());
-    }
-
-    private void render() {
-        for (int y = 0; y < pixelHeight; y++) for (int x = 0; x < pixelWidth; x++) {
-            int i = y * pixelWidth + x;
-            double lightCoverage = coverage[i];
-            if (lightCoverage <= 0) {
-                argb[i] = 0;
-                continue;
-            }
+    private void render(int x0, int y0, int x1, int y1) {
+        double shadeWeight = .74 + .10 * Math.sin(elapsed);
+        for (int x = x0; x < x1; x++) {
             double wx = left + (x + .5) * SAMPLE;
+            colDriftY[x] = 10 * Math.cos(elapsed * .17 + wx * .0017);
+        }
+        for (int y = y0; y < y1; y++) {
             double wy = top + (y + .5) * SAMPLE;
             double driftX = 14 * Math.sin(elapsed * .21 + wy * .002);
-            double driftY = 10 * Math.cos(elapsed * .17 + wx * .0017);
-            double broad = Math.sin((wx + driftX) * .014 + (wy + driftY) * .009 + (seed & 1023) * .01);
-            double leaf = Math.sin((wx + wy * .4 + driftX) * .041 + elapsed * .32);
-            double value = broad * .55 + leaf * .22 - shade[i] * (.74 + .10 * Math.sin(elapsed));
-            int alpha = (int) Math.clamp((palette.baseAlpha()+Math.abs(value)*palette.dynamicAlpha())*lightCoverage,
-                    0,palette.baseAlpha()+palette.dynamicAlpha());
-            int rgb = value < -.12 ? palette.shadeRgb() : palette.lightRgb();
-            argb[i] = alpha << 24 | rgb;
+            for (int x = x0; x < x1; x++) {
+                int i = y * pixelWidth + x;
+                double lightCoverage = coverage[i];
+                if (lightCoverage <= 0) continue;
+                double wx = left + (x + .5) * SAMPLE;
+                double driftY = colDriftY[x];
+                double broad = Math.sin((wx + driftX) * .014 + (wy + driftY) * .009 + (seed & 1023) * .01);
+                double leaf = Math.sin((wx + wy * .4 + driftX) * .041 + elapsed * .32);
+                double value = broad * .55 + leaf * .22 - shade[i] * shadeWeight;
+                int alpha = (int) Math.clamp((palette.baseAlpha()+Math.abs(value)*palette.dynamicAlpha())*lightCoverage,
+                        0,palette.baseAlpha()+palette.dynamicAlpha());
+                int rgb = value < -.12 ? palette.shadeRgb() : palette.lightRgb();
+                argb[i] = alpha << 24 | rgb;
+            }
         }
-        writer.setPixels(0, 0, pixelWidth, pixelHeight, PixelFormat.getIntArgbInstance(),
-                argb, 0, pixelWidth);
-        graphics.clearRect(0, 0, worldWidth, worldHeight);
-        graphics.drawImage(pixels, 0, 0, worldWidth, worldHeight);
-    }
-
-    private double bridgeFeather(double x, double y) {
-        double nearest = Double.POSITIVE_INFINITY;
-        for (Bridge bridge : bridges) {
-            double dx = Math.max(Math.max(bridge.x() - x, 0), x - (bridge.x() + bridge.width()));
-            double dy = Math.max(Math.max(bridge.y() - y, 0), y - (bridge.y() + bridge.height()));
-            nearest = Math.min(nearest, Math.hypot(dx, dy));
-        }
-        return bridgeFeatherWeight(nearest);
+        writer.setPixels(x0, y0, x1 - x0, y1 - y0, PixelFormat.getIntArgbInstance(),
+                argb, y0 * pixelWidth + x0, pixelWidth);
+        renderedX0 = x0;
+        renderedY0 = y0;
+        renderedX1 = x1;
+        renderedY1 = y1;
     }
 
     static double bridgeFeatherWeight(double distance) {

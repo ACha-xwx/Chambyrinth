@@ -58,10 +58,9 @@ final class EventRoom {
     }
 
     boolean claimAltar(WeaponState weapons, PlayerVitals vitals, WeaponMod mod) {
-        if (vitals.maxHealth <= 1 || vitals.health <= 0 || !altarOffers(weapons).contains(mod)
+        if (vitals.maxHealth() <= 1 || vitals.health() <= 0 || !altarOffers(weapons).contains(mod)
                 || !weapons.acquire(mod)) return false;
-        vitals.maxHealth--;
-        vitals.health = Math.min(vitals.health, vitals.maxHealth);
+        vitals.setMaxHealth(vitals.maxHealth() - 1);
         used = true;
         return true;
     }

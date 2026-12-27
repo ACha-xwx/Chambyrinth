@@ -32,7 +32,7 @@ class DisclosureUiTest {
             var shelf = run.shop(1, 9);
             run.beginBattle();
             run.clearBattle();
-            run.vitals.coins = 3;
+            run.vitals.setCoins(3);
             var panel = EconomyPanel.shop(run, shelf, () -> {}, () -> {}, font);
             root.getChildren().setAll(panel);
             inspect(root, problems);
@@ -46,12 +46,12 @@ class DisclosureUiTest {
             assertEquals(7, run.shopCredit(shelf));
             action(panel, "药水").fire();
             action(panel, "购买 · 全额抵扣 4 金币").fire();
-            assertEquals(3, run.vitals.coins);
+            assertEquals(3, run.vitals.coins());
             assertEquals(3, run.shopCredit(shelf));
             action(panel, "购买 · 3 金币 + 抵扣 3").fire();
             inspect(root, problems);
             action(panel, "支付 3 金币").fire();
-            assertEquals(0, run.vitals.coins);
+            assertEquals(0, run.vitals.coins());
             assertEquals(0, run.shopCredit(shelf));
             assertTrue(action(panel, "金币不足 · 6 金币").isDisabled());
             action(panel, "交换随身药").fire();
@@ -75,7 +75,7 @@ class DisclosureUiTest {
             var weapons = new WeaponState();
             weapons.unlockAll();
             var vitals = new PlayerVitals(weapons);
-            vitals.coins = 100;
+            vitals.setCoins(100);
             var run = new RunEconomy(1, vitals, weapons, i -> {});
             for (var potion : RunEconomy.Potion.values()) {
                 var shop = new RunEconomy.Shop(List.of(new RunEconomy.Offer(potion, null, 26)));
@@ -105,7 +105,7 @@ class DisclosureUiTest {
                 assertTrue(payment.getAccessibleHelp().contains(mod.name));
                 inspect(root, problems);
                 action(panel, "取消").fire();
-                assertEquals(100, vitals.coins);
+                assertEquals(100, vitals.coins());
                 var chest = new RunEconomy.Chest(RunEconomy.ChestKind.NORMAL);
                 chest.part = mod;
                 var loot = EconomyPanel.chest(run, chest, () -> {}, () -> {}, font);

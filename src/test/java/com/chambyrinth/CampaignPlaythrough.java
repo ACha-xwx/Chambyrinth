@@ -274,7 +274,7 @@ public final class CampaignPlaythrough {
         boolean captureTransfer = stage==1 && Boolean.getBoolean("play.captureTransfer");
         var vitals = (PlayerVitals)state("vitals");
         if (captureTransfer) {
-            vitals.shield = vitals.maxShield;
+            vitals.setShield(vitals.maxShield());
             check(vitals.hit(1), "damage before transfer");
         }
         press(KeyCode.E);named("确认传送"::equals).fire();
@@ -290,7 +290,7 @@ public final class CampaignPlaythrough {
             snapshot("floor-transfer-arrival");
         }
         finishTransfer();
-        if (captureTransfer) check(vitals.shield==vitals.maxShield-1,"floor transfer restored shield");
+        if (captureTransfer) check(vitals.shield()==vitals.maxShield()-1,"floor transfer restored shield");
         check((int)state("tickets")==ticketsBefore+1,"exit reward was not granted exactly once");
         check(cleared>before,"route had no combat");
         System.out.println("CAMPAIGN FLOOR "+stage+" passed ("+(cleared-before)+" encounters, seed="+map.seed()+")");

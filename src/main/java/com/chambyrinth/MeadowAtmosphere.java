@@ -31,26 +31,42 @@ final class MeadowAtmosphere {
     private final int stage;
     private final Random random;
     private final List<Particle> particles=new ArrayList<>();
+    private static final int PADDING = 48;
     private double elapsed,refresh;
 
     MeadowAtmosphere(MeadowLighting lighting,int stage,long seed,VisualOptions visuals) {
         if(stage<1 || stage>5) throw new IllegalArgumentException("stage must be between 1 and 5");
         this.lighting=lighting;this.stage=stage;random=new Random(seed^0x4d4541444f574658L);
-        view=new Canvas(lighting.worldWidth(),lighting.worldHeight());
+        view=new Canvas(1,1);
         view.setTranslateX(lighting.left());
         view.setTranslateY(lighting.top());
         view.setMouseTransparent(true);
         view.opacityProperty().bind(visuals.particlesProperty());
         int count=switch(stage) { case 1 -> 30; case 4 -> 26; case 5 -> 34; default -> 0; };
         for(int i=0;i<count;i++) particles.add(newParticle());
-        render();
+        if (!particles.isEmpty()) {
+            position(defaultLeft(), defaultTop(), Math.min(1440, lighting.worldWidth()), Math.min(900, lighting.worldHeight()));
+            render();
+        }
     }
+
+    private double defaultLeft() { return lighting.left() + Math.max(0, (lighting.worldWidth() - 1440) / 2); }
+    private double defaultTop() { return lighting.top() + Math.max(0, (lighting.worldHeight() - 900) / 2); }
 
     List<ParticleKind> particleKinds() { return particles.stream().map(particle->particle.kind).distinct().toList(); }
     int particleCount() { return particles.size(); }
 
     void update(double dt) {
-        double step=Math.max(0,dt);
+        update(dt, defaultLeft(), defaultTop(), defaultLeft() + 1440, defaultTop() + 900, 0);
+    }
+
+    void update(double dt, double minX, double minY, double maxX, double maxY) {
+        update(dt, minX, minY, maxX, maxY, PADDING);
+    }
+
+    private void update(double step, double minX, double minY, double maxX, double maxY, int pad) {
+        if (particles.isEmpty() || !Double.isFinite(step) || step <= 0
+                || !MeadowLighting.validViewport(minX, minY, maxX, maxY)) return;
         elapsed+=step;refresh+=step;
         for(Particle particle:particles) {
             particle.age+=step;
@@ -60,9 +76,27 @@ final class MeadowAtmosphere {
                     || !lighting.covers(lighting.left()+particle.x,lighting.top()+particle.y))
                 reset(particle);
         }
-        if(refresh<.08) return;
-        refresh%=.08;
+        double left = lighting.left(), top = lighting.top();
+        double right = left + lighting.worldWidth(), bottom = top + lighting.worldHeight();
+        boolean exposed = Math.max(minX, left) < view.getTranslateX()
+                || Math.max(minY, top) < view.getTranslateY()
+                || Math.min(maxX, right) > view.getTranslateX() + view.getWidth()
+                || Math.min(maxY, bottom) > view.getTranslateY() + view.getHeight();
+        if (refresh < .08 && !exposed) return;
+        refresh %= .08;
+        // Keep a stable allocation when the viewport crosses a floor edge.
+        double width = Math.min(lighting.worldWidth(), Math.ceil(maxX - minX) + 2 * pad);
+        double height = Math.min(lighting.worldHeight(), Math.ceil(maxY - minY) + 2 * pad);
+        position(minX - pad, minY - pad, width, height);
         render();
+    }
+
+    private void position(double x, double y, double width, double height) {
+        if (width > view.getWidth() || width < view.getWidth() - 32) view.setWidth(width);
+        if (height > view.getHeight() || height < view.getHeight() - 32) view.setHeight(height);
+        double left = lighting.left(), top = lighting.top();
+        view.setTranslateX(Math.clamp(Math.floor(x), left, left + lighting.worldWidth() - view.getWidth()));
+        view.setTranslateY(Math.clamp(Math.floor(y), top, top + lighting.worldHeight() - view.getHeight()));
     }
 
     private Particle newParticle() {
@@ -132,7 +166,9 @@ final class MeadowAtmosphere {
         GraphicsContext graphics=view.getGraphicsContext2D();
         graphics.clearRect(0,0,view.getWidth(),view.getHeight());
         for(Particle particle:particles) {
-            double x=particle.x,y=particle.y;
+            double x = lighting.left() + particle.x - view.getTranslateX();
+            double y = lighting.top() + particle.y - view.getTranslateY();
+            if (x < -16 || y < -16 || x > view.getWidth() + 16 || y > view.getHeight() + 16) continue;
             double wobble=Math.sin(elapsed*.9+particle.phase);
             double opacity=.36+.30*(.5+.5*Math.sin(elapsed*1.3+particle.phase));
             int rgb=particle.color;

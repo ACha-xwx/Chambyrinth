@@ -47,12 +47,12 @@ class GrassRulesTest {
 
     @Test void shieldAbsorbsOverflowAndRegeneratesOnlyAfterDelay() {
         var player=new PlayerVitals();
-        assertTrue(player.hit(4)); assertEquals(2,player.shield); assertEquals(6,player.health);
+        assertTrue(player.hit(4)); assertEquals(2,player.shield()); assertEquals(6,player.health());
         assertFalse(player.hit(2));
-        player.update(.51,false); player.hit(3); assertEquals(5,player.health); assertEquals(0,player.shield);
-        player.update(5.99,false); assertEquals(0,player.shield);
-        player.update(.01,false); assertEquals(1,player.shield);
-        player.update(10,false); assertEquals(6,player.shield);
+        player.update(.51,false); player.hit(3); assertEquals(5,player.health()); assertEquals(0,player.shield());
+        player.update(5.99,false); assertEquals(0,player.shield());
+        player.update(.01,false); assertEquals(1,player.shield());
+        player.update(10,false); assertEquals(6,player.shield());
     }
     @Test void eachEnemyAndEliteHasSpecifiedHealthAndDamage() {
         for (var k:EnemyKind.values()) {
@@ -81,51 +81,51 @@ class GrassRulesTest {
         var player=new PlayerVitals();
         assertTrue(player.applyPoison());
         player.update(1,false);
-        assertEquals(5,player.shield);
-        assertEquals(2,player.poison,1e-9);
+        assertEquals(5,player.shield());
+        assertEquals(2,player.poison(),1e-9);
         player.update(1,false);
-        assertEquals(4,player.shield);
-        assertEquals(1,player.poison,1e-9);
+        assertEquals(4,player.shield());
+        assertEquals(1,player.poison(),1e-9);
         player.update(1,false);
-        assertEquals(3,player.shield);
-        assertEquals(-1,player.poison);
+        assertEquals(3,player.shield());
+        assertEquals(-1,player.poison());
     }
     @Test void vinePoisonDealsOneDamageEachSecondForTwoSeconds() {
         var player=new PlayerVitals();
         assertTrue(player.applyPoison(2));
         player.update(1,false);
-        assertEquals(5,player.shield);
-        assertEquals(1,player.poison,1e-9);
+        assertEquals(5,player.shield());
+        assertEquals(1,player.poison(),1e-9);
         player.update(1,false);
-        assertEquals(4,player.shield);
-        assertEquals(-1,player.poison);
+        assertEquals(4,player.shield());
+        assertEquals(-1,player.poison());
     }
     @Test void buffedPoisonAveragesFiftyPercentMoreDamagePerSecond() {
         var player=new PlayerVitals();
         assertTrue(player.applyPoison(2,1.5));
         player.update(1,false);
-        assertEquals(5,player.shield);
+        assertEquals(5,player.shield());
         player.update(1,false);
-        assertEquals(3,player.shield);
-        assertEquals(6,player.health);
+        assertEquals(3,player.shield());
+        assertEquals(6,player.health());
     }
     @Test void poisonDoesNotStackOrExtendWhenTheTrapIsTouchedAgain() {
         var player=new PlayerVitals();
         assertTrue(player.applyPoison());
         player.update(.5,false);
         assertFalse(player.applyPoison());
-        assertEquals(2.5,player.poison,1e-9);
+        assertEquals(2.5,player.poison(),1e-9);
         player.update(.5,false);
-        assertEquals(5,player.shield);
+        assertEquals(5,player.shield());
     }
     @Test void poisonSettlesAllDueTicksAcrossDifferentFrameLengths() {
         for (int frames : List.of(1, 60, 180)) {
             var player=new PlayerVitals();
-            player.shield=1;
+            player.setShield(1);
             player.applyPoison();
             for(int i=0;i<frames;i++) player.update(3.0/frames,false);
-            assertEquals(0,player.shield);
-            assertEquals(4,player.health);
+            assertEquals(0,player.shield());
+            assertEquals(4,player.health());
             assertTrue(player.applyPoison());
         }
     }
@@ -135,10 +135,10 @@ class GrassRulesTest {
         player.update(.9,false);
         assertTrue(player.hit(1));
         player.update(.2,false);
-        assertEquals(5,player.shield);
+        assertEquals(5,player.shield());
         player.clearPoison();
         player.update(3,false);
-        assertEquals(5,player.shield);
+        assertEquals(5,player.shield());
     }
     @Test void onlyTheVioletBudLeavesAPoisonTrap() {
         assertTrue(EnemyKind.VIOLET_BUD.leavesPoisonTrap());
@@ -151,18 +151,18 @@ class GrassRulesTest {
         var player = new PlayerVitals();
         player.hit(6);
         player.update(6.99, true);
-        assertEquals(0, player.shield);
+        assertEquals(0, player.shield());
         player.update(.01, true);
-        assertEquals(1, player.shield);
+        assertEquals(1, player.shield());
         player.update(1, true);
         player.update(.5, false);
-        assertEquals(2, player.shield);
+        assertEquals(2, player.shield());
         player.update(.9, false);
         player.hit(1);
         player.update(5.9, false);
-        assertEquals(1, player.shield);
+        assertEquals(1, player.shield());
         player.update(.1, false);
-        assertEquals(2, player.shield);
+        assertEquals(2, player.shield());
     }
     @Test void onlyTheFirstTwoStagesCanRollFourWaves() {
         int[][] weights = {{80,18,2},{65,30,5},{45,55,0},{30,70,0},{20,80,0}};
@@ -956,19 +956,19 @@ class GrassRulesTest {
         var player=new PlayerVitals();
         options.infiniteHealth=true;
         options.applyDamage(player,3);
-        assertEquals(6,player.health);
-        assertEquals(3,player.shield);
+        assertEquals(6,player.health());
+        assertEquals(3,player.shield());
         player.update(.51,false);
         options.infiniteHealth=false;
         options.applyDamage(player,3);
-        assertEquals(6,player.health);
-        assertEquals(0,player.shield);
+        assertEquals(6,player.health());
+        assertEquals(0,player.shield());
         player.update(.51,false);
         options.applyDamage(player,3);
-        assertEquals(3,player.health);
+        assertEquals(3,player.health());
         options.ignoreDamage=true;
         options.applyDamage(player,2);
-        assertEquals(3,player.health);
+        assertEquals(3,player.health());
         options.infiniteEnergy=true;
         assertTrue(options.infiniteEnergy);
         options.oneHitKill=true;
