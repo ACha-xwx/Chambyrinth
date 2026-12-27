@@ -56,8 +56,10 @@ public final class UiDesignPlaythrough {
     private static final boolean REMAINING_FRAMES = Boolean.getBoolean("ui.remainingFrames");
     private static final boolean PORTAL_TRANSFER = Boolean.getBoolean("ui.portalTransfer");
     private static final boolean TRAINING_SWEEP = Boolean.getBoolean("ui.trainingSweep");
+    private static final boolean TRAINING_HUD = Boolean.getBoolean("ui.trainingHud");
     private static final Path OUT = PORTAL_TRANSFER ? Path.of("target", "portal-transfer-qa")
             : TRAINING_SWEEP ? Path.of("target", "training-sweep-qa")
+            : TRAINING_HUD ? Path.of("target", "training-hud-qa")
             : REMAINING_FRAMES ? Path.of("target", "remaining-frames-qa")
             : UI_DETAILS ? Path.of("target", "ui-polish-qa")
             : PAUSE_MENU || PAUSE_SUBMENUS ? Path.of("target", "pause-menu-qa")
@@ -209,6 +211,11 @@ public final class UiDesignPlaythrough {
         }
         if (TRAINING_SWEEP) {
             step(UiDesignPlaythrough::captureTrainingSweep);
+            if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
+            return;
+        }
+        if (TRAINING_HUD) {
+            captureTrainingHud();
             if (!defects.isEmpty()) throw new AssertionError(String.join("\n", defects));
             return;
         }
@@ -388,6 +395,85 @@ public final class UiDesignPlaythrough {
         check(((WorkshopTraining) state("training")).area == next && state("mode") == RunMode.PLAYING
                 && state("floorTransfer") == null && sweep != null && sweep.view.getParent() == state("transferLayer"),
                 "east door immediately loads " + next + " under a non-blocking reveal");
+    }
+
+    private static void captureTrainingHud() throws Exception {
+        step(() -> {
+            actionMatching("开始游戏"::equals).fire();
+            finishTransfer();
+            use("homeExit");
+            finishTransfer();
+            use("workshopExit");
+            button(ChambyrinthApp.BEGIN_TRAINING);
+            finishTransfer();
+            call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.MELEE);
+            var hud = (TrainingHud) state("trainingHud");
+            FXGL.getInput().mockKeyPress(KeyCode.W);
+            press(KeyCode.SPACE);
+            tick(25);
+            FXGL.getInput().mockKeyRelease(KeyCode.W);
+            move(KeyCode.S, 22);
+            tick(2);
+            FXGL.getGameScene().update(0);
+            check(drawn(hud.hint) && drawn(hud.meterPanel) && hud.meterText.getText().equals("冲刺冷却中"),
+                    "dash lesson shows live cooldown");
+            snapshot("01-hud-dash-meter", false);
+            esc();
+            check(state("mode") == RunMode.PAUSED && !drawn(hud.hint) && !hud.meterPanel.isVisible(),
+                    "pause hides the instruction and active meter");
+            esc();
+            check(drawn(hud.hint) && drawn(hud.meterPanel), "resume immediately restores dash HUD");
+        });
+        step(() -> {
+            call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.SHIELD);
+            var training = (WorkshopTraining) state("training");
+            var hud = (TrainingHud) state("trainingHud");
+            var battle = (GrassBattle) state("battle");
+            teleport(WorkshopTraining.PAD);
+            mouse(MouseEvent.MOUSE_MOVED, WorkshopTraining.MUZZLE.getX(), WorkshopTraining.MUZZLE.getY());
+            waitForTrainingSeed(battle, .34);
+            FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
+            tick(12);
+            FXGL.getGameScene().update(0);
+            check(training.step == WorkshopTraining.Step.BLOCK && ((ReflectShield) state("reflect")).raised()
+                    && drawn(hud.meterPanel), "a raised shield shows its remaining hold time");
+            snapshot("02-hud-shield-meter", false);
+            tick(22);
+            FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
+            check(training.step == WorkshopTraining.Step.PARRY, "holding the shield blocked a practice seed");
+            waitForTrainingSeed(battle, .12);
+            FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
+            tick(9);
+            FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
+            // Capture the next incoming seed after the parry impact has cleared the interaction marker.
+            waitForTrainingSeed(battle, .05);
+            FXGL.getGameScene().update(0);
+            check(training.readyForFight() && drawn(hud.feedback) && hud.feedback.getText().equals("弹反成功")
+                    && !hud.meterPanel.isVisible(), "normal parry shows independent feedback without a meter");
+            snapshot("03-hud-parry-feedback", false);
+            press(KeyCode.E);
+            check(state("mode") == RunMode.INTERACTION && !drawn(hud.hint) && !drawn(hud.feedback)
+                    && hud.feedback.isVisible() && !hud.meterPanel.isVisible(), "briefing covers all tutorial HUD");
+        });
+        capture("04-hud-modal-hidden", true);
+        step(() -> {
+            var hud = (TrainingHud) state("trainingHud");
+            button("知道了");
+            check(drawn(hud.hint) && !hud.feedback.isVisible() && !hud.meterPanel.isVisible(),
+                    "the fight starts with its current instruction");
+            esc();
+            button("返回工坊");
+            finishTransfer();
+            check(state("trainingHud") == null && hud.getParent() == null, "leaving detaches the training HUD");
+        });
+    }
+
+    private static void waitForTrainingSeed(GrassBattle battle, double seconds) {
+        for (int i = 0; i < 150; i++) {
+            if (battle.trainingSeedTimeToShield(WorkshopTraining.PAD) <= seconds) return;
+            tick(1);
+        }
+        throw new AssertionError("No practice seed reached the " + seconds + "s window");
     }
 
     private static void captureRemainingFrames() throws Exception {

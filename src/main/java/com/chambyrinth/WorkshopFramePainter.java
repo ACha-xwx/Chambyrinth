@@ -164,7 +164,7 @@ final class WorkshopFramePainter {
         fillOctagon(g, 10, 26, right - 8, bottom - 8, 8, D);
         fillOctagon(g, 12, 28, right - 10, bottom - 10, 6, innerRule);
         // Clear the underlying opaque border colors so the velvet retains its specified alpha.
-        drawOctagonSpans(g, 14, 30, right - 12, bottom - 12, 6, true);
+        clearOctagon(g, 14, 30, right - 12, bottom - 12, 6);
         fillOctagon(g, 14, 30, right - 12, bottom - 12, 6, lining);
 
         g.setFill(jackpot ? JACKPOT_GOLD : Y);
@@ -190,6 +190,10 @@ final class WorkshopFramePainter {
             GraphicsContext g, int left, int top, int right, int bottom, int cut, Paint paint) {
         g.setFill(paint);
         drawOctagonSpans(g, left, top, right, bottom, cut, false);
+    }
+
+    static void clearOctagon(GraphicsContext g, int left, int top, int right, int bottom, int cut) {
+        drawOctagonSpans(g, left, top, right, bottom, cut, true);
     }
 
     private static void drawOctagonSpans(
@@ -229,8 +233,12 @@ final class WorkshopFramePainter {
     private static void drawClasps(GraphicsContext g, int right, int bottom) {
         int sideY = gridFloor((18 + bottom) / 2.0) - 8;
         drawMatrix(g, CLASP_H, gridFloor((2 + right) / 2.0) - 10, bottom - 8, false, false);
-        drawMatrix(g, CLASP_V, 0, sideY, false, false);
-        drawMatrix(g, CLASP_V, right - 14, sideY, true, false);
+        drawSideClasps(g, 0, right - 14, sideY);
+    }
+
+    static void drawSideClasps(GraphicsContext g, int leftX, int rightX, int y) {
+        drawMatrix(g, CLASP_V, leftX, y, false, false);
+        drawMatrix(g, CLASP_V, rightX, y, true, false);
     }
 
     private static void drawTitle(
