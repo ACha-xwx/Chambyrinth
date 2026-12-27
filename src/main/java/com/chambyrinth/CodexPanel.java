@@ -61,7 +61,7 @@ final class CodexPanel extends PauseSubmenu {
         if(save!=null) place(save,470,566,194,40);
         place(back,684,566,194,40);
         guide("↑ ↓ 选择条目",42,566,300);
-        focusArrows();
+        // Let the list and the multiline editor handle their own arrow keys.
     }
 
     private ArrayList<Entry> entries() {
@@ -76,7 +76,10 @@ final class CodexPanel extends PauseSubmenu {
     }
 
     private void show(Entry entry) {
-        selected=entry; details.getChildren().clear();
+        selected=entry;
+        editorText=null;
+        details.getChildren().clear();
+        if(entry==null) return;
         if(!entry.unlocked && !editor) {
             details.getChildren().addAll(label("尚未发现",24,MUTED),
                     label("在探险中遇到该配件、能力或枪械后解锁。",16,PAPER));
@@ -111,6 +114,9 @@ final class CodexPanel extends PauseSubmenu {
         if(selected.mod!=null) economy.setCodexDescription(selected.mod,editorText.getText());
         else if(selected.passive!=null) economy.setCodexDescription(selected.passive,editorText.getText());
         else economy.setCodexDescription(selected.weapon,editorText.getText());
-        entries.setItems(FXCollections.observableArrayList(entries()));
+        int index = entries.getSelectionModel().getSelectedIndex();
+        if (index < 0) return;
+        entries.getItems().set(index, entries().get(index));
+        entries.getSelectionModel().select(index);
     }
 }

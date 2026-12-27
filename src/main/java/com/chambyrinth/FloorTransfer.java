@@ -38,14 +38,14 @@ final class FloorTransfer {
     private static final Color ENAMEL = Color.web("#07101C", .91);
 
     record Region(String eyebrow, Color accent, Color glint, Color title, int chambers) {
-        private static final Pattern MEADOW = Pattern.compile("草坪 1-([1-9][0-9]*)");
+        private static final Pattern MEADOW = Pattern.compile("草坪 ([12])-([1-9][0-9]*)");
 
         static Region of(String destination) {
             var meadow = MEADOW.matcher(destination);
             if (meadow.matches()) {
-                String stage = meadow.group(1);
+                String stage = meadow.group(2);
                 int count = stage.length() > 1 ? BLADES : Math.min(BLADES, Integer.parseInt(stage));
-                return new Region("MEADOW  ·  STAGE 1-" + stage, EMERALD, MINT, SUN, (1 << count) - 1);
+                return new Region("MEADOW  ·  STAGE " + meadow.group(1) + "-" + stage, EMERALD, MINT, SUN, (1 << count) - 1);
             }
             return switch (destination) {
                 case "独立改枪层" -> new Region("WORKSHOP  ·  工坊", CYAN, ICE, SILVER, 1);

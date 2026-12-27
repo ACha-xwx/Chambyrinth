@@ -654,7 +654,7 @@ final class WorkshopPanel {
         pick.setAccessibleHelp(mod.detailsFor(required)+"。"+origin);
         pick.setTooltip(new Tooltip(origin+"\n"+mod.detailsFor(required)
                 +(previous==null || store?"":"\n收纳 "+previous.name+" · "+previous.descriptionFor(required))));
-        var card=partCard(mod,mod.weaponLabel().isEmpty()?"全武器通用":mod.weaponLabel());
+        var card=partCard(mod,required,mod.weaponLabel().isEmpty()?"全武器通用":mod.weaponLabel());
         card.setId("prize-"+mod.name());
         card.setUserData(prize);
         card.getStyleClass().add("workshop-prize-card");
@@ -664,7 +664,8 @@ final class WorkshopPanel {
     }
     private VBox ownedCard(WeaponMod mod,boolean installed) {
         var compatible=mod.weaponLabel().isEmpty()?"全武器通用":mod.weaponLabel();
-        var card=partCard(mod,(installed?"":"库存 ×"+weapons.reserveCount(mod)+" · ")+compatible);
+        var card=partCard(mod,installed ? weapons.equipped() : weapons.compatibleProfile(mod),
+                (installed?"":"库存 ×"+weapons.reserveCount(mod)+" · ")+compatible);
         card.setId((installed?"equipped-":"reserve-")+mod.name());
         if(installed) {
             var gun=weapons.equipped();
@@ -683,7 +684,7 @@ final class WorkshopPanel {
             var replacement=weapons.installed(target,mod.slot);
             boolean available=target!=null && replacement!=mod;
             var restore=button(target==null?"无适用枪械":replacement==mod?"已安装":
-                    mod.supports(weapons.equipped())?"重新安装":"切枪安装",()->{
+                    target==weapons.equipped()?"重新安装":"切枪安装",()->{
                 if(weapons.installFromReserve(mod)) installed(mod,replacement);
             },true);
             restore.setDisable(!available);
@@ -700,7 +701,7 @@ final class WorkshopPanel {
         card.setMinHeight(Region.USE_PREF_SIZE);
         return card;
     }
-    private VBox partCard(WeaponMod mod,String meta) {
+    private VBox partCard(WeaponMod mod,WeaponState.Profile target,String meta) {
         var icon=new ImageView(ModArt.icon(mod));
         icon.setFitWidth(32);
         icon.setFitHeight(32);
@@ -719,7 +720,7 @@ final class WorkshopPanel {
         var title=new HBox(8,name,quality,gap(),origin);
         title.setAlignment(Pos.CENTER_LEFT);
         var effect=label(mod.theme.name+"流派 · "+mod.slot.name+"槽 · "
-                +mod.descriptionFor(weapons.compatibleProfile(mod)),14,PAPER);
+                +mod.descriptionFor(target),14,PAPER);
         effect.setWrapText(true);
         var details=new VBox(3,title,effect);
         details.setAlignment(Pos.CENTER_LEFT);
@@ -744,8 +745,9 @@ final class WorkshopPanel {
     }
     private void received(String message,WeaponMod mod) {
         dismissCelebration();
-        receipt.setText(message+"    "+mod.theme.name+"流派 · "+mod.descriptionFor(weapons.compatibleProfile(mod)));
-        receipt.setTooltip(new Tooltip(mod.detailsFor(weapons.compatibleProfile(mod))));
+        var target = mod.supports(weapons.equipped()) ? weapons.equipped() : weapons.compatibleProfile(mod);
+        receipt.setText(message+"    "+mod.theme.name+"流派 · "+mod.descriptionFor(target));
+        receipt.setTooltip(new Tooltip(mod.detailsFor(target)));
         changed.run();
         refresh();
         focusReward();

@@ -62,7 +62,10 @@ final class EconomyPanel {
         var panel = new EconomyPanel(run, changed, close, font);
         panel.root.setId(SHOP_ID);
         var kinds = EnumSet.of(OfferKind.POTION);
-        for (var item : shop.goods) kinds.add(item.kind());
+        for (var item : shop.goods) {
+            kinds.add(item.kind());
+            run.discover(item.mod());
+        }
         var categories = List.copyOf(kinds);
         panel.root.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             // A held Enter must never approve the confirmation opened by that same key.

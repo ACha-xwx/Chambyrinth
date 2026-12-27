@@ -65,7 +65,8 @@ final class GameUi {
 
     private static void controls(Node node, List<Node> result) {
         if (!node.isVisible() || node.isDisabled()) return;
-        if (node instanceof Button || node instanceof CheckBox || node instanceof Slider || node instanceof ListView<?>) {
+        if (node instanceof Button || node instanceof CheckBox || node instanceof Slider
+                || node instanceof javafx.scene.control.TextArea || node instanceof ListView<?>) {
             if (node.isFocusTraversable()) result.add(node);
         } else if (node instanceof Parent parent) {
             for (Node child : parent.getChildrenUnmodifiable()) controls(child, result);

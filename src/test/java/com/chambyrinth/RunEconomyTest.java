@@ -21,6 +21,26 @@ class RunEconomyTest {
     private final AtomicInteger tickets=new AtomicInteger();
     private final RunEconomy economy=new RunEconomy(134L,vitals,guns,tickets::addAndGet);
 
+    @Test void duplicateRewardPreviewsTheGunThatWillActuallyReceiveIt() {
+        assertTrue(guns.unlock(WeaponState.Profile.SHOTGUN));
+        assertTrue(guns.receive(WeaponMod.POWER));
+        assertSame(WeaponState.Profile.SHOTGUN, economy.switchFor(WeaponMod.POWER));
+        assertTrue(guns.receive(WeaponMod.POWER));
+        assertSame(WeaponState.Profile.SHOTGUN, guns.equipped());
+        assertTrue(economy.storeOnly(WeaponMod.POWER));
+    }
+
+    @Test void codexRemembersWorkshopAndForgePartsButNotUnvisitedShelves() {
+        var shelf = economy.shop(1, 12);
+        assertFalse(economy.codexUnlocked(shelf.goods.get(4).mod()));
+        assertTrue(guns.acquire(WeaponMod.POWER));
+        assertTrue(guns.acquire(WeaponMod.POWER));
+        assertTrue(guns.forge(WeaponMod.POWER, WeaponMod.POWER, WeaponMod.LIGHT));
+        assertFalse(guns.owns(WeaponMod.POWER));
+        assertTrue(economy.codexUnlocked(WeaponMod.POWER));
+        assertTrue(economy.codexUnlocked(WeaponMod.LIGHT));
+    }
+
     @Test void firstClearOnFormerPartFloorsUsesTheOrdinaryLootTable() {
         for(int seed=0;seed<48;seed++) {
             var run=new RunEconomy(seed,new PlayerVitals(),new WeaponState(),n->{});

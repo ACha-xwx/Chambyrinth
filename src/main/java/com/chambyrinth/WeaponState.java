@@ -50,6 +50,7 @@ final class WeaponState {
         int economyShots, homingShots, practiceHomingShots, schedulerShots, practiceSchedulerShots;
     }
     private final EnumMap<Profile,Loadout> carried = new EnumMap<>(Profile.class);
+    private final EnumSet<WeaponMod> collectedMods = EnumSet.noneOf(WeaponMod.class);
     private final EnumSet<Profile> collected = EnumSet.noneOf(Profile.class);
     private final EnumMap<WeaponMod,Integer> reserve = new EnumMap<>(WeaponMod.class);
     private Profile equipped = Profile.PISTOL;
@@ -117,7 +118,11 @@ final class WeaponState {
     Set<WeaponMod> reserveMods() { return Set.copyOf(reserve.keySet()); }
     int reserveCount(WeaponMod mod) { return reserve.getOrDefault(mod,0); }
     int reserveSize() { return reserve.values().stream().mapToInt(Integer::intValue).sum(); }
-    private void store(WeaponMod mod) { reserve.merge(mod,1,Integer::sum); }
+    boolean collectedMod(WeaponMod mod) { return collectedMods.contains(mod); }
+    private void store(WeaponMod mod) {
+        collectedMods.add(mod);
+        reserve.merge(mod,1,Integer::sum);
+    }
     private void take(WeaponMod mod) { reserve.computeIfPresent(mod,(key,n)->n==1 ? null : n-1); }
     Profile compatibleProfile(WeaponMod mod) {
         // Prefer the current gun, then another carried gun with a free copy of this model.
@@ -163,6 +168,7 @@ final class WeaponState {
     boolean install(WeaponMod mod) {
         if(!canInstall(equipped,mod)) return false;
         Loadout gun=carried.get(equipped);
+        collectedMods.add(mod);
         WeaponMod replaced=gun.mods.put(mod.slot,mod);
         if(replaced!=null) store(replaced);
         take(mod);

@@ -21,6 +21,10 @@ class FloorTransferTest {
             assertEquals("MEADOW  ·  STAGE 1-2", meadow.eyebrow());
             assertEquals(Color.web("#69ED98"), meadow.accent());
             assertEquals(0b000011, meadow.chambers());
+            var second = FloorTransfer.Region.of("草坪 " + CampaignLoop.SECOND.label(3));
+            assertEquals("MEADOW  ·  STAGE 2-3", second.eyebrow());
+            assertEquals(meadow.accent(), second.accent());
+            assertEquals(0b000111, second.chambers());
             assertEquals(0b111111, FloorTransfer.Region.of("草坪 1-10").chambers());
             assertEquals("WORKSHOP  ·  工坊", FloorTransfer.Region.of("独立改枪层").eyebrow());
             assertEquals("SAFEHOUSE  ·  起点", FloorTransfer.Region.of("角色之家").eyebrow());

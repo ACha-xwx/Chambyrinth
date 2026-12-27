@@ -42,6 +42,15 @@ class DisclosureUiTest {
                     ((Labeled) node).getText().startsWith("????")));
             assertFalse(editor.lookupAll(".label").stream().anyMatch(node ->
                     ((Labeled) node).getText().contains("????")));
+            var entries = (javafx.scene.control.ListView<?>) editor.lookup("#codex-entries");
+            entries.getSelectionModel().select(2);
+            ((javafx.scene.control.TextArea) editor.lookup("#codex-description-editor")).setText("更新说明");
+            editor.saveDescription();
+            assertEquals(2, entries.getSelectionModel().getSelectedIndex());
+            entries.getSelectionModel().clearSelection();
+            editor.saveDescription();
+            entries.getSelectionModel().select(2);
+            assertEquals("更新说明", ((javafx.scene.control.TextArea) editor.lookup("#codex-description-editor")).getText());
             return null;
         });
         Platform.runLater(task);

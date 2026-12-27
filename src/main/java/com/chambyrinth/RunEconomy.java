@@ -123,9 +123,9 @@ final class RunEconomy {
     void discover(WeaponMod mod) { if(mod!=null) codexMods.add(mod); }
     void discover(Passive passive) { if(passive!=null) codexPassives.add(passive); }
     void discover(WeaponState.Profile profile) { if(profile!=null) codexWeapons.add(profile); }
-    boolean codexUnlocked(WeaponMod mod) { return codexMods.contains(mod); }
+    boolean codexUnlocked(WeaponMod mod) { return codexMods.contains(mod) || weapons.collectedMod(mod); }
     boolean codexUnlocked(Passive passive) { return codexPassives.contains(passive); }
-    boolean codexUnlocked(WeaponState.Profile profile) { return codexWeapons.contains(profile); }
+    boolean codexUnlocked(WeaponState.Profile profile) { return codexWeapons.contains(profile) || weapons.collected(profile); }
     String codexDescription(WeaponMod mod) { return modDescriptionOverrides.getOrDefault(mod,mod.description); }
     String codexDescription(Passive passive) { return passiveDescriptionOverrides.getOrDefault(passive,passive.effect); }
     String codexDescription(WeaponState.Profile profile) {
@@ -282,7 +282,6 @@ final class RunEconomy {
             if (pool.isEmpty()) goods.add(new Offer(null,null,shopPrice(6,stage)));
                 else goods.add(new Offer(null,pool.get(rng.nextInt(pool.size())),shopPrice(slot==WeaponMod.Slot.TRAJECTORY?10:8,stage)));
             }
-            goods.stream().map(Offer::mod).filter(Objects::nonNull).forEach(this::discover);
             return new Shop(goods);
         });
     }
@@ -327,7 +326,8 @@ final class RunEconomy {
     }
     String partDetails(WeaponMod part) { return part.detailsFor(weapons.compatibleProfile(part)); }
     WeaponState.Profile switchFor(WeaponMod part) {
-        return part.supports(weapons.equipped()) ? null : weapons.compatibleProfile(part);
+        var target = weapons.compatibleProfile(part);
+        return target == weapons.equipped() ? null : target;
     }
     WeaponMod replacedBy(WeaponMod part) { return weapons.installed(weapons.compatibleProfile(part),part.slot); }
     Potion carried() { return carried; }

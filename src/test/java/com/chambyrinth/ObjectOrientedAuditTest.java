@@ -32,12 +32,24 @@ class ObjectOrientedAuditTest {
         assertTrue(w.unlockedWeapons().contains(w.equipped()));
         assertTrue(w.remainingEnergy()>=0 && w.remainingEnergy()<=w.capacity());
         assertTrue(w.energy() >= 0 && w.energy() <= w.capacity());
-        var mods = new HashSet<WeaponMod>();
-        for (var slot : WeaponMod.Slot.values()) {
-            var mod = w.installed(slot);
-            if (mod != null) assertTrue(mods.add(mod), "one mod cannot occupy multiple slots");
+        for (var gun : w.unlockedWeapons()) {
+            var mods = new HashSet<WeaponMod>();
+            for (var slot : WeaponMod.Slot.values()) {
+                var mod = w.installed(gun, slot);
+                if (mod == null) continue;
+                assertTrue(mods.add(mod), "one model cannot occupy multiple slots on a gun");
+                assertEquals(slot, mod.slot);
+                assertTrue(mod.supports(gun));
+                assertTrue(w.owns(mod));
+            }
         }
-        for (var mod : w.reserveMods()) assertTrue(mods.add(mod), "reserve cannot duplicate installed mod");
+        int copies = 0;
+        for (var mod : w.reserveMods()) {
+            assertTrue(w.reserveCount(mod) > 0);
+            assertTrue(w.owns(mod));
+            copies += w.reserveCount(mod);
+        }
+        assertEquals(copies, w.reserveSize());
     }
 
     @Test void weaponInvariantSurvivesDeterministicLegalOperationSequence() {
@@ -362,7 +374,7 @@ class ObjectOrientedAuditTest {
         fail("fixture needs overlapping deals");
     }
 
-    @Test void pendingPrizeCanResolveAfterExternalAcquisitionWithoutDuplicateOwnership() {
+    @Test void pendingPrizeAndExternalAcquisitionEachGrantExactlyOneCopy() {
         var w=new WeaponState();
         var machine=SlotMachine.training(16);
         assertTrue(machine.spin(w,1,()->{}));
@@ -371,7 +383,10 @@ class ObjectOrientedAuditTest {
         // A later acquisition can overlap with a pending award until settlement.
         assertTrue(machine.prizes().contains(prize));
         assertTrue(machine.install(prize,w));
-        assertTrue(w.owns(prize.mod())); assertFalse(machine.prizes().contains(prize)); weaponInvariant(w);
+        assertSame(prize.mod(), w.installed(prize.mod().slot));
+        assertFalse(machine.install(prize,w));
+        assertEquals(1, w.reserveCount(prize.mod()));
+        assertFalse(machine.prizes().contains(prize)); weaponInvariant(w);
     }
 
     @Test void counterExchangesConserveBottlesAndCash() {

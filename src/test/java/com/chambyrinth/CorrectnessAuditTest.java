@@ -135,18 +135,23 @@ class CorrectnessAuditTest {
     }
 
     @Test
-    void altarGracefullyOffersFewerThanThreeRemainingTopParts() {
+    void altarOffersDistinctTopPartsEvenWhenAllModelsAreOwned() {
         var weapons = new WeaponState(); weapons.unlockAll();
         var top = java.util.Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo)
                 .filter(mod -> mod.quality == WeaponMod.Quality.TOP).filter(mod -> weapons.compatibleProfile(mod) != null).toList();
-        assertTrue(top.size() >= 2);
-        for (int i = 0; i < top.size() - 1; i++) assertTrue(weapons.acquire(top.get(i)));
+        assertFalse(top.isEmpty());
+        for (var mod : top) assertTrue(weapons.acquire(mod));
         var altar = new EventRoom(EventRoom.Type.ALTAR, 822);
-        assertTrue(altar.altarOffers(weapons).size() <= 1);
+        var offers = altar.altarOffers(weapons);
+        assertEquals(Math.min(3, top.size()), offers.size());
+        assertEquals(offers.size(), offers.stream().distinct().count());
+        assertTrue(top.containsAll(offers));
         var vitals = new PlayerVitals(weapons);
-        var offer = altar.altarOffers(weapons).stream().findFirst();
-        if (offer.isPresent()) assertTrue(altar.claimAltar(weapons, vitals, offer.get()));
-        assertEquals(offer.isPresent(), altar.used());
+        var part = offers.getFirst();
+        assertTrue(altar.claimAltar(weapons, vitals, part));
+        assertTrue(altar.used());
+        assertFalse(altar.claimAltar(weapons, vitals, part));
+        assertEquals(2, weapons.reserveCount(part));
     }
 
     @Test
@@ -171,21 +176,26 @@ class CorrectnessAuditTest {
     }
 
     @Test
-    void themedMachineDrainsSingleRemainingPartAcrossSeeds() {
+    void themedMachineKeepsOwnedModelsAvailableButNeverDuplicatesWithinOneSpin() {
         for (var theme : WeaponMod.Theme.values()) {
             var pool = java.util.Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo)
                     .filter(mod -> mod.theme == theme).toList();
             for (long seed = 0; seed < 40; seed++) {
                 var weapons = new WeaponState(); weapons.unlockAll();
-                var finalPart = pool.get((int) (seed % pool.size()));
-                for (var mod : pool) if (mod != finalPart) assertTrue(weapons.acquire(mod));
+                for (var mod : pool) assertTrue(weapons.acquire(mod));
                 var machine = new SlotMachine(theme, false, seed);
-                assertTrue(machine.hasAvailablePart(weapons));
-                for (int spin = 0; spin < 200 && machine.hasAvailablePart(weapons); spin++)
-                    assertDoesNotThrow(() -> machine.spin(weapons, 1, () -> {}));
-                assertTrue(machine.prizes().stream().allMatch(prize -> prize.mod() == finalPart));
-                assertFalse(machine.hasAvailablePart(weapons));
-                assertFalse(machine.spin(weapons, 1, () -> fail("must not charge with empty theme stock")));
+                for (int spin = 1; spin <= 10; spin++) {
+                    int before = machine.prizes().size();
+                    assertTrue(machine.spin(weapons, 1, () -> {}));
+                    var prizes = machine.prizes().subList(before, machine.prizes().size());
+                    assertEquals(machine.winningLines().size(), prizes.size());
+                    assertEquals(prizes.size(), prizes.stream().map(SlotMachine.Prize::mod).distinct().count());
+                    for (var prize : prizes) {
+                        assertEquals(spin, prize.spin());
+                        assertTrue(pool.contains(prize.mod()));
+                    }
+                    assertEquals(pool.size(), machine.poolSize(weapons));
+                }
             }
         }
     }
