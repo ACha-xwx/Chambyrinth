@@ -2043,12 +2043,18 @@ public final class ChambyrinthApp extends GameApplication {
         ImageView object = art.fixture(portal ? "传送门" : switch(id){
             case "trainingExit"->"传送门";case "trainingChest","拟态箱"->"宝箱";case "主题机"->"改枪老虎机";case "能力选择"->"plant-pot";default->id;});
         Label caption = label(title, 12, "#E2EEF8", true);
-        if (id.equals("主题机")) caption.setTextFill(color);
-        caption.setStyle("-fx-background-color: rgba(12,24,34,.85); -fx-padding: 1 3;");
+        // World fixtures render at WORLD_ZOOM (2x), so 1px world border/shadow maps to the V3 2px grid.
+        String plaqueBorder = id.equals("主题机") && color != null ? toHex(color) : "#365280";
+        if (id.equals("主题机") && color != null) caption.setTextFill(color);
+        caption.setStyle("-fx-background-color: rgba(8,17,27,.92); -fx-background-insets: 0; -fx-background-radius: 0; "
+                + "-fx-border-color: " + plaqueBorder + "; -fx-border-width: 1; -fx-border-radius: 0; "
+                + "-fx-padding: 1 4; -fx-effect: dropshadow(one-pass-box, #050A14, 0, 1, 1, 1);");
         double width = object.getFitWidth();
-        caption.setTranslateY(object.getFitHeight() + 1);
-        if (id.equals("商店")) {
-            caption.translateYProperty().bind(caption.heightProperty().negate().subtract(2));
+        boolean captionAbove = id.equals("商店");
+        if (captionAbove) {
+            caption.translateYProperty().bind(caption.heightProperty().negate().subtract(3));
+        } else {
+            caption.setTranslateY(object.getFitHeight() + 2);
         }
         caption.translateXProperty().bind(caption.widthProperty().multiply(-0.5).add(width / 2));
         Group fixture = new Group(object);
@@ -2058,18 +2064,17 @@ public final class ChambyrinthApp extends GameApplication {
                 id.equals("主题机") ? color : null);
         double top = y - object.getFitHeight() + (portal ? 0 : 6);
         boolean chest = id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱");
-        Label prompt;
+        Label prompt = ChestInteractCue.createPrompt(INTERACT_HINT);
+        prompt.setTranslateX(Math.round((width - ChestInteractCue.WIDTH) / 2.0));
         if (chest) {
             // Keep the hidden caption in captions so disguise/playthrough checks still read its label.
             caption.setVisible(false);
             caption.setManaged(false);
-            prompt = ChestInteractCue.createPrompt(INTERACT_HINT);
-            prompt.setTranslateX(11);
             prompt.setTranslateY(-20);
+        } else if (captionAbove) {
+            prompt.translateYProperty().bind(caption.translateYProperty().subtract(ChestInteractCue.HEIGHT + 1));
         } else {
-            prompt = interactionPrompt(11);
-            prompt.translateXProperty().bind(prompt.widthProperty().multiply(-.5).add(width / 2));
-            prompt.translateYProperty().bind(caption.translateYProperty().add(caption.heightProperty()).add(1));
+            prompt.setTranslateY(-ChestInteractCue.HEIGHT);
         }
         // Keep both lines above the foliage, including the live readout on the practice target.
         Group captions = new Group(caption, prompt);
@@ -2341,10 +2346,18 @@ public final class ChambyrinthApp extends GameApplication {
         drawRoomMap();
     }
 
+    private static String toHex(Color color) {
+        return String.format("#%02X%02X%02X",
+                (int) Math.round(color.getRed() * 255),
+                (int) Math.round(color.getGreen() * 255),
+                (int) Math.round(color.getBlue() * 255));
+    }
+
     private Label interactionPrompt(int size) {
         Label prompt = label(INTERACT_HINT, size, "#FFE080", true);
-        prompt.setStyle("-fx-background-color: rgba(12,24,34,.95); -fx-padding: 0 4;"
-                + "-fx-border-color: #D6A03E; -fx-border-width: 2;");
+        prompt.setStyle("-fx-background-color: rgba(8,17,27,.92); -fx-background-insets: 0; -fx-background-radius: 0; "
+                + "-fx-border-color: #D6A03E; -fx-border-width: 2; -fx-border-radius: 0; -fx-padding: 2 8; "
+                + "-fx-effect: dropshadow(one-pass-box, #050A14, 0, 1, 2, 2);");
         prompt.setMouseTransparent(true);
         prompt.setOpacity(0);
         prompt.setVisible(false);
