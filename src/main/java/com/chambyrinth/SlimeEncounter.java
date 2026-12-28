@@ -22,6 +22,10 @@ final class SlimeEncounter {
     static final int ENRAGED_SLAM_HITS = 3;
     static final int PHASE_HEALTH = 300;
     static final int MAX_TOTAL_HEALTH = 3 * PHASE_HEALTH;
+    static final int LOOP2_MAX_TOTAL_HEALTH = 1250;
+    private final double maxTotalHealth, phaseHealth;
+    double maxTotalHealth() { return maxTotalHealth; }
+    double phaseHealth() { return phaseHealth; }
     static final double ENRAGED_SLAM_INTERVAL = 1.20;
     static final double SLAM_FLIGHT = .84;
     static final double SWEEP_DURATION = .68;
@@ -107,10 +111,10 @@ final class SlimeEncounter {
             this.index=index;
             this.feet=this.from=this.landing=feet;
         }
-        void recordHit(double amount) {
+        void recordHit(double amount, double phaseHealth) {
             phaseDamage+=amount;
             lifetimeDamage+=amount;
-            if (!enraged && lifetimeDamage>=PHASE_HEALTH*.5) {
+            if (!enraged && lifetimeDamage>=phaseHealth*.5) {
                 enraged=true;
                 shift=.5;
             }
@@ -172,7 +176,7 @@ final class SlimeEncounter {
     private FinalArena previousFinalArena=FinalArena.NONE;
     private double finalArenaAge, finalFireballCooldown;
     private int finalFireballVent;
-    private double health=MAX_TOTAL_HEALTH;
+    private double health;
     private boolean phaseChanging;
     int pulseCount;
     double shield, castTimeLeft;
@@ -224,7 +228,11 @@ final class SlimeEncounter {
     }
 
     SlimeEncounter() { this(new Random().nextLong()); }
-    SlimeEncounter(long seed) {
+    SlimeEncounter(long seed) { this(seed, CampaignLoop.FIRST); }
+    SlimeEncounter(CampaignLoop loop) { this(new Random().nextLong(), loop); }
+    SlimeEncounter(long seed, CampaignLoop loop) {
+        health = maxTotalHealth = loop.slimeBossHealth();
+        phaseHealth = maxTotalHealth / 3.0;
         patterns=new Random(seed);
         supportRolls=new Random(seed ^ 0x5ff31ab7L);
         retirements=new Random(seed ^ 0x17ac93e1L);
@@ -241,12 +249,12 @@ final class SlimeEncounter {
         double previousHp=total(), previousShield=shield;
         double absorbed=Math.min(shield,amount);
         shield-=absorbed;
-        int nextGate=(alive-1)*PHASE_HEALTH;
+        double nextGate=(alive-1)*phaseHealth;
         double through=Math.min(amount-absorbed,health-nextGate);
         if(through>0) {
             health-=through;
-            body.recordHit(through);
-            if(health<=nextGate) {
+            body.recordHit(through, phaseHealth);
+            if(health<=nextGate + 1e-9) {
                 health=nextGate;
                 List<Body> candidates=bodies.stream().filter(Body::alive).toList();
                 Body retiring=candidates.get(retirements.nextInt(candidates.size()));
@@ -316,7 +324,7 @@ final class SlimeEncounter {
     }
     static double supportChance(int survivors) { return survivors==1?.62:.28; }
     private boolean attemptSupport() {
-        if(supportCooldown>0 || health>=alive*PHASE_HEALTH) return false;
+        if(supportCooldown>0 || health>=alive*phaseHealth) return false;
         Body wounded=mostWounded();
         if(wounded==null) return false;
         supportCooldown=3.5/attackRate();
@@ -325,7 +333,7 @@ final class SlimeEncounter {
         return support!=Support.NONE;
     }
     private void beginSupport(Support skill,Body wounded) {
-        double available=alive*PHASE_HEALTH-health-shield;
+        double available=alive*phaseHealth-health-shield;
         if(available<=0) return;
         caster=wounded;
         support=skill;
@@ -337,7 +345,7 @@ final class SlimeEncounter {
         if(castTimeLeft>0 && caster.alive()) return;
         if(caster.alive() && !phaseChanging) {
             double hp=total(), oldShield=shield;
-            double room=Math.max(0,alive*PHASE_HEALTH-hp-shield);
+            double room=Math.max(0,alive*phaseHealth-hp-shield);
             if(support==Support.WARD) shield+=Math.min(WARD_POINTS,room);
             else health+=Math.min(MEND_POINTS,room);
             vitalListener.changed(hp,total(),oldShield,shield,null);
@@ -388,7 +396,7 @@ final class SlimeEncounter {
         int count=(int)bodies.stream().filter(Body::alive).count();
         boolean countChanged=alive!=count;
         alive=count;
-        boolean half=!dropTriggered && total<=MAX_TOTAL_HEALTH*.5;
+        boolean half=!dropTriggered && total<=maxTotalHealth*.5;
         if (count==0) {
             formation=Formation.CLEARED;
             specials.reset();

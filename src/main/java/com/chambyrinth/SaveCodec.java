@@ -82,6 +82,17 @@ final class SaveCodec {
                 args[i] = free ? 1 : 0;
                 continue;
             }
+            // Older shops have no reroll entitlement and used sold slots to track the first sale.
+            if (target == RunEconomy.ShopState.class && !fields.containsKey(field.getName())) {
+                switch (field.getName()) {
+                    case "freeRefreshes", "refreshCount" -> { args[i] = 0; continue; }
+                    case "creditLocked" -> {
+                        if (!(fields.get("sold") instanceof List<?> sold)) throw new IllegalArgumentException("Missing sold");
+                        args[i] = !sold.isEmpty();
+                        continue;
+                    }
+                }
+            }
             // Version 1 machines predating the workshop upgrade have no strategy state.
             if (!fields.containsKey(field.getName()) && !(target == SlotMachine.State.class && field.getName().equals("strategy")))
                 throw new IllegalArgumentException("Missing " + field.getName());

@@ -1,6 +1,10 @@
 package com.chambyrinth;
 
 import javafx.geometry.Rectangle2D;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.TextAlignment;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
@@ -37,6 +41,36 @@ final class EnemyArt {
         view.setY(-feetRow * scale);
         draw(view, mob);
         return view;
+    }
+
+    static Canvas affixBadge(GrassEnemy.Affix affix, double markerTop) {
+        Canvas badge = new Canvas(34, 15);
+        badge.relocate(-17, Math.min(-102, Math.floor(markerTop) - 17));
+        badge.setMouseTransparent(true);
+        var g = badge.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        StoryArt.box(g, affix.color, 2, 0, 30, 15);
+        StoryArt.box(g, affix.color, 0, 2, 34, 11);
+        StoryArt.box(g, "#101C2C", 2, 1, 30, 13);
+        g.setFill(Color.web(affix.color));
+        g.setTextAlign(TextAlignment.CENTER);
+        g.setFont(Font.font(ChambyrinthApp.pixelFontFamily, 11));
+        g.fillText(affix.title, 17, 11);
+        return badge;
+    }
+
+    static Canvas mirrorRing() {
+        Canvas ring = new Canvas(68, 80);
+        ring.relocate(-34, -76);
+        ring.setMouseTransparent(true);
+        var g = ring.getGraphicsContext2D();
+        for (int y=0; y<80; y+=2) {
+            int inset = Math.max(0, Math.abs(y-39)-20) * 3 / 2;
+            StoryArt.box(g, "#73E5FF28", inset, y, 68-2*inset, 2);
+            for (int x : new int[]{inset, 64-inset})
+                StoryArt.box(g, y % 12 < 4 ? "#FFFFFF" : "#7AEEFF", x, y, 4, 2);
+        }
+        return ring;
     }
 
     ImageView createSupportMarker(GrassEnemy mob,ImageView sprite) {

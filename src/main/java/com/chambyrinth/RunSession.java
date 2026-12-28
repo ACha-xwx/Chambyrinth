@@ -96,6 +96,7 @@ final class RunSession {
         app.bossDefeated = snapshot.bossDefeated();
         app.lastReportText = snapshot.lastReportText();
         app.weapons = snapshot.weapons();
+        app.weapons.setLoop(app.loop);
         app.vitals = snapshot.vitals();
         app.economy = snapshot.economy();
         app.reflect = snapshot.reflect();
@@ -175,6 +176,7 @@ final class RunSession {
         savedKit=null;
         potionHintShown=false;
         app.loop=CampaignLoop.FIRST;
+        app.weapons.setLoop(app.loop);
         app.stageNumber=1; app.bossDefeated=false; app.clearedRooms=0; app.chestsTaken=0;
         app.tickets = 3;
         app.economy=new RunEconomy(app.runSeed,app.vitals,app.weapons,n->app.tickets+=n,
@@ -224,6 +226,7 @@ final class RunSession {
         app.vitals.recoverForSecondLoop();
         app.weapons.refill();
         app.loop = CampaignLoop.SECOND;
+        app.weapons.setLoop(app.loop);
         app.stageNumber = 1;
         app.stages.startCampaignStage();
     }

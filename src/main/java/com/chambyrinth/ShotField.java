@@ -187,6 +187,13 @@ final class ShotField {
         }
         return result;
     }
+    private double overflowRetention = CampaignLoop.FIRST.damageOverflowRetention();
+    void setLoop(CampaignLoop loop) { overflowRetention = loop.damageOverflowRetention(); }
+
+    private VolleyBudget budget(ShotSpec spec, double basis, boolean practice) {
+        return new VolleyBudget(spec, basis, practice, false, Point2D.ZERO, overflowRetention);
+    }
+
     ShotField(List<SolidBounds> walls) { this(walls,RandomGenerator.getDefault(),null); }
     ShotField(List<SolidBounds> walls,RandomGenerator rolls) { this(walls,rolls,null); }
     ShotField(List<SolidBounds> walls,RandomGenerator rolls,javafx.scene.layout.Pane ui) {
@@ -198,6 +205,7 @@ final class ShotField {
         final Object owner;
         final Supplier<SolidBounds> box;
         final VolleyHitReceiver receiver;
+        Predicate<Point2D> deflects = direction -> false;
         final boolean enemy;
         final BooleanSupplier fullHealth;
         DoubleSupplier healthFraction = () -> 1;
@@ -225,7 +233,7 @@ final class ShotField {
                 sniperHitEnergy.accept(10);
                 GameSound.SNIPER_REFUND.play();
             }
-            showDamage(new Point2D(bounds.x()+bounds.width()/2,bounds.y()),actual,critical);
+            if (actual > 0) showDamage(new Point2D(bounds.x()+bounds.width()/2,bounds.y()),actual,critical);
             return actual;
         }
         Point2D center() {
@@ -256,6 +264,12 @@ final class ShotField {
     }
     void trackVolleyHit(Object owner,Supplier<SolidBounds> box,BooleanSupplier fullHealth,VolleyHitReceiver receiver) {
         targets.add(new Target(owner,box,receiver,true,fullHealth));
+    }
+    void trackVolleyHit(Object owner, Supplier<SolidBounds> box, BooleanSupplier fullHealth,
+                        Predicate<Point2D> deflects, VolleyHitReceiver receiver) {
+        var target = new Target(owner, box, receiver, true, fullHealth);
+        target.deflects = deflects;
+        targets.add(target);
     }
     void trackPracticeHit(Object owner,Supplier<SolidBounds> box,HitReceiver receiver) {
         targets.add(new Target(owner,box,(amount,direction,critical,volley)->receiver.hit(amount,direction,critical),false,()->true));
@@ -475,7 +489,7 @@ final class ShotField {
         double mainDamageMultiplier = spec.mainDamageMultiplier();
         weaponBasis *= mainDamageMultiplier * spec.burstCount() * spec.burstShare();
         VolleyBudget volley = new VolleyBudget(spec, weaponBasis, practice, mirrorResonance,
-                sniperMove ? Point2D.ZERO : launchVelocity);
+                sniperMove ? Point2D.ZERO : launchVelocity, overflowRetention);
         if (!practice && battleSlot != null && spec.profile() != Profile.EMERGENCY) {
             volley.arcReady = battleSlot.active(BattleSlot.Result.ARC);
             if (battleSlot.launchBee()) launchHivePrize(feet,muzzle,angle,spec,door);
@@ -558,7 +572,7 @@ final class ShotField {
         }
         var spec = ShotSpec.plain(skill.to);
         double damage = skill == SwitchCombo.Skill.EXECUTE ? 6 : skill.to.damage;
-        var volley = new VolleyBudget(spec, damage, practice);
+        var volley = budget(spec, damage, practice);
         Contact barrel = trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),skill.to);
         Point2D start = barrel.fraction <= 1 ? feet.interpolate(muzzle,barrel.fraction) : muzzle;
         var pellet = createPellet(volley,practice,false,damage,-1,start,angle,Projectile.MAIN,
@@ -576,14 +590,14 @@ final class ShotField {
         Point2D origin = feet.add(0,-10);
         Point2D forward = new Point2D(Math.cos(angle),Math.sin(angle));
         double damage = move.perfect() ? 8 : 5;
-        var volley = new VolleyBudget(ShotSpec.plain(Profile.SHOTGUN), damage, practice);
+        var volley = budget(ShotSpec.plain(Profile.SHOTGUN), damage, practice);
         for (Target target : List.copyOf(targets)) {
             Point2D at = target.center();
             Point2D delta = at.subtract(origin);
             if (delta.magnitude() > radius || delta.dotProduct(forward) < delta.magnitude()*Math.cos(halfAngle)
                     || !visible(origin,at,door) || !targets.contains(target)) continue;
             var direction = delta.normalize();
-            if (target.apply(damage,direction,false,volley,DamageSource.WEAPON) <= 0) continue;
+            if (target.deflects.test(direction) || target.apply(damage,direction,false,volley,DamageSource.WEAPON) <= 0) continue;
             if (target.owner instanceof GrassEnemy mob)
                 mob.pushMagnetic(direction.multiply(TILE * (parry ? 2 : 1) * (move.perfect() ? 1 : .6)));
             spark(at,hitSpark,direction);
@@ -611,7 +625,7 @@ final class ShotField {
     private void launchHivePrize(Point2D feet, Point2D muzzle, double angle, ShotSpec spec, SolidBounds door) {
         double damage = spec.baseDamage() * .5;
         var beeSpec = new ShotSpec(Profile.PISTOL,null,null,1,320,false);
-        var budget = new VolleyBudget(beeSpec, damage);
+        var budget = budget(beeSpec, damage, false);
         var barrel = trace(feet,muzzle.subtract(feet),false,door,Set.of(),1,Profile.PISTOL);
         var start = barrel.fraction <= 1 ? feet.interpolate(muzzle,barrel.fraction) : muzzle;
         var bee = createPellet(budget,false,false,damage,-1,start,angle,Projectile.BEE,220,true);
@@ -881,6 +895,8 @@ final class ShotField {
         if(hit.target!=null) {
             Target target=hit.target;
             SolidBounds surface=padded(target.box.get(),p.radius());
+            // Intercept before claiming resonance, character damage or volley headroom.
+            if (target.deflects.test(p.direction)) return false;
             p.struck.add(target.owner);
             double damage=p.damage;
             boolean resonanceCritical=resonance(WeaponMod.Theme.PRISM)
@@ -895,20 +911,21 @@ final class ShotField {
             damage *= 1 + sniperBonus / 100.0;
             double characterDamage = p.volley.claimCharacterDamage(target.owner, p.pelletIndex, p.critical);
             double actual=deal(p.volley,target,damage,p.direction,p.critical || resonanceCritical,characterDamage);
-            if (actual > 0 && p.pelletIndex >= 0) {
+            if (actual <= 0) return false;
+            if (p.pelletIndex >= 0) {
                 p.volley.recordMainHit(target.owner, p.critical || resonanceCritical);
                 if (target.enemy && p.volley.arcReady) {
                     p.volley.arcReady = false;
                     chainLightning(target,p.point,spec.profile(),door);
                 }
             }
-            if (actual > 0 && sniperBonus > 0) p.volley.claimImpact();
+            if (sniperBonus > 0) p.volley.claimImpact();
             impactSpark(p, p.critical ? critSpark : hitSpark);
-            if(actual>0 && p.kind==Projectile.RESONANCE_BEE) {
+            if(p.kind==Projectile.RESONANCE_BEE) {
                 resonanceBlast(p.point,p.volley,door);
                 return false;
             }
-            if(actual>0 && p.kind!=Projectile.BEE) {
+            if(p.kind!=Projectile.BEE) {
                 if(spec.trajectory()==WeaponMod.FIRE_BURST) {
                     GameSound.FIRE_BURST.play();
                     blast(p,target,.20,door);
@@ -927,7 +944,7 @@ final class ShotField {
                     return false;
                 }
             }
-            if (actual > 0) proc(p,target,door);
+            proc(p,target,door);
             if(p.bounces<p.bounceLimit()) {
                 p.struck.clear();
                 p.struck.add(target.owner);
@@ -1000,14 +1017,23 @@ final class ShotField {
         ((Rotate)p.sprite.getTransforms().getFirst()).setAngle(Math.toDegrees(Math.atan2(p.direction.getY(),p.direction.getX())));
     }
     private double deal(VolleyBudget volley,Target target,double damage,Point2D direction,boolean critical) {
+        if (target.deflects.test(direction)) return 0;
         return deal(volley,target,damage,direction,critical,0);
     }
     private double deal(VolleyBudget volley, Target target, double weaponDamage, Point2D direction,
                         boolean critical, double characterDamage) {
         if(!targets.contains(target)) return 0;
-        if(volley.spec.impact()==WeaponMod.FOCUS_HEAT && isolated(target)) weaponDamage*=1.20;
-        if(target.overheated) weaponDamage*=1.20;
-        double totalDamage = characterDamage + volley.allocate(target.owner, weaponDamage);
+        double totalDamage = characterDamage + volley.allocate(target.owner, modifiedDamage(volley,target,weaponDamage));
+        return applyAllocated(volley,target,totalDamage,direction,critical);
+    }
+
+    private double modifiedDamage(VolleyBudget volley, Target target, double damage) {
+        if (volley.spec.impact()==WeaponMod.FOCUS_HEAT && isolated(target)) damage*=1.20;
+        return target.overheated ? damage*1.20 : damage;
+    }
+
+    private double applyAllocated(VolleyBudget volley, Target target, double totalDamage, Point2D direction, boolean critical) {
+        if (!targets.contains(target)) return 0;
         double actual=target.apply(totalDamage,direction,critical,volley,DamageSource.WEAPON);
         if(actual>0 && targets.contains(target)) {
             if(volley.spec.impact()==WeaponMod.OVERHEAT_STRIKE) {
@@ -1060,7 +1086,7 @@ final class ShotField {
     void parryResonance(Point2D at) {
         if (!resonance(WeaponMod.Theme.ARC)) return;
         ShotSpec spec=ShotSpec.plain(Profile.PISTOL);
-        VolleyBudget volley=new VolleyBudget(spec,spec.baseDamage(),false);
+        VolleyBudget volley=budget(spec,spec.baseDamage(),false);
         for (Target target:nearbyEnemies(at,2*TILE,null).stream().limit(2).toList()) {
             discharge(volley,at,target,.25);
         }
@@ -1074,7 +1100,7 @@ final class ShotField {
     private void spawnResonanceBee(Point2D at) {
         GameSound.HIVE_BEE.play();
         ShotSpec spec=new ShotSpec(Profile.PISTOL,null,null,1,300,false);
-        VolleyBudget volley=new VolleyBudget(spec,spec.baseDamage(),false);
+        VolleyBudget volley=budget(spec,spec.baseDamage(),false);
         var bee=createPellet(volley,false,false,spec.baseDamage()*.50,-1,at,0,Projectile.RESONANCE_BEE,220,true);
         // A kill can occur while update() is iterating the active pellets.
         spawned.add(bee);
@@ -1083,7 +1109,7 @@ final class ShotField {
     private void fireResonance(Point2D at) {
         GameSound.FIRE_BURST.play();
         ShotSpec spec=ShotSpec.plain(Profile.PISTOL);
-        VolleyBudget volley=new VolleyBudget(spec,spec.baseDamage(),false);
+        VolleyBudget volley=budget(spec,spec.baseDamage(),false);
         for(Target target:nearbyEnemies(at,2*TILE,null)) deal(volley,target,spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
         resonanceRing(at,Color.web("#ff8a60"));
     }
@@ -1210,15 +1236,29 @@ final class ShotField {
             nearby(from,target,3*TILE,door).stream().filter(t->!visited.contains(t)).findFirst()
                     .ifPresent(t->{visited.add(t);hops.add(new ArcHop(from,t,.20));});
         }
-        double requested=hops.stream().mapToDouble(ArcHop::ratio).sum()*p.volley.spec.baseDamage();
-        if(requested<=0) return;
-        // Share the remaining budget between both hops so the first pair cannot consume it all.
-        double scale=Math.min(1,p.volley.remaining()/requested);
-        for(ArcHop hop:hops) discharge(p.volley,hop.from(),hop.to(),hop.ratio()*scale);
+        hops.removeIf(hop -> hop.to().deflects.test(hop.to().center().subtract(hop.from()).normalize()));
+        Object[] owners = new Object[hops.size()];
+        double[] damage = new double[hops.size()];
+        for (int i=0; i<hops.size(); i++) {
+            var hop = hops.get(i);
+            owners[i] = hop.to().owner;
+            damage[i] = modifiedDamage(p.volley, hop.to(), hop.ratio() * p.volley.spec.baseDamage());
+        }
+        p.volley.allocateBatch(owners, damage);
+        for (int i=0; i<hops.size(); i++) {
+            var hop = hops.get(i);
+            Point2D to = hop.to().center(), direction = to.subtract(hop.from()).normalize();
+            applyAllocated(p.volley, hop.to(), damage[i], direction, false);
+            dischargeEffect(hop.from(), to, direction);
+        }
     }
     private void discharge(VolleyBudget volley,Point2D from,Target target,double ratio) {
         Point2D to=target.center(), direction=to.subtract(from).normalize();
         deal(volley,target,volley.spec.baseDamage()*ratio,direction,false);
+        dischargeEffect(from, to, direction);
+    }
+
+    private void dischargeEffect(Point2D from, Point2D to, Point2D direction) {
         arc(from,to);
         effects.play("lightning/zap-hit",to.getX(),to.getY(),20,.24,
                 Math.toDegrees(Math.atan2(direction.getY(),direction.getX())));

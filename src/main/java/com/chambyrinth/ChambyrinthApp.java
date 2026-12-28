@@ -1121,6 +1121,9 @@ public final class ChambyrinthApp extends GameApplication {
                 if (!dash.immuneToDirectHit())
                     damagePlayer(loop.scaleEnemyDamage(damage), PlayerProfile.Cause.FIRE, "FIRE_BARREL");
             }
+            public void explosiveHit() {
+                if (!dash.immuneToDirectHit()) damagePlayer(2, PlayerProfile.Cause.ENEMY, "EXPLOSIVE");
+            }
             public void hurt(int damage, String source) {
                 if (training != null) { hurt(damage); return; }
                 if (!dash.immuneToDirectHit()) damagePlayer(loop.scaleEnemyDamage(damage), PlayerProfile.Cause.ENEMY, source);
@@ -1674,7 +1677,7 @@ public final class ChambyrinthApp extends GameApplication {
             else updateMusic();
         };
         boss = stageNumber == 3 ? new MillBattle(center,shots,combatWorld,victory)
-                : new SlimeBattle(center,shots,combatWorld,victory);
+                : new SlimeBattle(center,shots,combatWorld,victory,loop);
         bossHud=boss.hud(pixelFontFamily);
         bossHud.relocate((getAppWidth() - SlimeBattle.HUD_WIDTH) / 2.0, 10);
         uiLayer.getChildren().add(bossHud);

@@ -11,7 +11,7 @@ final class RunEconomy {
         LIFE_LARGE("大瓶生命药", "恢复 2 格生命并解毒", 0, 0, 2),
         ENERGY_SMALL("小瓶能量药", "恢复 100 能量", 0, 1, 100),
         ENERGY_LARGE("大瓶能量药", "恢复 200 能量", 0, 1, 200),
-        POWER("强力药", "开火伤害加成 +50%，开火基值最高为基础伤害的 135%", 2, 2, 0),
+        POWER("强力药", "开火伤害 +50%，超过 135% 的部分折算", 2, 2, 0),
         SAVING("节能药", "开火耗能 −50%", 3, 3, 0),
         STRIDE("轻步药", "走路速度 +30%", 2, 4, 0),
         DASH("疾闪药", "冲刺冷却 −45%", 3, 5, 0),
@@ -81,13 +81,22 @@ final class RunEconomy {
         String title() { return potion!=null ? potion.title : mod!=null ? mod.name : "改枪券"; }
     }
     static final class Shop {
-        final List<Offer> goods;
+        private final List<Offer> stock = new ArrayList<>();
+        final List<Offer> goods = Collections.unmodifiableList(stock);
+        final RoomKey key;
+        int freeRefreshes, refreshCount;
+        private boolean creditLocked;
         private final int basicKitPrice;
         private int remainingCredit;
         private final Set<Integer> sold = new HashSet<>();
         private final Map<Integer,Potion> leftOnCounter = new HashMap<>();
         Shop(List<Offer> goods) {
-            this.goods=List.copyOf(goods);
+            this(null, goods, 0);
+        }
+        private Shop(RoomKey key, List<Offer> goods, int freeRefreshes) {
+            this.key = key;
+            this.freeRefreshes = freeRefreshes;
+            stock.addAll(goods);
             basicKitPrice=goods.stream()
                     .filter(o -> o.potion()==Potion.LIFE_SMALL || o.potion()==Potion.ENERGY_SMALL)
                     .mapToInt(Offer::price).sum();
@@ -305,20 +314,44 @@ final class RunEconomy {
 
     Shop shop(int stage,int id) {
         RoomKey key=new RoomKey(stage,id);
-        return shops.computeIfAbsent(key,k -> {
-            Random rng=stream(k,0xbbcb4aaaL);
-            var types=temporaries(rng);
-            var goods=new ArrayList<>(List.of(new Offer(Potion.LIFE_SMALL,null,shopPrice(6,stage)),new Offer(Potion.ENERGY_SMALL,null,shopPrice(4,stage)),
-                    new Offer(types.get(0),null,shopPrice(6,stage)),new Offer(types.get(1),null,shopPrice(6,stage))));
-            // Give each shelf a play-changing trajectory and a complementary on-hit choice.
-            for (var slot : List.of(WeaponMod.Slot.TRAJECTORY,WeaponMod.Slot.IMPACT)) {
-                var pool=Arrays.stream(WeaponMod.values()).filter(mod -> mod.slot==slot && mod.availableInDemo()
-                        && weapons.compatibleProfile(mod)!=null).toList();
+        return shops.computeIfAbsent(key, k -> new Shop(k, shelf(k, 0, List.of()),
+                loopNumber >= 2 ? CampaignLoop.SECOND.shopFreeRefreshes() : 0));
+    }
+
+    private List<Offer> shelf(RoomKey key, int refreshCount, List<Offer> previous) {
+        int stage = key.stage();
+        Random rng = stream(key, 0xbbcb4aaaL ^ (refreshCount * 0x517cc1b727220a95L));
+        var types = temporaries(rng);
+        var goods = new ArrayList<>(List.of(new Offer(Potion.LIFE_SMALL,null,shopPrice(6,stage)),
+                new Offer(Potion.ENERGY_SMALL,null,shopPrice(4,stage)),
+                new Offer(types.get(0),null,shopPrice(6,stage)), new Offer(types.get(1),null,shopPrice(6,stage))));
+        for (var slot : List.of(WeaponMod.Slot.TRAJECTORY, WeaponMod.Slot.IMPACT)) {
+            var pool = Arrays.stream(WeaponMod.values()).filter(mod -> mod.slot == slot && mod.availableInDemo()
+                    && weapons.compatibleProfile(mod) != null).toList();
+            var fresh = pool.stream().filter(mod -> previous.stream().noneMatch(o -> o.mod() == mod)).toList();
+            if (!fresh.isEmpty()) pool = fresh;
             if (pool.isEmpty()) goods.add(new Offer(null,null,shopPrice(6,stage)));
-                else goods.add(new Offer(null,pool.get(rng.nextInt(pool.size())),shopPrice(slot==WeaponMod.Slot.TRAJECTORY?10:8,stage)));
-            }
-            return new Shop(goods);
-        });
+            else goods.add(new Offer(null,pool.get(rng.nextInt(pool.size())),
+                    shopPrice(slot == WeaponMod.Slot.TRAJECTORY ? 10 : 8, stage)));
+        }
+        return goods;
+    }
+
+    boolean canRefresh(Shop shop) {
+        return shop.freeRefreshes > 0 && shops.get(shop.key) == shop;
+    }
+
+    boolean refreshShop(Shop shop) {
+        if (!canRefresh(shop)) return false;
+        var next = shelf(shop.key, shop.refreshCount + 1, shop.goods);
+        for (int i = 0; i < next.size(); i++) {
+            if (shop.leftAt(i) != null) continue;
+            shop.stock.set(i, next.get(i));
+            shop.sold.remove(i);
+        }
+        shop.freeRefreshes--;
+        shop.refreshCount++;
+        return true;
     }
 
     private static int shopPrice(int basePrice,int stage) {
@@ -327,7 +360,7 @@ final class RunEconomy {
     int shopCredit(Shop shop) {
         if (!clearedOnFloor) return 0;
         // Shops are stocked on floor entry. Only lock the shortfall on the first successful sale.
-        if (shop.sold.isEmpty()) return Math.max(0,shop.basicKitPrice-vitals.coins());
+        if (!shop.creditLocked) return Math.max(0,shop.basicKitPrice-vitals.coins());
         return shop.remainingCredit;
     }
     boolean purchase(Shop shop,int index,boolean confirmed) {
@@ -340,6 +373,7 @@ final class RunEconomy {
         if(offer.mod!=null && !weapons.receive(offer.mod)) return false;
         vitals.setCoins(vitals.coins() - cost);
         shop.remainingCredit=Math.max(0,credit-offer.price);
+        shop.creditLocked = true;
         shop.sold.add(index);
         if(offer.ticket()) tickets.accept(1);
         else if(offer.potion!=null) {
@@ -540,17 +574,24 @@ final class RunEconomy {
     }
 
     record ShopState(RoomKey key, List<Offer> goods, int remainingCredit, Set<Integer> sold,
-                     Map<Integer,Potion> leftOnCounter) {
+                     Map<Integer,Potion> leftOnCounter, int freeRefreshes, int refreshCount, boolean creditLocked) {
         ShopState {
             Objects.requireNonNull(key);
+            goods = List.copyOf(goods);
+            if (freeRefreshes < 0 || refreshCount < 0 || freeRefreshes > 1 || refreshCount > 1
+                    || freeRefreshes + refreshCount > 1 || freeRefreshes > 0 && goods.size() != 6)
+                throw new IllegalArgumentException("Invalid shelf refresh state");
         }
 
         ShopState(RoomKey key, Shop shop) {
-            this(key, shop.goods, shop.remainingCredit, Set.copyOf(shop.sold), Map.copyOf(shop.leftOnCounter));
+            this(key, shop.goods, shop.remainingCredit, Set.copyOf(shop.sold), Map.copyOf(shop.leftOnCounter),
+                    shop.freeRefreshes, shop.refreshCount, shop.creditLocked);
         }
 
         Shop restore() {
-            var shop = new Shop(goods);
+            var shop = new Shop(key, goods, freeRefreshes);
+            shop.refreshCount = refreshCount;
+            shop.creditLocked = creditLocked;
             shop.remainingCredit = remainingCredit;
             shop.sold.addAll(sold);
             shop.leftOnCounter.putAll(leftOnCounter);

@@ -100,6 +100,7 @@ record RunSaveData(int schemaVersion, long runSeed, CampaignLoop loop, boolean d
         app.lastReportText = "";
         app.story = MillStory.restore(story);
         app.weapons = WeaponState.restore(weapons);
+        app.weapons.setLoop(loop);
         app.vitals = new PlayerVitals(app.weapons);
         app.vitals.restore(vitals);
         app.reflect = new ReflectShield(app.weapons, app::shieldBroken, app::shieldReady);

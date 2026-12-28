@@ -4,6 +4,35 @@ import javafx.geometry.Point2D;
 import java.util.random.RandomGenerator;
 
 final class GrassEnemy {
+    enum Affix {
+        NONE("", "#ffffff", 1), EXPLOSIVE("爆裂", "#ff7252", 1), SWIFT("迅捷", "#69f0ff", 1.25),
+        MIRROR("镜盾", "#c8f6ff", 1), FRENZIED("狂暴", "#ffcb57", 1.20);
+
+        final String title, color;
+        final double speed;
+        Affix(String title, String color, double speed) {
+            this.title = title;
+            this.color = color;
+            this.speed = speed;
+        }
+
+        static Affix roll(CampaignLoop loop, EliteType type, RandomGenerator spawn) {
+            if (loop != CampaignLoop.SECOND || type == EliteType.NONE) return NONE;
+            var choices = values();
+            return choices[1 + spawn.nextInt(choices.length - 1)];
+        }
+    }
+
+    final Affix affix;
+    final double maxHp;
+    private boolean mirrorShield;
+    double maxHp() { return maxHp; }
+    boolean consumeMirrorShield() {
+        if (!mirrorShield) return false;
+        mirrorShield = false;
+        return true;
+    }
+
     enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER }
     enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE }
     static final double DOUBLE_SLASH_GAP = .18;
@@ -91,6 +120,10 @@ final class GrassEnemy {
         this(kind,elite?(thunderElite?EliteType.THUNDER_WIZARD:EliteType.ARMORED_GOBLIN):EliteType.NONE,feet,attackRolls);
     }
     GrassEnemy(EnemyKind kind, EliteType eliteType, Point2D feet, RandomGenerator attackRolls) {
+        this(kind, eliteType, feet, attackRolls, 1, Affix.NONE);
+    }
+    GrassEnemy(EnemyKind kind, EliteType eliteType, Point2D feet, RandomGenerator attackRolls,
+               double healthMultiplier, Affix affix) {
         this.kind=kind;
         this.eliteType=eliteType;
         this.elite=eliteType!=EliteType.NONE;
@@ -99,7 +132,9 @@ final class GrassEnemy {
         this.supportElite=eliteType==EliteType.LILY_ACOLYTE;
         this.feet=feet;
         this.attackRolls=attackRolls;
-        hp=kind.hp(this.elite);
+        this.affix = elite && affix != null ? affix : Affix.NONE;
+        mirrorShield = this.affix == Affix.MIRROR;
+        hp = maxHp = Math.ceil(kind.hp(elite) * healthMultiplier);
     }
     void wake(Point2D entry, double delay) {
         lastKnown=entry;
@@ -119,7 +154,7 @@ final class GrassEnemy {
         supportBuffed=value;
     }
     void setSupportingAllies(boolean value) { supportingAllies=value; }
-    double attackSpeedMultiplier() { return supportBuffed ? 1.2 : 1; }
+    double attackSpeedMultiplier() { return affix.speed * (supportBuffed ? 1.2 : 1); }
     double damageMultiplier() { return supportBuffed ? 1.5 : 1; }
     int attackDamage() {
         int damage=kind.damage(elite);
@@ -150,7 +185,7 @@ final class GrassEnemy {
         return armoredGoblin() && ranged ? EnemyKind.AXEMAN.attackWindup(true) : kind.attackWindup(ranged);
     }
     double movementSpeed() {
-        return vineElite || supportElite ? 40 : kind.speed;
+        return affix.speed * (vineElite || supportElite ? 40 : kind.speed);
     }
     private void change(Action next) { action=next; time=0; }
     boolean update(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {

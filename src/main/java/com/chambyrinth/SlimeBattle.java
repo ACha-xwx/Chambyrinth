@@ -23,9 +23,9 @@ final class SlimeBattle extends BossBattle {
     private static final Color[] COLORS={Color.web("#7bdbb2"),Color.web("#bb91e8"),Color.web("#f9ad62")};
     private static final Color INK=Color.web("#263331"), CREAM=Color.web("#ffedba"), HOT=Color.web("#ff9d6d");
     private static final Color HEAL_GLINT = Color.web("#a4ffae");
-    private final SlimeEncounter model=new SlimeEncounter();
+    private final SlimeEncounter model;
     private final SlimeSweepView sweepView=new SlimeSweepView();
-    private final SlimeMeterMotion bar=new SlimeMeterMotion();
+    private final SlimeMeterMotion bar;
     private final SlamDebris debris=new SlamDebris();
     private final Point2D center;
     private final ShotField shots;
@@ -60,6 +60,12 @@ final class SlimeBattle extends BossBattle {
     private double victoryDelay=SlimeMeterMotion.HOLD+SlimeMeterMotion.FALL;
 
     SlimeBattle(Point2D center,ShotField shots,GrassBattle.World world,Runnable onVictory) {
+        this(center, shots, world, onVictory, CampaignLoop.FIRST);
+    }
+
+    SlimeBattle(Point2D center, ShotField shots, GrassBattle.World world, Runnable onVictory, CampaignLoop loop) {
+        model = new SlimeEncounter(loop);
+        bar = new SlimeMeterMotion(model.maxTotalHealth());
         this.center=center;this.shots=shots;this.world=world;this.victory=onVictory;
         model.onVitalsChanged(bar);
         events=new SlimeEncounter.Events() {
@@ -115,10 +121,10 @@ final class SlimeBattle extends BossBattle {
         if (engaged || disposed) return false;
         engaged = true;
         for (var body : model.bodies) {
-            shots.trackVolleyHit(body, () -> worldBox(body), () -> model.total()>=SlimeEncounter.MAX_TOTAL_HEALTH,
+            shots.trackVolleyHit(body, () -> worldBox(body), () -> model.total()>=model.maxTotalHealth(),
                     (damage, direction, critical, volley) ->
                     shots.oneHitKill() ? model.defeat() : model.damage(body, damage, volley));
-            shots.healthFraction(body, () -> model.total() / SlimeEncounter.MAX_TOTAL_HEALTH);
+            shots.healthFraction(body, () -> model.total() / model.maxTotalHealth());
         }
         ground.setVisible(true);
         air.setVisible(true);

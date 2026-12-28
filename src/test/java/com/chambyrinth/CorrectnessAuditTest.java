@@ -65,9 +65,9 @@ class CorrectnessAuditTest {
                 1, 440, false, false, false, 1, WeaponMod.SHORT_BURST);
         var budget = new VolleyBudget(spec, 10);
         var target = new Object();
-        assertEquals(15, budget.allocate(target, 100), 1e-9);
-        assertEquals(3.5, budget.remaining(), 1e-9);
-        assertEquals(0, budget.allocate(target, 100), 1e-9);
+        assertEquals(38, budget.allocate(target, 100), 1e-9);
+        assertEquals(0, budget.remaining(), 1e-9);
+        assertEquals(25, budget.allocate(target, 100), 1e-9);
     }
 
     @Test
@@ -234,7 +234,7 @@ class CorrectnessAuditTest {
     void superPierceKeepsItsUncappedTotalDamageException() {
         var spec = new ShotSpec(WeaponState.Profile.PISTOL, WeaponMod.SUPER_PIERCE, null, 1, 440, false);
         var budget = new VolleyBudget(spec, 10);
-        for (int i = 0; i < 8; i++) assertEquals(15, budget.allocate(new Object(), 100), 1e-9);
+        for (int i = 0; i < 8; i++) assertEquals(57.5, budget.allocate(new Object(), 100), 1e-9);
         assertTrue(Double.isInfinite(budget.remaining()));
     }
 
@@ -266,8 +266,8 @@ class CorrectnessAuditTest {
         var targets = java.util.stream.IntStream.range(0, 10).mapToObj(i -> new Object()).toList();
         double total = 0;
         for (var target : targets) total += budget.allocate(target, 100);
-        assertEquals(37, total, 1e-9);
+        assertEquals(343.5, total, 1e-9);
         assertEquals(0, budget.remaining(), 1e-9);
-        assertEquals(0, budget.allocate(targets.getFirst(), 100), 1e-9);
+        assertEquals(25, budget.allocate(targets.getFirst(), 100), 1e-9);
     }
 }

@@ -6,7 +6,16 @@ enum CampaignLoop {
 
     static final int LAST_STAGE = 5;
     static final double SECOND_LOOP_ENEMY_DAMAGE_MULTIPLIER = 1.5;
+    static final double SECOND_LOOP_ENEMY_HEALTH_MULTIPLIER = 1.40;
     private final int number;
+
+    double damageOverflowRetention() { return this == SECOND ? .75 : .50; }
+    double enemyHealthMultiplier() { return this == SECOND ? SECOND_LOOP_ENEMY_HEALTH_MULTIPLIER : 1; }
+    int scaleEnemyHealth(int base) { return (int)Math.ceil(base * enemyHealthMultiplier()); }
+    int slimeBossHealth() {
+        return this == SECOND ? SlimeEncounter.LOOP2_MAX_TOTAL_HEALTH : SlimeEncounter.MAX_TOTAL_HEALTH;
+    }
+    int shopFreeRefreshes() { return this == SECOND ? 1 : 0; }
 
     CampaignLoop(int number) { this.number = number; }
 

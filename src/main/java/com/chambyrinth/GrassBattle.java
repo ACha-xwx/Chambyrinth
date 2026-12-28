@@ -11,6 +11,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.Circle;
 import java.util.*;
 
 final class GrassBattle {
@@ -18,6 +19,7 @@ final class GrassBattle {
         Entity place(Node node, Point2D at, int depth);
         void remove(Entity e);
         void hurt(int damage);
+        default void explosiveHit() { hurt(2, "EXPLOSIVE"); }
         default void fireBarrelHit(int damage) { hurt(damage); }
         default void hurt(int damage, String source) { hurt(damage); }
         default void encountered(GrassEnemy enemy) {}
@@ -49,7 +51,7 @@ final class GrassBattle {
     }
     record TrialProgress(int kills, int total, double remaining) { }
     private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, ImageView buffMarker,
-                         Rectangle cue, Rectangle health, VineWhip whip) {}
+                         Rectangle cue, Rectangle health, VineWhip whip, Node mirrorRing) {}
     private record Missile(SeedBolt bolt, Entity entity, ImageView sprite, GrassEnemy owner) {}
     private record AxeMissile(AxeFlight flight, GrassEnemy owner, Entity entity, ThrownAxeSprite sprite) {}
     private static final class Drop {
@@ -64,6 +66,7 @@ final class GrassBattle {
         }
     }
 
+    private final CampaignLoop loop;
     private final World world;
     private final ShotField shots;
     private final List<SolidBounds> solids;
@@ -197,6 +200,12 @@ final class GrassBattle {
     }
 
     GrassBattle(GameMap map,List<SolidBounds> solids,ShotField shots,World world,int stage,BattleDoors doors) {
+        this(map, solids, shots, world, stage, doors, CampaignLoop.FIRST);
+    }
+
+    GrassBattle(GameMap map, List<SolidBounds> solids, ShotField shots, World world, int stage,
+                BattleDoors doors, CampaignLoop loop) {
+        this.loop = loop;
         this.world=world;this.shots=shots;
         this.solids=solids;
         this.doors=doors;
@@ -221,6 +230,7 @@ final class GrassBattle {
                 .anyMatch(fixture -> EventRoom.Type.TRIAL.fixtureId.equals(fixture.id()));
     }
     GrassBattle(RoomNode yard, List<SolidBounds> solids, ShotField shots, World world, BattleDoors doors) {
+        this.loop = CampaignLoop.FIRST;
         this.world=world;
         this.shots=shots;
         this.solids=solids;
@@ -268,7 +278,9 @@ final class GrassBattle {
                 : GrassRoster.wave(r.stage,r.sites.size(),r.eliteRoom,r.spawn);
         if (layout!=null) r.sites = layout.opening(r.grid,kinds,r.sites,r.spawn,preview);
         for (int i=0;i<r.sites.size();i++) {
-            GrassEnemy m=new GrassEnemy(kinds.get(i),eliteTypes[i],r.sites.get(i),r.attackRolls);
+            var affix = GrassEnemy.Affix.roll(loop, eliteTypes[i], r.spawn);
+            GrassEnemy m = new GrassEnemy(kinds.get(i), eliteTypes[i], r.sites.get(i), r.attackRolls,
+                    loop.enemyHealthMultiplier(), affix);
             placeEnemy(r,m,player);
         }
     }
@@ -281,9 +293,13 @@ final class GrassBattle {
         if(whip!=null) group.getChildren().add(whip);
         var cue=rect(-5,m.elite?-78:-37,10,2,"#ffac66");cue.setVisible(false);
         var hp=rect(-8,m.elite?-84:-33,16,2,m.elite?"#ffd067":"#a9d28d");hp.setVisible(m.elite);
+        Node mirrorRing = m.affix == GrassEnemy.Affix.MIRROR ? EnemyArt.mirrorRing() : null;
+        if (mirrorRing != null) group.getChildren().add(mirrorRing);
+        if (m.affix != GrassEnemy.Affix.NONE)
+            group.getChildren().add(EnemyArt.affixBadge(m.affix, buffMarker.getY()));
         group.getChildren().addAll(hp,cue);
         Entity e=world.place(group,m.feet,depth(m.feet));
-        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip);
+        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip,mirrorRing);
         r.actors.add(a);
         if(player!=null) {
             m.arrival=EMERGENCE_SECONDS;
@@ -388,8 +404,16 @@ final class GrassBattle {
     private void wake(Actor a,Room r,Point2D p) {
         world.encountered(a.mob);
         a.mob.wake(p,r.spawn.nextDouble()*.24);
-        shots.trackVolleyHit(a.mob,a.mob::hurtbox,()->a.mob.hp>=a.mob.kind.hp(a.mob.elite),
-                (damage,direction,critical,volley)->{
+        shots.trackVolleyHit(a.mob,a.mob::hurtbox,()->a.mob.hp>=a.mob.maxHp(),
+                direction -> {
+                    if (!a.mob.consumeMirrorShield()) return false;
+                    a.mirrorRing.setVisible(false);
+                    var at = a.mob.feet.add(0, -10);
+                    world.sound(GameSound.REFLECT);
+                    shots.effects.play("impacts/parry", at.getX(), at.getY(), 42, .28);
+                    placeSeed(new SeedBolt(at, direction.multiply(-1), 0, 1, false, 340), a.mob);
+                    return true;
+                }, (damage,direction,critical,volley)->{
             double lost=Math.min(a.mob.hp,damage);
             a.mob.pushFromHit(direction,critical);
             if (damage > 0) world.sound(a.mob.kind.ranged() ? GameSound.PLANT_HURT : GameSound.ORC_HURT);
@@ -399,7 +423,7 @@ final class GrassBattle {
                 art.hitFlash(a.sprite,world.flashStrength());
             }
             a.health.setVisible(true);
-            a.health.setWidth(16.0*a.mob.hp/a.mob.kind.hp(a.mob.elite));
+            a.health.setWidth(16.0*a.mob.hp/a.mob.maxHp());
             boolean roomCleared=false;
             if (a.mob.hp==0 && a.mob.claimDefeatSettlement()) {
                 world.sound(a.mob.kind.ranged() ? GameSound.PLANT_DEATH : GameSound.ORC_DEATH);
@@ -417,6 +441,12 @@ final class GrassBattle {
                     spores.add(new SporePool(r, new AcidPool(a.mob.feet, world)));
                 }
                 int gold=coins(a.mob.elite,r.loot.nextDouble(),trapKill), en=energy(r.loot.nextDouble());
+                if (a.mob.affix == GrassEnemy.Affix.EXPLOSIVE) warnBlast(a.mob.feet);
+                if (a.mob.affix == GrassEnemy.Affix.FRENZIED) {
+                    gold += 4;
+                    en += 12;
+                    shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY(), 48, .65);
+                }
                 if(trapKill) shots.trapKillReward(a.mob.feet);
                 if(gold>0 || en>0) drop(a.mob.feet,gold,en);
             }
@@ -428,7 +458,7 @@ final class GrassBattle {
             }
             return lost;
         });
-        shots.healthFraction(a.mob, () -> a.mob.hp / a.mob.kind.hp(a.mob.elite));
+        shots.healthFraction(a.mob, () -> a.mob.hp / a.mob.maxHp());
     }
     private static final int COIN_CROP_X = 16, COIN_CROP_Y = 19, COIN_CROP_SIZE = 24;
     private static final double COIN_DRAW_SIZE = 18;
@@ -562,7 +592,55 @@ final class GrassBattle {
                 .map(actor -> actor.mob.feet).toList();
     }
 
+    private static final int BLAST_RADIUS = 64;
+    private static final class Blast {
+        final Point2D center;
+        final Circle ring = new Circle(BLAST_RADIUS, Color.web("#FF57222E"));
+        final Entity entity;
+        double elapsed;
+
+        Blast(Point2D center, World world) {
+            this.center = center;
+            ring.setStroke(Color.web(GrassEnemy.Affix.EXPLOSIVE.color));
+            ring.setStrokeWidth(2);
+            ring.setMouseTransparent(true);
+            entity = world.place(ring, center, 39000);
+        }
+    }
+    private final List<Blast> blasts = new ArrayList<>();
+
+    private void warnBlast(Point2D center) {
+        world.sound(GameSound.WARNING);
+        blasts.add(new Blast(center, world));
+    }
+
+    private void updateBlasts(Room room, double dt, Point2D player) {
+        // A blast can kill another explosive elite. Start its own clock next tick.
+        for (int i = blasts.size()-1; i >= 0; i--) {
+            var blast = blasts.get(i);
+            blast.elapsed += dt;
+            blast.ring.setOpacity(.75 + .25 * Math.cos(24 * blast.elapsed));
+            if (blast.elapsed + 1e-9 < 1) continue;
+            blasts.remove(i);
+            world.remove(blast.entity);
+            var at = blast.center;
+            world.sound(GameSound.EXPLOSION);
+            shots.effects.play("fire/crate-burst", at.getX(), at.getY(), BLAST_RADIUS*2, .9);
+            damageNearby(room.grid.room.id(), at, BLAST_RADIUS, 10);
+            if (at.distance(player) <= BLAST_RADIUS && room.grid.sight(at, player))
+                world.explosiveHit();
+        }
+    }
+
+    private void clearBlasts() {
+        for (var blast : blasts) world.remove(blast.entity);
+        blasts.clear();
+    }
+
+    void dispose() { clearBlasts(); }
+
     void completeRoom(Point2D player) {
+        clearBlasts();
         Room room = active;
         if (room == null) return;
         for (Actor actor : room.actors) {
@@ -596,11 +674,15 @@ final class GrassBattle {
         });
     }
 
-    private void clearWaveShots() {
+    private void clearWaveHazards() {
         clearSeeds();
         axeMissiles.forEach(m -> world.remove(m.entity));
         axeMissiles.clear();
         thunderStrikes.clear();
+    }
+
+    private void clearWaveShots() {
+        clearWaveHazards();
         shots.clearPellets();
     }
 
@@ -678,6 +760,7 @@ final class GrassBattle {
         if (playerRoom != null && !playerRoom.spikeGroups.isEmpty()) updateSpikes(playerRoom,dt,p);
         Room r=active;
         if(r==null) return;
+        updateBlasts(r, dt, p);
         if (r.trialRoom && r.trialLeft > 0 && !r.actors.isEmpty()) {
             r.trialLeft = Math.max(0, r.trialLeft - dt);
             if (r.trialLeft == 0) world.trialExpired();
@@ -692,6 +775,10 @@ final class GrassBattle {
             return;
         }
         if(r.actors.isEmpty()) {
+            if (!blasts.isEmpty()) {
+                clearWaveHazards();
+                return;
+            }
             clearWaveShots();
             if(r.wave==r.total) {
                 finishRoom(r, p);
@@ -743,6 +830,8 @@ final class GrassBattle {
                 else breakCrate(r,firstBarrier(r,mob.feet,mob.facing.multiply(mob.meleeAttackRange())));
             }
             art.draw(a.sprite,mob);
+            if (a.mirrorRing != null && a.mirrorRing.isVisible())
+                a.mirrorRing.setOpacity(.75 + .25 * Math.sin(mob.time * 8));
             a.buffMarker.setVisible(mob.isSupportBuffed());
             a.buffMarker.setOpacity(.65+.35*(.5+.5*Math.sin(mob.time*8)));
             updateEmergence(a);

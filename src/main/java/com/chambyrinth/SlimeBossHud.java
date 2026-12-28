@@ -18,7 +18,7 @@ final class SlimeBossHud extends Pane {
     static final int TRACK_WIDTH = 540, TRACK_HEIGHT = 18, HUD_WIDTH = 666, HUD_HEIGHT = 96;
     private static final int TRACK_X = 74, TRACK_Y = 36;
     private static final int TITLE_X = 84, VALUE_RIGHT = 608, TEXT_Y = 4, TEXT_GAP = 6;
-    private static final double HP_SCALE = (double) TRACK_WIDTH / SlimeEncounter.MAX_TOTAL_HEALTH;
+    private double shownMaxHp;
 
     private static final Color WHITE_TEXT = Color.web("#F5F9FF");
     private static final Color TEXT_SHADOW = Color.web("#050A18");
@@ -119,7 +119,7 @@ final class SlimeBossHud extends Pane {
     }
 
     private void drawVitals(SlimeMeterMotion bar, double clock, boolean superArmor) {
-        int health = hpPixels(bar.health), red = hpPixels(bar.red);
+        int health = hpPixels(bar.health, bar.maxHealth), red = hpPixels(bar.red, bar.maxHealth);
         if (health > red) {
             fill(REGEN_TOP, TRACK_X, TRACK_Y, health, 2);
             fill(REGEN_MID, TRACK_X, TRACK_Y + 2, health, 8);
@@ -140,7 +140,7 @@ final class SlimeBossHud extends Pane {
             }
             fill(HEALTH_EDGE, TRACK_X + red - 2, TRACK_Y, 2, TRACK_HEIGHT);
         }
-        int shieldEnd = hpPixels(bar.health + bar.shield);
+        int shieldEnd = hpPixels(bar.health + bar.shield, bar.maxHealth);
         if (shieldEnd > health) {
             int width = shieldEnd - health;
             fill(SHIELD_EDGE, TRACK_X + health, TRACK_Y, width, 3);
@@ -156,13 +156,13 @@ final class SlimeBossHud extends Pane {
     private void drawDamage(SlimeMeterMotion bar) {
         for (var chip : bar.chips) {
             if (!chip.visible()) continue;
-            int left = hpPixels(chip.left), right = hpPixels(chip.right);
+            int left = hpPixels(chip.left, bar.maxHealth), right = hpPixels(chip.right, bar.maxHealth);
             if (left == right) {
                 // A fractional hit still needs one pixel of feedback.
                 left = Math.min(left, TRACK_WIDTH - 1);
                 right = left + 1;
             }
-            int shieldFrom = hpPixels(chip.shieldFrom);
+            int shieldFrom = hpPixels(chip.shieldFrom, bar.maxHealth);
             if (chip.shieldFrom == chip.left) shieldFrom = left;
             if (chip.shieldFrom == chip.right) shieldFrom = right;
             double t = chip.fall();
@@ -180,7 +180,7 @@ final class SlimeBossHud extends Pane {
         g.setGlobalAlpha(1);
         var burst = bar.activeBurst();
         if (burst == null) return;
-        int edge = hpPixels(burst.left);
+        int edge = hpPixels(burst.left, bar.maxHealth);
         int x = TRACK_X + edge;
         boolean shieldOnly = burst.shieldFrom == burst.left;
         Color core = shieldOnly ? SHIELD_EDGE : HIT_EDGE;
@@ -209,8 +209,8 @@ final class SlimeBossHud extends Pane {
         }
     }
 
-    private static int hpPixels(double hp) {
-        return (int) Math.clamp(Math.round(hp * HP_SCALE), 0, TRACK_WIDTH);
+    static int hpPixels(double hp, double maxHp) {
+        return (int) Math.clamp(Math.round(hp * TRACK_WIDTH / maxHp), 0, TRACK_WIDTH);
     }
 
     private static int snap2(double pixels) {
@@ -220,6 +220,10 @@ final class SlimeBossHud extends Pane {
     private void fill(Color color, double x, double y, double width, double height) {
         g.setFill(color);
         g.fillRect(x, y, width, height);
+    }
+
+    static String healthText(SlimeEncounter model) {
+        return (int)Math.ceil(model.total()) + " / " + (int)Math.round(model.maxTotalHealth());
     }
 
     private void drawText(SlimeEncounter model, boolean superArmor, int activeCaster) {
@@ -250,9 +254,10 @@ final class SlimeBossHud extends Pane {
         text(status, statusX, TEXT_Y, mainFont, statusColor);
 
         int hp = (int) Math.ceil(model.total()), shield = (int) Math.ceil(model.shield);
-        if (shownHp != hp) {
+        if (shownHp != hp || shownMaxHp != model.maxTotalHealth()) {
+            shownMaxHp = model.maxTotalHealth();
             shownHp = hp;
-            hpText = hp + " / " + SlimeEncounter.MAX_TOTAL_HEALTH;
+            hpText = healthText(model);
             hpWidth = textWidth(hpText, mainFont);
         }
         if (shownWard != shield) {
@@ -293,7 +298,7 @@ final class SlimeBossHud extends Pane {
         g.fillText(content, x, y);
     }
 
-    // 1. 顶中 450 HP 三瓣青蓝棱晶王冠（31 × 11 -> 62 × 22 px）
+    // 1. 顶中半血 三瓣青蓝棱晶王冠（31 × 11 -> 62 × 22 px）
     private static final String[] CROWN_ACTIVE = {
         "...............K...............",
         "..............KIK..............",
@@ -358,7 +363,7 @@ final class SlimeBossHud extends Pane {
         "........KKK.................",
     };
 
-    // 4. 300 / 600 变阵双獠牙（7 × 5 -> 14 × 10 px；下牙为上牙垂直镜像）
+    // 4. 阶段阈值变阵双獠牙（7 × 5 -> 14 × 10 px；下牙为上牙垂直镜像）
     private static final String[] FANG_TOP_INTACT = {
         "KKGGGKK",
         ".KGYGK.",
@@ -469,8 +474,8 @@ final class SlimeBossHud extends Pane {
         double pulse = .5 + .5 * Math.sin(clock * 12);
         drawFrameRails(model.support, cleared, superArmor, pulse);
         double hp = model.total();
-        drawFrameFangs(TRACK_X + TRACK_WIDTH / 3, hp > SlimeEncounter.PHASE_HEALTH, cleared);
-        drawFrameFangs(TRACK_X + 2 * TRACK_WIDTH / 3, hp > 2 * SlimeEncounter.PHASE_HEALTH, cleared);
+        drawFrameFangs(TRACK_X + TRACK_WIDTH / 3, hp > model.phaseHealth(), cleared);
+        drawFrameFangs(TRACK_X + 2 * TRACK_WIDTH / 3, hp > 2 * model.phaseHealth(), cleared);
         drawFrameTile(shoulderUpperLeft, 78, 22, cleared);
         drawFrameTile(shoulderUpperRight, 568, 22, cleared);
         drawFrameTile(shoulderLowerLeft, 78, 58, cleared);

@@ -54,6 +54,9 @@ final class WeaponState {
     private final EnumSet<WeaponMod> collectedMods = EnumSet.noneOf(WeaponMod.class);
     private final EnumSet<Profile> collected = EnumSet.noneOf(Profile.class);
     private final EnumMap<WeaponMod,Integer> reserve = new EnumMap<>(WeaponMod.class);
+    private double overflowRetention = CampaignLoop.FIRST.damageOverflowRetention();
+    void setLoop(CampaignLoop loop) { overflowRetention = loop.damageOverflowRetention(); }
+
     private Profile equipped = Profile.PISTOL;
     private int energyQuarters = CAPACITY * QUARTERS_PER_ENERGY, baseCapacity = CAPACITY;
     private double lock, overheat;
@@ -367,9 +370,9 @@ final class WeaponState {
             case ELECTROMAGNETIC -> 1.12;
             case null, default -> 1;
         };
-        double power=bonus==-1?0:Math.min(1.35,1+bonus+(powerPotion?.5:0));
-        // The three high-damage actions boost the direct pellet after setting the capped volley basis.
-        double directPower=bonus==1?1.60/power:1;
+        double rawPower = 1 + bonus + (powerPotion ? .5 : 0);
+        double power = bonus == -1 ? 0 : VolleyBudget.softCap(rawPower, 1.35, overflowRetention);
+        double directPower = bonus == 1 ? Math.max(1.0, 1.60 / power) : 1;
         WeaponMod trajectory=active(WeaponMod.Slot.TRAJECTORY);
         double speedMultiplier=switch(trajectory) {
             case HEAVY, TRACER -> 1.15;

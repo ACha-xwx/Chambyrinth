@@ -69,12 +69,7 @@ final class EconomyPanel {
     static VBox shop(RunEconomy run, RunEconomy.Shop shop, Runnable changed, Runnable close, String font) {
         var panel = new EconomyPanel(run, changed, close, font);
         panel.root.setId(SHOP_ID);
-        var kinds = EnumSet.of(OfferKind.POTION);
-        for (var item : shop.goods) {
-            kinds.add(item.kind());
-            run.discover(item.mod());
-        }
-        var categories = List.copyOf(kinds);
+        for (var item : shop.goods) run.discover(item.mod());
         panel.root.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             // A held Enter must never approve the confirmation opened by that same key.
             if (event.getCode() == KeyCode.ENTER && event.getTarget() instanceof PauseButton button) {
@@ -84,10 +79,11 @@ final class EconomyPanel {
             }
             if (event.getCode() != KeyCode.TAB || event.isControlDown() || event.isAltDown()) return;
             event.consume();
+            var categories = categories(shop);
             int next = categories.indexOf(panel.activeCategory) + (event.isShiftDown() ? -1 : 1);
             var category = categories.get(Math.floorMod(next, categories.size()));
             if (category != panel.activeCategory) GameSound.MENU.play();
-            panel.shopView(shop, categories, category, -1);
+            panel.switchCategory(shop, category);
         });
         panel.root.addEventFilter(KeyEvent.KEY_RELEASED, event -> {
             if (event.getCode() != KeyCode.ENTER) return;
@@ -96,7 +92,7 @@ final class EconomyPanel {
             panel.enterTarget = null;
             if (pressed != null && pressed == event.getTarget()) pressed.fire();
         });
-        panel.shopView(shop, categories, categories.getFirst(), -1);
+        panel.shopView(shop, OfferKind.POTION, -1);
         return panel.root;
     }
 
@@ -230,14 +226,20 @@ final class EconomyPanel {
     }
 
     private void display(PauseSubmenu page, String keys) {
+        display(page, keys, null);
+    }
+
+    private void display(PauseSubmenu page, String keys, PauseButton refresh) {
         int width = (int) page.getPrefWidth() - 2 * LEFT;
+        int textWidth = width - (refresh == null ? 166 : 326);
         int y = (int) page.getPrefHeight() - 76;
         page.rule(LEFT, y, width);
         if (!feedback.isEmpty()) {
-            page.place(page.label(feedback, 16, CYAN), LEFT, y + 12, width - 166, 40);
+            page.place(page.label(feedback, 16, CYAN), LEFT, y + 12, textWidth, 40);
         } else if (!keys.isEmpty()) {
-            page.guide(keys, LEFT, y + 22, width - 166);
+            page.guide(keys, LEFT, y + 22, textWidth);
         }
+        if (refresh != null) page.place(refresh, LEFT + width - 310, y + 12, 148, 40);
         var back = button("返回", Tier.STANDARD, 150, 40, Decoration.ESC, close);
         page.place(back, LEFT + width - 150, y + 12, 150, 40);
         page.focusArrows();
@@ -248,8 +250,20 @@ final class EconomyPanel {
         }
     }
 
-    private void shopView(RunEconomy.Shop shelf, List<OfferKind> categories, OfferKind category, int selected) {
+    private static List<OfferKind> categories(RunEconomy.Shop shelf) {
+        var kinds = EnumSet.of(OfferKind.POTION);
+        for (var item : shelf.goods) kinds.add(item.kind());
+        return List.copyOf(kinds);
+    }
+
+    private void switchCategory(RunEconomy.Shop shelf, OfferKind category) {
         if (activeCategory != category) feedback = "";
+        shopView(shelf, category, -1);
+    }
+
+    private void shopView(RunEconomy.Shop shelf, OfferKind requested, int selected) {
+        var categories = categories(shelf);
+        var category = categories.contains(requested) ? requested : categories.getFirst();
         activeCategory = category;
         var items = new ArrayList<Integer>();
         for (int i = 0; i < shelf.goods.size(); i++) {
@@ -282,18 +296,18 @@ final class EconomyPanel {
             int due = item.coinsDue(credit);
             String pay = due == 0 ? "抵扣 " + item.price() + " 金币" : "支付 " + due + " 金币";
             var payment = button(pay, Tier.PRIMARY, 154, 38,
-                    () -> finishPurchase(shelf, categories, selected));
+                    () -> finishPurchase(shelf, selected));
             String details = item.mod()==null ? message : message+"。"+run.partDetails(item.mod());
             payment.setAccessibleHelp(credit > 0 ? details + "，抵扣 " + (item.price() - due) + " 金币" : details);
             page.place(payment, 422, y + 12, 154, 38);
             page.place(button("取消", Tier.STANDARD, 94, 38,
-                    () -> shopView(shelf, categories, category, -1)), 586, y + 12, 94, 38);
+                    () -> shopView(shelf, category, -1)), 586, y + 12, 94, 38);
         }
 
         for (int i = 0; i < items.size(); i++) {
             int x = LEFT + i % 2 * 334, y = 114 + creditHeight + i / 2 * (cardHeight + 14);
             int index = items.get(i);
-            offerCard(page, shelf, categories, index, x, y, cardHeight, index == selected, credit);
+            offerCard(page, shelf, index, x, y, cardHeight, index == selected, credit);
         }
         int x = 684;
         for (var kind : categories.reversed()) {
@@ -301,7 +315,7 @@ final class EconomyPanel {
             int width = kind == OfferKind.PART ? 106 : 94;
             x -= width;
             var tab = button(kind.title, active ? Tier.BRASS : Tier.STANDARD, width, 30,
-                    () -> shopView(shelf, categories, kind, -1));
+                    () -> switchCategory(shelf, kind));
             tab.setAccessibleText(kind.title + (active ? "（当前分类）" : ""));
             page.place(tab, x, 62, width, 30);
             if (active) {
@@ -311,10 +325,20 @@ final class EconomyPanel {
             }
             x -= 10;
         }
-        display(page, "Tab 切换分类    方向键选购");
+        PauseButton refresh = null;
+        if (run.canRefresh(shelf)) {
+            refresh = button("免费刷新 (" + shelf.freeRefreshes + ")", Tier.BRASS, 148, 40, () -> {
+                if (!run.refreshShop(shelf)) return;
+                for (var item : shelf.goods) run.discover(item.mod());
+                feedback = "货架已刷新";
+                changed.run();
+                shopView(shelf, category, -1);
+            });
+        }
+        display(page, "Tab 切换分类    方向键选购", refresh);
     }
 
-    private void offerCard(PauseSubmenu page, RunEconomy.Shop shelf, List<OfferKind> categories,
+    private void offerCard(PauseSubmenu page, RunEconomy.Shop shelf,
                            int index, int x, int y, int height, boolean selected, int credit) {
         var item = shelf.goods.get(index);
         Potion left = shelf.leftAt(index);
@@ -334,12 +358,12 @@ final class EconomyPanel {
                 if (run.retrieveBottle(shelf, index)) {
                     feedback = "已取回 " + left.title;
                     changed.run();
-                    shopView(shelf, categories, OfferKind.POTION, -1);
+                    shopView(shelf, OfferKind.POTION, -1);
                 }
             } else if (mod != null || potion != null && run.carried() != null) {
-                shopView(shelf, categories, item.kind(), index);
+                shopView(shelf, item.kind(), index);
             } else {
-                finishPurchase(shelf, categories, index);
+                finishPurchase(shelf, index);
             }
         });
         buy.setDisable(disabled);
@@ -360,7 +384,7 @@ final class EconomyPanel {
         page.place(buy, x + 16, y + height - 48, 286, 36);
     }
 
-    private void finishPurchase(RunEconomy.Shop shelf, List<OfferKind> categories, int index) {
+    private void finishPurchase(RunEconomy.Shop shelf, int index) {
         var item = shelf.goods.get(index);
         boolean store = item.mod()!=null && run.storeOnly(item.mod());
         boolean bought = run.purchase(shelf, index, true);
@@ -369,7 +393,7 @@ final class EconomyPanel {
             GameSound.PURCHASE.play();
             changed.run();
         }
-        shopView(shelf, categories, item.kind(), -1);
+        shopView(shelf, item.kind(), -1);
     }
 
     private String modReceipt(WeaponMod mod) {

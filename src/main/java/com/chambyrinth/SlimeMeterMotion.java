@@ -12,9 +12,13 @@ final class SlimeMeterMotion implements SlimeEncounter.VitalListener {
     private int next;
     private Chip burst;
     private VolleyBudget burstVolley;
-    double health=SlimeEncounter.MAX_TOTAL_HEALTH, red=health, shield;
+    final double maxHealth;
+    double health, red, shield;
     private double healWait;
-    SlimeMeterMotion() {
+    SlimeMeterMotion() { this(SlimeEncounter.MAX_TOTAL_HEALTH); }
+    SlimeMeterMotion(double maxHealth) {
+        this.maxHealth = maxHealth;
+        health = red = maxHealth;
         for(int i=0;i<chips.length;i++) chips[i]=new Chip();
     }
     @Override public void changed(double oldHp,double hp,double oldShield,double newShield,VolleyBudget volley) {

@@ -184,7 +184,13 @@ class WorkshopRulesTest {
         for(var mod:List.of(POWER,INTERLOCK,MOBILE,LIGHT,LOW_ENERGY,ECONOMY)) {
             WeaponState w=new WeaponState();w.unlock(WeaponState.Profile.SHOTGUN);w.select(WeaponState.Profile.SHOTGUN);w.advance(1);w.install(mod);
             var s=w.shoot(false,true,true,true,true);
-            assertEquals(1.35,s.power(),1e-8);
+            double expected = switch (mod) {
+                case POWER -> 1.525;
+                case INTERLOCK -> 1.5;
+                case LIGHT -> 1.4;
+                default -> 1.425;
+            };
+            assertEquals(expected, s.power(), 1e-8);
             assertEquals(239,w.energy());
             assertEquals("1",w.shotCostText(true));
             w.advance(.44);
@@ -195,8 +201,8 @@ class WorkshopRulesTest {
         assertEquals(1,w.shoot(false,false,false,false,false).power(),1e-8);
         w.advance(WeaponState.Profile.PISTOL.interval);
         var boosted=w.shoot(false,false,false,false,false);
-        assertEquals(1.35,boosted.power(),1e-8);
-        assertEquals(1.60,boosted.power()*boosted.directPower(),1e-8);
+        assertEquals(1.675,boosted.power(),1e-8);
+        assertEquals(1.675,boosted.power()*boosted.directPower(),1e-8);
         w.increaseCapacity();w.increaseCapacity();assertEquals(340,w.capacity()); assertEquals(158,w.energy());
     }
     @Test void thirdCountersRemainIndependentOfPracticeAndSwapping() {
@@ -221,11 +227,11 @@ class WorkshopRulesTest {
         w.advance(.5);
         assertTrue(w.shoot(false,false,false,false,false).thirdCharge());
     }
-    @Test void oneVolleyCapsIndividualAndCombinedDamageAndAllPelletsShareOneProc() {
+    @Test void oneVolleySoftCapsIndividualAndCombinedDamageAndAllPelletsShareOneProc() {
         var budget=new VolleyBudget(ShotSpec.plain(WeaponState.Profile.PISTOL),2);
         var a=new Object();var b=new Object();
-        assertEquals(2,budget.allocate(a,2));assertEquals(1,budget.allocate(a,3));
-        assertEquals(.7,budget.allocate(b,3),1e-8);
+        assertEquals(2,budget.allocate(a,2));assertEquals(1.85,budget.allocate(a,3),1e-8);
+        assertEquals(1.5,budget.allocate(b,3),1e-8);
         assertTrue(budget.claimImpact());assertFalse(budget.claimImpact());
     }
 }

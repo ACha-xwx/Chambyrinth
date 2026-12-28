@@ -11,13 +11,14 @@ final class VolleyBudget {
     final boolean mirrorRefraction;
     final Point2D launchVelocity;
     private static final class TargetDamage {
-        double weaponDamage;
+        double rawWeaponDamage, weaponDamage;
         int characterPellets;
     }
     private final IdentityHashMap<Object,TargetDamage> received=new IdentityHashMap<>();
     private final IdentityHashMap<Object,Integer> pelletMasks=new IdentityHashMap<>();
     private final IdentityHashMap<Object,Integer> resonanceHits=new IdentityHashMap<>();
-    private double spent;
+    final double overflowRetention;
+    private double rawTotal, spent;
     private boolean proc;
     private boolean sniperRefunded;
     private int pendingMainRounds;
@@ -31,6 +32,14 @@ final class VolleyBudget {
         this(spec,basis,practice,mirrorRefraction,Point2D.ZERO);
     }
     VolleyBudget(ShotSpec spec,double basis,boolean practice,boolean mirrorRefraction,Point2D launchVelocity) {
+        this(spec,basis,practice,mirrorRefraction,launchVelocity,CampaignLoop.FIRST.damageOverflowRetention());
+    }
+    VolleyBudget(ShotSpec spec, double basis, double overflowRetention) {
+        this(spec, basis, false, false, Point2D.ZERO, overflowRetention);
+    }
+    VolleyBudget(ShotSpec spec, double basis, boolean practice, boolean mirrorRefraction,
+                 Point2D launchVelocity, double overflowRetention) {
+        this.overflowRetention = overflowRetention;
         this.spec=spec; this.basis=basis; this.practice=practice; this.mirrorRefraction=mirrorRefraction;
         this.launchVelocity=launchVelocity==null?Point2D.ZERO:launchVelocity;
         pendingMainRounds = spec.profile().pellets * spec.branches() * spec.burstCount();
@@ -40,13 +49,56 @@ final class VolleyBudget {
         sniperRefunded = true;
         return true;
     }
+    static double softCap(double value, double threshold, double retention) {
+        return value <= threshold ? value : threshold + (value - threshold) * retention;
+    }
+
+    private double marginal(double prior, double requested, double limit) {
+        return softCap(prior + requested, limit, overflowRetention) - softCap(prior, limit, overflowRetention);
+    }
+
+    private boolean uncapped() {
+        return spec.trajectory() == WeaponMod.SUPER_PIERCE || spec.uses(SwitchCombo.Skill.PIERCE);
+    }
+
+    double projectedTotal(double requested) {
+        if (!(requested > 0)) return 0;
+        return uncapped() ? requested : marginal(rawTotal, requested, 1.85 * basis);
+    }
+
+    private double targetShare(TargetDamage hits, double requested) {
+        if (!(requested > 0)) return 0;
+        double share = marginal(hits.rawWeaponDamage, requested, 1.50 * basis);
+        hits.rawWeaponDamage += requested;
+        return share;
+    }
+
     double allocate(Object target, double requested) {
-        TargetDamage hits = received.computeIfAbsent(target, key -> new TargetDamage());
-        double limit = Math.min(1.50 * basis - hits.weaponDamage, remaining());
-        double weaponDamage = Math.max(0, Math.min(requested, limit));
-        hits.weaponDamage += weaponDamage;
-        spent += weaponDamage;
-        return weaponDamage;
+        var hits = received.computeIfAbsent(target, key -> new TargetDamage());
+        double afterTarget = targetShare(hits, requested);
+        double actual = projectedTotal(afterTarget);
+        rawTotal += afterTarget;
+        spent += actual;
+        hits.weaponDamage += actual;
+        return actual;
+    }
+
+    // Simultaneous arcs share one total marginal proportionally, independent of hop order.
+    void allocateBatch(Object[] targets, double[] amounts) {
+        double requested = 0;
+        for (int i = 0; i < targets.length; i++) {
+            var hits = received.computeIfAbsent(targets[i], key -> new TargetDamage());
+            amounts[i] = targetShare(hits, amounts[i]);
+            requested += amounts[i];
+        }
+        if (requested == 0) return;
+        double actual = projectedTotal(requested);
+        rawTotal += requested;
+        spent += actual;
+        for (int i = 0; i < targets.length; i++) {
+            amounts[i] *= actual / requested;
+            received.get(targets[i]).weaponDamage += amounts[i];
+        }
     }
     // Split and burst branches share one character hit per original pellet and target.
     double claimCharacterDamage(Object target, int pelletIndex, boolean critical) {
@@ -78,9 +130,7 @@ final class VolleyBudget {
         }
     }
     double remaining() {
-        return spec.trajectory()==WeaponMod.SUPER_PIERCE || spec.uses(SwitchCombo.Skill.PIERCE)
-                ? Double.POSITIVE_INFINITY
-                : Math.max(0,1.85*basis-spent);
+        return uncapped() ? Double.POSITIVE_INFINITY : Math.max(0, 1.85 * basis - rawTotal);
     }
     boolean claimImpact() {
         if(proc) return false;

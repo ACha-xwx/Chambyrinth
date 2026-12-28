@@ -295,8 +295,8 @@ class WeaponStateTest {
         w.advance(.5);
         w.install(ALTERNATOR);
         var high=w.shoot(true,false,false,false,false);
-        assertEquals(1.35,high.power(),1e-8);
-        assertEquals(1.60,high.power()*high.directPower(),1e-8);
+        assertEquals(1.675,high.power(),1e-8);
+        assertEquals(1.675,high.power()*high.directPower(),1e-8);
         w.advance(.50);
         assertEquals(0,w.shoot(true,false,false,true,false).power(),1e-8);
         w.advance(.50);

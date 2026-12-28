@@ -310,7 +310,7 @@ final class StageBuilder {
             app.studyRooms.add(new MeadowStudyRoom(room,layout,app.solidBounds,app.shots,app.combatWorld,this::revealMillersNote));
             if (layout.hasBoat()) app.studyFerries.put(room.id(),new MeadowFerry(room,layout,app.combatWorld));
         }
-        app.battle=new GrassBattle(app.gameMap,app.solidBounds,app.shots,app.combatWorld,app.stageNumber,app.battleDoors);
+        app.battle=new GrassBattle(app.gameMap,app.solidBounds,app.shots,app.combatWorld,app.stageNumber,app.battleDoors,app.loop);
         app.bossDefeated = app.saves.restoring != null && app.saves.restoring.bossDefeated();
         if (app.session.bossFloor()) {
             var exit = app.gameMap.room(app.gameMap.exitId());
@@ -368,6 +368,7 @@ final class StageBuilder {
                 : app.dailyRun ? new Random(app.runSeed ^ 0x53484F545F524E47L)
                 : RandomGenerator.getDefault();
         app.shots = new ShotField(app.solidBounds, shotRandom, app.uiLayer);
+        app.shots.setLoop(app.loop);
         app.shots.useBattleSlot(app.weapons.slot);
         app.shots.onSniperHit(amount -> app.weapons.restore(amount));
         app.shots.onResonanceEnergy(amount -> app.weapons.restore(amount));
@@ -449,6 +450,7 @@ final class StageBuilder {
         app.bountyNoticeTime=0;
         if(app.boss!=null){app.boss.dispose();app.boss=null;}
         if(app.bossHud!=null){app.uiLayer.getChildren().remove(app.bossHud);app.bossHud=null;}
+        if (app.battle != null) app.battle.dispose();
         app.battle = null;
         app.workshop = false;
         app.triggerHeld = false;

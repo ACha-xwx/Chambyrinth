@@ -340,7 +340,7 @@ class ModifiedShotTest {
         fire(f,SUPER_PIERCE,null,WeaponState.Profile.PISTOL,false);
         for (var hit : List.of(a, b, c, d)) assertEquals(5, hit[0], 1e-8);
         fire(f,LONG_BARREL,null,WeaponState.Profile.PISTOL,false);
-        assertEquals(10,a[0]);assertEquals(8,b[0],1e-8);assertEquals(7,c[0]);assertEquals(6.4,d[0],1e-8);
+        assertEquals(10,a[0]);assertEquals(8,b[0],1e-8);assertEquals(7,c[0]);assertEquals(6.45,d[0],1e-8);
         assertEquals(Integer.MAX_VALUE,new ShotSpec(WeaponState.Profile.PISTOL,SUPER_PIERCE,null,1,440,false)
                 .penetrations());
     }
@@ -371,7 +371,7 @@ class ModifiedShotTest {
         fire(pistol,null,SCATTER_COMBO,WeaponState.Profile.PISTOL,false);
         assertEquals(5,single[0],1e-8);
     }
-    @Test void overloadDischargeIsOneImpactProcAndStaysInsideVolleyDamageLimit() {
+    @Test void overloadDischargeSharesOneSoftCapAcrossAllHops() {
         var f=field();
         var primary=target(f,new Object(),18,-4,12,8);
         var a=target(f,new Object(),32,-12,6,6);
@@ -380,8 +380,8 @@ class ModifiedShotTest {
         var d=target(f,new Object(),52,-2,6,6);
         fire(f,null,ARC_BURST,WeaponState.Profile.PISTOL,false);
         assertEquals(5,primary[0]);
-        assertEquals(3.4*.5/1.4,a[0],1e-8);assertEquals(a[0],b[0],1e-8);
-        assertEquals(3.4*.2/1.4,c[0],1e-8);assertEquals(c[0],d[0],1e-8);
+        assertEquals(4.5*.5/1.4,a[0],1e-8);assertEquals(a[0],b[0],1e-8);
+        assertEquals(4.5*.2/1.4,c[0],1e-8);assertEquals(c[0],d[0],1e-8);
     }
     @Test void fireBurstDamagesPrimaryAndVisibleNeighborsOnlyOncePerMainPellet() {
         var f=field(new SolidBounds(26,7,10,8));
@@ -494,8 +494,8 @@ class ModifiedShotTest {
         var splash=target(fire,new Object(),85,10,6,6);
         fire(fire,FIRE_BURST,SHRAPNEL,WeaponState.Profile.PISTOL,false);
         assertEquals(4.8 + 1,primary[0],1e-8);
-        assertEquals(1.8,fragmentHit[0],1e-8);
-        assertEquals(.8,splash[0],1e-8);
+        assertEquals(3.7,fragmentHit[0],1e-8);
+        assertEquals(2,splash[0],1e-8);
 
         var tracer=field();
         var ignited=target(tracer,new Object(),68,-6,6,6);
@@ -564,8 +564,8 @@ class ModifiedShotTest {
         var second = target(field, new Object(), 45, -4, 6, 8);
         field.fire(shot, false, ORIGIN, ORIGIN, 0, null);
         field.update(.2, null);
-        assertEquals(8 * 1.60 + 6, first[0], 1e-8);
-        assertEquals(8 * 1.60 * .50 + 6, second[0], 1e-8);
+        assertEquals(8 * 1.675 + 6, first[0], 1e-8);
+        assertEquals(8 * 1.675 * .50 + 6, second[0], 1e-8);
     }
 
     @Test void characterDamageSurvivesAnEmptyWeaponBudget() {
@@ -628,11 +628,11 @@ class ModifiedShotTest {
     @Test void highDamageActionAddsCharacterDamageWithCappedVolleyBasis() {
         var w=new WeaponState();w.install(HEAT_LOCK);
         var shot=w.shoot(false,false,false,true,false);
-        assertEquals(5.4,shot.baseDamage(),1e-8);
+        assertEquals(7.7,shot.baseDamage(),1e-8);
         var f=field();var hit=target(f,new Object(),40,-4,8,8);
         f.fire(shot,false,ORIGIN,ORIGIN,0,null);
         f.update(.2,null);
-        assertEquals(6.4 + 1,hit[0],1e-8);
+        assertEquals(7.7 + 1,hit[0],1e-8);
     }
 
     @Test void magneticHomingSteersWithinRangeAndResonanceStacksWithIt() {

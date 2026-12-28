@@ -219,13 +219,13 @@ class RobustnessAuditTest {
     }
 
     @Test @Timeout(value = 5, unit = TimeUnit.SECONDS)
-    void exhaustedVolleyCannotSpendMoreDamageOnLaterPellets() {
+    void laterPelletsRetainHalfOfNewTargetDamageBeyondVolleyThreshold() {
         var budget = new VolleyBudget(ShotSpec.plain(WeaponState.Profile.PISTOL), 10);
         var first = new Object();
         var second = new Object();
-        assertEquals(15, budget.allocate(first, 100), 1e-9);
-        assertEquals(3.5, budget.allocate(second, 100), 1e-9);
-        assertEquals(0, budget.allocate(new Object(), 100), 1e-9);
+        assertEquals(38, budget.allocate(first, 100), 1e-9);
+        assertEquals(28.75, budget.allocate(second, 100), 1e-9);
+        assertEquals(28.75, budget.allocate(new Object(), 100), 1e-9);
         assertEquals(0, budget.remaining(), 1e-9);
     }
     @Test @Timeout(value = 5, unit = TimeUnit.SECONDS)
