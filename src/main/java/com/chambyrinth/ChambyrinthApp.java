@@ -2492,11 +2492,13 @@ public final class ChambyrinthApp extends GameApplication {
         lastCoins = lastTickets = -1;
         noticeText = GuidePrompts.notice(pixelFontFamily);
         noticeTime = 0;
-        VBox notices = new VBox(3, noticeText);
-        bountyText = hudText(14, "#ffe7a3");
+        VBox notices = new VBox(4, noticeText);
+        notices.setFillWidth(false);
+        notices.setMaxWidth(CombatHudLayout.NOTICES_MAX_WIDTH);
+        bountyText = hudCapsule(14, "#FFE7A3", "#58E6FF");
         notices.getChildren().add(bountyText);
         if (!studyFerries.isEmpty()) {
-            ferryHint = hudText(16, "#f3de9e");
+            ferryHint = hudCapsule(15, "#F3DE9E", "#58E6FF");
             ferryPrompt = interactionPrompt(14);
             ferryPrompt.managedProperty().bind(ferryPrompt.visibleProperty());
             notices.getChildren().addAll(ferryHint, ferryPrompt);
@@ -2512,12 +2514,22 @@ public final class ChambyrinthApp extends GameApplication {
         updateCombatHud(0);
     }
 
-    private Label hudText(double size, String color) {
+    private Label hudCapsule(double size, String color, String accent) {
         Label text = label("", size, color, true);
-        text.setStyle("-fx-effect: dropshadow(one-pass-box, #050a14, 0, 1, 2, 2);");
+        text.setStyle("-fx-background-color: rgba(8,17,27,.88); -fx-background-insets: 0; -fx-background-radius: 0; "
+                + "-fx-border-color: transparent transparent transparent " + accent + "; "
+                + "-fx-border-width: 0 0 0 2; -fx-border-radius: 0; -fx-padding: 4 10; "
+                + "-fx-effect: dropshadow(one-pass-box, #050A14, 0, 1, 2, 2);");
+        text.setWrapText(true);
+        text.setMinWidth(0);
+        text.setMaxWidth(CombatHudLayout.NOTICES_MAX_WIDTH);
         text.setVisible(false);
         text.managedProperty().bind(text.visibleProperty());
         return text;
+    }
+
+    private static boolean hasText(Label label) {
+        return label != null && label.getText() != null && !label.getText().isBlank();
     }
 
     private void hudSurface(Region node) {
@@ -2536,10 +2548,10 @@ public final class ChambyrinthApp extends GameApplication {
                     bountyText.setText(status);
                     renderedBountyStatus = status;
                 }
-                bountyText.setVisible(true);
+                bountyText.setVisible(hasText(bountyText));
             } else {
                 renderedBountyStatus = null;
-                bountyText.setVisible(bountyNoticeTime>0);
+                bountyText.setVisible(bountyNoticeTime > 0 && hasText(bountyText));
             }
         }
         combatVitals.render(dt, vitals, Math.max(dash.freezeRemaining(), iceFreeze.remaining()), economy);
@@ -2642,7 +2654,7 @@ public final class ChambyrinthApp extends GameApplication {
         var status = target.ferryStatus();
         fadePrompt(ferryPrompt, status.actionable(), dt);
         if (status != MeadowFerry.Status.NONE) ferryHint.setText(status.caption);
-        ferryHint.setVisible(status != MeadowFerry.Status.NONE || ferryPrompt.isVisible());
+        ferryHint.setVisible((status != MeadowFerry.Status.NONE || ferryPrompt.isVisible()) && hasText(ferryHint));
         ferryHint.setOpacity(status == MeadowFerry.Status.NONE ? ferryPrompt.getOpacity() : 1);
     }
 

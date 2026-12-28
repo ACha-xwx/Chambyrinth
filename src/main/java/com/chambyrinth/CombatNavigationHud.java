@@ -24,6 +24,12 @@ final class CombatNavigationHud {
     private static final Color METAL = Color.web("#92ABC6");
     private static final Color GLASS = Color.web("#101D2A", .90);
     private static final Color RADAR_MARK = Color.web("#263F57");
+    private static final Color BRASS = Color.web("#D6A03E");
+    private static final Color GOLD_SHINE = Color.web("#FFE080");
+    private static final Color NAVY_RIM = Color.web("#18274C");
+    private static final Color INNER_RULE = Color.web("#263E52");
+    private static final Color SHEEN = Color.web("#BADAF8");
+    private static final Color ICE = Color.web("#DAFDFF");
     private static final Color PALE = Color.web("#D7E8F6");
     private static final Color DIM = Color.web("#849CB9");
     private static final Color GOLD = Color.web("#FFBC54");
@@ -87,7 +93,7 @@ final class CombatNavigationHud {
         drawRoutes(g, gameMap, exploration, currentRoom, revealAll, expanded, highlight / 8.0);
         if (expanded) {
             rightText(g, "[Tab] 收起", right - 24, 20, caption, DIM, 96);
-            legend(g, bottom - 28);
+            legend(g, width, bottom - 32);
         } else if (battleLocked) {
             rightText(g, "战斗封锁", right - 16, bottom - 22, caption, LOCKED, 72);
         } else {
@@ -179,6 +185,45 @@ final class CombatNavigationHud {
 
     private static void radar(GraphicsContext g, int left, int right, int bottom, boolean expanded) {
         int width = right - left;
+        if (expanded) {
+            WorkshopFramePainter.fillOctagon(g, left, 0, right, bottom, 16, INK);
+            WorkshopFramePainter.fillOctagon(g, left + 2, 2, right - 2, bottom - 2, 14, BRASS);
+            WorkshopFramePainter.fillOctagon(g, left + 4, 4, right - 4, bottom - 4, 12, RAIL);
+            WorkshopFramePainter.fillOctagon(g, left + 6, 6, right - 6, bottom - 6, 10, NAVY_RIM);
+            WorkshopFramePainter.fillOctagon(g, left + 8, 8, right - 8, bottom - 8, 8, INNER_RULE);
+            WorkshopFramePainter.clearOctagon(g, left + 10, 10, right - 10, bottom - 10, 6);
+            WorkshopFramePainter.fillOctagon(g, left + 10, 10, right - 10, bottom - 10, 6, GLASS);
+            rect(g, left + 32, 2, width - 64, 2, GOLD_SHINE);
+            rect(g, left + 32, 4, width - 64, 2, SHEEN);
+            int center = left + (width / 2 & ~1);
+            rect(g, center - 72, 0, 144, 10, INK);
+            rect(g, center - 70, 2, 140, 6, BRASS);
+            rect(g, center - 68, 2, 136, 2, GOLD_SHINE);
+            rect(g, center - 66, 4, 132, 2, NAVY_RIM);
+            WorkshopFramePainter.drawDiamond(g, center, 5, CYAN);
+            rect(g, center - 1, 3, 2, 2, ICE);
+            WorkshopFramePainter.drawDiamond(g, center - 54, 5, GOLD_SHINE);
+            WorkshopFramePainter.drawDiamond(g, center + 54, 5, GOLD_SHINE);
+            rect(g, left + 32, bottom - 4, width - 64, 2, BRASS);
+            WorkshopFramePainter.drawMatrix(g, WorkshopFramePainter.CORNER_FILIGREE, left, 0, false, false);
+            WorkshopFramePainter.drawMatrix(g, WorkshopFramePainter.CORNER_FILIGREE, right - 32, 0, true, false);
+            WorkshopFramePainter.drawMatrix(g, WorkshopFramePainter.CORNER_FILIGREE, left, bottom - 32, false, true);
+            WorkshopFramePainter.drawMatrix(g, WorkshopFramePainter.CORNER_FILIGREE, right - 32, bottom - 32, true, true);
+            WorkshopFramePainter.drawSideClasps(g, left, right - 16, (bottom / 2 & ~1) - 8);
+            // Keep both horizontal dividers clear of (25, 40) and corner filigree.
+            PauseFramePainter.drawRule(g, left + 20, 44, width - 40);
+            WorkshopFramePainter.drawDiamond(g, left + 20, 45, BRASS);
+            WorkshopFramePainter.drawDiamond(g, right - 20, 45, BRASS);
+            PauseFramePainter.drawRule(g, left + 20, bottom - 42, width - 40);
+            WorkshopFramePainter.drawDiamond(g, left + 20, bottom - 41, BRASS);
+            WorkshopFramePainter.drawDiamond(g, right - 20, bottom - 41, BRASS);
+            for (int y = 56; y < bottom - 48; y += 32) {
+                for (int x = left + 32; x < right - 24; x += 32) {
+                    rect(g, x, y, 2, 2, RADAR_MARK);
+                }
+            }
+            return;
+        }
         cutTile(g, left, 0, width, bottom, 10, INK);
         cutTile(g, left + 2, 2, width - 4, bottom - 4, 8, RAIL);
         cutTile(g, left + 4, 4, width - 8, bottom - 8, 6, null);
@@ -188,9 +233,8 @@ final class CombatNavigationHud {
         rect(g, right - 16, 4, 4, 2, GOLD);
         rect(g, left + 12, bottom - 6, 4, 2, METAL);
         rect(g, right - 16, bottom - 6, 4, 2, METAL);
-        int step = expanded ? 32 : 24;
-        for (int y = expanded ? 48 : 32; y < bottom - 24; y += step) {
-            for (int x = left + (expanded ? 32 : 22); x < right - 16; x += step) {
+        for (int y = 32; y < bottom - 24; y += 24) {
+            for (int x = left + 22; x < right - 16; x += 24) {
                 rect(g, x, y, 2, 2, RADAR_MARK);
             }
         }
@@ -205,22 +249,28 @@ final class CombatNavigationHud {
         rect(g, x + 4, y + 8, 2, 2, INK);
     }
 
-    private void legend(GraphicsContext g, int y) {
-        int x = 30;
-        for (RoomKind kind : new RoomKind[]{RoomKind.COMBAT, RoomKind.ELITE, RoomKind.CHEST, RoomKind.SHOP, RoomKind.EXIT}) {
-            cutTile(g, x, y + 4, 8, 8, 2, roomColor(kind));
+    private void legend(GraphicsContext g, int width, int y) {
+        RoomKind[] kinds = {RoomKind.COMBAT, RoomKind.ELITE, RoomKind.CHEST, RoomKind.SHOP, RoomKind.EVENT, RoomKind.EXIT};
+        int step = 92;
+        int total = kinds.length * step + 50;
+        int x = ((width - total) / 2) & ~1;
+        for (RoomKind kind : kinds) {
+            cutTile(g, x - 2, y, 12, 12, 2, INK);
+            cutTile(g, x, y + 2, 8, 8, 2, roomColor(kind));
             String label = switch (kind) {
                 case COMBAT -> "战斗";
                 case ELITE -> "精英";
                 case CHEST -> "宝箱";
                 case SHOP -> "商店";
+                case EVENT -> "事件";
                 case EXIT -> "出口";
                 default -> "";
             };
             text(g, label, x + 14, y, caption, PALE, 42);
-            x += 60;
+            x += step;
         }
-        cutTile(g, x, y + 4, 8, 8, 2, FOG_EDGE);
+        cutTile(g, x - 2, y, 12, 12, 2, INK);
+        cutTile(g, x, y + 2, 8, 8, 2, FOG_EDGE);
         text(g, "未踏入", x + 14, y, caption, DIM, 54);
     }
 
@@ -239,6 +289,12 @@ final class CombatNavigationHud {
             case SHOP -> {
                 rect(g, x - 5, y - 3, 10, 4, PALE);
                 rect(g, x - 3, y + 1, 6, 2, INK);
+            }
+            case EVENT -> {
+                rect(g, x - 3, y - 5, 6, 2, GOLD_WHITE);
+                rect(g, x + 1, y - 3, 2, 2, GOLD_WHITE);
+                rect(g, x - 1, y - 1, 4, 2, GOLD_WHITE);
+                rect(g, x - 1, y + 3, 2, 2, GOLD_WHITE);
             }
             case EXIT -> {
                 rect(g, x - 1, y - 5, 2, 10, PALE);

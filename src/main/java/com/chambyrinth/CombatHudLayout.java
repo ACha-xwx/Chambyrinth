@@ -3,10 +3,13 @@ package com.chambyrinth;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.layout.AnchorPane;
+import javafx.scene.layout.Region;
 
 /** Coordinates use the FXGL logical viewport. */
 final class CombatHudLayout extends AnchorPane {
     private static final double EDGE = 16;
+    static final double NOTICES_LEFT = 216.0;
+    static final double NOTICES_MAX_WIDTH = 640.0;
     private final Canvas map;
 
     CombatHudLayout(double width, double height, Node vitals, Node equipment, Canvas map,
@@ -27,8 +30,9 @@ final class CombatHudLayout extends AnchorPane {
         setBottomAnchor(slot, 68.0);
         setTopAnchor(modHint, 110.0);
         setLeftAnchor(modHint, EDGE);
-        setLeftAnchor(notices, 196.0);
+        setLeftAnchor(notices, NOTICES_LEFT);
         setBottomAnchor(notices, 24.0);
+        if (notices instanceof Region region) region.setMaxWidth(NOTICES_MAX_WIDTH);
         expandMap(false);
     }
 

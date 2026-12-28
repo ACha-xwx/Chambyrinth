@@ -8,6 +8,7 @@ import javafx.scene.text.Font;
 import java.util.EnumMap;
 
 final class CombatModHint extends Canvas {
+    private static final int WIDTH = 340;
     private static final double SHOW_TIME = 2.0;
     private static final int TEXT_X = 18;
     private static final Color INK = Color.web("#050a14");
@@ -18,7 +19,7 @@ final class CombatModHint extends Canvas {
     private WeaponState.Profile gun;
 
     CombatModHint(String fontFamily, WeaponState weapons) {
-        super(254, 20);
+        super(WIDTH, 20);
         setId("hud-mod-hint");
         setVisible(false);
         setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
@@ -75,23 +76,24 @@ final class CombatModHint extends Canvas {
         g.clearRect(0, 0, getWidth(), getHeight());
         var measure = new javafx.scene.text.Text(text);
         measure.setFont(g.getFont());
-        int right = (int) Math.ceil((TEXT_X + measure.getLayoutBounds().getWidth() + 6) / 2) * 2;
+        int w = Math.min((int) getWidth(), (int) Math.ceil((TEXT_X + measure.getLayoutBounds().getWidth() + 10) / 2) * 2);
         g.setFill(INK);
-        g.fillRect(2, 2, right, 16);
-        g.fillRect(0, 4, right + 2, 12);
+        g.fillRect(2, 2, w - 4, 16);
+        g.fillRect(0, 4, w, 12);
         g.setFill(accent.interpolate(INK, .42));
-        g.fillRect(4, 2, right - 2, 2);
-        g.fillRect(4, 16, right - 2, 2);
+        g.fillRect(4, 2, w - 8, 2);
+        g.fillRect(4, 16, w - 8, 2);
         g.fillRect(2, 6, 2, 8);
-        g.fillRect(right, 6, 2, 8);
+        g.fillRect(w - 4, 6, 2, 8);
         g.setFill(accent);
         g.fillRect(8, 6, 4, 8);
         g.fillRect(6, 8, 8, 4);
         g.setFill(Color.web("#edf4fb"));
         g.fillRect(8, 8, 2, 2);
+        double maxTextWidth = Math.max(0, w - TEXT_X - 8);
         g.setFill(INK);
-        g.fillText(text, TEXT_X + 2, 5);
+        g.fillText(text, TEXT_X + 2, 5, maxTextWidth);
         g.setFill(Color.web("#edf4fb"));
-        g.fillText(text, TEXT_X, 3);
+        g.fillText(text, TEXT_X, 3, maxTextWidth);
     }
 }
