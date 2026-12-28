@@ -663,6 +663,39 @@ final class WorkshopSlotView extends Canvas {
         return top < bottom ? beamOverlay.sceneToLocal(card.getCenterX(), (top + bottom) / 2) : null;
     }
 
+    /** An illustration, not a spin: no live SlotMachine, counters or payout RNG. */
+    static void drawLesson(GraphicsContext g, String font, MillStory.Picture picture) {
+        boolean hive = picture == MillStory.Picture.HIVE;
+        boolean match = picture == MillStory.Picture.LINE;
+        g.save();
+        g.scale(2, 2);
+        new Cabinet(font).draw(g, 0, 0, match ? .5 : 0, match ? .85 : 0, false,
+                hive ? Color.web(WeaponMod.Theme.HIVE.color) : null, 3, 0, 0, false, match,
+                match ? 2 : 3, hive, hive ? 3 : 0, false, 0, 0, match ? 2 : 0, -1, 0);
+        g.restore();
+        drawLessonReels(g, picture, match ? 0 : 12);
+    }
+
+    static void drawLessonReels(GraphicsContext g, MillStory.Picture picture, int tick) {
+        var themes = WeaponMod.Theme.values();
+        g.save();
+        g.scale(2, 2);
+        for (int i = 0; i < 9; i++) {
+            int col = i % 3, row = i / 3;
+            int x = BOARD_X + col * 21, y = BOARD_Y + 1 + row * 21;
+            boolean rolling = tick < 6 + col * 3;
+            boolean aligned = !rolling && picture == MillStory.Picture.LINE && row == 1;
+            g.setFill(aligned ? Color.web("#FFE080") : PAPER);
+            g.fillRect(x, y, 20, 20);
+            int symbol = (INITIAL_SYMBOLS[i] + (rolling ? tick : 0)) % themes.length;
+            var theme = aligned ? WeaponMod.Theme.HIVE : themes[symbol];
+            var icon = picture == MillStory.Picture.HIVE ? ModArt.themeSymbolIcon(WeaponMod.Theme.HIVE, symbol)
+                    : ModArt.themeIcon(theme);
+            g.drawImage(icon, x + 2, y + 2, 16, 16);
+        }
+        g.restore();
+    }
+
     /** The meadow machine is laid out in whole art pixels, then drawn at an integer scale. */
     private static final class Cabinet {
         private static final Color OUT = Color.web("#1E1410");

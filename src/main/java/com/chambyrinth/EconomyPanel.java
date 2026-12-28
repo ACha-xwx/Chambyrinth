@@ -309,11 +309,15 @@ final class EconomyPanel {
         return action + mod.slot.name + "槽装入" + mod.name + (old == null ? "" : "，收纳" + old.name);
     }
 
+    static void abilityIcon(javafx.scene.canvas.GraphicsContext g, RunEconomy.Passive passive, int x, int y, int size) {
+        g.drawImage(STOCK, passive.icon * 24, 0, 24, 24, x, y, size, size);
+    }
+
     private void passiveView(int stage, String floorLabel) {
-        var page = new PauseSubmenu(SHOP_WIDTH, 464, 118, "工坊能力台", font);
-        String prompt = floorLabel + "   ·   只能领取一项";
+        var page = new PauseSubmenu(SHOP_WIDTH, 464, 154, "能力老虎机", font);
+        String prompt = floorLabel + "    印记转出了三项能力，任选一项。本局生效，不用券。";
         page.place(centered(page.label(prompt, 16, GOLD)), LEFT, 58, 652, 36);
-        for (int x : new int[]{253, 487}) WorkshopFramePainter.drawDiamond(page.g, x, 75, BRASS);
+        for (int x : new int[]{124, 616}) WorkshopFramePainter.drawDiamond(page.g, x, 75, BRASS);
         var choices = run.passives(stage);
         if (choices.isEmpty()) {
             page.place(centered(page.label("本层能力已领取", 18, CYAN)), LEFT, 110, 652, 266);
@@ -337,7 +341,7 @@ final class EconomyPanel {
             });
             card(page, x, 110, 206, 266, name, choose, false, accent);
             var badge = WorkshopFramePainter.partBadge(accent, 80);
-            badge.getGraphicsContext2D().drawImage(STOCK, passive.icon * 24, 0, 24, 24, 10, 10, 60, 60);
+            abilityIcon(badge.getGraphicsContext2D(),passive,10,10,60);
             page.place(badge, x + 62, 128, 80, 80);
             page.place(name, x + 10, 210, 186, 28);
             var effect = centered(copy(page, passive.effect.replace("，", "\n"), 14, "#C6DCEF"));

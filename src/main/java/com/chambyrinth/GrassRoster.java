@@ -16,6 +16,19 @@ final class GrassRoster {
             new Pool(List.of(SCOUT, AXEMAN, GUARD), List.of(RED_BUD, BLUE_BUD)),
             new Pool(List.of(SCOUT, AXEMAN, GUARD), List.of(RED_BUD, BLUE_BUD, VIOLET_BUD)));
 
+    static List<EnemyKind> available(int stage) {
+        Pool pool = STAGES.get(stage - 1);
+        var kinds = new ArrayList<>(pool.frontline);
+        kinds.addAll(pool.ranged);
+        return List.copyOf(kinds);
+    }
+
+    static List<EnemyKind> introduced(int stage) {
+        if (stage == 1) return available(1);
+        var previous = available(stage - 1);
+        return available(stage).stream().filter(kind -> !previous.contains(kind)).toList();
+    }
+
     static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, Random random) {
         Pool pool = STAGES.get(stage - 1);
         // Scale the number of plants with the size of this wave.

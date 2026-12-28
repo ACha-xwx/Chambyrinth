@@ -1236,7 +1236,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void showWorkshop(boolean returning) {
         gameMap=null; exploration=null;
-        activeFloor = "独立改枪层";
+        activeFloor = "安全工坊";
         currentRoomId = -1;
         uiLayer.getChildren().clear();
         prepareFloor();
@@ -1257,7 +1257,7 @@ public final class ChambyrinthApp extends GameApplication {
         addFurnishing("display-end", 124, 60);
         addResident(-84, 96, null);
         addSolidShape(-119, 80, 70, 16, Color.TRANSPARENT);
-        addFixture("改枪老虎机", -70, -42, "改枪老虎机", "每把枪有三个独立配件槽，卸下的配件可重新安装。", Color.web("#e1b45e"));
+        addFixture("改枪老虎机", -70, -42, "转机 · 改枪老虎机", "投入一张改枪券，三个相同图案连成一线就能铸出配件。", Color.web("#e1b45e"));
         addFixture("试射靶", 73, -101, "试射位", "工坊内左键免费试射\nDPS 为最近一秒伤害", Color.web("#d07852"));
         addFixture("workshopExit", 152, 20, "进入 "+loop.label(stageNumber), "离开工坊，进入草坪。", Color.web("#79d5ac"));
         playerX = returning ? 146 : -140;
@@ -1483,7 +1483,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void leaveTraining(boolean startCampaign) {
         settingsStore.markTrainingSeen();
-        transferTo(startCampaign ? "草坪 "+loop.label(stageNumber) : "独立改枪层",()->{
+        transferTo(startCampaign ? "运粮河 "+loop.label(stageNumber) : "安全工坊",()->{
             weapons=savedKit.weapons();vitals=savedKit.vitals();economy=savedKit.economy();
             reflect=savedKit.shield();machine=savedKit.machine();tickets=savedKit.tickets();
             savedKit=null;
@@ -1844,6 +1844,8 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void buildIndoorFloor(IndoorPlan plan) {
+        var outside = StoryArt.outside(plan == IndoorPlan.HOME ? 1 : stageNumber);
+        addWorldNode(outside,null,-outside.getWidth()/2,-outside.getHeight()/2,false).setZIndex(-100);
         int left = -plan.width * TILE / 2, top = -plan.height * TILE / 2;
         Canvas ground = new Canvas(plan.width * TILE, plan.height * TILE);
         var g = ground.getGraphicsContext2D();
@@ -1970,7 +1972,7 @@ public final class ChambyrinthApp extends GameApplication {
                 if(roll<35) {
                     SlotMachine slot=SlotMachine.chestMachine(outcome.nextLong());
                     themeMachines.put(room.id(),slot);
-                    addFixture("主题机",x,y,slot.title(),slot.theme.name+"主题改件 · 最多免费3次",
+                    addFixture("主题机",x,y,slot.theme.name+"老虎机",slot.theme.name+"主题改件 · 最多免费3次",
                             Color.web(slot.theme.color));
                     continue;
                 }
@@ -2474,7 +2476,7 @@ public final class ChambyrinthApp extends GameApplication {
                 }
                 refreshStats();
             }
-            case "homeExit" -> transferTo("独立改枪层", this::showWorkshop);
+            case "homeExit" -> transferTo("安全工坊", this::showWorkshop);
             case "workshopExit" -> {
                 if (loop.isOpening(stageNumber)) { trainingMenu(); break; }
                 requestWorkshopDeparture();
@@ -2637,7 +2639,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         setMode(RunMode.INTERACTION);
         var departure = new OverlayPanel("离开工坊", pixelFontFamily);
-        departure.line("还有 1 项能力未领取，离开将错过。", 14, "#FFE080");
+        departure.line("能力老虎机还亮着。现在离开，就错过这次选择了。", 18, "#FFE080");
         showOverlay(departure, List.of(
                 overlayButton("选择能力", Tier.PRIMARY, Decoration.NONE, ()->{closeInteraction();showPassives();}),
                 overlayButton("直接离开", Tier.STANDARD, Decoration.NONE, this::leaveWorkshop),
@@ -2645,7 +2647,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void leaveWorkshop() {
-        transferTo("草坪 " + loop.label(stageNumber), this::startCampaignStage);
+        transferTo("运粮河 " + loop.label(stageNumber), this::startCampaignStage);
     }
 
     private void transferTo(String destination, Runnable loadFloor) {
