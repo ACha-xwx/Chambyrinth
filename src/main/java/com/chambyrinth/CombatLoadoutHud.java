@@ -72,10 +72,10 @@ final class CombatLoadoutHud extends Group {
     private static final BadgeTones BOLT_EMERGENCY = new BadgeTones("#FFEEF2", "#FF92A6", "#A82444", "#68142E");
     private static final BadgeTones SHIELD_STANDBY = new BadgeTones("#DEFAFF", "#70CCE0", "#225E78", "#143C56");
     private static final BadgeTones SHIELD_RAISED = new BadgeTones("#FFFFFF", "#DAFDFF", "#2CB6E0", "#167AAC");
-    private static final BadgeTones SHIELD_DEPLETED = new BadgeTones("#7694B4", "#2C4460", "#122034", "#0C1626");
+    private static final BadgeTones SHIELD_DEPLETED = new BadgeTones("#FFB1C4", "#FF557F", "#991E49", "#40132F");
     private static final Color SHIELD_STANDBY_FACE = Color.web("#3A8AA0"), SHIELD_STANDBY_EDGE = Color.web("#92B6D6");
     private static final Color SHIELD_RAISED_FACE = Color.web("#58E6FF"), SHIELD_RAISED_EDGE = Color.web("#F0FAFF");
-    private static final Color SHIELD_DEPLETED_FACE = Color.web("#1C2E46"), SHIELD_DEPLETED_EDGE = Color.web("#405C7C");
+    private static final Color SHIELD_DEPLETED_FACE = Color.web("#631831"), SHIELD_DEPLETED_EDGE = Color.web("#FF7B92");
     private static final WeaponMod.Slot[] MOD_SLOTS = WeaponMod.Slot.values();
     private static final Image POTIONS = new Image(CombatLoadoutHud.class
             .getResource("/art/economy/stock.png").toExternalForm());
@@ -127,7 +127,7 @@ final class CombatLoadoutHud extends Group {
         drawEnergy(energy / weapons.capacity(), weapons.capacity() > WeaponState.CAPACITY, emergency, amount, cost, flash);
 
         boolean sniper = weapons.equipped() == WeaponState.Profile.SNIPER;
-        String secondary = sniper ? "右键开镜" : "右键盾 " + drawReflect(reflect, energy / weapons.capacity());
+        String secondary = sniper ? "右键开镜" : "右键盾 " + drawReflect(reflect);
         if (sniper) {
             plaque(60, 82, 106, 28, STEEL);
             words("[右键] 开镜", 68, 90, WHITE);
@@ -198,42 +198,41 @@ final class CombatLoadoutHud extends Group {
         words(cost, 68, 32, emergency ? crystal : extended ? ICE : GOLD_LIGHT);
     }
 
-    private String drawReflect(ReflectShield reflect, double energyFraction) {
+    private String drawReflect(ReflectShield reflect) {
         boolean raised = reflect.raised();
-        boolean hasEnergy = energyFraction > 0;
-        boolean standby = hasEnergy && !raised;
-        Color reflectColor = raised ? CYAN : standby ? ICE : MUTE;
+        boolean standby = !raised && !reflect.broken();
+        boolean warning = reflect.broken() || reflect.chargeFraction() < .25;
+        Color reflectColor = warning ? RED : raised ? CYAN : ICE;
         int badgeX = REFLECT_X + (REFLECT_WIDTH - BADGE_SIZE) / 2;
         if (raised) {
             drawBadge(SHIELD_ICON, badgeX, SHIELD_RAISED, SHIELD_RAISED_FACE, SHIELD_RAISED_EDGE);
-        } else if (standby) {
-            drawBadge(SHIELD_ICON, badgeX, SHIELD_STANDBY, SHIELD_STANDBY_FACE, SHIELD_STANDBY_EDGE);
-        } else {
+        } else if (warning) {
             drawBadge(SHIELD_ICON, badgeX, SHIELD_DEPLETED, SHIELD_DEPLETED_FACE, SHIELD_DEPLETED_EDGE);
+        } else {
+            drawBadge(SHIELD_ICON, badgeX, SHIELD_STANDBY, SHIELD_STANDBY_FACE, SHIELD_STANDBY_EDGE);
         }
         rect(REFLECT_X, REFLECT_TOP, REFLECT_WIDTH, REFLECT_BOTTOM - REFLECT_TOP, INK);
         rect(REFLECT_X + 2, REFLECT_TOP + 2, 8, REFLECT_BOTTOM - REFLECT_TOP - 4, DIM);
         int inner = REFLECT_BOTTOM - REFLECT_TOP - 4;
-        int height = (int) Math.ceil(energyFraction * inner / CELL) * CELL;
-        if (raised && height > 0) {
+        int height = Math.min(inner, (int) Math.ceil(reflect.meterFraction() * inner / CELL) * CELL);
+        if (height > 0) {
             int top = REFLECT_BOTTOM - height - 2;
-            rect(REFLECT_X + 4, top, 4, height, CYAN);
-            rect(REFLECT_X + 4, top, 2, height, ICE);
-            rect(REFLECT_X + 2, top, 8, CELL, WHITE);
-        } else if (standby) {
-            int top = REFLECT_TOP + 18;
-            rect(REFLECT_X + 4, top, 4, REFLECT_BOTTOM - top - 2, REFLECT_STANDBY);
-            rect(REFLECT_X + 4, top, CELL, REFLECT_BOTTOM - top - 2, REFLECT_STANDBY_RIM);
-            rect(REFLECT_X + 2, top, 8, CELL, REFLECT_STANDBY_RIM);
+            Color fill = warning ? RED : standby ? REFLECT_STANDBY : CYAN;
+            Color rim = warning ? RED : standby ? REFLECT_STANDBY_RIM : ICE;
+            rect(REFLECT_X + 4, top, 4, height, fill);
+            rect(REFLECT_X + 4, top, CELL, height, rim);
+            rect(REFLECT_X + 2, top, 8, CELL, raised ? WHITE : rim);
         }
-        rect(REFLECT_X + 2, REFLECT_BOTTOM - 2, 8, CELL,
-                standby ? REFLECT_STANDBY_RIM : hasEnergy ? reflectColor : STEEL);
-        String state = raised ? "−" + ReflectShield.ENERGY_PER_SECOND + " 能量/秒"
-                : hasEnergy ? "就绪" : "缺能";
-        plaque(60, 82, 106, 28, raised ? reflectColor : STEEL);
-        words(raised ? "格挡 " + state
-                : hasEnergy ? "[右键] 举盾" : "举盾 缺能", 68, 90, reflectColor);
-        return state;
+        String percent = Math.round(reflect.chargeFraction() * 100) + "%";
+        boolean ready = standby && !reflect.mirror() && !reflect.releasing() && !reflect.recovering();
+        String state = reflect.broken() ? "破盾 " + Math.ceil(reflect.breakRemaining() * 10 - 1e-9) / 10 + "s"
+                : reflect.mirror() ? "三镜面" : raised ? "举盾 " + percent
+                : reflect.releasing() ? "收盾中" : reflect.recovering() ? "缓充 " + percent : "[右键] 举盾";
+        plaque(60, 82, 106, 28, warning || raised ? reflectColor : STEEL);
+        words(state, 68, 90, reflectColor);
+        if (reflect.broken()) return state + (reflect.mirror() ? " 三镜面" : "");
+        if (ready) return "就绪 " + percent;
+        return reflect.mirror() || reflect.releasing() ? state + " " + percent : state;
     }
 
     private void drawBadge(String[] pixels, int left, BadgeTones tones, Color face, Color edge) {

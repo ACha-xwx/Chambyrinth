@@ -260,6 +260,7 @@ final class WorkshopTraining {
             respondNow=step==Step.BLOCK && atPad(feet) && battle.trainingSeedTimeToShield(feet)<=.42;
             if (!flying) {
                 if (step==Step.BLOCK && blocked) {
+                    shield.reset();
                     next(Step.PARRY);
                     achievement="格挡成功";
                 }
@@ -270,7 +271,7 @@ final class WorkshopTraining {
             }
             return;
         }
-        if (perfect) return;
+        if (perfect || shield.broken() || shield.releasing()) return;
         if (!armed) {
             if (!atPad(feet) || (step == Step.PARRY && shield.raised())) return;
             armed=true;
@@ -317,6 +318,7 @@ final class WorkshopTraining {
 
     String feedbackText(ReflectShield shield) {
         if (step==Step.PASSAGE || step==Step.EXIT) return "";
+        if ((step==Step.BLOCK || step==Step.PARRY) && shield.broken()) return "护盾破损 · 冷却中";
         if (step==Step.PARRY && !perfect && !flying && shield.parryWindowExpired()) return "松开右键";
         return !achievement.isEmpty() ? achievement : correctionTime>0 ? correction : "";
     }

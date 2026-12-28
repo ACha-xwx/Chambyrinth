@@ -158,21 +158,19 @@ class ObjectOrientedAuditTest {
 
     @Test void shieldRejectsIllegalStartAndReleaseIsIdempotent() {
         var s=new ReflectShield(); assertTrue(s.start(Point2D.ZERO,false)); assertFalse(s.start(new Point2D(1,0),false));
-        s.release(); s.release(); assertFalse(s.raised()); assertTrue(s.start(Point2D.ZERO,false));
+        s.release(); s.release(); assertFalse(s.raised()); s.advance(.25); assertTrue(s.start(Point2D.ZERO,false));
     }
 
-    @Test void shieldChargesShortTapsAndLongHoldsAtTheSameRate() {
+    @Test void shieldChargesEachTapAndSlowsWalking() {
         var s=new ReflectShield();
-        for (int i=0; i<120; i++) {
-            assertTrue(s.start(new Point2D(1,0),false));
-            s.advance(1./120);
+        for (int i=1; i<=5; i++) {
+            assertTrue(s.start(Point2D.ZERO,false));
             s.release();
+            assertFalse(s.start(Point2D.ZERO,false));
+            s.advance(.25);
+            assertEquals(1-.18*i,s.chargeFraction(),1e-8);
         }
-        assertEquals(29,s.holdRemaining(),1e-8);
-        assertEquals(.4,ReflectShield.WALK_MULTIPLIER);
-        assertTrue(s.start(Point2D.ZERO,false));
-        s.advance(2);
-        assertTrue(s.raised());
+        assertEquals(.68,ReflectShield.WALK_MULTIPLIER);
     }
 
     @Test void shieldRoomTransitionBreaksParryStreak() {
@@ -474,8 +472,8 @@ class ObjectOrientedAuditTest {
         w.spendEnergy(235);
         assertTrue(s.start(Point2D.ZERO,false));
         assertEquals(ReflectShield.Interception.ABSORBED,s.intercept(.3,true).type());
-        s.advance(.625); w.restore(1); assertFalse(s.raised());
-        s.enterRoom(1,3); assertTrue(s.start(Point2D.ZERO,false));
+        s.advance(2); w.restore(1); assertFalse(s.raised());
+        s.enterRoom(1,3); assertFalse(s.start(Point2D.ZERO,false)); s.advance(7); assertTrue(s.start(Point2D.ZERO,false));
         assertEquals(1,s.intercept(.1,true).combo());
         assertEquals(2,s.intercept(.1,true).combo());
         s.enterRoom(1,4); assertEquals(60,s.normalParryEnergyRemaining());
@@ -539,6 +537,7 @@ class ObjectOrientedAuditTest {
         public void energy() {}
         public void enemyDefeated() { kills++; }
         public ReflectShield reflector() { return shield; }
+        public void absorbed(Point2D at) {}
         public void reflected(Point2D at,ReflectShield.ContactResult result) {}
         public void poisonPlayer(double seconds) {}
         public void hazard(FloorHazard.Type type) {}
