@@ -56,6 +56,7 @@ import java.nio.file.Files;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -2936,31 +2937,34 @@ public final class ChambyrinthApp extends GameApplication {
     private void result(boolean won) {
         (won ? GameSound.VICTORY : GameSound.DEFEAT).play();
         setMode(RunMode.DEFEAT);
-        var summary = new OverlayPanel(loop.settlementTitle(won), pixelFontFamily);
+        var summary = new OverlayPanel(loop.settlementTitle(won), pixelFontFamily, 520);
+        int half = summary.halfButtonWidth();
         lastReportText = buildRunReport(won);
-        if (dailyRun) summary.line(DailyChallenge.label(dailyDate) + "  \u00b7  \u79cd\u5b50 " + runSeed, 16, "#FFE080");
-        summary.line("\u7528\u65f6 " + formatDuration(runElapsed) + "  \u00b7  \u5f39\u53cd " + parryCount
-                + "\uff08\u5b8c\u7f8e " + perfectParryCount + "\uff09  \u00b7  \u673a\u5173\u51fb\u6740 " + trapKills, 16, "#B8E6D0");
-        summary.line(loop.label(stageNumber) + "   \u00b7   \u6e05\u623f " + clearedRooms + "   \u00b7   \u5f00\u7bb1 " + chestsTaken, 18, "#E2EEF8");
-        summary.line("\u91d1\u5e01  " + vitals.coins(), 18, "#FFE080");
+        if (dailyRun) summary.line(DailyChallenge.label(dailyDate) + "  \u00b7  \u79cd\u5b50 " + runSeed, 15, "#FFE080");
+        summary.line(loop.label(stageNumber) + "  \u00b7  \u7528\u65f6 " + formatDuration(runElapsed)
+                + "  \u00b7  \u6e05\u623f " + clearedRooms, 16, "#E2EEF8");
+        summary.line("\u5f39\u53cd " + parryCount + "\uff08\u5b8c\u7f8e " + perfectParryCount
+                + "\uff09  \u00b7  \u673a\u5173\u51fb\u6740 " + trapKills, 15, "#B8E6D0");
+        summary.line("\u5f00\u7bb1 " + chestsTaken + "  \u00b7  \u91d1\u5e01 " + vitals.coins(), 16, "#FFE080");
         String equipment = weapons.loadoutText();
         if (!equipment.isEmpty()) {
             summary.separator();
-            summary.line(equipment, 16, "#BADAF8");
+            summary.line(equipment, 14, "#BADAF8");
         }
         summary.passives(economy.passiveNames());
         if (won) {
             summary.separator();
             summary.line("阿禾还在铁门后面。地窖里的铁盖响了三声。", 16, "#FFE080");
+            summary.button(overlayButton("展开饼纸", Tier.BRASS, summary.buttonWidth(), Decoration.NONE, this::showEpilogue));
         }
-        var actions = new ArrayList<PauseButton>();
-        if (won) actions.add(overlayButton("展开饼纸", Tier.BRASS, Decoration.NONE, this::showEpilogue));
-        actions.addAll(List.of(
-                overlayButton("\u590d\u5236\u6218\u62a5", Tier.STANDARD, Decoration.NONE, this::copyRunReport),
-                overlayButton("\u5bfc\u51fa\u6218\u62a5", Tier.STANDARD, Decoration.NONE, this::exportRunReport),
-                overlayButton("\u91cd\u8bd5", Tier.PRIMARY, Decoration.NONE, this::restartCurrentRun),
-                overlayButton("\u8fd4\u56de\u6807\u9898", Tier.STANDARD, Decoration.ESC, this::showTitle)));
-        showOverlay(summary, actions);
+        var copy = overlayButton("\u590d\u5236\u6218\u62a5", Tier.STANDARD, half, 44, Decoration.NONE, this::copyRunReport);
+        var export = overlayButton("\u5bfc\u51fa\u6218\u62a5", Tier.STANDARD, half, 44, Decoration.NONE, this::exportRunReport);
+        var retry = overlayButton("\u91cd\u8bd5", Tier.PRIMARY, half, 44, Decoration.NONE, this::restartCurrentRun);
+        var title = overlayButton("\u8fd4\u56de\u6807\u9898", Tier.STANDARD, half, 44, Decoration.ESC, this::showTitle);
+        summary.buttonRow(List.of(copy, export));
+        summary.buttonRow(List.of(retry, title));
+        summary.finish();
+        showOverlay(summary);
         if (won && !dailyRun && loop == CampaignLoop.FIRST) showEpilogue();
     }
 
@@ -3154,34 +3158,46 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         setMode(RunMode.INTERACTION);
-        var panel=new OverlayPanel(type.title,pixelFontFamily);
-        var buttons=new java.util.ArrayList<PauseButton>();
-        switch(type) {
+        var panel = new OverlayPanel(type.title, pixelFontFamily, 520);
+        int full = panel.buttonWidth();
+        switch (type) {
             case ALTAR -> {
-                var offers=event.altarOffers(weapons);
-                panel.line("献出 1 点最大生命，选择一件顶级改件放入库存。",14,"#F0CF72");
+                var offers = event.altarOffers(weapons);
+                panel.line("献祭最大生命 -1  ·  任选 1 件顶级改件入库", 14, "#FF7B92");
                 if (vitals.maxHealth() <= 1) {
-                    panel.line("最大生命只剩 1 点，无法继续献祭。",14,"#A9B7C6");
+                    panel.line("最大生命仅剩 1 点，无法献祭", 14, "#A9B7C6");
                 } else if (offers.isEmpty()) {
-                    panel.line("当前没有可选的顶级改件。",14,"#A9B7C6");
-                } else for(var mod:offers) {
-                    var choice=overlayButton(mod.name+"  ·  "+mod.theme.name+"流派",Tier.PRIMARY,Decoration.NONE,
-                            ()->claimAltar(event,mod));
-                    choice.setAccessibleHelp(mod.name+"\n"+economy.partDetails(mod));
-                    buttons.add(choice);
+                    panel.line("当前无可选顶级改件", 14, "#A9B7C6");
+                } else {
+                    var preview = new LinkedHashMap<PauseButton, WeaponMod>();
+                    for (var mod : offers) {
+                        var choice = overlayButton(mod.name + "  ·  " + mod.theme.name + "流派",
+                                Tier.PRIMARY, full, Decoration.NONE, () -> claimAltar(event, mod));
+                        choice.setAccessibleText("献祭最大生命 1 点，换取" + mod.name);
+                        choice.setAccessibleHelp(mod.name + "\n" + economy.partDetails(mod));
+                        preview.put(choice, mod);
+                        panel.button(choice);
+                    }
+                    panel.partPreview(preview, mod -> mod.descriptionFor(weapons.compatibleProfile(mod)));
                 }
-                panel.partPreview(buttons);
             }
             case TRIAL -> {
-                panel.line("敲响试炼钟，%d 秒内击败 %d 只精英，奖励 %d 张改枪券。".formatted(
-                        EventRoom.TRIAL_SECONDS, EventRoom.TRIAL_ELITES, EventRoom.TRIAL_TICKETS),14,"#EF9773");
-                panel.line("超时后仍需击败剩余敌人才能离开。",14,"#A9B7C6");
-                buttons.add(overlayButton("敲钟开始试炼",Tier.PRIMARY,Decoration.NONE,()->startEventTrial(event)));
+                panel.line("%d 秒内击败 %d 只精英  →  改枪券 +%d".formatted(
+                        EventRoom.TRIAL_SECONDS, EventRoom.TRIAL_ELITES, EventRoom.TRIAL_TICKETS), 16, "#FFE080");
+                panel.line("敲钟后封锁房间，超时仍需清场才能离开", 14, "#FF7B92");
+                var start = overlayButton("敲钟开始试炼", Tier.PRIMARY, full, Decoration.NONE, () -> startEventTrial(event));
+                start.setAccessibleText("敲钟开始精英试炼");
+                start.setAccessibleHelp("%d 秒内击败 %d 只精英可获 %d 张改枪券，超时仍需清场。".formatted(
+                        EventRoom.TRIAL_SECONDS, EventRoom.TRIAL_ELITES, EventRoom.TRIAL_TICKETS));
+                panel.button(start);
             }
             case FORGE -> throw new IllegalStateException("Opened through the forge picker");
         }
-        buttons.add(overlayButton("离开",Tier.STANDARD,Decoration.ESC,this::closeInteraction));
-        showOverlay(panel,buttons);
+        var leave = overlayButton("离开", Tier.STANDARD, full, Decoration.ESC, this::closeInteraction);
+        leave.setAccessibleText("离开" + type.title);
+        panel.button(leave);
+        panel.finish();
+        showOverlay(panel);
     }
 
     private void claimAltar(EventRoom event,WeaponMod mod) {
@@ -3204,45 +3220,88 @@ public final class ChambyrinthApp extends GameApplication {
     private void showEventForge(EventRoom event, WeaponMod first, int page) {
         setMode(RunMode.INTERACTION);
         var choices = event.forgeMaterials(weapons, first);
-        var panel = new OverlayPanel(event.type.title, pixelFontFamily);
-        var buttons = new ArrayList<PauseButton>();
-        panel.line(first == null ? "选择第一件库存改件，已装备的改件不会消耗。"
-                : "第一件材料  ·  " + first.name + "  ·  请选择第二件", 14, "#91E7CC");
-        if (choices.isEmpty()) panel.line("库存中没有能重铸为更高品质改件的组合。", 14, "#A9B7C6");
+        var panel = new OverlayPanel(event.type.title, pixelFontFamily, 520);
+        int full = panel.buttonWidth();
+        int half = panel.halfButtonWidth();
         int pageSize = 4;
         int pages = Math.max(1, (choices.size() + pageSize - 1) / pageSize);
-        if (pages > 1) panel.line("第 %d / %d 页".formatted(page + 1, pages), 13, "#A9B7C6");
+        String stepLine = first == null ? "选择第 1 件库存改件（不耗已装备）" : "已选 " + first.name + "  ·  选择第 2 件";
+        if (pages > 1) stepLine += "  ·  %d/%d".formatted(page + 1, pages);
+        panel.line(stepLine, 14, "#91E7CC");
+        if (choices.isEmpty()) panel.line("库存中无可重铸为更高品质的组合", 14, "#A9B7C6");
+        var preview = new LinkedHashMap<PauseButton, WeaponMod>();
         for (var mod : choices.stream().skip((long) page * pageSize).limit(pageSize).toList()) {
-            int count=weapons.reserveCount(mod)-(first==mod ? 1 : 0);
-            var choice=overlayButton(mod.name + "  ×" + count + "  ·  " + mod.quality.label, Tier.STANDARD, Decoration.NONE, () -> {
-                if (first == null) showEventForge(event, mod, 0);
-                else confirmEventForge(event, event.forgeOffer(weapons, first, mod), page);
-            });
-            choice.setAccessibleHelp(mod.name+"\n"+economy.partDetails(mod));
-            buttons.add(choice);
+            int count = weapons.reserveCount(mod) - (first == mod ? 1 : 0);
+            var choice = overlayButton(mod.name + "  ×" + count + "  ·  " + mod.quality.label,
+                    Tier.STANDARD, full, Decoration.NONE, () -> {
+                        if (first == null) showEventForge(event, mod, 0);
+                        else confirmEventForge(event, event.forgeOffer(weapons, first, mod), page);
+                    });
+            choice.setAccessibleText((first == null ? "选择第 1 件材料 " : "选择第 2 件材料 ")
+                    + mod.name + "，可用 " + count + " 件，" + mod.quality.label);
+            choice.setAccessibleHelp(mod.name + "\n" + economy.partDetails(mod));
+            preview.put(choice, mod);
+            panel.button(choice);
         }
-        panel.partPreview(buttons);
-        if (page > 0) buttons.add(overlayButton("上一页", Tier.STANDARD, Decoration.NONE,
-                () -> showEventForge(event, first, page - 1)));
-        if (page + 1 < pages) buttons.add(overlayButton("下一页", Tier.STANDARD, Decoration.NONE,
-                () -> showEventForge(event, first, page + 1)));
-        if (first != null) buttons.add(overlayButton("重选第一件", Tier.STANDARD, Decoration.NONE,
-                () -> showEventForge(event, null, 0)));
-        buttons.add(overlayButton("离开", Tier.STANDARD, Decoration.ESC, this::closeInteraction));
-        showOverlay(panel, buttons);
+        if (!preview.isEmpty()) {
+            panel.partPreview(preview, mod -> mod.descriptionFor(weapons.compatibleProfile(mod)));
+        }
+        if (pages > 1) {
+            var prev = overlayButton("上一页", Tier.STANDARD, half, 44, Decoration.NONE,
+                    () -> showEventForge(event, first, page - 1));
+            prev.setAccessibleText("上一页材料列表");
+            if (page == 0) {
+                prev.setDisable(true);
+                prev.setAccessibleHelp("已在第一页");
+            }
+            var next = overlayButton("下一页", Tier.STANDARD, half, 44, Decoration.NONE,
+                    () -> showEventForge(event, first, page + 1));
+            next.setAccessibleText("下一页材料列表");
+            if (page + 1 >= pages) {
+                next.setDisable(true);
+                next.setAccessibleHelp("已在最后一页");
+            }
+            panel.buttonRow(List.of(prev, next));
+        }
+        if (first != null) {
+            var reselect = overlayButton("重选第一件", Tier.STANDARD, half, 44, Decoration.NONE,
+                    () -> showEventForge(event, null, 0));
+            reselect.setAccessibleText("返回重选第一件材料");
+            var leave = overlayButton("离开", Tier.STANDARD, half, 44, Decoration.ESC, this::closeInteraction);
+            leave.setAccessibleText("离开" + event.type.title);
+            panel.buttonRow(List.of(reselect, leave));
+        } else {
+            var leave = overlayButton("离开", Tier.STANDARD, full, 44, Decoration.ESC, this::closeInteraction);
+            leave.setAccessibleText("离开" + event.type.title);
+            panel.button(leave);
+        }
+        panel.finish();
+        showOverlay(panel);
     }
 
     private void confirmEventForge(EventRoom event, EventRoom.ForgeOffer offer, int page) {
         if (offer == null) { showEventForge(event, null, 0); return; }
-        var panel = new OverlayPanel(event.type.title, pixelFontFamily);
-        panel.line("消耗  ·  " + offer.first().name + " + " + offer.second().name, 14, "#F0CF72");
-        panel.line("获得  ·  " + offer.result().name + "（收入库存）", 14, "#91E7CC");
-        panel.line(economy.partDetails(offer.result()),14,"#E2EEF8");
-        showOverlay(panel, List.of(
-                overlayButton("确认重铸", Tier.PRIMARY, Decoration.NONE, () -> forgeEvent(event, offer)),
-                overlayButton("重选第二件", Tier.STANDARD, Decoration.NONE,
-                        () -> showEventForge(event, offer.first(), page)),
-                overlayButton("离开", Tier.STANDARD, Decoration.ESC, this::closeInteraction)));
+        var panel = new OverlayPanel(event.type.title, pixelFontFamily, 520);
+        int full = panel.buttonWidth();
+        int half = panel.halfButtonWidth();
+        panel.line("消耗库存  ·  " + offer.first().name + " + " + offer.second().name, 14, "#FF7B92");
+        panel.line("重铸获得  →  " + offer.result().name + "（入库）", 15, "#91E7CC");
+        var confirm = overlayButton("确认重铸", Tier.PRIMARY, full, Decoration.NONE, () -> forgeEvent(event, offer));
+        confirm.setAccessibleText("确认消耗 " + offer.first().name + " 与 " + offer.second().name
+                + "，重铸获得 " + offer.result().name);
+        confirm.setAccessibleHelp(offer.result().name + "\n" + economy.partDetails(offer.result()));
+        var preview = new LinkedHashMap<PauseButton, WeaponMod>();
+        preview.put(confirm, offer.result());
+        panel.partPreview(preview, mod -> mod.descriptionFor(weapons.compatibleProfile(mod)));
+        panel.button(confirm);
+        var reselect = overlayButton("重选第二件", Tier.STANDARD, half, 44, Decoration.NONE,
+                () -> showEventForge(event, offer.first(), page));
+        reselect.setAccessibleText("返回重选第二件材料");
+        var leave = overlayButton("离开", Tier.STANDARD, half, 44, Decoration.ESC, this::closeInteraction);
+        leave.setAccessibleText("取消重铸并离开" + event.type.title);
+        panel.buttonRow(List.of(reselect, leave));
+        panel.finish();
+        showOverlay(panel);
     }
 
     private void forgeEvent(EventRoom event,EventRoom.ForgeOffer offer) {
@@ -3556,7 +3615,15 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private PauseButton overlayButton(String text, Tier tier, Decoration decoration, Runnable action) {
-        return pauseButton(text, tier, PauseMenu.CONTENT_WIDTH, tier == Tier.PRIMARY ? 46 : 44, decoration, () -> {
+        return overlayButton(text, tier, PauseMenu.CONTENT_WIDTH, tier == Tier.PRIMARY ? 46 : 44, decoration, action);
+    }
+
+    private PauseButton overlayButton(String text, Tier tier, int width, Decoration decoration, Runnable action) {
+        return overlayButton(text, tier, width, tier == Tier.PRIMARY ? 46 : 44, decoration, action);
+    }
+
+    private PauseButton overlayButton(String text, Tier tier, int width, int height, Decoration decoration, Runnable action) {
+        return pauseButton(text, tier, width, height, decoration, () -> {
             if (mode != RunMode.TRANSFER) action.run();
         });
     }
@@ -3565,6 +3632,10 @@ public final class ChambyrinthApp extends GameApplication {
         var panel = new OverlayPanel(titleText, pixelFontFamily);
         panel.line(subtitleText, 16, "#E2EEF8");
         showOverlay(panel, buttons);
+    }
+
+    private void showOverlay(OverlayPanel panel) {
+        showOverlay(panel, List.of());
     }
 
     private void showOverlay(OverlayPanel panel, List<PauseButton> buttons) {
