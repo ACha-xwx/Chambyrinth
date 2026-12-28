@@ -59,8 +59,7 @@ final class PixelArt {
     final Image paving = load("workshop/Walls_interior.png");
     private final Image forge = load("workshop/Forge.png");
     private final Image tools = load("workshop/Interior_objects.png");
-    final Image residentIdle = load("resident/Unarmed_Idle_with_shadow.png");
-    final Image residentWalk = load("resident/Unarmed_Walk_with_shadow.png");
+    final Image aHe = load("story/boatwoman.png");
     final Image masterIdle = load("workshop/Master_Idle.png");
     final Image masterWork = load("workshop/Master.png");
     private final Image bridge = load("bridges/Bridges.png");
@@ -254,7 +253,7 @@ final class PixelArt {
                         120, 126, 24, 126, 0, 102, 0, 24));
                 yield rug;
             }
-            case "low-table" -> crop(furniture, 117, 176, 39, 35, 47, 42);
+            case "low-table", "home-note" -> crop(furniture, 117, 176, 39, 35, 47, 42);
             case "chair-left" -> crop(furniture, 13, 208, 11, 24, 14, 30);
             case "chair-right" -> crop(furniture, 41, 208, 11, 24, 14, 30);
             case "bed-rug" -> crop(furniture, 126, 297, 52, 62, 65, 78);

@@ -22,9 +22,15 @@ final class BattleDoors {
     private final GrassBattle.World world;
     private final List<SolidBounds> solids;
     private final Image masonry;
+    private final int stage;
     private double raised;
 
     BattleDoors(List<SolidBounds> solids, GrassBattle.World world, Image masonry) {
+        this(solids,world,masonry,0);
+    }
+
+    BattleDoors(List<SolidBounds> solids, GrassBattle.World world, Image masonry, int stage) {
+        this.stage = stage;
         this.solids = solids;
         this.world = world;
         this.masonry = masonry;
@@ -81,7 +87,7 @@ final class BattleDoors {
             boolean[][] stones = new boolean[rows][cols];
             for (var row : stones) Arrays.fill(row,true);
             for (int row=0; row<rows; row++) {
-                Canvas course = RoomLandscape.wallRun(masonry,stones,row,0,cols,room.kind()==RoomKind.ELITE);
+                Canvas course = RoomLandscape.wallRun(masonry,stones,row,0,cols,room.kind()==RoomKind.ELITE,stage);
                 double baseY = box.y()+row*16;
                 Group socket = new Group(course);
                 socket.setClip(new Rectangle(course.getWidth(),course.getHeight()));

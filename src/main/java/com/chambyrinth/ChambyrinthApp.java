@@ -1218,7 +1218,7 @@ public final class ChambyrinthApp extends GameApplication {
         addFurnishing("chair-right", -189, 91);
         addFurnishing("weapon-rack", 109, 77);
         addResident(31, -50, new Rectangle2D(-68, -68, 110, 42));
-        addFixture("改枪老虎机", -144, -64, "家用工作台", "前往工坊安装配件", Color.web("#d9a75c"));
+        addFixture("home-note", -144, -64, "老麦的字条", "阿禾一早就得去磨坊送谷子。你来趟村口的工坊，我跟你师父在那儿等你。\n——老麦", Color.web("#d9a75c"));
         addFixture("homeExit", 216, 0, "前往工坊", "离开角色之家并进入安全工坊。", Color.web("#7dd3ad"));
         playerSprite.setOpacity(1);
         playerX = 0;
@@ -1226,7 +1226,7 @@ public final class ChambyrinthApp extends GameApplication {
         attachPlayer();
         showHud();
         if (!settingsStore.trainingSeen())
-            showTutorialHint("WASD 移动    右侧传送门 [E]");
+            showTutorialHint("老麦在工坊等你     WASD 移动    右侧传送门 [E]");
         setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         drawRoomMap();
@@ -1529,7 +1529,7 @@ public final class ChambyrinthApp extends GameApplication {
         addWorldNode(meadowAtmosphere.view,null,0,0,false).setZIndex(12000);
         openedChests.clear();
         combatWorld=createCombatWorld();
-        battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving);
+        battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving,stageNumber);
         for (RoomNode room : gameMap.rooms()) battleDoors.markEliteEntrances(room);
         for (RoomNode room : gameMap.rooms()) {
             var layout = MeadowStudyLayout.forRoom(room);
@@ -1540,6 +1540,9 @@ public final class ChambyrinthApp extends GameApplication {
         battle=new GrassBattle(gameMap,solidBounds,shots,combatWorld,stageNumber,battleDoors);
         bossDefeated=false;
         if(stageNumber==CampaignLoop.LAST_STAGE) startBoss(gameMap.room(gameMap.exitId()));
+        if (!preview) {
+            addWorldNode(RiverLandscape.fields(gameMap, art, stageNumber), null, 0, 0, false).setZIndex(-100);
+        }
         setFloorZoom();
         playerX = gameMap.room(currentRoomId).centerX() * TILE;
         playerY = gameMap.room(currentRoomId).centerY() * TILE;
@@ -1899,11 +1902,12 @@ public final class ChambyrinthApp extends GameApplication {
         var study = MeadowStudyLayout.forRoom(room);
         Canvas ground = RoomLandscape.meadow((int)width,(int)height,round,study!=null ? java.util.Set.of() : room.doorSides(),art.grass,
                 meadowSeed,obstacles);
+        if (stageNumber > 1) RiverLandscape.shadeFloor(ground,round,stageNumber);
         addWorldNode(ground,null,left,top,false);
         buildWalls(left, top, room.template().widthTiles(), room.template().heightTiles(), round, room.doorSides());
         boolean bossRoom = stageNumber==CampaignLoop.LAST_STAGE && room.kind()==RoomKind.EXIT;
         var meadow=MeadowLayout.grow(room,meadowSeed,bossRoom);
-        if(stageNumber==1 && room.kind()==RoomKind.ENTRANCE && !meadow.clusters().isEmpty()) {
+        if(room.kind()==RoomKind.ENTRANCE && !meadow.clusters().isEmpty()) {
             var perch=meadow.clusters().getFirst();
             entranceButterfly=new MeadowFx("critters/butterfly",32);
             entranceButterfly.view.opacityProperty().bind(settingsStore.visuals().particlesProperty());
@@ -1990,28 +1994,42 @@ public final class ChambyrinthApp extends GameApplication {
             RoomNode next = gameMap.room(door.getValue());
             double nextX = next.centerX() * TILE;
             double nextY = next.centerY() * TILE;
+            var surface = ROOM_STUDY && stageNumber == 1 ? RiverLandscape.Surface.TIMBER
+                    : RiverLandscape.surface(stageNumber, room, next);
             if (side == DoorSide.EAST || side == DoorSide.WEST) {
                 double firstExtent = width / 2;
                 double nextExtent = next.template().widthTiles() * TILE / 2;
                 double gapLeft = Math.min(centerX + side.dx() * firstExtent, nextX - side.dx() * nextExtent);
                 double gapRight = Math.max(centerX + side.dx() * firstExtent, nextX - side.dx() * nextExtent);
-                addBridge(gapLeft, centerY - 32, gapRight - gapLeft, true);
+                addBridge(gapLeft, centerY - 32, gapRight - gapLeft, true, surface);
             } else {
                 double firstExtent = height / 2;
                 double nextExtent = next.template().heightTiles() * TILE / 2;
                 double gapTop = Math.min(centerY + side.dy() * firstExtent, nextY - side.dy() * nextExtent);
                 double gapBottom = Math.max(centerY + side.dy() * firstExtent, nextY - side.dy() * nextExtent);
-                addBridge(centerX - 32, gapTop, gapBottom - gapTop, false);
+                addBridge(centerX - 32, gapTop, gapBottom - gapTop, false, surface);
             }
         }
     }
 
-    private void addBridge(double x, double y, double length, boolean horizontal) {
-        Canvas deck = art.bridge((int) length, horizontal);
+    private void addBridge(double x, double y, double length, boolean horizontal, RiverLandscape.Surface surface) {
+        boolean timber = surface == RiverLandscape.Surface.TIMBER || surface == RiverLandscape.Surface.CROSSING;
+        if (surface == RiverLandscape.Surface.CROSSING || stageNumber==3 && length>=140) {
+            var water = RiverLandscape.channel((int) length, horizontal, stageNumber);
+            addWorldNode(water, null, x + (horizontal ? 0 : 32 - water.getWidth()/2),
+                    y + (horizontal ? 32 - water.getHeight()/2 : 0), false).setZIndex(-50);
+        }
+        if (stageNumber == 3 && !timber && length >= 140) {
+            var wheel = RiverLandscape.mill((int) length);
+            addWorldNode(wheel, null, x + (horizontal ? (length-wheel.getWidth())/2 : 80),
+                    y + (horizontal ? 80 : (length-wheel.getHeight())/2), false).setZIndex(-40);
+        }
+        Canvas deck = timber ? art.bridge((int) length, horizontal)
+                : RiverLandscape.track((int) length, horizontal, stageNumber);
         addWorldNode(deck, null, x, y, false);
         Color rail = Color.TRANSPARENT;
         if (horizontal) {
-            addWorldNode(art.bridgeNearRail((int) length), null, x, y, false).setZIndex(depth(y + 56));
+            if (timber) addWorldNode(art.bridgeNearRail((int) length), null, x, y, false).setZIndex(depth(y + 56));
             // Moving north, the foot box hits with its top; the visible soles are at its bottom.
             addSolidShape(x, y, length, PixelArt.HORIZONTAL_BRIDGE_DECK_TOP - PLAYER_FOOT_HEIGHT, rail);
             addSolidShape(x, y + 56, length, 8, rail);
@@ -2036,7 +2054,7 @@ public final class ChambyrinthApp extends GameApplication {
                 double y = top + (row - 1) * TILE;
                 int runWidth = (col - first) * TILE;
                 addWorldShape(x, y, runWidth, TILE, Color.TRANSPARENT, false, EntityType.SOLID);
-                Canvas wall = RoomLandscape.wallRun(art.paving, cells, row, first, col);
+                Canvas wall = RoomLandscape.wallRun(art.paving, cells, row, first, col, false, stageNumber);
                 addWorldNode(wall, null, x, y - RoomLandscape.WALL_RISE, false).setZIndex(depth(y + TILE));
             }
         }
@@ -2102,6 +2120,9 @@ public final class ChambyrinthApp extends GameApplication {
         } else if (id.equals("商店")) {
             addSolidShape(x - 22, top + 51, 44, 9, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 60));
+        } else if (id.equals("home-note")) {
+            addSolidShape(x-20,y-18,40,22,Color.TRANSPARENT);
+            entity.setZIndex(depth(y));
         } else if (id.equals("改枪老虎机") || id.equals("主题机")) {
             // The forge's brick plinth occupies the bottom 22 px of its sprite.
             addSolidShape(x - 20, top + 54, 40, 22, Color.TRANSPARENT);
@@ -2475,7 +2496,6 @@ public final class ChambyrinthApp extends GameApplication {
                 GameSound.INTERACT.play();
                 boolean practice=training!=null && training.area==WorkshopTraining.Area.MACHINE;
                 if (practice && training.step==WorkshopTraining.Step.MACHINE && machine.prizes().isEmpty()) tickets=1;
-                if(!workshop && !practice && closest.id().equals("改枪老虎机")) {showInteraction(closest.title(),closest.description());break;}
                 var slot=workshop || practice ? machine : themeMachines.get(currentRoomId);
                 panel(WorkshopPanel.create(slot,weapons,()->tickets,()->tickets--,()->{
                     refreshStats();
@@ -2491,6 +2511,7 @@ public final class ChambyrinthApp extends GameApplication {
             case "能力选择" -> showPassives();
             case "event-altar", "event-trial", "event-forge" -> openEventRoom(EventRoom.Type.fromFixtureId(closest.id()));
             case "拟态箱" -> startMimic(closest);
+            case "home-note" -> showInteraction(closest.title(),closest.description(),"#FFE6A8","收好");
             case "试射靶", "rotor-note" -> showInteraction(closest.title(), closest.description());
             case "harvest-mark" -> {
                 GameSound.INTERACT.play();
@@ -2854,13 +2875,17 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
-    private void showInteraction(String title, String body) { showInteraction(title, body, "#E2EEF8", "关闭"); }
+    private void showInteraction(String title, String body) { showInteraction(title, body, "#E2EEF8", "关闭", 14); }
 
     private void showInteraction(String title, String body, String accent, String closeText) {
+        showInteraction(title, body, accent, closeText, 18);
+    }
+
+    private void showInteraction(String title, String body, String accent, String closeText, int size) {
         setMode(RunMode.INTERACTION);
         var panel = new OverlayPanel(title, pixelFontFamily);
         interactionTitle = panel.heading;
-        interactionBody = panel.line(body, 14, accent);
+        interactionBody = panel.line(body, size, accent);
         interactionClose = pauseButton(closeText, Tier.PRIMARY, 216, 42, Decoration.ESC, this::closeInteraction);
         showOverlay(panel, List.of(interactionClose));
     }
