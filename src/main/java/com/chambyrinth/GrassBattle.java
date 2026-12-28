@@ -391,6 +391,7 @@ final class GrassBattle {
             a.health.setWidth(16.0*a.mob.hp/a.mob.kind.hp(a.mob.elite));
             boolean roomCleared=false;
             if (a.mob.hp==0 && a.mob.claimDefeatSettlement()) {
+                world.sound(a.mob.kind.ranged() ? GameSound.PLANT_DEATH : GameSound.ORC_DEATH);
                 boolean trapKill=shots.damageSource(a.mob)==ShotField.DamageSource.TRAP;
                 boolean burning=shots.burning(a.mob);
                 shots.untrack(a.mob);
@@ -576,7 +577,7 @@ final class GrassBattle {
             if(!step.collected()) return false;
             if(d.coins>0) shots.effects.play("pickups/coin-spin",d.at.getX(),d.at.getY()-8,32,1.65);
             if(d.energy>0) shots.effects.play("pickups/collect-burst",d.at.getX(),d.at.getY()-8,40,.78);
-            world.sound(GameSound.PICKUP);
+            world.sound(d.coins > 0 ? GameSound.PICKUP : GameSound.PICKUP_ENERGY);
             world.reward(d.coins,d.energy);world.remove(d.entity);return true;
         });
         remnants.removeIf(remnant->{
@@ -620,6 +621,7 @@ final class GrassBattle {
         }
         thunderStrikes.removeIf(strike->{
             if(!strike.advance(dt)) return false;
+            world.sound(GameSound.THUNDER_STRIKE);
             if(strike.hits(p)) world.hurt(1);
             return true;
         });
@@ -650,6 +652,7 @@ final class GrassBattle {
             }
             if(strike && !mob.rangedAttack() && !mob.vineElite) {
                 if(!mob.thunderElite && (mob.elite || !mob.kind.ranged())) {
+                    world.sound(GameSound.ENEMY_SLASH);
                     Point2D blade=mob.feet.add(mob.facing.multiply(mob.kind.reach*.55)).add(0,-9);
                     double angle=Math.toDegrees(Math.atan2(mob.facing.getY(),mob.facing.getX()));
                     shots.effects.play("melee/sword-slash",blade.getX(),blade.getY(),30,.22,angle);
@@ -734,6 +737,7 @@ final class GrassBattle {
     private void updateSpikes(Room room,double dt,Point2D player) {
         room.spikeTime+=dt;
         for (var group : room.spikeGroups) {
+            boolean wasActive=group.spikes.getFirst().active();
             if (room.spikeGroups.size()>1) {
                 group.advance(room.spikeTime);
             } else {
@@ -742,6 +746,7 @@ final class GrassBattle {
                 if (nextCycle) group.clearHits();
             }
             if (!group.spikes.getFirst().active()) continue;
+            if (!wasActive) world.sound(GameSound.SPIKE_TRAP);
             if (!group.playerHit && group.spikes.stream().anyMatch(spike -> spike.hits(player))) {
                 group.playerHit=true;
                 world.hazard(FloorHazard.Type.SPIKE);
@@ -788,6 +793,7 @@ final class GrassBattle {
             return;
         }
         double radius=mob.meleeAttackRange();
+        world.sound(GameSound.THUNDER_STRIKE);
         shots.effects.playRing(mob.feet.getX(),mob.feet.getY()-10,radius,.42);
         for(int i=0;i<8;i++) {
             double angle=Math.PI*2*i/8;
@@ -809,6 +815,7 @@ final class GrassBattle {
         } else if(strike) {
             if(distance<=mob.attackRange() && grid.sight(mob.feet,player)) {
                 actor.whip.strike(reach);
+                world.sound(GameSound.ENEMY_SLASH);
                 world.poisonPlayer(2,mob.damageMultiplier());
             } else actor.whip.cancel();
         } else if(mob.action==GrassEnemy.Action.WINDUP) {
@@ -892,6 +899,7 @@ final class GrassBattle {
         var sprite=new ThrownAxeSprite();
         var entity=world.place(sprite,start,39000+(int)start.getY());
         axeMissiles.add(new AxeMissile(flight,owner,entity,sprite));
+        world.sound(GameSound.AXE_THROW);
     }
     private void launch(GrassEnemy m) {
         Point2D p=m.feet.add(0,-12).add(m.facing.multiply(7));

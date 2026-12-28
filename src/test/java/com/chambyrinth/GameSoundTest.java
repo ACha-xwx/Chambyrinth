@@ -3,9 +3,22 @@ package com.chambyrinth;
 import org.junit.jupiter.api.Test;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GameSoundTest {
+    @Test void everyWavHasACue() throws Exception {
+        var referenced = Arrays.stream(GameSound.values()).map(cue -> cue.file).collect(Collectors.toSet());
+        try (var files = Files.list(Path.of("src/main/resources/assets/sounds"))) {
+            var wavs = files.map(path -> path.getFileName().toString())
+                    .filter(name -> name.endsWith(".wav")).collect(Collectors.toSet());
+            assertEquals(referenced, wavs);
+        }
+    }
+
     @Test void everyCueDecodesWithHeadroomAndHasFadedEnds() throws Exception {
         for (var cue : GameSound.values()) {
             var url=getClass().getResource("/assets/sounds/"+cue.file);
@@ -25,7 +38,7 @@ class GameSoundTest {
                     case SHIELD_READY -> new double[]{.028, .18};
                     default -> null;
                 };
-                if (limits != null) assertTrue(target.matches(source.getFormat()), cue.file);
+                assertTrue(target.matches(source.getFormat()), cue.file);
                 double squares = 0;
                 int peak=0;
                 for(int i=0;i<pcm.length;i+=2) {

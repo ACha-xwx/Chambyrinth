@@ -107,8 +107,11 @@ final class MushroomChain {
             cap.mist.setViewport(frames[Math.min(frame,frames.length-1)]);
             cap.mist.setVisible(true);
             if (left>0) continue;
-            cap.spent=true;
-            cap.sprite.setOpacity(.75);
+            if (!cap.spent) {
+                world.sound(GameSound.MUSHROOM_BURST);
+                cap.spent=true;
+                cap.sprite.setOpacity(.75);
+            }
             // The last third of the animation is only dispersing wisps.
             if (-left>=MIST_SECONDS*2/3) continue;
             battle.damageNearby(roomId,cap.at,RADIUS,DAMAGE,cap.exposed);

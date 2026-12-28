@@ -10,24 +10,85 @@ import java.util.Map;
 
 /** Game sound effects are assigned to the action or interface mix. */
 enum GameSound {
-    PISTOL("pistol-shot", 60), BURST_PISTOL("pistol", 35), SHOTGUN("shotgun-blast", 100), SMG("pistol-shot", 0),
+    PISTOL("pistol-shot", 60),
+    BURST_PISTOL("pistol", 35),
+    SHOTGUN("shotgun-blast", 100),
+    SMG("smg-shot", 45),
+    SNIPER("sniper-shot", 180),
+    EMERGENCY("emergency-shot", 80),
+    SNIPER_SCOPE("sniper-scope", 120),
+    SNIPER_REFUND("sniper-refund", 120),
     SWITCH("weapon-switch", 140),
-    ORC_HURT("orc-hurt", 220), PLANT_HURT("plant-hurt", 220),
-    INTERACT("menu-interact", 650, SettingsStore.SoundCategory.UI), DASH("dash", 200),
-    MENU("menu-tick", 85, SettingsStore.SoundCategory.UI),
-    TELEPORT("teleport", 550), PLAYER_HURT("player-hurt", 240),
+    SWITCH_COMBO("switch-combo", 140),
+
+    BULLET_WALL("bullet-wall", 60),
+    CRIT_HIT("crit-hit", 80),
+    RICOCHET("ricochet", 75),
+    ARC_ZAP("arc-zap", 85),
+    FIRE_BURST("fire-burst", 110),
+    EXPLOSION("explosion", 140),
+    HIVE_BEE("hive-bee", 120),
+    MAGNET_PULSE("magnet-pulse", 180),
+
+    DASH("dash", 200),
+    PLAYER_HURT("player-hurt", 240),
+    PLAYER_FREEZE("player-freeze", 250),
+    PLAYER_BIND("player-bind", 250),
+    PLAYER_POISON("player-poison", 280),
+    LAST_STAND("last-stand", 500),
+
     SHIELD_BLOCK("reflect-block", 70), SHIELD_BREAK("shield-break", 250), SHIELD_READY("shield-ready", 250),
     SHIELD("reflect-raise", 240), REFLECT("reflect-hit", 110), PERFECT_PARRY("reflect-perfect", 100),
-    SNIPER("shotgun-blast", 180),
+
+    ORC_HURT("orc-hurt", 220),
+    ORC_DEATH("orc-death", 140),
+    PLANT_HURT("plant-hurt", 220),
+    PLANT_DEATH("plant-death", 140),
+    ENEMY_SLASH("enemy-slash", 140),
+    AXE_THROW("axe-throw", 180),
+    THUNDER_STRIKE("thunder-strike", 200),
+    MIMIC_REVEAL("mimic-reveal", 250),
+    MIMIC_STUN("mimic-stun", 250),
+
+    BOSS_PULSE("slime-pulse", 180),
+    BOSS_SLAM("boss-slam", 260),
+    BOSS_SWEEP("boss-sweep", 450),
+    BOSS_PHASE("boss-phase", 600),
+    BOSS_SUPPORT("boss-support", 400),
+
+    CRATE_BREAK("crate-break", 90),
+    FLOUR_PUFF("flour-puff", 160),
+    ROTOR_SPIN("rotor-spin", 140),
+    MUSHROOM_BURST("mushroom-burst", 160),
+    SPIKE_TRAP("spike-trap", 180),
+    FERRY_LEVER("ferry-lever", 280),
+    GATE("gate", 200),
     WARNING("wave-warning", 350),
-    VICTORY("victory", 1400), DEFEAT("defeat", 900),
-    PURCHASE("purchase", 200, SettingsStore.SoundCategory.UI),
-    ABILITY("ability", 450, SettingsStore.SoundCategory.UI),
-    POTION("potion", 160), PICKUP("pickup", 100), CHEST("chest", 180),
-    GATE("gate", 200), BOSS_PULSE("slime-pulse", 180),
+
     WORKSHOP_FEED("workshop-feed", 100, SettingsStore.SoundCategory.UI),
-    REEL_LATCH("reel-latch", 85, SettingsStore.SoundCategory.UI),
-    MOD_INSTALLED("mod-installed", 160, SettingsStore.SoundCategory.UI);
+    REEL_LATCH("reel-latch", 70, SettingsStore.SoundCategory.UI),
+    SLOT_JACKPOT("slot-jackpot", 350, SettingsStore.SoundCategory.UI),
+    BATTLE_SLOT_START("battle-slot-start", 350),
+    BATTLE_SLOT_WIN("slot-jackpot", 350),
+    MOD_INSTALLED("mod-installed", 160, SettingsStore.SoundCategory.UI),
+
+    CHEST("chest", 180),
+    PICKUP("pickup", 85),
+    PICKUP_ENERGY("pickup-energy", 75),
+    PURCHASE("purchase", 200, SettingsStore.SoundCategory.UI),
+    POTION("potion", 160),
+    ABILITY("ability", 450, SettingsStore.SoundCategory.UI),
+
+    EVENT_ALTAR("event-altar", 400, SettingsStore.SoundCategory.UI),
+    EVENT_TRIAL_BELL("event-trial-bell", 450),
+    EVENT_FORGE("event-forge", 350, SettingsStore.SoundCategory.UI),
+    BOUNTY_COMPLETE("bounty-complete", 350, SettingsStore.SoundCategory.UI),
+
+    TELEPORT("teleport", 500),
+    MENU("menu-tick", 75, SettingsStore.SoundCategory.UI),
+    INTERACT("menu-interact", 200, SettingsStore.SoundCategory.UI),
+    VICTORY("victory", 1400),
+    DEFEAT("defeat", 900);
 
     private static final Map<String,com.almasb.fxgl.audio.Audio> AUDIO=new HashMap<>();
     private static SettingsStore settings;

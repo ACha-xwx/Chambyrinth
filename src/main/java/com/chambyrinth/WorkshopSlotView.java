@@ -1207,7 +1207,7 @@ final class WorkshopSlotView extends Canvas {
             fadeStart = Math.min(1.55, .72 + Math.max(0, lines.size() - 1) * .24);
             if (jackpot) {
                 GameSound.CHEST.play();
-                GameSound.VICTORY.play();
+                GameSound.SLOT_JACKPOT.play();
             }
             advance(0);
         }

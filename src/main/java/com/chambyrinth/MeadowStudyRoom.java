@@ -121,7 +121,10 @@ final class MeadowStudyRoom {
             world.place(base,at.add(-17,-17),5);
             world.place(rotor.reach,at.subtract(BLADE_RADIUS,BLADE_RADIUS),4);
             world.place(rotor.blade,at.add(-20,-20),6);
-            shots.onPlateHit(new SolidBounds(at.getX()-17,at.getY()-17,34,34),rotor::spinUp);
+            shots.onPlateHit(new SolidBounds(at.getX()-17,at.getY()-17,34,34),() -> {
+                rotor.spinUp();
+                world.sound(GameSound.ROTOR_SPIN);
+            });
             return;
         }
         ImageView view=image(prop.kind().name().toLowerCase(java.util.Locale.ROOT));
@@ -186,6 +189,7 @@ final class MeadowStudyRoom {
                 Broken prop=broken.remove();
                 switch (prop.kind()) {
                     case CRATE -> {
+                        world.sound(GameSound.CRATE_BREAK);
                         shots.effects.play("impacts/wood-crate-break",prop.at().getX(),prop.at().getY()-5,56,.48);
                         if (ThreadLocalRandom.current().nextDouble()<.12) battle.dropEnergy(prop.at());
                     }
@@ -257,6 +261,7 @@ final class MeadowStudyRoom {
     }
 
     private void spillFlour(Point2D at,GrassBattle battle) {
+        world.sound(GameSound.FLOUR_PUFF);
         var cloud=world.place(image("flour-dust"),at.add(-52,-52),24000+(int)at.getY());
         dustClouds.add(new Dust(cloud,at));
         battle.flourScreen(roomId,at,true);
@@ -268,6 +273,7 @@ final class MeadowStudyRoom {
         return walls.stream().noneMatch(w -> w.hit(from.getX(),from.getY(),delta.getX(),delta.getY())<=1);
     }
     private void explode(Point2D at,Point2D player,GrassBattle battle) {
+        world.sound(GameSound.EXPLOSION);
         var scorch = image("crate-scorch");
         world.place(scorch, at.subtract(scorch.getImage().getWidth()/2, scorch.getImage().getHeight()/2), 3);
         shots.effects.play("fire/crate-burst",at.getX(),at.getY(),BLAST_RADIUS*2,.9);

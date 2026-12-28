@@ -41,6 +41,7 @@ class TerrainInteractionsTest {
 
     private static final class World implements GrassBattle.World {
         final List<Node> blades = new ArrayList<>();
+        final List<GameSound> sounds = new ArrayList<>();
         int seedsFired, damageTaken;
 
         public Entity place(Node visual, Point2D at, int depth) {
@@ -52,6 +53,7 @@ class TerrainInteractionsTest {
             return entity;
         }
         public void remove(Entity entity) {}
+        public void sound(GameSound cue) { sounds.add(cue); }
         public void hurt(int damage) { damageTaken += damage; }
         public ReflectShield reflector() { return new ReflectShield(); }
         public void hazard(FloorHazard.Type type) {}
@@ -105,6 +107,7 @@ class TerrainInteractionsTest {
                 arena.study.update(.1, player, arena.battle, 0);
                 assertTrue(Double.isFinite(arena.battle.trainingSeedTimeToShield(player)));
                 arena.shootRight(shot, center.add(-60,0));
+                assertEquals(List.of(GameSound.ROTOR_SPIN), arena.world.sounds);
                 arena.study.update(.1, player, arena.battle, 0);
                 assertEquals(360 * 1.15 * .1, arena.world.blades.getFirst().getRotate(), 1e-9);
                 assertEquals(Double.POSITIVE_INFINITY, arena.battle.trainingSeedTimeToShield(player));
@@ -146,6 +149,7 @@ class TerrainInteractionsTest {
             arena.shootRight(ShotSpec.plain(WeaponState.Profile.PISTOL), player);
             arena.study.update(.01, player, arena.battle, 0);
             int[] hits = {0};
+            assertEquals(List.of(GameSound.FLOUR_PUFF), arena.world.sounds);
             arena.shots.trackPrecise(new Object(), () -> new SolidBounds(94,38,10,10), damage -> hits[0]++);
             arena.shootRight(new ShotSpec(WeaponState.Profile.PISTOL, WeaponMod.BURNING, null, 1, 440, false), player);
             arena.study.update(4.98, player, arena.battle, 0);
@@ -162,6 +166,59 @@ class TerrainInteractionsTest {
             arena.battle.update(.2, player, 0);
             arena.battle.update(.56, player, 0);
             assertEquals(EnemyKind.RED_BUD.volley(), arena.world.seedsFired);
+        });
+    }
+
+    @Test void spikesSoundOncePerGroupOnlyInTheCurrentRoom() throws Exception {
+        onFx(() -> {
+            for (var layout : List.of(MeadowStudyLayout.SPIKE_GATE, MeadowStudyLayout.TWIN_GATES)) {
+                var arena = new Arena(layout);
+                var player = new Point2D(0,80);
+                arena.battle.update(2.3, player, 1);
+                arena.battle.update(2.2, player, 0);
+                assertTrue(arena.world.sounds.isEmpty());
+                for (int i=0; i<10; i++) arena.battle.update(.05, player, 0);
+                assertEquals(List.of(GameSound.SPIKE_TRAP), arena.world.sounds);
+                for (int i=0; i<30; i++) arena.battle.update(.05, player, 0);
+                int groups = layout==MeadowStudyLayout.TWIN_GATES ? 2 : 1;
+                assertEquals(groups, arena.world.sounds.size());
+                for (int i=0; i<32; i++) arena.battle.update(.05, player, 0);
+                assertEquals(groups+1, arena.world.sounds.size());
+            }
+        });
+    }
+
+    @Test void mushroomRelaySoundsOncePerCapAndResetsNextCycle() throws Exception {
+        onFx(() -> {
+            var arena = new Arena(MeadowStudyLayout.MUSHROOM_GARDEN);
+            var player = new Point2D(-120,-26);
+            arena.study.update(0, player, arena.battle, 0);
+            arena.shootRight(ShotSpec.plain(WeaponState.Profile.PISTOL), player);
+            arena.study.update(.60, player, arena.battle, 0);
+            assertTrue(arena.world.sounds.isEmpty());
+            for (int i=0; i<40; i++) arena.study.update(.05, player, arena.battle, 0);
+            assertEquals(List.of(GameSound.MUSHROOM_BURST, GameSound.MUSHROOM_BURST,
+                    GameSound.MUSHROOM_BURST), arena.world.sounds);
+            for (int i=0; i<40; i++) arena.study.update(.05, player, arena.battle, 0);
+            assertEquals(4, arena.world.sounds.size());
+        });
+    }
+
+    @Test void collectedDropsUseEnergyUnlessTheyContainCoins() throws Exception {
+        onFx(() -> {
+            var arena = new Arena(MeadowStudyLayout.ROTOR_YARD);
+            var player = new Point2D(0,80);
+            arena.battle.dropEnergy(player);
+            arena.battle.update(.01, player, 0);
+            arena.battle.update(.01, player, 0);
+            assertEquals(List.of(GameSound.PICKUP_ENERGY), arena.world.sounds);
+
+            // A trap kill guarantees a coin reward, even when energy also drops.
+            arena.battle.startTrainingFight(0, EnemyKind.GUARD, List.of(player), player, 1);
+            arena.battle.damageNearby(0, player, 12, 2);
+            arena.world.sounds.clear();
+            arena.battle.update(.01, player, 0);
+            assertEquals(List.of(GameSound.PICKUP), arena.world.sounds);
         });
     }
 

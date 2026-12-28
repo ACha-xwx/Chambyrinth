@@ -309,7 +309,10 @@ public final class ChambyrinthApp extends GameApplication {
                 if (!combatInputEnabled() || player == null) return;
                 secondaryScope = weapons.equipped() == WeaponState.Profile.SNIPER;
                 if (secondaryScope) {
-                    if (!vineBinding.active()) scoped = true;
+                    if (!vineBinding.active() && !scoped) {
+                        scoped = true;
+                        GameSound.SNIPER_SCOPE.play();
+                    }
                     updateDepthOfField();
                     return;
                 }
@@ -467,8 +470,8 @@ public final class ChambyrinthApp extends GameApplication {
             noticeTime = 1.5;
             return;
         }
-        if (weapons.equipped() != profile) {
-            GameSound.SWITCH.play();
+        boolean changed = weapons.equipped() != profile;
+        if (changed) {
             reflect.release();
             if (shots != null) shots.cancelBurst();
             updateShieldView();
@@ -476,6 +479,8 @@ public final class ChambyrinthApp extends GameApplication {
         SwitchCombo.Move move = null;
         if (quickSwitch) move = weapons.switchTo(profile);
         else weapons.select(profile);
+        if (move != null) GameSound.SWITCH_COMBO.play();
+        else if (changed) GameSound.SWITCH.play();
         vitals.clampShield();
         if (profile != WeaponState.Profile.SNIPER) scoped = false;
         updateDepthOfField();
@@ -625,6 +630,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void startBattleSlot() {
         if (!inBattle() || training!=null || !weapons.slot.start()) return;
+        GameSound.BATTLE_SLOT_START.play();
         triggerHeld=false;
         reflect.release();
         shots.cancelBurst();
@@ -635,7 +641,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void resolveBattleSlot(BattleSlot.Result result) {
-        GameSound.ABILITY.play();
+        (result==BattleSlot.Result.MIXED ? GameSound.ABILITY : GameSound.BATTLE_SLOT_WIN).play();
         switch(result) {
             case ARC -> noticeText.setText("三电弧 · 8 秒免费开火，命中连锁闪电");
             case MIRROR -> noticeText.setText("三镜面 · 6 秒全向完美弹反");
@@ -1020,7 +1026,7 @@ public final class ChambyrinthApp extends GameApplication {
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
         var shotSound = switch (shot.profile()) {
             case PISTOL -> shot.action()==WeaponMod.SHORT_BURST ? GameSound.BURST_PISTOL : GameSound.PISTOL;
-            case EMERGENCY -> GameSound.PISTOL;
+            case EMERGENCY -> GameSound.EMERGENCY;
             case SHOTGUN -> GameSound.SHOTGUN;
             case SMG -> GameSound.SMG;
             case SNIPER -> GameSound.SNIPER;
@@ -1091,7 +1097,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void announceLastStand() {
         noticeText.setText("不屈发动 · 免死 2 秒");
         noticeTime=1.5;
-        GameSound.ABILITY.play();
+        GameSound.LAST_STAND.play();
     }
 
     private void reportPlayerDamage(int shieldBefore,int healthBefore) {
@@ -1398,6 +1404,7 @@ public final class ChambyrinthApp extends GameApplication {
             battle.refreshRoomWalls(currentRoomId,solidBounds);
             weapons.unlock(WeaponState.Profile.SHOTGUN);
             training.boxBroken();
+            GameSound.CRATE_BREAK.play();
         });
     }
 
@@ -1645,15 +1652,20 @@ public final class ChambyrinthApp extends GameApplication {
                 noticeText.setText(message + (recovered ? "  护盾 +1" : ""));
                 noticeTime=1.1;
             }
-            public void slamImpact() { shootingCamera.slam(settingsStore.visuals().get(VisualOptions.Channel.SHAKE)); }
+            public void slamImpact() {
+                GameSound.BOSS_SLAM.play();
+                shootingCamera.slam(settingsStore.visuals().get(VisualOptions.Channel.SHAKE));
+            }
             public void freeze(double duration) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || vitals.recentlyHit() || dash.frozen()) return;
                 dash.freeze(duration);
+                if(dash.frozen()) GameSound.PLAYER_FREEZE.play();
                 damageEnemy(1);
                 shots.effects.play("ice/frost-nova",playerX,playerY-10,40,.48);
             }
             public void freezePlayerFromSeed() {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || !iceFreeze.freeze()) return;
+                GameSound.PLAYER_FREEZE.play();
                 noticeText.setText("冰冻中  交替按 A / D 快速解冻");
                 noticeTime=3;
                 shots.effects.play("ice/frost-nova",playerX,playerY-10,40,.48);
@@ -1663,10 +1675,12 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void poisonPlayer(double duration,double damageMultiplier) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || economy.poisonImmune()) return;
-                vitals.applyPoison((int)Math.round(duration),damageMultiplier*loop.enemyDamageMultiplier());
+                if(vitals.applyPoison((int)Math.round(duration),damageMultiplier*loop.enemyDamageMultiplier()))
+                    GameSound.PLAYER_POISON.play();
             }
             public void bindPlayer(double duration) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || !vineBinding.bind(duration)) return;
+                GameSound.PLAYER_BIND.play();
                 noticeText.setText("藤蔓缠绕  无法行动");
                 noticeTime=duration;
                 shots.effects.play("nature/earth-spike",playerX,playerY-5,40,.42);
@@ -1682,8 +1696,9 @@ public final class ChambyrinthApp extends GameApplication {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || type==FloorHazard.Type.SPIKE && economy.trapImmune()
                         || type==FloorHazard.Type.FIRE && economy.fireImmune()
                         || type==FloorHazard.Type.SPORE && economy.poisonImmune()) return;
-                if(type==FloorHazard.Type.SPORE) vitals.applyPoison();
-                else damagePlayer(1);
+                if(type==FloorHazard.Type.SPORE) {
+                    if(vitals.applyPoison()) GameSound.PLAYER_POISON.play();
+                } else damagePlayer(1);
             }
             public ReflectShield reflector() { return reflect; }
             public void hurt(int damage) {
@@ -1719,7 +1734,10 @@ public final class ChambyrinthApp extends GameApplication {
                             ? "悬赏完成 · 改枪券 +"+activeBounty.rewardTickets()
                             : "悬赏未完成 · " + activeBounty.description());
                     bountyNoticeTime=3;
-                    if (earned) tickets+=activeBounty.rewardTickets();
+                    if (earned) {
+                        tickets+=activeBounty.rewardTickets();
+                        GameSound.BOUNTY_COMPLETE.play();
+                    }
                     activeBounty=null;
                 }
                 economy.prepareChest(stageNumber,currentRoomId,gameMap.room(currentRoomId).kind()==RoomKind.ELITE?
@@ -2679,7 +2697,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         var target = interactionTarget();
         if (target.ferryStatus().actionable()) {
-            studyFerries.get(currentRoomId).interact(playerX, playerY);
+            if (studyFerries.get(currentRoomId).interact(playerX, playerY)) GameSound.FERRY_LEVER.play();
             return;
         }
         Fixture closest = target.fixture();
@@ -2800,6 +2818,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startMimic(Fixture fixture,MimicRevealState reveal,double openingDamage) {
+        (reveal.stunned() ? GameSound.MIMIC_STUN : GameSound.MIMIC_REVEAL).play();
         shots.untrack(fixture.entity());
         if(fixture==trackedDormantMimic) {
             fixture.sprite().setTranslateX(0);
@@ -3227,6 +3246,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void claimAltar(EventRoom event,WeaponMod mod) {
         if (!event.claimAltar(weapons, vitals, mod)) { closeInteraction(); return; }
+        GameSound.EVENT_ALTAR.play();
         closeInteraction();
         noticeText.setText("旧炉祭坛  ·  "+mod.name+" 已入库  ·  最大生命 -1\n"+economy.partDetails(mod));
         noticeTime=5;
@@ -3236,7 +3256,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void startEventTrial(EventRoom event) {
         if (!event.used() && battle != null
                 && battle.startEventTrial(currentRoomId, new Point2D(playerX,playerY))) {
-            GameSound.GATE.play();
+            GameSound.EVENT_TRIAL_BELL.play();
             economy.beginBattle();
         }
         closeInteraction();
@@ -3334,6 +3354,7 @@ public final class ChambyrinthApp extends GameApplication {
             closeInteraction();
             return;
         }
+        GameSound.EVENT_FORGE.play();
         closeInteraction();
         noticeText.setText("改件熔炉  ·  "+offer.result().name+" 已入库\n"+economy.partDetails(offer.result()));
         noticeTime=5;

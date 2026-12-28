@@ -72,6 +72,7 @@ final class MimicFight {
         timer-=dt;
         if(!jumping && timer<=0) {
             jumping=true;spent=false;timer=.36;
+            world.sound(GameSound.MIMIC_REVEAL);
             jumpDirection=(grid.sight(feet,player)?player:grid.waypoint(feet,player)).subtract(feet).normalize();
         }
         if(jumping) {

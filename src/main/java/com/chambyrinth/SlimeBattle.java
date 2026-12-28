@@ -183,6 +183,7 @@ final class SlimeBattle extends BossBattle {
         crystal.hp-=damage;
         if(crystal.hp<=0) {
             crystal.destroyed=true;
+            world.sound(GameSound.BOSS_PHASE);
             shots.untrack(crystal);
             Point2D at=center.add(crystal.at);
             shots.effects.play("nature/spore-burst",at.getX(),at.getY()-8,76,.54);
@@ -214,9 +215,19 @@ final class SlimeBattle extends BossBattle {
         int pulse=model.pulseCount;
         Point2D oldOrb=model.orb;
         var previousMove=model.move;
+        boolean sweepWarning=previousMove==SlimeEncounter.Move.SWEEP && model.time<model.warning;
+        int previousAlive=model.alive;
+        var previousFormation=model.formation;
+        var previousSupport=model.support;
         model.update(dt,playerFeet.subtract(center),events);
         syncFinalArena();
         if(previousMove!=model.move && model.move==SlimeEncounter.Move.SWEEP) world.sound(GameSound.WARNING);
+        if(sweepWarning && model.move==SlimeEncounter.Move.SWEEP && model.time>=model.warning)
+            world.sound(GameSound.BOSS_SWEEP);
+        if(model.alive<previousAlive || (previousFormation!=model.formation && model.formation==SlimeEncounter.Formation.GIANT))
+            world.sound(GameSound.BOSS_PHASE);
+        if(previousSupport!=model.support && model.support!=SlimeEncounter.Support.NONE)
+            world.sound(GameSound.BOSS_SUPPORT);
         contactCooldown=Math.max(0,contactCooldown-dt);
         if(contactCooldown<=0 && model.touchesPlayer(playerFeet.subtract(center))) {
             events.hurt(1);

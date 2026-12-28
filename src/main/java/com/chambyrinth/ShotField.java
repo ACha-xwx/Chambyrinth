@@ -130,6 +130,7 @@ final class ShotField {
     void fireBurst(Point2D point, double radius, int damage, SolidBounds door) {
         if (point == null) return;
         Circle burst = new Circle(radius, Color.web("#ff784b", .22));
+        GameSound.FIRE_BURST.play();
         burst.setCenterX(point.getX()); burst.setCenterY(point.getY());
         layer.getChildren().add(burst);
         addFlash(new Flash(burst, 12));
@@ -215,10 +216,14 @@ final class ShotField {
             lastDamageSource=source;
             lastHitDirection=direction;
             double actual=receiver.hit(oneHitKill?1_000_000:value,direction,critical,volley);
-            if(enemy && actual>0) feedback.hit(actual,critical);
+            if(enemy && actual>0) {
+                feedback.hit(actual,critical);
+                if(critical) GameSound.CRIT_HIT.play();
+            }
             if (enemy && actual > 0 && volley != null && !volley.practice
                     && volley.spec.profile() == Profile.SNIPER && volley.claimSniperRefund()) {
                 sniperHitEnergy.accept(10);
+                GameSound.SNIPER_REFUND.play();
             }
             showDamage(new Point2D(bounds.x()+bounds.width()/2,bounds.y()),actual,critical);
             return actual;
@@ -650,6 +655,7 @@ final class ShotField {
         return pellet;
     }
     private void launch(Pellet pellet,Contact barrel,SolidBounds door) {
+        if(pellet.kind==Projectile.BEE) GameSound.HIVE_BEE.play();
         deflectOnLaunch(pellet,door);
         if(barrel.fraction<=1 && (barrel.target==null || targets.contains(barrel.target))
                 && !contact(pellet,barrel,door)) {
@@ -809,12 +815,16 @@ final class ShotField {
         magneticClock+=dt;
         if(magneticClock+1e-9>=1) {
             magneticClock%=1;
+            boolean pushed=false;
             for(Target target:targets) {
                 if(target.owner instanceof GrassEnemy mob && !mob.elite && mob.feet.distance(feet)<=3*TILE
                         && visible(feet,mob.feet,door)) {
-                    mob.pushMagnetic(mob.feet.subtract(feet).normalize().multiply(TILE*2));
+                    Point2D away=mob.feet.subtract(feet);
+                    mob.pushMagnetic(away.normalize().multiply(TILE*2));
+                    if(away.magnitude()>EPS) pushed=true;
                 }
             }
+            if(pushed) GameSound.MAGNET_PULSE.play();
         }
         magneticRing.setOpacity(.20+.45*Math.pow(magneticClock,4));
     }
@@ -826,12 +836,16 @@ final class ShotField {
         if(p.kind==Projectile.BEE && p.volley.spec.impact()==WeaponMod.QUEEN_MARK && markedTarget!=null
                 && time<markedUntil && p.point.distance(markedTarget.center())<=trackingRange
                 && visible(p.point,markedTarget.center(),door)) guidance=markedTarget;
-        if(guidance==null && (p.refraction || p.homing)) guidance=nearestVisible(p,door);
+        boolean refracting=p.refraction && guidance==null;
+        p.refraction=false;
+        if(guidance==null && (refracting || p.homing)) guidance=nearestVisible(p,door);
         if(guidance!=null) {
             Point2D direction=guidance.center().subtract(p.point).normalize();
-            if(direction.magnitude()>0) orient(p,direction);
+            if(direction.magnitude()>0) {
+                if(refracting && p.direction.distance(direction)>1e-9) GameSound.RICOCHET.play();
+                orient(p,direction);
+            }
         }
-        if(p.refraction) p.refraction=false;
         double step=Math.min(p.remaining,p.speed*dt);
         double segmentStart = time - dt;
         while(step>EPS && p.remaining>EPS) {
@@ -895,7 +909,10 @@ final class ShotField {
                 return false;
             }
             if(actual>0 && p.kind!=Projectile.BEE) {
-                if(spec.trajectory()==WeaponMod.FIRE_BURST) blast(p,target,.20,door);
+                if(spec.trajectory()==WeaponMod.FIRE_BURST) {
+                    GameSound.FIRE_BURST.play();
+                    blast(p,target,.20,door);
+                }
                 if(spec.trajectory()==WeaponMod.TRACER && target.burn==null && targets.contains(target)) {
                     target.burn=p.volley;
                     target.burnAt=time+1;
@@ -925,12 +942,20 @@ final class ShotField {
         }
         if (hit.wallAction != null) hit.wallAction.run();
         impactSpark(p, wallSpark);
-        if(hit.wall==null || p.bounces>=p.bounceLimit()) return false;
+        if(hit.wall==null) return false;
+        if(p.bounces>=p.bounceLimit()) {
+            if(p.kind==Projectile.MAIN && spec.trajectory()==WeaponMod.MIRROR_BULLET)
+                GameSound.RICOCHET.play();
+            else if(!p.practice && hit.wallAction==null)
+                GameSound.BULLET_WALL.play();
+            return false;
+        }
         p.struck.clear();
         bounce(p,hit.wall);
         return true;
     }
     private void bounce(Pellet p,SolidBounds b) {
+        GameSound.RICOCHET.play();
         orient(p,reflection(p,b));
         p.bounces++;
         p.damage*=p.volley.spec.trajectory()==WeaponMod.DOUBLE_BOUNCE?.50:.70;
@@ -943,6 +968,7 @@ final class ShotField {
         return new Point2D(nx<=ny?-p.direction.getX():p.direction.getX(),ny<=nx?-p.direction.getY():p.direction.getY());
     }
     private void splitRicochet(Pellet p,Target target,SolidBounds surface,SolidBounds door) {
+        GameSound.RICOCHET.play();
         Point2D reflected=reflection(p,surface);
         double angle=Math.atan2(reflected.getY(),reflected.getX());
         for(int sign:new int[]{-1,1}) {
@@ -1046,6 +1072,7 @@ final class ShotField {
     }
 
     private void spawnResonanceBee(Point2D at) {
+        GameSound.HIVE_BEE.play();
         ShotSpec spec=new ShotSpec(Profile.PISTOL,null,null,1,300,false);
         VolleyBudget volley=new VolleyBudget(spec,spec.baseDamage(),false);
         var bee=createPellet(volley,false,false,spec.baseDamage()*.50,-1,at,0,Projectile.RESONANCE_BEE,220,true);
@@ -1054,6 +1081,7 @@ final class ShotField {
     }
 
     private void fireResonance(Point2D at) {
+        GameSound.FIRE_BURST.play();
         ShotSpec spec=ShotSpec.plain(Profile.PISTOL);
         VolleyBudget volley=new VolleyBudget(spec,spec.baseDamage(),false);
         for(Target target:nearbyEnemies(at,2*TILE,null)) deal(volley,target,spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
@@ -1061,6 +1089,7 @@ final class ShotField {
     }
 
     private void resonanceBlast(Point2D at,VolleyBudget volley,SolidBounds door) {
+        GameSound.EXPLOSION.play();
         for(Target target:nearbyEnemies(at,2*TILE,door))
             deal(volley,target,volley.spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
         resonanceRing(at,Color.web("#b9e777"));
@@ -1094,6 +1123,7 @@ final class ShotField {
             }
         }
         if(hit && dashResonanceCooldown<=0) {
+            GameSound.MAGNET_PULSE.play();
             resonanceEnergy.accept(.5);
             dashResonanceCooldown=.30;
         }
@@ -1157,7 +1187,11 @@ final class ShotField {
                 if(spec.profile()==Profile.PISTOL && p.origin.distance(original.center())>spec.profile().range*.60)
                     deal(p.volley,original,spec.baseDamage()*.30,p.direction,false);
             }
-            case FUSE -> blast(p,original,.10,door);
+            case DOUBLE_CHAIN -> GameSound.ARC_ZAP.play();
+            case FUSE -> {
+                GameSound.EXPLOSION.play();
+                blast(p,original,.10,door);
+            }
             case THIRD -> {
                 if(spec.thirdCharge()) deal(p.volley,original,spec.baseDamage()*.25,p.direction,false);
             }
@@ -1190,6 +1224,7 @@ final class ShotField {
                 Math.toDegrees(Math.atan2(direction.getY(),direction.getX())));
     }
     private void arc(Point2D from,Point2D to) {
+        GameSound.ARC_ZAP.play();
         Group line=new Group();
         double length=from.distance(to);
         Point2D offset=to.subtract(from).normalize();
