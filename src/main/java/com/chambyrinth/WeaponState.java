@@ -56,7 +56,9 @@ final class WeaponState {
     private Profile equipped = Profile.PISTOL;
     private int energyQuarters = CAPACITY * QUARTERS_PER_ENERGY, baseCapacity = CAPACITY;
     private double lock, overheat;
+    private double shieldDebt;
     private ShootingTalents talents = new ShootingTalents(Set.of());
+    final SwitchCombo combos = new SwitchCombo();
     private Boolean practicing;
 
     void setPassives(Set<RunEconomy.Passive> passives) { talents = new ShootingTalents(passives); }
@@ -78,17 +80,21 @@ final class WeaponState {
         return true;
     }
     boolean replaceWeapon(Profile old, Profile next) {
-        if (!unlocked(old) || !WEAPONS.contains(next) || collected(next) || carried.size()!=CARRY_LIMIT)
+        return !collected(next) && swapWeapon(old, next);
+    }
+    // The developer picker can bring back a discarded model, with empty slots.
+    boolean replaceForTesting(Profile old, Profile next) {
+        return swapWeapon(old, next);
+    }
+    private boolean swapWeapon(Profile old, Profile next) {
+        if (!unlocked(old) || !WEAPONS.contains(next) || unlocked(next) || carried.size()!=CARRY_LIMIT)
             return false;
         carried.remove(old).mods.values().forEach(this::store);
-        unlock(next);
+        carried.put(next, new Loadout());
+        collected.add(next);
         if (equipped == old) select(next);
+        else combos.reset();
         return true;
-    }
-    // Developer grant only. Keep the existing guns and their attachments intact.
-    void unlockAll() {
-        for (Profile profile : WEAPONS) carried.computeIfAbsent(profile, p -> new Loadout());
-        collected.addAll(WEAPONS);
     }
     boolean canSwitchWeapon() { return carried.size() > 1; }
     Profile nextUnlockedWeapon() {
@@ -217,6 +223,15 @@ final class WeaponState {
         return (double)restoredQuarters / QUARTERS_PER_ENERGY;
     }
     boolean hasEnergy() { return energyQuarters > 0; }
+    // Retain sub-quarter costs between frames and between short shield taps.
+    double shieldEnergy() { return Math.max(0, remainingEnergy() - shieldDebt); }
+    void drainShield(double cost) {
+        if (!(cost > 0)) return;
+        shieldDebt += cost;
+        int paid = Math.min(energyQuarters, (int)Math.floor(shieldDebt * QUARTERS_PER_ENERGY + 1e-9));
+        energyQuarters -= paid;
+        shieldDebt = hasEnergy() ? Math.max(0, shieldDebt - (double)paid / QUARTERS_PER_ENERGY) : 0;
+    }
     boolean spendEnergy(int amount) {
         if (amount <= 0) return false;
         long cost = (long) amount * QUARTERS_PER_ENERGY;
@@ -232,14 +247,28 @@ final class WeaponState {
     void select(Profile next) {
         if (equipped == next || !unlocked(next)) return;
         equipped = next;
+        combos.reset();
         resetShootingStreaks();
         lock=Math.max(lock,.18);
+    }
+    SwitchCombo.Move switchTo(Profile next) {
+        if (equipped == next || !unlocked(next)) return null;
+        var move = combos.preview(equipped, next);
+        select(next);
+        if (move != null) {
+            combos.activate(move);
+            overheat = 0;
+            lock = move.perfect() ? 0 : Math.min(lock, .09);
+            lock += move.automaticRounds() * SwitchCombo.AUTO_INTERVAL;
+        }
+        return move;
     }
     void advance(double dt) {
         advance(dt, false);
     }
     void advance(double dt, boolean continuousFire) {
         if (!Double.isFinite(dt) || dt <= 0) return;
+        combos.advance(dt);
         double fixedTime = Math.min(overheat, dt);
         overheat -= fixedTime;
         double progress = talents.advance(dt, continuousFire, fixedTime);
@@ -248,6 +277,7 @@ final class WeaponState {
                 ? lock - progress : Math.max(0, lock - progress);
     }
     private int costQuarters(boolean savingPotion) {
+        if (combos.active() != null && combos.active().skill() == SwitchCombo.Skill.FREE) return 0;
         return savingPotion ? equipped.costQuarters / 2 : equipped.costQuarters;
     }
     String shotCostText(boolean savingPotion) {
@@ -263,7 +293,7 @@ final class WeaponState {
         return shot==null?null:shot.profile();
     }
     ShotSpec shoot(boolean practice,boolean fullShield,boolean moving,boolean powerPotion,boolean savingPotion) {
-        if(lock>1e-9) return null;
+        if(lock>1e-9 || combos.active() != null && combos.active().automaticRounds() > 0) return null;
         if (practicing != null && practice != practicing) resetShootingStreaks();
         practicing = practice;
         double passiveFireRate = talents.baseRate();
@@ -271,7 +301,7 @@ final class WeaponState {
         if(!practice && energyQuarters<cost) {
             lock=Profile.EMERGENCY.interval/passiveFireRate;
             return new ShotSpec(Profile.EMERGENCY,null,null,1,440,false,false,false,1,null,
-                    talents.fire(Profile.EMERGENCY, 1));
+                    talents.fire(Profile.EMERGENCY, 1),null);
         }
         WeaponMod action=active(WeaponMod.Slot.ACTION);
         Loadout gun=carried.get(equipped);
@@ -310,14 +340,16 @@ final class WeaponState {
         };
         double velocity=(equipped==Profile.SNIPER ? 550 : 440)*speedMultiplier;
         overheat = action == WeaponMod.HEAT_LOCK ? .30 : 0;
-        lock += equipped.interval / (rate * passiveFireRate) + overheat;
+        var round = combos.fire();
+        double switchRate = round.move() == null ? 1 : round.move().rate();
+        lock += equipped.interval / (rate * passiveFireRate * switchRate) + overheat;
         if(!practice) {
             energyQuarters-=cost;
-            if(action==WeaponMod.ECONOMY && ++gun.economyShots%3==0) restore(2);
+            if(cost>0 && action==WeaponMod.ECONOMY && ++gun.economyShots%3==0) restore(2);
         }
         WeaponMod impact=active(WeaponMod.Slot.IMPACT);
         boolean charged=false;
-        if(impact==WeaponMod.THIRD) {
+        if(impact==WeaponMod.THIRD && cost>0) {
             int count=practice?++gun.practiceShots:++gun.paidShots;
             charged=count%3==0;
         }
@@ -326,6 +358,6 @@ final class WeaponState {
         boolean scheduledBee=action==WeaponMod.HIVE_SCHEDULER
                 && (practice ? ++gun.practiceSchedulerShots : ++gun.schedulerShots)%4==0;
         return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
-                directPower,action,talents.fire(equipped, rate));
+                directPower,action,talents.fire(equipped, rate),round);
     }
 }

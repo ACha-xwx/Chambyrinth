@@ -116,6 +116,7 @@ final class SlimeBattle {
             shots.trackVolleyHit(body, () -> worldBox(body), () -> model.total()>=SlimeEncounter.MAX_TOTAL_HEALTH,
                     (damage, direction, critical, volley) ->
                     shots.oneHitKill() ? model.defeat() : model.damage(body, damage, volley));
+            shots.healthFraction(body, () -> model.total() / SlimeEncounter.MAX_TOTAL_HEALTH);
         }
         ground.setVisible(true);
         air.setVisible(true);

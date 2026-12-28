@@ -3,13 +3,13 @@ package com.chambyrinth;
 /** The weapon and character use the same unmodified pellet roll, then scale independently. */
 record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod impact, double power,
                 double speed, boolean thirdCharge, boolean homingBee, boolean scheduledBee, double directPower,
-                WeaponMod action, ShootingTalents.Shot talents) {
+                WeaponMod action, ShootingTalents.Shot talents, SwitchCombo.Round round) {
     private static final int BASE_CHARACTER_DAMAGE = 1;
 
     ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod impact, double power,
              double speed, boolean thirdCharge, boolean homingBee, boolean scheduledBee, double directPower,
              WeaponMod action) {
-        this(profile,trajectory,impact,power,speed,thirdCharge,homingBee,scheduledBee,directPower,action,ShootingTalents.Shot.NONE);
+        this(profile,trajectory,impact,power,speed,thirdCharge,homingBee,scheduledBee,directPower,action,ShootingTalents.Shot.NONE,null);
     }
     ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod impact, double power,
              double speed, boolean thirdCharge) {
@@ -22,6 +22,8 @@ record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod imp
     static ShotSpec plain(WeaponState.Profile p) {
         return new ShotSpec(p,null,null,1,p==WeaponState.Profile.SNIPER?550:440,false);
     }
+    SwitchCombo.Move move() { return round == null ? null : round.move(); }
+    boolean uses(SwitchCombo.Skill skill) { return move() != null && move().skill() == skill; }
     int branches() { return profile != WeaponState.Profile.SNIPER && trajectory == WeaponMod.SPLITTER ? 3 : 1; }
     int burstCount() { return profile == WeaponState.Profile.PISTOL && action == WeaponMod.SHORT_BURST ? 3 : 1; }
     double burstShare() { return burstCount() == 1 ? 1 : .45; }
@@ -39,14 +41,15 @@ record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod imp
         return (BASE_CHARACTER_DAMAGE + talents.bonusFor(target)) * WeaponState.Profile.criticalMultiplier(critical);
     }
     double mainDamageMultiplier() {
-        if (profile != WeaponState.Profile.SNIPER) return 1;
+        double boost = move() == null ? 1 : move().damageMultiplier();
+        if (profile != WeaponState.Profile.SNIPER) return boost;
         int bonus = switch (trajectory) {
             case SPLITTER, DELAYED_SPLIT, SWARM_VOLLEY -> trajectory.sniperDamageBonus();
             case HOMING_BEE -> homingBee ? trajectory.sniperDamageBonus() : 0;
             case null, default -> 0;
         };
         if (scheduledBee) bonus += WeaponMod.HIVE_SCHEDULER.sniperDamageBonus();
-        return 1 + bonus / 100.0;
+        return (1 + bonus / 100.0) * boost;
     }
     int sniperImpactBonus(boolean bounced) {
         if (profile != WeaponState.Profile.SNIPER) return 0;
@@ -91,6 +94,7 @@ record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod imp
         return trajectory==WeaponMod.DOUBLE_BOUNCE?2:trajectory==WeaponMod.RICOCHET?1:0;
     }
     int penetrations() {
+        if (uses(SwitchCombo.Skill.PIERCE)) return Integer.MAX_VALUE;
         return switch(trajectory) {
             case SUPER_PIERCE, LONG_BARREL -> Integer.MAX_VALUE;
             case PIERCE -> 1;
@@ -102,6 +106,7 @@ record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod imp
     }
     double direction(int pellet,int branch,int burst) {
         double spread=profile.offsetDegrees(pellet)*(trajectory==WeaponMod.FOCUS?.75:spreadMultiplier());
+        if (uses(SwitchCombo.Skill.FOCUS)) spread *= move().perfect() ? .25 : .55;
         return spread+(branches()>1?(branch-1)*7:0)+(burstCount()>1?(burst-1)*7:0);
     }
     double spreadMultiplier() { return trajectory==WeaponMod.DENSE_FORMATION?.80:1; }

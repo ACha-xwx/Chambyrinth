@@ -45,7 +45,7 @@ final class GrassBattle {
     record TrialProgress(int kills, int total, double remaining) { }
     private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, ImageView buffMarker,
                          Rectangle cue, Rectangle health, VineWhip whip) {}
-    private record Missile(SeedBolt bolt, Entity entity, ImageView sprite) {}
+    private record Missile(SeedBolt bolt, Entity entity, ImageView sprite, GrassEnemy owner) {}
     private record AxeMissile(AxeFlight flight, GrassEnemy owner, Entity entity, ThrownAxeSprite sprite) {}
     private static final class Drop {
         Point2D at;
@@ -232,7 +232,7 @@ final class GrassBattle {
     }
 
     void launchTrainingSeed(Point2D start, double speed) {
-        placeSeed(new SeedBolt(start,new Point2D(-1,0),0,1,false,speed));
+        placeSeed(new SeedBolt(start,new Point2D(-1,0),0,1,false,speed),null);
     }
 
     double trainingSeedTimeToShield(Point2D feet) {
@@ -416,6 +416,7 @@ final class GrassBattle {
             }
             return lost;
         });
+        shots.healthFraction(a.mob, () -> a.mob.hp / a.mob.kind.hp(a.mob.elite));
     }
     private void drop(Point2D p,int gold,int energy) {
         Group g=new Group();
@@ -686,7 +687,7 @@ final class GrassBattle {
                     if (result.reflected()) {
                         b.reflected=true;
                         b.position=b.position.add(step.multiply(t));
-                        world.reflected(b.position,result);
+                        world.reflected(b.position,result.from(m.owner));
                         m.entity.setPosition(b.position);
                         Point2D dir=shield.direction;
                         b.angle=Math.atan2(dir.getY(),dir.getX());
@@ -824,7 +825,7 @@ final class GrassBattle {
                 if (result.reflected()) {
                     axe.position=axe.position.add(step.multiply(contact));
                     axe.reflect(shield.direction);
-                    world.reflected(axe.position,result);
+                    world.reflected(axe.position,result.from(missile.owner));
                     step=axe.step(dt*(1-contact),owner,chest);
                     barrier=firstBarrier(room,axe.position,step);
                     wall=barrier.fraction();
@@ -883,15 +884,15 @@ final class GrassBattle {
             double angle=Math.atan2(m.facing.getY(),m.facing.getX())+spread;
             Point2D direction=new Point2D(Math.cos(angle),Math.sin(angle));
             var bolt=new SeedBolt(p,direction,m.kind.turnRate,m.attackDamage(),m.freezesRangedAttack());
-            placeSeed(bolt);
+            placeSeed(bolt,m);
         }
     }
 
-    private void placeSeed(SeedBolt bolt) {
+    private void placeSeed(SeedBolt bolt, GrassEnemy owner) {
         ImageView seed=new ImageView(bolt.freezes?frozenSeed:hostileSeed);
         seed.setSmooth(false);
         seed.setX(-5);seed.setY(-5);
-        missiles.add(new Missile(bolt,world.place(seed,bolt.position,39000),seed));
+        missiles.add(new Missile(bolt,world.place(seed,bolt.position,39000),seed,owner));
     }
 
     private static Image seedImage(boolean reflected,boolean freezing) {

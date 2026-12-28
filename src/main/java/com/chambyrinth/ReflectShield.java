@@ -9,7 +9,11 @@ final class ReflectShield {
         MISS, ABSORBED, PARRIED, PERFECT
     }
 
-    record ContactResult(Interception type, double energyRestored, int combo) {
+    record ContactResult(Interception type, double energyRestored, int combo, Object attacker) {
+        ContactResult(Interception type, double energyRestored, int combo) {
+            this(type, energyRestored, combo, null);
+        }
+        ContactResult from(Object owner) { return new ContactResult(type, energyRestored, combo, owner); }
         private static final ContactResult MISS = new ContactResult(Interception.MISS, 0, 0);
         private static final ContactResult ABSORBED = new ContactResult(Interception.ABSORBED, 0, 0);
 
@@ -17,16 +21,16 @@ final class ReflectShield {
         boolean perfect() { return type == Interception.PERFECT; }
     }
 
-    static final double MAX_HOLD = 1.0, PARRY_WINDOW = .15, PERFECT_WINDOW = .07;
-    static final double WALK_MULTIPLIER = .8;
-    static final int BLOCK_COST = 5, PARRY_ENERGY = 5, PERFECT_ENERGY = 20;
+    static final double PARRY_WINDOW = .15, PERFECT_WINDOW = .07;
+    static final double WALK_MULTIPLIER = .4;
+    static final int ENERGY_PER_SECOND = 8, PARRY_ENERGY = 5, PERFECT_ENERGY = 20;
     static final int ROOM_PARRY_ENERGY_LIMIT = 60;
     static final double RADIUS = 26, THICKNESS = 4, INNER_RADIUS = RADIUS - THICKNESS;
     private static final double CONTACT_EPSILON = 1e-9;
     private final WeaponState weapons;
     private final Map<RunEconomy.RoomKey, Double> roomParryEnergy = new HashMap<>();
     private RunEconomy.RoomKey room = new RunEconomy.RoomKey(0, -1);
-    private boolean raised, overheated;
+    private boolean raised;
     private int parryStreak, perfectStreak;
     private double heldTime;
     Point2D direction = new Point2D(1,0);
@@ -52,7 +56,7 @@ final class ReflectShield {
     }
 
     boolean start(Point2D aim, boolean dashing) {
-        if (raised || overheated || dashing || !weapons.hasEnergy()
+        if (raised || dashing || !weapons.hasEnergy()
                 || aim == null || !Double.isFinite(aim.magnitude())) return false;
         aimAt(aim);
         heldTime = 0;
@@ -65,12 +69,12 @@ final class ReflectShield {
     }
 
     boolean raised() { return raised && weapons.hasEnergy(); }
-    double holdRemaining() { return raised() ? Math.max(0,MAX_HOLD-heldTime) : 0; }
-    boolean overheated() { return overheated; }
+    boolean parryWindowExpired() { return raised() && heldTime > PARRY_WINDOW; }
+    double holdRemaining() { return weapons.shieldEnergy() / ENERGY_PER_SECOND; }
+    double energyFraction() { return weapons.shieldEnergy() / weapons.capacity(); }
 
     void release() {
         raised = false;
-        overheated = false;
     }
 
     void lowerIfDepleted() {
@@ -82,16 +86,14 @@ final class ReflectShield {
         lowerIfDepleted();
         if (!raised) return;
         heldTime += dt;
-        if (heldTime >= MAX_HOLD - 1e-9) {
-            raised = false;
-            overheated = true;
-        }
+        weapons.drainShield(dt * ENERGY_PER_SECOND);
+        lowerIfDepleted();
     }
 
     ContactResult intercept(double timeToContact, boolean canAbsorb) {
         if (!Double.isFinite(timeToContact) || timeToContact < 0) return ContactResult.MISS;
         double age = heldTime + timeToContact;
-        if (!raised() || age >= MAX_HOLD - 1e-9) {
+        if (!raised() || timeToContact >= holdRemaining() - CONTACT_EPSILON) {
             breakStreak();
             return ContactResult.MISS;
         }
@@ -106,9 +108,7 @@ final class ReflectShield {
             return new ContactResult(Interception.PARRIED, restored, ++parryStreak);
         }
         breakStreak();
-        if (!canAbsorb || !weapons.spendEnergy(BLOCK_COST)) return ContactResult.MISS;
-        lowerIfDepleted();
-        return ContactResult.ABSORBED;
+        return canAbsorb ? ContactResult.ABSORBED : ContactResult.MISS;
     }
 
     /** First entry into the shield band along an inward-moving projectile's displacement. */

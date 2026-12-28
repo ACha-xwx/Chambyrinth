@@ -71,15 +71,17 @@ class IceFreezeStateTest {
         assertTrue(ice.freeze());
     }
 
-    @Test void energyShieldSpendsTheSharedPoolAndLowersWhenTheLastBlockDrainsIt() {
+    @Test void energyShieldSpendsTimeInsteadOfChargingPerBlock() {
         var weapons = new WeaponState();
         assertTrue(weapons.spendEnergy(weapons.capacity() - 10));
         var shield = new ReflectShield(weapons);
         assertTrue(shield.start(new Point2D(1,0),false));
         shield.advance(.25);
         assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(0,true).type());
-        assertEquals(5,weapons.energy());
+        assertEquals(8,weapons.energy());
         assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(0,true).type());
+        assertEquals(8,weapons.energy());
+        shield.advance(1);
         assertEquals(0,weapons.energy());
         assertFalse(shield.raised());
         assertFalse(shield.start(new Point2D(-1,0),false));
@@ -88,7 +90,7 @@ class IceFreezeStateTest {
         assertTrue(shield.start(new Point2D(-1,0),false));
         shield.advance(.25);
         assertEquals(ReflectShield.Interception.MISS,shield.intercept(0,true).type());
-        assertEquals(1,weapons.energy());
+        assertEquals(0,weapons.energy());
     }
 
     @Test void poisonAndEnemyHitsRespectOrdinaryInvulnerabilityDuringFreeze() {

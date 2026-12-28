@@ -791,7 +791,7 @@ public final class UiDesignPlaythrough {
             var weapons = (WeaponState) state("weapons");
             var shield = (ReflectShield) state("reflect");
             tick(12);
-            check(weapons.capacity() == 240 && !shield.raised() && !shield.overheated(), "normal energy and standby shield");
+            check(weapons.capacity() == 240 && !shield.raised(), "normal energy and standby shield");
             checkEquipmentArt(8, "#FFFCE4", "#92B6D6");
             snapshot("02-hud-eight-standby", false);
 
@@ -811,17 +811,16 @@ public final class UiDesignPlaythrough {
                             && weapons.remainingEnergy() == 1 && !weapons.canAfford(false),
                     "one energy leaves enough for the shield and requires emergency ammo");
             FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
-            tick(19);
-            check(shield.raised() && shield.holdRemaining() < .75, "right-click shield is counting down");
+            tick(3);
+            check(shield.raised() && shield.holdRemaining() < .125, "right-click shield drains energy");
             checkEquipmentArt(10, "#FFEEF2", "#F0FAFF");
             snapshot("04-hud-emergency-raised", false);
 
             tick(42);
-            check(shield.overheated() && !shield.raised(), "held shield overheats");
-            checkEquipmentArt(10, "#FFEEF2", null);
-            snapshot("05-hud-emergency-overheated", false);
+            check(!weapons.hasEnergy() && !shield.raised(), "held shield depletes energy");
+            checkEquipmentArt(10, "#FFEEF2", "#405C7C");
+            snapshot("05-hud-emergency-depleted", false);
             FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
-            check(weapons.spendEnergy(1), "drain the final energy");
             tick(1);
             checkEquipmentArt(10, "#FFEEF2", "#405C7C");
         });
@@ -842,13 +841,7 @@ public final class UiDesignPlaythrough {
                         && pixels.getColor(12, 20).equals(ink) && pixels.getColor(42, 20).equals(ink),
                 "both icons start at y=2 and end before y=22");
         check(pixels.getColor(14, 4).equals(Color.web(boltHighlight)), "bolt highlight " + boltHighlight);
-        if (shieldRim != null) {
-            check(pixels.getColor(36, 4).equals(Color.web(shieldRim)), "shield rim " + shieldRim);
-        } else {
-            check(pixels.getColor(38, 4).equals(Color.web("#FFECF0"))
-                            && pixels.getColor(36, 4).equals(pixels.getColor(42, 28)),
-                    "hot shield highlight and synchronized pulsing rim");
-        }
+        check(pixels.getColor(36, 4).equals(Color.web(shieldRim)), "shield rim " + shieldRim);
         for (int x = 6; x < 54; x++) {
             check(pixels.getArgb(x, 22) == 0 && pixels.getArgb(x, 23) == 0, "two clear pixels above the bars");
         }
@@ -1250,8 +1243,8 @@ public final class UiDesignPlaythrough {
             check(weapons.spendEnergy(weapons.energy() - 1) && !weapons.canAfford(false), "emergency ammo fixture");
             var shield = (ReflectShield) state("reflect");
             check(shield.start(new Point2D(1, 0), false), "reflect shield raised with reserve energy");
-            tick(19);
-            check(shield.raised() && shield.holdRemaining() < .75, "reflect shield countdown in progress");
+            tick(3);
+            check(shield.raised() && shield.holdRemaining() < .125, "reflect shield energy drain in progress");
             snapshot("03-reflect-emergency", false);
         });
         step(() -> {

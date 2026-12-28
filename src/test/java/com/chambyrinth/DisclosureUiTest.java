@@ -118,6 +118,37 @@ class DisclosureUiTest {
         task.get(30,TimeUnit.SECONDS);
     }
 
+    @Test void fullWeaponSlotsOfferBothReplacementChoicesAndDecline() throws Exception {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyStarted) { }
+        var task=new FutureTask<Void>(() -> {
+            var root=new StackPane();
+            new Scene(root,1280,720);
+            GameUi.theme(root);
+            var problems=new ArrayList<String>();
+            for (String choice : List.of("换下手枪","换下霰弹枪","放弃新枪")) {
+                var guns=new WeaponState();
+                guns.unlock(WeaponState.Profile.SHOTGUN);
+                var run=new RunEconomy(77,new PlayerVitals(guns),guns,n->{});
+                var chest=run.chest(5,8,RunEconomy.ChestKind.BOSS);
+                var found=chest.weapon;
+                var panel=EconomyPanel.chest(run,chest,()->{},()->{},"System");
+                root.getChildren().setAll(panel);
+                inspect(root,problems);
+                action(panel,choice).fire();
+                inspect(root,problems);
+                assertEquals(2,guns.unlockedWeapons().size());
+                assertEquals(!choice.equals("放弃新枪"),guns.unlocked(found));
+                assertEquals(!choice.equals("换下手枪"),guns.unlocked(WeaponState.Profile.PISTOL));
+                assertEquals(!choice.equals("换下霰弹枪"),guns.unlocked(WeaponState.Profile.SHOTGUN));
+                assertTrue(chest.weaponTaken || chest.weapon == null);
+            }
+            assertTrue(problems.isEmpty(),problems.toString());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30,TimeUnit.SECONDS);
+    }
+
     @Test void shopOffersAndConfirmationsChargeTheSameDiscountedAmount() throws Exception {
         try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyStarted) { }
         var task = new FutureTask<Void>(() -> {
@@ -174,7 +205,7 @@ class DisclosureUiTest {
             GameUi.theme(root);
             var problems = new ArrayList<String>();
             var weapons = new WeaponState();
-            weapons.unlockAll();
+            weapons.unlock(WeaponState.Profile.SHOTGUN);
             var vitals = new PlayerVitals(weapons);
             vitals.setCoins(100);
             var run = new RunEconomy(1, vitals, weapons, i -> {});

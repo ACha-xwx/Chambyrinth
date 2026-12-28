@@ -136,7 +136,7 @@ class CorrectnessAuditTest {
 
     @Test
     void altarOffersDistinctTopPartsEvenWhenAllModelsAreOwned() {
-        var weapons = new WeaponState(); weapons.unlockAll();
+        var weapons = new WeaponState(); weapons.unlock(WeaponState.Profile.SHOTGUN);
         var top = java.util.Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo)
                 .filter(mod -> mod.quality == WeaponMod.Quality.TOP).filter(mod -> weapons.compatibleProfile(mod) != null).toList();
         assertFalse(top.isEmpty());
@@ -159,7 +159,7 @@ class CorrectnessAuditTest {
         var available = java.util.Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).toList();
         int offers = 0;
         for (int i = 0; i < available.size(); i++) for (int j = i + 1; j < available.size(); j++) {
-            var weapons = new WeaponState(); weapons.unlockAll();
+            var weapons = new WeaponState(); weapons.unlock(WeaponState.Profile.SHOTGUN);
             var first = available.get(i); var second = available.get(j);
             if (!weapons.acquire(first) || !weapons.acquire(second)) continue;
             var forge = new EventRoom(EventRoom.Type.FORGE, 0x5eedL + i * 101L + j);
@@ -181,7 +181,7 @@ class CorrectnessAuditTest {
             var pool = java.util.Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo)
                     .filter(mod -> mod.theme == theme).toList();
             for (long seed = 0; seed < 40; seed++) {
-                var weapons = new WeaponState(); weapons.unlockAll();
+                var weapons = new WeaponState(); weapons.unlock(WeaponState.Profile.SHOTGUN);
                 for (var mod : pool) assertTrue(weapons.acquire(mod));
                 var machine = new SlotMachine(theme, false, seed);
                 for (int spin = 1; spin <= 10; spin++) {
@@ -202,7 +202,7 @@ class CorrectnessAuditTest {
 
     @Test
     void themeResonanceUsesOnlyInstalledPartsCompatibleWithSelectedWeapon() {
-        var weapons = new WeaponState(); weapons.unlockAll();
+        var weapons = new WeaponState(); weapons.unlock(WeaponState.Profile.SHOTGUN);
         for (var theme : WeaponMod.Theme.values()) {
             var bySlot = new java.util.EnumMap<WeaponMod.Slot, WeaponMod>(WeaponMod.Slot.class);
             for (var mod : WeaponMod.values()) if (mod.availableInDemo() && mod.theme == theme

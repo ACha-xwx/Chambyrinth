@@ -37,7 +37,7 @@ final class TrainingHud extends Pane {
 
     private enum Meter {
         DASH_READY("就绪", GREEN), CHARGING("充能中", CYAN),
-        SHIELD_READY("就绪", GREEN), RAISED("举盾中", CYAN), LOW("低能量", ROSE), HOT("过热", ROSE);
+        SHIELD_READY("就绪", GREEN), RAISED("举盾中", CYAN), LOW("低能量", ROSE), EMPTY("耗尽", ROSE);
 
         final String caption;
         final Color color;
@@ -104,8 +104,7 @@ final class TrainingHud extends Pane {
             drawPlate(instruction);
         }
         String message = training.feedbackText(reflect);
-        // An overheat correction temporarily takes precedence over an earlier successful block.
-        boolean success = training.showAchievement() && !(step == Step.PARRY && reflect.overheated());
+        boolean success = training.isAchievement(message);
         if (success != achieved || !message.equals(feedback.getText())) {
             achieved = success;
             drawFeedback(message);
@@ -182,15 +181,9 @@ final class TrainingHud extends Pane {
 
     private void updateMeter(DashState dash, ReflectShield reflect) {
         if (step == Step.BLOCK) {
-            if (reflect.overheated()) {
-                drawMeter(Meter.HOT, 0);
-            } else if (reflect.raised()) {
-                double progress = reflect.holdRemaining() / ReflectShield.MAX_HOLD;
-                // At 60 Hz the 39th frame can land a fraction below the exact 35% boundary.
-                drawMeter(progress < .35 - 1e-9 ? Meter.LOW : Meter.RAISED, progress);
-            } else {
-                drawMeter(Meter.SHIELD_READY, 1);
-            }
+            double progress = reflect.energyFraction();
+            drawMeter(progress <= 0 ? Meter.EMPTY : progress < .35 - 1e-9 ? Meter.LOW
+                    : reflect.raised() ? Meter.RAISED : Meter.SHIELD_READY, progress);
         } else if (step == Step.DASH || step == Step.MELEE) {
             double progress = dash.cooldownProgress();
             drawMeter(progress == 1 ? Meter.DASH_READY : Meter.CHARGING, progress);
@@ -212,7 +205,7 @@ final class TrainingHud extends Pane {
             meterText.setText(switch (next) {
                 case DASH_READY -> "冲刺就绪";
                 case CHARGING -> "冲刺冷却中";
-                default -> "举盾 1 秒 · 松开复位";
+                default -> "举盾每秒耗能 8 · 松盾开火";
             });
             drawInstrument(g);
         }
@@ -234,14 +227,14 @@ final class TrainingHud extends Pane {
             diamond(g, 31, 27, 9, DEEP_CYAN);
             CombatLoadoutHud.drawDashChevrons(g, 32, 28, meter == Meter.DASH_READY ? WHITE : ICE);
         } else {
-            boolean warning = meter == Meter.HOT || meter == Meter.LOW;
+            boolean warning = meter == Meter.EMPTY || meter == Meter.LOW;
             CombatLoadoutHud.drawShieldBadge(g, 22, 18, warning, warning ? ROSE : ICE);
         }
     }
 
     private void drawTrack(GraphicsContext g) {
         int x = TRACK_X + 2, y = TRACK_Y + 2;
-        rect(g, TRACK_X, TRACK_Y, TRACK_W, 14, meter == Meter.HOT ? ROSE : RULE);
+        rect(g, TRACK_X, TRACK_Y, TRACK_W, 14, meter == Meter.EMPTY ? ROSE : RULE);
         rect(g, x, y, INNER_W, 10, RECESS);
         if (filled > 0) {
             boolean low = meter == Meter.LOW;

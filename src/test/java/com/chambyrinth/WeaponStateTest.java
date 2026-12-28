@@ -39,9 +39,9 @@ class WeaponStateTest {
         assertEquals(1,w.reserveCount(SPLITTER));
         assertEquals(1,w.reserveCount(FUSE));
         for (var slot:Slot.values()) assertNull(w.installed(slot));
-        w.unlockAll();
-        w.unlockAll();
-        assertEquals(java.util.Set.copyOf(WeaponState.WEAPONS),w.unlockedWeapons());
+        assertTrue(w.replaceForTesting(SNIPER,PISTOL));
+        assertFalse(w.replaceForTesting(SMG,PISTOL));
+        assertEquals(java.util.Set.of(PISTOL,SMG),w.unlockedWeapons());
         assertSame(POWER,w.installed(SMG,Slot.ACTION));
         assertNull(w.installed(PISTOL,Slot.ACTION));
         assertEquals(2,w.reserveSize());
@@ -99,12 +99,10 @@ class WeaponStateTest {
 
     @Test void rapidFireMaintainsItsCadenceAcrossUnevenFrames() {
         var w = new WeaponState();
-        w.unlockAll();
-        w.select(w.nextUnlockedWeapon());
-        assertEquals(SHOTGUN, w.equipped());
+        w.unlock(SMG);
         w.select(w.nextUnlockedWeapon());
         assertEquals(SMG, w.equipped());
-        assertEquals(SNIPER, w.nextUnlockedWeapon());
+        assertEquals(PISTOL, w.nextUnlockedWeapon());
         w.advance(.18);
         assertEquals(SMG, w.fire(false));
         w.advance(.139);
@@ -256,7 +254,8 @@ class WeaponStateTest {
         w.unlock(SMG);
         assertEquals(SMG,w.nextUnlockedWeapon());
         assertEquals(SMG,w.compatibleProfile(DENSE_FORMATION));
-        w.unlockAll();
+        assertFalse(w.unlock(SHOTGUN));
+        assertTrue(w.replaceWeapon(SMG,SHOTGUN));
         assertEquals(SHOTGUN,w.nextUnlockedWeapon());
         assertFalse(w.unlocked(EMERGENCY));
     }

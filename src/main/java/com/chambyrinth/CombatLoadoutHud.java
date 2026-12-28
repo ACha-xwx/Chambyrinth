@@ -72,11 +72,9 @@ final class CombatLoadoutHud extends Group {
     private static final BadgeTones BOLT_EMERGENCY = new BadgeTones("#FFEEF2", "#FF92A6", "#A82444", "#68142E");
     private static final BadgeTones SHIELD_STANDBY = new BadgeTones("#DEFAFF", "#70CCE0", "#225E78", "#143C56");
     private static final BadgeTones SHIELD_RAISED = new BadgeTones("#FFFFFF", "#DAFDFF", "#2CB6E0", "#167AAC");
-    private static final BadgeTones SHIELD_HOT = new BadgeTones("#FFECF0", "#FF7B92", "#9C2244", "#60142E");
     private static final BadgeTones SHIELD_DEPLETED = new BadgeTones("#7694B4", "#2C4460", "#122034", "#0C1626");
     private static final Color SHIELD_STANDBY_FACE = Color.web("#3A8AA0"), SHIELD_STANDBY_EDGE = Color.web("#92B6D6");
     private static final Color SHIELD_RAISED_FACE = Color.web("#58E6FF"), SHIELD_RAISED_EDGE = Color.web("#F0FAFF");
-    private static final Color SHIELD_HOT_FACE = Color.web("#D83E62");
     private static final Color SHIELD_DEPLETED_FACE = Color.web("#1C2E46"), SHIELD_DEPLETED_EDGE = Color.web("#405C7C");
     private static final WeaponMod.Slot[] MOD_SLOTS = WeaponMod.Slot.values();
     private static final Image POTIONS = new Image(CombatLoadoutHud.class
@@ -129,7 +127,7 @@ final class CombatLoadoutHud extends Group {
         drawEnergy(energy / weapons.capacity(), weapons.capacity() > WeaponState.CAPACITY, emergency, amount, cost, flash);
 
         boolean sniper = weapons.equipped() == WeaponState.Profile.SNIPER;
-        String secondary = sniper ? "右键开镜" : "右键盾 " + drawReflect(reflect, weapons.hasEnergy(), flash);
+        String secondary = sniper ? "右键开镜" : "右键盾 " + drawReflect(reflect, energy / weapons.capacity());
         if (sniper) {
             plaque(60, 82, 106, 28, STEEL);
             words("[右键] 开镜", 68, 90, WHITE);
@@ -200,18 +198,14 @@ final class CombatLoadoutHud extends Group {
         words(cost, 68, 32, emergency ? crystal : extended ? ICE : GOLD_LIGHT);
     }
 
-    private String drawReflect(ReflectShield reflect, boolean hasEnergy, double flash) {
+    private String drawReflect(ReflectShield reflect, double energyFraction) {
         boolean raised = reflect.raised();
-        boolean hot = reflect.overheated();
-        boolean standby = hasEnergy && !hot && !raised;
-        double remaining = reflect.holdRemaining();
-        Color reflectColor = hot ? RED.interpolate(WHITE, pulse() * flash * .3)
-                : raised ? CYAN : standby ? ICE : MUTE;
+        boolean hasEnergy = energyFraction > 0;
+        boolean standby = hasEnergy && !raised;
+        Color reflectColor = raised ? CYAN : standby ? ICE : MUTE;
         int badgeX = REFLECT_X + (REFLECT_WIDTH - BADGE_SIZE) / 2;
-        if (hot) {
-            drawShieldBadge(brush, badgeX, BADGE_TOP, true, reflectColor);
-        } else if (raised) {
-            drawShieldBadge(brush, badgeX, BADGE_TOP, false, SHIELD_RAISED_EDGE);
+        if (raised) {
+            drawBadge(SHIELD_ICON, badgeX, SHIELD_RAISED, SHIELD_RAISED_FACE, SHIELD_RAISED_EDGE);
         } else if (standby) {
             drawBadge(SHIELD_ICON, badgeX, SHIELD_STANDBY, SHIELD_STANDBY_FACE, SHIELD_STANDBY_EDGE);
         } else {
@@ -220,16 +214,12 @@ final class CombatLoadoutHud extends Group {
         rect(REFLECT_X, REFLECT_TOP, REFLECT_WIDTH, REFLECT_BOTTOM - REFLECT_TOP, INK);
         rect(REFLECT_X + 2, REFLECT_TOP + 2, 8, REFLECT_BOTTOM - REFLECT_TOP - 4, DIM);
         int inner = REFLECT_BOTTOM - REFLECT_TOP - 4;
-        int height = (int) Math.ceil(remaining / ReflectShield.MAX_HOLD * inner / CELL) * CELL;
+        int height = (int) Math.ceil(energyFraction * inner / CELL) * CELL;
         if (raised && height > 0) {
             int top = REFLECT_BOTTOM - height - 2;
             rect(REFLECT_X + 4, top, 4, height, CYAN);
             rect(REFLECT_X + 4, top, 2, height, ICE);
             rect(REFLECT_X + 2, top, 8, CELL, WHITE);
-        } else if (hot) {
-            for (int y = REFLECT_TOP + 4; y < REFLECT_BOTTOM - 4; y += 8) {
-                rect(REFLECT_X + 4, y, 4, 4, reflectColor);
-            }
         } else if (standby) {
             int top = REFLECT_TOP + 18;
             rect(REFLECT_X + 4, top, 4, REFLECT_BOTTOM - top - 2, REFLECT_STANDBY);
@@ -237,11 +227,11 @@ final class CombatLoadoutHud extends Group {
             rect(REFLECT_X + 2, top, 8, CELL, REFLECT_STANDBY_RIM);
         }
         rect(REFLECT_X + 2, REFLECT_BOTTOM - 2, 8, CELL,
-                standby ? REFLECT_STANDBY_RIM : hasEnergy || hot ? reflectColor : STEEL);
-        String state = hot ? "过热" : raised ? String.format(Locale.ROOT, "%.1fs", Math.ceil(remaining * 10) / 10)
+                standby ? REFLECT_STANDBY_RIM : hasEnergy ? reflectColor : STEEL);
+        String state = raised ? "−" + ReflectShield.ENERGY_PER_SECOND + " 能量/秒"
                 : hasEnergy ? "就绪" : "缺能";
-        plaque(60, 82, 106, 28, raised || hot ? reflectColor : STEEL);
-        words(hot ? "过热 松开右键" : raised ? "格挡 " + state
+        plaque(60, 82, 106, 28, raised ? reflectColor : STEEL);
+        words(raised ? "格挡 " + state
                 : hasEnergy ? "[右键] 举盾" : "举盾 缺能", 68, 90, reflectColor);
         return state;
     }
@@ -250,9 +240,9 @@ final class CombatLoadoutHud extends Group {
         drawBadge(brush, pixels, left, BADGE_TOP, tones, face, edge);
     }
 
-    static void drawShieldBadge(GraphicsContext g, int left, int top, boolean hot, Color rim) {
-        drawBadge(g, SHIELD_ICON, left, top, hot ? SHIELD_HOT : SHIELD_RAISED,
-                hot ? SHIELD_HOT_FACE : SHIELD_RAISED_FACE, rim);
+    static void drawShieldBadge(GraphicsContext g, int left, int top, boolean low, Color rim) {
+        drawBadge(g, SHIELD_ICON, left, top, low ? SHIELD_DEPLETED : SHIELD_RAISED,
+                low ? SHIELD_DEPLETED_FACE : SHIELD_RAISED_FACE, rim);
     }
 
     private static void drawBadge(GraphicsContext g, String[] pixels, int left, int top,
