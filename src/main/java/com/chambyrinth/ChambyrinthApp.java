@@ -1160,7 +1160,8 @@ public final class ChambyrinthApp extends GameApplication {
         loop=CampaignLoop.FIRST;
         stageNumber=1; bossDefeated=false; clearedRooms=0; chestsTaken=0;
         tickets = 3;
-        economy=new RunEconomy(runSeed,vitals,weapons,n->tickets+=n);
+        economy=new RunEconomy(runSeed,vitals,weapons,n->tickets+=n,
+                settingsStore::lastGuaranteedWeapon,settingsStore::rememberGuaranteedWeapon);
         if (ROOM_STUDY) startLevel(runSeed);
         else showHome();
     }

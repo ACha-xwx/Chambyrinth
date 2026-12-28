@@ -164,6 +164,24 @@ class RunEconomyTest {
         }
     }
 
+    @Test void consecutiveRunsAvoidRepeatingThePreviousGuaranteedWeapon() {
+        var remembered=new java.util.concurrent.atomic.AtomicReference<WeaponState.Profile>();
+        var firstWeapons=new WeaponState();
+        var firstRun=new RunEconomy(771,new PlayerVitals(firstWeapons),firstWeapons,n->{},
+                remembered::get,remembered::set);
+        var first=firstRun.chest(1,0,RunEconomy.ChestKind.NORMAL).weapon;
+        assertNotNull(first);
+        assertEquals(first,remembered.get());
+
+        var nextWeapons=new WeaponState();
+        var nextRun=new RunEconomy(771,new PlayerVitals(nextWeapons),nextWeapons,n->{},
+                remembered::get,remembered::set);
+        var next=nextRun.chest(1,0,RunEconomy.ChestKind.NORMAL).weapon;
+        assertNotNull(next);
+        assertNotEquals(first,next);
+        assertEquals(next,remembered.get());
+    }
+
     @Test void exhaustedWeaponPoolTurnsRemainingGuaranteesIntoParts() {
         var weapons = new WeaponState();
         collectAllModels(weapons);

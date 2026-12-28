@@ -14,6 +14,7 @@ public final class SettingsStore {
     private static final String UI_VOLUME = "ui-sfx-volume";
     private static final String MUSIC_VOLUME = "bgm-volume";
     private static final String FULLSCREEN = "fullscreen";
+    private static final String LAST_GUARANTEED_WEAPON = "last-guaranteed-weapon";
     private final Preferences preferences;
     private final VisualOptions visuals;
     private final DoubleProperty master = new SimpleDoubleProperty();
@@ -44,6 +45,14 @@ public final class SettingsStore {
     }
     boolean trainingSeen() { return preferences.getBoolean("workshop-training-seen",false); }
     void markTrainingSeen() { preferences.putBoolean("workshop-training-seen",true); }
+    WeaponState.Profile lastGuaranteedWeapon() {
+        String stored=preferences.get(LAST_GUARANTEED_WEAPON,"");
+        try { return stored.isBlank()?null:WeaponState.Profile.valueOf(stored); }
+        catch (IllegalArgumentException invalid) { return null; }
+    }
+    void rememberGuaranteedWeapon(WeaponState.Profile profile) {
+        if (profile!=null) preferences.put(LAST_GUARANTEED_WEAPON,profile.name());
+    }
     VisualOptions visuals() { return visuals; }
 
     public double volume() { return master.get(); }
