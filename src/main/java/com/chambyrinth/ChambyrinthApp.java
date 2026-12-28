@@ -174,7 +174,7 @@ public final class ChambyrinthApp extends GameApplication {
     private MeadowFx entranceButterfly, poisonPulse, slowDial;
     private Node bossHud;
     private boolean bossDefeated;
-    private ReflectShield reflect = new ReflectShield(weapons);
+    private ReflectShield reflect = new ReflectShield(weapons, this::shieldBroken, this::shieldReady);
     private final Canvas shieldView = new Canvas(60,60);
     private final javafx.scene.transform.Rotate shieldAngle = new javafx.scene.transform.Rotate(0,30,30);
     private final ParryFeedback parryFeedback = new ParryFeedback();
@@ -487,6 +487,8 @@ public final class ChambyrinthApp extends GameApplication {
         triggerHeld = false;
         scoped = false;
         secondaryScope = false;
+        // Releasing an empty shield synchronously calls shieldBroken().
+        mode = next;
         reflect.release();
         parryFeedback.clear();
         updateShieldView();
@@ -496,7 +498,6 @@ public final class ChambyrinthApp extends GameApplication {
             shootingCamera.reset();
             resetWalkMotion();
         }
-        mode = next;
         syncTrainingHud();
         if (noticeText != null) noticeText.setVisible(next == RunMode.PLAYING && noticeTime > 0);
         syncTrainingGuides();
@@ -938,6 +939,29 @@ public final class ChambyrinthApp extends GameApplication {
     private SolidBounds closedDoor() { return indoorDoor == null ? null : indoorDoor.closedBounds(); }
     private boolean inPractice() { return workshop && ShotField.RANGE.contains(playerX, playerY); }
 
+    private void shieldBroken() {
+        if (mode == RunMode.PLAYING && floorTransfer == null) {
+            GameSound.SHIELD_BREAK.play();
+            var visuals = settingsStore.visuals();
+            if (visuals.get(VisualOptions.Channel.PARTICLES) > 0) {
+                Point2D at = new Point2D(playerX, playerY - 10).add(reflect.direction.multiply(ReflectShield.RADIUS));
+                shots.effects.play("impacts/parry", at.getX(), at.getY(), 48, .36);
+            }
+            shootingCamera.slam(.35 * visuals.get(VisualOptions.Channel.SHAKE));
+            noticeText.setText("护盾破损 · 冷却 7 秒");
+            noticeTime = 1.4;
+        }
+        updateShieldView();
+        updateLoadoutHud(0);
+        syncTrainingHud();
+    }
+
+    private void shieldReady() {
+        if (mode == RunMode.PLAYING && floorTransfer == null) GameSound.SHIELD_READY.play();
+        updateLoadoutHud(0);
+        syncTrainingHud();
+    }
+
     private void updateShieldView() {
         shieldView.setVisible(reflect.raised());
         shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
@@ -980,7 +1004,6 @@ public final class ChambyrinthApp extends GameApplication {
         shots.setMirrorResonance(economy.resonance(WeaponMod.Theme.MIRROR)
                 && vitals.shield()==vitals.shieldCapacity());
         shots.setLaunchVelocity(launchVelocity);
-        reflect.lowerIfDepleted();
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
         var shotSound = switch (shot.profile()) {
             case PISTOL -> shot.action()==WeaponMod.SHORT_BURST ? GameSound.BURST_PISTOL : GameSound.PISTOL;
@@ -1143,7 +1166,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void loadNewRun() {
         weapons = new WeaponState();
         vitals = new PlayerVitals(weapons);
-        reflect = new ReflectShield(weapons);
+        reflect = new ReflectShield(weapons, this::shieldBroken, this::shieldReady);
         iceFreeze.clear();
         vineBinding.clear();
         runSeed=ROOM_STUDY ? MeadowStudyRoom.SEED
@@ -1260,7 +1283,7 @@ public final class ChambyrinthApp extends GameApplication {
         savedKit=new WorkshopKit(weapons,vitals,economy,reflect,machine,tickets);
         weapons=new WeaponState();
         vitals=new PlayerVitals(weapons);
-        reflect=new ReflectShield(weapons);
+        reflect=new ReflectShield(weapons, this::shieldBroken, this::shieldReady);
         economy=new RunEconomy(runSeed,vitals,weapons,n->{});
         tickets=1;
         machine=SlotMachine.training(runSeed);
@@ -1268,7 +1291,6 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void loadTrainingArea(WorkshopTraining.Area area) {
-        reflect.release();
         reflect.enterRoom(0,area.room.id());
         uiLayer.getChildren().clear();
         prepareFloor();
@@ -1416,6 +1438,7 @@ public final class ChambyrinthApp extends GameApplication {
             }
             case MACHINE -> training.passage("改枪间已通过");
             case DASH, BLOCK, PARRY -> {
+                if (training.step == WorkshopTraining.Step.BLOCK) reflect.reset();
                 training.skipToBriefing();
                 showTrainingFightBriefing();
             }
@@ -1555,12 +1578,15 @@ public final class ChambyrinthApp extends GameApplication {
                 }
                 shots.enemyDefeated(at,burning);
             }
-            public void absorbed() {
-                if (training!=null) {
+            public void absorbed(Point2D at) {
+                GameSound.SHIELD_BLOCK.play();
+                if (particleStrength() > 0) shots.effects.play("impacts/parry", at.getX(), at.getY(), 28, .25);
+                if (training != null) {
                     training.absorbed();
-                    GameSound.SHIELD.play();
-                    noticeText.setText("挡住了！");noticeTime=1.2;
-                    shots.effects.play("impacts/parry",playerX+reflect.direction.getX()*24,playerY-10,28,.25);
+                    if (!reflect.broken()) {
+                        noticeText.setText("挡住了！");
+                        noticeTime = 1.2;
+                    }
                 }
             }
             public void reflected(Point2D at, ReflectShield.ContactResult result) {
@@ -1700,6 +1726,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void prepareFloor() {
+        reflect.reset();
         weapons.combos.reset();
         weapons.resetShootingStreaks();
         dash.thaw();playerSprite.setEffect(null);
@@ -2786,6 +2813,7 @@ public final class ChambyrinthApp extends GameApplication {
             RoomNode next = gameMap.room(neighborId);
             if (RoomEntryTrigger.entered(room, next, playerCenter)) {
                 currentRoomId = neighborId;
+                reflect.release();
                 reflect.enterRoom(loop.floorId(stageNumber),neighborId);
                 weapons.slot.enterRoom(loop.floorId(stageNumber),neighborId);
                 weapons.combos.reset();

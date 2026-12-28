@@ -18,7 +18,7 @@ final class GrassBattle {
         void remove(Entity e);
         void hurt(int damage);
         default void sound(GameSound cue) {}
-        default void absorbed() {}
+        default void absorbed(Point2D at) {}
         default void reflected(Point2D at, ReflectShield.ContactResult result) {}
         default void enemyHit(boolean sniper, boolean critical, boolean majorImpact) {}
         default double flashStrength() { return 1; }
@@ -693,7 +693,7 @@ final class GrassBattle {
                 if (t<=1 && t<wall && t<=hit) {
                     var result = shield.intercept(dt*t,true);
                     if (result.type() == ReflectShield.Interception.ABSORBED) {
-                        world.absorbed();
+                        world.absorbed(b.position.add(step.multiply(t)));
                         world.remove(m.entity);
                         return true;
                     }
@@ -832,6 +832,7 @@ final class GrassBattle {
             if(contact<=1 && contact<wall && contact<=playerHit) {
                 var result = shield.intercept(dt*contact,true);
                 if (result.type() == ReflectShield.Interception.ABSORBED) {
+                    world.absorbed(axe.position.add(step.multiply(contact)));
                     world.remove(missile.entity);
                     return true;
                 }

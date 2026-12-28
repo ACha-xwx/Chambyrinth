@@ -66,6 +66,7 @@ final class SlimeBattle {
             public void hurt(int damage) { world.hurt(damage); }
             public void energy() { world.reward(0,340);energyRise=.72; }
             public ReflectShield reflector() { return world.reflector(); }
+            public void absorbed(Point2D at) { world.absorbed(center.add(at)); }
             public void reflected(Point2D at, ReflectShield.ContactResult result) { world.reflected(center.add(at),result); }
             public void freezePlayer(double duration) {world.freeze(duration);}
             public void poisonPlayer(double duration) {world.poisonPlayer(duration);}
