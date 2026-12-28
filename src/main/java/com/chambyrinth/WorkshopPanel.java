@@ -100,7 +100,9 @@ final class WorkshopPanel {
         switchGun.getStyleClass().add("workshop-help");
         switchGun.setFont(Font.font(font,14));
         fixedHeight(switchGun,26);
-        var header=new HBox(10,switchGun,gap(),ticketCount,help);
+        var origin=label(machine.theme==null ? "转机  ·  六系晶芯" : "印记显形  ·  "+machine.theme.name+"老虎机",
+                16,machine.theme==null ? BRASS : machine.theme.color);
+        var header=new HBox(10,switchGun,origin,gap(),ticketCount,help);
         header.setAlignment(Pos.CENTER_RIGHT);
         fixedHeight(header,26);
 
