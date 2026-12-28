@@ -72,6 +72,23 @@ final class WeaponState {
     }
 
     { unlock(Profile.PISTOL); }
+    boolean canSelectStarter(Profile next, PlayerProfile profile, boolean daily) {
+        return !daily && next != null && WEAPONS.contains(next) && profile.weapons.contains(next)
+                && carried.size() == 1 && collected.size() == 1 && carried.get(equipped).mods.isEmpty();
+    }
+
+    boolean selectStarter(Profile next, PlayerProfile profile, boolean daily) {
+        if (!canSelectStarter(next, profile, daily)) return false;
+        if (next != equipped) {
+            carried.clear();
+            collected.clear();
+            unlock(next);
+            select(next);
+        }
+        profile.preferredStarterWeapon = next;
+        return true;
+    }
+
     Profile equipped() { return equipped; }
     boolean unlocked(Profile profile) { return carried.containsKey(profile); }
     Set<Profile> unlockedWeapons() { return Set.copyOf(carried.keySet()); }
@@ -427,6 +444,7 @@ final class WeaponState {
     static WeaponState restore(State s) {
         var weapons = new WeaponState();
         weapons.carried.clear();
+        weapons.collected.clear();
         s.carried.forEach((profile, gun) -> weapons.carried.put(profile, gun.loadout()));
         weapons.equipped = s.equipped;
         weapons.energyQuarters = s.energyQuarters;

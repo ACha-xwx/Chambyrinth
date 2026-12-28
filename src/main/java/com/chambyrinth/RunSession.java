@@ -157,6 +157,8 @@ final class RunSession {
     private void loadNewRun() {
         app.story = new MillStory();
         app.weapons = new WeaponState();
+        if (!ChambyrinthApp.ROOM_STUDY)
+            app.weapons.selectStarter(app.saves.profile.preferredStarterWeapon, app.saves.profile, app.dailyRun);
         app.vitals = new PlayerVitals(app.weapons);
         app.reflect = new ReflectShield(app.weapons, app::shieldBroken, app::shieldReady);
         app.iceFreeze.clear();

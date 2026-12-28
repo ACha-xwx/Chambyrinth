@@ -2,14 +2,111 @@ package com.chambyrinth;
 
 import com.almasb.fxgl.entity.Entity;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.Group;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 
 import java.util.Random;
 import java.util.function.BiPredicate;
+import java.util.function.Supplier;
 
 /** One resident's action clock, foot position and sprite. Updated only during play. */
 final class RoomResident {
+    enum Phase { IDLE, FADE_IN, HOLD, FADE_OUT, COOLDOWN }
+
+    static final class BubbleClock {
+        private Phase phase = Phase.IDLE;
+        private double elapsed;
+        private boolean entering = true;
+
+        Phase phase() { return phase; }
+
+        double opacity() {
+            return switch (phase) {
+                case FADE_IN -> elapsed / .25;
+                case HOLD -> 1;
+                case FADE_OUT -> 1 - elapsed / .45;
+                default -> 0;
+            };
+        }
+
+        void tick(double dt, double distance) {
+            if (!Double.isFinite(dt) || dt <= 0) return;
+            if (phase == Phase.IDLE && !entering && distance > 115) return;
+            elapsed += dt;
+            while (true) {
+                double duration = switch (phase) {
+                    case IDLE -> distance <= 115 ? 0 : .8;
+                    case FADE_IN -> .25;
+                    case HOLD -> 3.6;
+                    case FADE_OUT -> .45;
+                    case COOLDOWN -> 9;
+                };
+                if (elapsed + 1e-9 < duration) return;
+                elapsed = Math.max(0, elapsed - duration);
+                phase = switch (phase) {
+                    case IDLE -> Phase.FADE_IN;
+                    case FADE_IN -> Phase.HOLD;
+                    case HOLD -> Phase.FADE_OUT;
+                    case FADE_OUT -> Phase.COOLDOWN;
+                    case COOLDOWN -> Phase.IDLE;
+                };
+                entering = false;
+                if (phase == Phase.IDLE) {
+                    elapsed = 0;
+                    return;
+                }
+            }
+        }
+    }
+
+    private final BubbleClock clock = new BubbleClock();
+    private Entity bubble;
+    private Supplier<String> line;
+    private final Text speech = new Text();
+    private final Rectangle frame = new Rectangle();
+
+    void attachBubble(StageBuilder stage, Supplier<String> line) {
+        this.line = line;
+        speech.setFont(Font.font(ChambyrinthApp.pixelFontFamily, 11));
+        speech.setFill(Color.web("#FFF1CD"));
+        speech.setY(-10);
+        frame.setFill(Color.web("#0B1626EB"));
+        frame.setStroke(Color.web("#5A7FA6"));
+        frame.setY(-23.5);
+        frame.setHeight(20);
+        var tail = new Rectangle(-2, -3, 4, 2);
+        var tip = new Rectangle(-1, -1, 2, 1);
+        tail.setFill(frame.getStroke());
+        tip.setFill(frame.getStroke());
+        var group = new Group(frame, tail, tip, speech);
+        group.setMouseTransparent(true);
+        group.setFocusTraversable(false);
+        bubble = stage.addWorldNode(group, null, x, y, false);
+        bubble.setZIndex(39500);
+        bubble.setVisible(false);
+    }
+
+    void updateBubble(double dt, double playerX, double playerY) {
+        if (bubble == null) return;
+        var before = clock.phase();
+        clock.tick(dt, Math.hypot(x - playerX, y - playerY));
+        if (before == Phase.IDLE && clock.phase() != Phase.IDLE) {
+            speech.setText(line.get());
+            double half = Math.ceil(speech.getLayoutBounds().getWidth() / 2);
+            speech.setX(-half);
+            frame.setX(-half - 6.5);
+            frame.setWidth(2 * half + 13);
+        }
+        bubble.setPosition(x, y - (walkingArea == null ? 92 : 46));
+        bubble.setVisible(clock.opacity() > 0);
+        bubble.getViewComponent().setOpacity(clock.opacity());
+    }
+
     private enum Action { IDLE, WALK, WORK }
 
     private final Entity entity;
@@ -36,6 +133,7 @@ final class RoomResident {
     }
 
     void update(double dt, BiPredicate<Double, Double> occupied) {
+        if (!Double.isFinite(dt) || dt <= 0) return;
         if (elapsed >= duration) chooseAction();
         elapsed += dt;
         if (action == Action.WALK) {

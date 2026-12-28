@@ -512,8 +512,11 @@ public final class ChambyrinthApp extends GameApplication {
             if (stages.practiceTarget != null) stages.practiceTarget.setProperty("practiceDps", stages.practiceMeter.dps());
         }
         if (indoorDoor != null) indoorDoor.update(dt, playerX, playerY);
-        if (resident != null) resident.update(dt, (x, y) -> overlapsSolid(x, y)
-                || Math.abs(x - playerX) < 20 && Math.abs(y - playerY) < 18);
+        if (resident != null) {
+            resident.update(dt, (x, y) -> overlapsSolid(x, y)
+                    || Math.abs(x - playerX) < 20 && Math.abs(y - playerY) < 18);
+            resident.updateBubble(dt, playerX, playerY);
+        }
         iceFreeze.advance(dt);
         vineBinding.advance(dt);
         boolean dashing = dash.active();
@@ -1425,6 +1428,9 @@ public final class ChambyrinthApp extends GameApplication {
                     case "harvest-mark", "river-paper", "cellar" -> 51;
                     case "miller" -> 66;
                     case "master" -> 58;
+                    case "home-codex-desk" -> StageBuilder.DESK_REACH;
+                    case "home-weapon-rack" -> 56;
+                    case "home-keepsake" -> HomeKeepsakes.REACH;
                     default -> 84;
                 };
                 if (distance < best && distance < reach) {
@@ -1497,6 +1503,10 @@ public final class ChambyrinthApp extends GameApplication {
                 if (first) overlays.delayChestPanel();
                 refreshStats();
             }
+            case "home-weapon-rack" -> overlays.showWeaponRack();
+            case "home-codex-desk" -> overlays.showHomeRecords();
+            case "home-keepsake" -> HomeKeepsakes.ALL.stream()
+                    .filter(d -> d.key().name().equals(closest.description())).findFirst().ifPresent(overlays::showMemory);
             case "homeExit" -> overlays.transferTo("安全工坊", this::showWorkshop);
             case "workshopExit" -> {
                 if (loop.isOpening(stageNumber)) { overlays.trainingMenu(); break; }

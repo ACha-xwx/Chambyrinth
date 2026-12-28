@@ -17,11 +17,11 @@ final class StoryArt {
 
     static Image river(int stage) { return image("/art/story/river-" + stage + ".png"); }
 
-    private static Image image(String path) {
+    static Image image(String path) {
         return new Image(StoryArt.class.getResource(path).toExternalForm());
     }
 
-    private static void box(GraphicsContext g, String color, int x, int y, int w, int h) {
+    static void box(GraphicsContext g, String color, int x, int y, int w, int h) {
         g.setFill(Color.web(color));
         g.fillRect(x,y,w,h);
     }

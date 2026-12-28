@@ -70,12 +70,20 @@ final class StageBuilder {
         addFurnishing("crates", 89, -141);
         addFurnishing("plant-pot", 209, -103);
         addMat("home-rug", -100, 28);
-        addFurnishing("table", -68, 48);
+        addHomeStation("table", "home-codex-desk", "总图鉴与战绩簿", -68, 48);
         addFurnishing("low-table", -239, 84);
         addFurnishing("chair-left", -254, 91);
         addFurnishing("chair-right", -189, 91);
-        addFurnishing("weapon-rack", 109, 77);
-        addResident(31, -50, new Rectangle2D(-68, -68, 110, 42));
+        addHomeStation("weapon-rack", "home-weapon-rack", "武器架", 109, 77);
+        for (var d : HomeKeepsakes.ALL) {
+            if (!app.saves.profile.keepsakes.contains(d.key())) continue;
+            var sprite = HomeKeepsakes.sprite(d);
+            registerHomeFixture("home-keepsake", d.title(), d.key().name(), sprite, new Group(sprite),
+                    d.x(), d.y(), d.y() - d.height()/2, d.depth());
+            var solid = d.solid();
+            if (solid != null) addSolidShape(solid.x(), solid.y(), solid.width(), solid.height(), Color.TRANSPARENT);
+        }
+        addResident(31, -50, new Rectangle2D(-68, -68, 110, 22));
         addFixture("home-note", -144, -64, "老麦的字条", "阿禾一早就得去磨坊送谷子。你来趟村口的工坊，我跟你师父在那儿等你。\n——老麦", Color.web("#d9a75c"));
         addFixture("homeExit", 216, 0, "前往工坊", "离开角色之家并进入安全工坊。", Color.web("#7dd3ad"));
         app.playerSprite.setOpacity(1);
@@ -835,6 +843,49 @@ final class StageBuilder {
         app.interactables.add(new ChambyrinthApp.Fixture(id, x, y, title, description, object,entity,captionEntity,prompt,paper));
     }
 
+    static final double DESK_REACH = 58;
+
+    static Point2D homeStationAnchor(String id, double left, double width, double bottom) {
+        return new Point2D(left + width / 2, "home-codex-desk".equals(id) ? 88 : bottom - 6);
+    }
+
+    private void addHomeStation(String furniture, String id, String title, int left, int top) {
+        var sprite = app.art.fixture(furniture);
+        var group = new Group(sprite);
+        if (id.equals("home-codex-desk")) {
+            var book = HomeKeepsakes.ledger();
+            book.relocate(27, 13);
+            group.getChildren().add(book);
+        } else {
+            int row = 0;
+            for (var gun : WeaponState.WEAPONS) {
+                if (!app.saves.profile.weapons.contains(gun)) continue;
+                var icon = new ImageView(PixelArt.weaponSprite(gun));
+                icon.setSmooth(false);
+                icon.setPreserveRatio(true);
+                icon.setFitWidth(30);
+                icon.setFitHeight(8);
+                icon.relocate(Math.round((42 - icon.getBoundsInLocal().getWidth()) / 2), 2 + 9 * row++);
+                group.getChildren().add(icon);
+            }
+        }
+        double bottom = top + sprite.getFitHeight();
+        var anchor = homeStationAnchor(id, left, sprite.getFitWidth(), bottom);
+        registerHomeFixture(id, title, "", sprite, group, anchor.getX(), anchor.getY(), top, bottom - 2);
+        addSolidShape(left + 2, top + 8, sprite.getFitWidth() - 4, sprite.getFitHeight() - 10, Color.TRANSPARENT);
+    }
+
+    private void registerHomeFixture(String id, String title, String description, ImageView sprite, Group view,
+                                     double x, double y, double top, double sortY) {
+        double left = x - sprite.getBoundsInLocal().getWidth()/2;
+        var body = addWorldNode(view, EntityType.INTERACTABLE, left, top, false);
+        body.setZIndex(depth(sortY));
+        var prompt = ChestInteractCue.createPrompt(ChambyrinthApp.INTERACT_HINT);
+        var cue = addWorldNode(new Group(prompt), null, x - ChestInteractCue.WIDTH/2, top - ChestInteractCue.HEIGHT, false);
+        cue.setZIndex(39000);
+        app.interactables.add(new ChambyrinthApp.Fixture(id, x, y, title, description, sprite, body, cue, prompt, null));
+    }
+
     private void addFurnishing(String id, double x, double y) {
         ImageView object = app.art.fixture(id);
         addWorldNode(object, null, x, y, false).setZIndex(depth(y + object.getFitHeight() - 2));
@@ -851,6 +902,9 @@ final class StageBuilder {
         Entity body = addWorldNode(sprite, EntityType.RESIDENT, x, y, false);
         app.resident = new RoomResident(body, sprite, app.art, new Random(app.runSeed ^ app.activeFloor.hashCode()),
                 x, y, walkingArea);
+        var role = walkingArea == null ? ResidentBubbleLines.Role.MASTER_WORKSHOP : ResidentBubbleLines.Role.AHE_HOME;
+        app.resident.attachBubble(this, () -> ResidentBubbleLines.pick(role, app.saves.profile,
+                app.stageNumber, app.loop, app.weapons));
         if (walkingArea==null) {
             var prompt=app.interactionPrompt(11);
             var name=app.overlays.label("工坊老匠",12,"#FFE080",true);

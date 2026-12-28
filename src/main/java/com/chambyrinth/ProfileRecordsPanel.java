@@ -3,7 +3,11 @@ package com.chambyrinth;
 /** Permanent records share the pause frame and keyboard navigation with the run report. */
 final class ProfileRecordsPanel {
     static OverlayPanel create(PlayerProfile p, String font) {
-        var panel = new OverlayPanel("总图鉴与战绩", font, 692);
+        return create(p, font, "总图鉴与战绩");
+    }
+
+    static OverlayPanel create(PlayerProfile p, String font, String title) {
+        var panel = new OverlayPanel(title, font, 692);
         String gold = "#FFE080", paper = "#E2EEF8", mint = "#B8E6D0";
         panel.line("冒险 " + p.totalRuns + " 次    通关 " + p.totalWins + " 次    二周目通关 " + p.loop2Wins + " 次", 20, gold);
         panel.line("最快通关  " + time(p.fastestWinSeconds) + "      二周目最快  " + time(p.fastestLoop2WinSeconds), 16, paper);

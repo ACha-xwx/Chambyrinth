@@ -10,6 +10,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.effect.ColorAdjust;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
@@ -112,6 +114,68 @@ final class OverlayCoordinator {
         transferTo(destination, () -> app.saves.resume(data));
     }
 
+    void showWeaponRack() {
+        setMode(RunMode.INTERACTION);
+        var panel = new OverlayPanel("武器架", ChambyrinthApp.pixelFontFamily, 700);
+        var profile = app.saves.profile;
+        var choices = new ArrayList<PauseButton>();
+        boolean starterBlocked = false;
+        for (var gun : WeaponState.WEAPONS) {
+            boolean known = profile.weapons.contains(gun);
+            var icon = new ImageView(PixelArt.weaponSprite(gun));
+            icon.setFitWidth(52);
+            icon.setFitHeight(20);
+            icon.setPreserveRatio(true);
+            icon.setSmooth(false);
+            if (!known) icon.setEffect(new ColorAdjust(0, -1, -.72, 0));
+            String cost = DamageNumbers.format(gun.costQuarters / 4.0);
+            String stats = known ? gun.displayName + "    伤害 " + gun.damage + "    弹丸 " + gun.pellets
+                    + "    能量 " + cost + "    射程 " + gun.range + "    暴击 " + Math.round(gun.critChance * 100) + "%"
+                    : "？？？";
+            var row = panel.line(stats, 16, known ? "#FFE080" : "#ADC5DA");
+            row.setGraphic(icon);
+            row.setGraphicTextGap(12);
+            panel.line(known ? app.economy.codexDescription(gun) : "在宝箱中发现该武器后永久收录", 14, "#E2EEF8");
+            if (known && !app.dailyRun && gun != app.weapons.equipped()) {
+                if (!app.weapons.canSelectStarter(gun, profile, app.dailyRun)) {
+                    starterBlocked = true;
+                    continue;
+                }
+                choices.add(overlayButton("选用" + gun.displayName, Tier.PRIMARY, 162, 42, Decoration.NONE, () -> {
+                    if (app.mode == RunMode.INTERACTION && app.gameMap == null && !app.workshop
+                            && app.weapons.selectStarter(gun, profile, app.dailyRun)) {
+                        app.equip(gun);
+                        app.updateCombatHud(0);
+                        closeInteraction();
+                    }
+                }));
+            }
+        }
+        panel.separator();
+        panel.line(app.dailyRun ? "每日挑战固定以手枪开局，保证同种子公平"
+                : "当前开局武器    " + app.weapons.equipped().displayName, 16, "#B8E6D0");
+        if (starterBlocked) panel.line("已有副枪或改件，当前不可切换初始枪", 14, "#FFE080");
+        panel.buttonRow(choices);
+        panel.button(overlayButton("返回", Tier.STANDARD, 200, Decoration.ESC, this::closeInteraction));
+        showOverlay(panel);
+    }
+
+    void showMemory(HomeKeepsakes.Display display) {
+        setMode(RunMode.INTERACTION);
+        var panel = new OverlayPanel(display.title(), ChambyrinthApp.pixelFontFamily, 528);
+        panel.line(display.memory(), 18, "#FFE6B2");
+        panel.separator();
+        var badge = panel.line("纪念  ·  " + display.condition(), 14, "#FFE080");
+        badge.setStyle("-fx-background-color: #392938; -fx-border-color: #BB8544;");
+        panel.button(overlayButton("收好", Tier.STANDARD, 200, Decoration.ESC, this::closeInteraction));
+        showOverlay(panel);
+    }
+
+    void showHomeRecords() {
+        setMode(RunMode.INTERACTION);
+        showOverlay(recordsPanel());
+    }
+
     private void showRecords() {
         settingsFromPause = recordsCodex = false;
         setMode(RunMode.SETTINGS);
@@ -119,20 +183,25 @@ final class OverlayCoordinator {
     }
 
     OverlayPanel recordsPanel() {
-        var panel = ProfileRecordsPanel.create(app.saves.profile, ChambyrinthApp.pixelFontFamily);
+        boolean home = app.mode == RunMode.INTERACTION;
+        var panel = ProfileRecordsPanel.create(app.saves.profile, ChambyrinthApp.pixelFontFamily,
+                home ? "总图鉴与战绩簿" : "总图鉴与战绩");
         panel.buttonRow(List.of(
                 overlayButton("查看总图鉴", Tier.PRIMARY, panel.halfButtonWidth(), 44, Decoration.NONE, this::showTotalCodex),
-                overlayButton("返回标题", Tier.STANDARD, panel.halfButtonWidth(), 44, Decoration.ESC, this::showTitle)));
+                overlayButton(home ? "返回家中" : "返回标题", Tier.STANDARD, panel.halfButtonWidth(), 44,
+                        Decoration.ESC, home ? this::closeInteraction : this::showTitle)));
         return panel;
     }
 
     private void showTotalCodex() {
-        recordsCodex = true;
+        boolean home = app.mode == RunMode.INTERACTION;
+        recordsCodex = !home;
         var guns = new WeaponState();
         var catalog = new RunEconomy(0, new PlayerVitals(guns), guns, ignored -> {});
         app.saves.profile.seed(catalog);
-        var back = submenuButton("返回战绩", Tier.STANDARD, 194, 40, Decoration.ESC, this::showRecords);
+        var back = submenuButton("返回战绩", Tier.STANDARD, 194, 40, Decoration.ESC, home ? this::showHomeRecords : this::showRecords);
         showPauseSubmenu(new CodexPanel(guns, catalog, ChambyrinthApp.pixelFontFamily, back, false, null));
+        if (home) app.modalOverlay = app.menuOverlay;
     }
 
     void showTitle() {
@@ -664,8 +733,11 @@ final class OverlayCoordinator {
             case MOD_TEST -> resume();
             case SETTINGS -> closeSettings();
             case INTERACTION -> {
+                var content = app.modalOverlay != null && !app.modalOverlay.getChildren().isEmpty()
+                        ? app.modalOverlay.getChildren().getFirst() : null;
                 if (app.modalOverlay instanceof PauseMenu) showPause();
-                else if (app.modalOverlay.getChildren().getFirst() instanceof FieldGuidePanel guide) {
+                else if (content instanceof CodexPanel) showHomeRecords();
+                else if (content instanceof FieldGuidePanel guide) {
                     guide.back.fire();
                     return;
                 } else closeInteraction();
