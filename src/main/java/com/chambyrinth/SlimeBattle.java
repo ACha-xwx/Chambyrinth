@@ -107,6 +107,7 @@ final class SlimeBattle {
         model.bodies.forEach(this::drawBody);
     }
     boolean active() { return engaged && !disposed && !finished(); }
+    void clearHostileShots() { model.bolts.removeIf(b -> !b.friendly); }
 
     /** Arms the bodies already standing in the arena when the player crosses its threshold. */
     boolean activate() {

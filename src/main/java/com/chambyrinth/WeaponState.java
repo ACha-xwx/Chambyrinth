@@ -59,6 +59,9 @@ final class WeaponState {
     private double shieldDebt;
     private ShootingTalents talents = new ShootingTalents(Set.of());
     final SwitchCombo combos = new SwitchCombo();
+    final BattleSlot slot;
+    WeaponState() { this(new BattleSlot(new java.util.Random())); }
+    WeaponState(BattleSlot slot) { this.slot = slot; }
     private Boolean practicing;
 
     void setPassives(Set<RunEconomy.Passive> passives) { talents = new ShootingTalents(passives); }
@@ -68,7 +71,7 @@ final class WeaponState {
         practicing = null;
     }
 
-    WeaponState() { unlock(Profile.PISTOL); }
+    { unlock(Profile.PISTOL); }
     Profile equipped() { return equipped; }
     boolean unlocked(Profile profile) { return carried.containsKey(profile); }
     Set<Profile> unlockedWeapons() { return Set.copyOf(carried.keySet()); }
@@ -277,6 +280,7 @@ final class WeaponState {
                 ? lock - progress : Math.max(0, lock - progress);
     }
     private int costQuarters(boolean savingPotion) {
+        if (slot.active(BattleSlot.Result.ARC)) return 0;
         if (combos.active() != null && combos.active().skill() == SwitchCombo.Skill.FREE) return 0;
         return savingPotion ? equipped.costQuarters / 2 : equipped.costQuarters;
     }
@@ -293,11 +297,15 @@ final class WeaponState {
         return shot==null?null:shot.profile();
     }
     ShotSpec shoot(boolean practice,boolean fullShield,boolean moving,boolean powerPotion,boolean savingPotion) {
+        return shoot(practice,fullShield,moving,powerPotion,savingPotion,false);
+    }
+    ShotSpec shoot(boolean practice,boolean fullShield,boolean moving,boolean powerPotion,boolean savingPotion,
+                   boolean freeFire) {
         if(lock>1e-9 || combos.active() != null && combos.active().automaticRounds() > 0) return null;
         if (practicing != null && practice != practicing) resetShootingStreaks();
         practicing = practice;
         double passiveFireRate = talents.baseRate();
-        int cost=costQuarters(savingPotion);
+        int cost=freeFire ? 0 : costQuarters(savingPotion);
         if(!practice && energyQuarters<cost) {
             lock=Profile.EMERGENCY.interval/passiveFireRate;
             return new ShotSpec(Profile.EMERGENCY,null,null,1,440,false,false,false,1,null,

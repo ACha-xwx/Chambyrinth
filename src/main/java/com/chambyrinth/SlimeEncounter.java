@@ -772,7 +772,7 @@ final class SlimeEncounter {
         if(t<=1 && t<=body) {
             var result = shield.intercept(dt*t,false);
             if (result.reflected()) {
-                Bolt echo=new Bolt(from.add(step.multiply(t)),shield.direction.multiply(300),true,2);
+                Bolt echo=new Bolt(from.add(step.multiply(t)),shield.returnDirection(step).multiply(300),true,2);
                 events.reflected(echo.at,result.from(attacker));
                 echo.friendly=true;
                 bolts.add(echo);contact=true;
@@ -829,7 +829,7 @@ final class SlimeEncounter {
                     if (result.reflected()) {
                         b.at=from.add(step.multiply(contact));
                         events.reflected(b.at,result.from(b.owner));
-                        b.friendly=true;b.velocity=shield.direction.multiply(300);
+                        b.friendly=true;b.velocity=shield.returnDirection(step).multiply(300);
                         continue;
                     }
                 }

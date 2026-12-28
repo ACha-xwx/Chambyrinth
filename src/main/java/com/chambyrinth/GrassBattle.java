@@ -525,6 +525,19 @@ final class GrassBattle {
         missiles.clear();
     }
 
+    void clearHostileShots() {
+        missiles.removeIf(m -> {
+            if (m.bolt.reflected) return false;
+            world.remove(m.entity);
+            return true;
+        });
+        axeMissiles.removeIf(m -> {
+            if (m.flight.reflected) return false;
+            world.remove(m.entity);
+            return true;
+        });
+    }
+
     private void clearWaveShots() {
         clearSeeds();
         axeMissiles.forEach(m -> world.remove(m.entity));
@@ -689,7 +702,7 @@ final class GrassBattle {
                         b.position=b.position.add(step.multiply(t));
                         world.reflected(b.position,result.from(m.owner));
                         m.entity.setPosition(b.position);
-                        Point2D dir=shield.direction;
+                        Point2D dir=shield.returnDirection(step);
                         b.angle=Math.atan2(dir.getY(),dir.getX());
                         b.life=1.2;
                         m.sprite.setImage(returnedSeed);
@@ -824,7 +837,7 @@ final class GrassBattle {
                 }
                 if (result.reflected()) {
                     axe.position=axe.position.add(step.multiply(contact));
-                    axe.reflect(shield.direction);
+                    axe.reflect(shield.returnDirection(step));
                     world.reflected(axe.position,result.from(missile.owner));
                     step=axe.step(dt*(1-contact),owner,chest);
                     barrier=firstBarrier(room,axe.position,step);
