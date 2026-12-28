@@ -71,26 +71,21 @@ class IceFreezeStateTest {
         assertTrue(ice.freeze());
     }
 
-    @Test void energyShieldSpendsTimeInsteadOfChargingPerBlock() {
+    @Test void weaponRefillsCannotClearShieldBreak() {
         var weapons = new WeaponState();
         assertTrue(weapons.spendEnergy(weapons.capacity() - 10));
         var shield = new ReflectShield(weapons);
-        assertTrue(shield.start(new Point2D(1,0),false));
+        assertTrue(shield.start(Point2D.ZERO,false));
         shield.advance(.25);
-        assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(0,true).type());
-        assertEquals(8,weapons.energy());
-        assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(0,true).type());
-        assertEquals(8,weapons.energy());
-        shield.advance(1);
-        assertEquals(0,weapons.energy());
-        assertFalse(shield.raised());
-        assertFalse(shield.start(new Point2D(-1,0),false));
-        weapons.restore(1);
-        assertFalse(shield.raised());
-        assertTrue(shield.start(new Point2D(-1,0),false));
-        shield.advance(.25);
-        assertEquals(ReflectShield.Interception.MISS,shield.intercept(0,true).type());
-        assertEquals(0,weapons.energy());
+        for (int i=1; i<=2; i++) {
+            assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(0,true).type());
+            assertEquals((82 - 11.25 - 12*i)/100, shield.chargeFraction(), 1e-9);
+        }
+        shield.advance(1.1);
+        assertEquals(10,weapons.energy());
+        assertTrue(shield.broken());
+        weapons.refill();
+        assertFalse(shield.start(Point2D.ZERO,false));
     }
 
     @Test void poisonAndEnemyHitsRespectOrdinaryInvulnerabilityDuringFreeze() {
