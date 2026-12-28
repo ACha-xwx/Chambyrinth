@@ -41,6 +41,10 @@ final class RoomLandscape {
     }
 
     static Canvas wallRun(Image masonry, boolean[][] wall, int row, int first, int end, boolean elite) {
+        return wallRun(masonry, wall, row, first, end, elite, 0);
+    }
+
+    static Canvas wallRun(Image masonry, boolean[][] wall, int row, int first, int end, boolean elite, int stage) {
         Canvas image = new Canvas((end - first) * TILE, TILE + WALL_RISE + 5);
         GraphicsContext g = image.getGraphicsContext2D();
         g.setImageSmoothing(false);
@@ -51,6 +55,16 @@ final class RoomLandscape {
         Color faceShade = elite ? Color.web("#211827", .76) : Color.web("#342f34", .56);
         Color faceSeam = Color.web(elite ? "#282331" : "#3c3937");
         Color detail = Color.web(elite ? "#9e785f" : "#75845a");
+        boolean mill=!elite && stage==3, gate=!elite && stage==5;
+        if (mill || gate) {
+            top=Color.web(mill?"#c59965":"#8caab3");
+            alternate=Color.web(mill?"#b98a58":"#7997a7");
+            bevel=Color.web(mill?"#ffe0a1":"#d0efe8");
+            seam=Color.web(mill?"#4b342d":"#223748");
+            faceShade=Color.web(mill?"#311f1b":"#122e44",.71);
+            faceSeam=Color.web(mill?"#25191c":"#0e1c2a");
+            detail=Color.web(mill?"#817348":"#487670");
+        }
         for (int col = first; col < end; col++) {
             int x = (col - first) * TILE;
             boolean exposed = row + 1 == wall.length || !wall[row + 1][col];
@@ -74,6 +88,19 @@ final class RoomLandscape {
             g.fillRect(x, 1, 1, TILE - 1);
             g.fillRect(x + 1, TILE - 1, TILE - 1, 1);
             if (col == end - 1) g.fillRect(x + TILE - 2, 0, 2, TILE);
+            if (mill || gate) {
+                g.setFill(seam);g.fillRect(x,0,TILE,1);
+                g.setFill(bevel);g.fillRect(x+1,2,1,11);
+                g.setFill(faceSeam);g.fillRect(x+1,14,15,2);
+                if (exposed) {
+                    g.setFill(detail);g.fillRect(x+2,TILE+3,5,1);
+                    g.fillRect(x+9,TILE+8,6,1);
+                }
+                if ((col+row*3)%5==0) {
+                    g.setFill(seam);g.fillRect(x+10,1,3,2);g.fillRect(x+9,3,2,2);
+                    g.setFill(bevel);g.fillRect(x+10,5,3,1);
+                }
+            }
             if ((col * 3 + row) % 7 == 0) {
                 g.setFill(detail);
                 g.fillRect(x + 2, 3, 5, 2);

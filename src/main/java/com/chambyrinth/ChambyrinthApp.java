@@ -1505,7 +1505,7 @@ public final class ChambyrinthApp extends GameApplication {
         addWorldNode(meadowAtmosphere.view,null,0,0,false).setZIndex(12000);
         openedChests.clear();
         combatWorld=createCombatWorld();
-        battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving);
+        battleDoors=new BattleDoors(solidBounds,combatWorld,art.paving,stageNumber);
         for (RoomNode room : gameMap.rooms()) battleDoors.markEliteEntrances(room);
         for (RoomNode room : gameMap.rooms()) {
             var layout = MeadowStudyLayout.forRoom(room);
@@ -1516,6 +1516,9 @@ public final class ChambyrinthApp extends GameApplication {
         battle=new GrassBattle(gameMap,solidBounds,shots,combatWorld,stageNumber,battleDoors);
         bossDefeated=false;
         if(stageNumber==CampaignLoop.LAST_STAGE) startBoss(gameMap.room(gameMap.exitId()));
+        if (!preview) {
+            addWorldNode(RiverLandscape.fields(gameMap, art, stageNumber), null, 0, 0, false).setZIndex(-100);
+        }
         setFloorZoom();
         playerX = gameMap.room(currentRoomId).centerX() * TILE;
         playerY = gameMap.room(currentRoomId).centerY() * TILE;
@@ -1871,11 +1874,12 @@ public final class ChambyrinthApp extends GameApplication {
         var study = MeadowStudyLayout.forRoom(room);
         Canvas ground = RoomLandscape.meadow((int)width,(int)height,round,study!=null ? java.util.Set.of() : room.doorSides(),art.grass,
                 meadowSeed,obstacles);
+        if (stageNumber > 1) RiverLandscape.shadeFloor(ground,round,stageNumber);
         addWorldNode(ground,null,left,top,false);
         buildWalls(left, top, room.template().widthTiles(), room.template().heightTiles(), round, room.doorSides());
         boolean bossRoom = stageNumber==CampaignLoop.LAST_STAGE && room.kind()==RoomKind.EXIT;
         var meadow=MeadowLayout.grow(room,meadowSeed,bossRoom);
-        if(stageNumber==1 && room.kind()==RoomKind.ENTRANCE && !meadow.clusters().isEmpty()) {
+        if(room.kind()==RoomKind.ENTRANCE && !meadow.clusters().isEmpty()) {
             var perch=meadow.clusters().getFirst();
             entranceButterfly=new MeadowFx("critters/butterfly",32);
             entranceButterfly.view.opacityProperty().bind(settingsStore.visuals().particlesProperty());
@@ -1962,28 +1966,42 @@ public final class ChambyrinthApp extends GameApplication {
             RoomNode next = gameMap.room(door.getValue());
             double nextX = next.centerX() * TILE;
             double nextY = next.centerY() * TILE;
+            var surface = ROOM_STUDY && stageNumber == 1 ? RiverLandscape.Surface.TIMBER
+                    : RiverLandscape.surface(stageNumber, room, next);
             if (side == DoorSide.EAST || side == DoorSide.WEST) {
                 double firstExtent = width / 2;
                 double nextExtent = next.template().widthTiles() * TILE / 2;
                 double gapLeft = Math.min(centerX + side.dx() * firstExtent, nextX - side.dx() * nextExtent);
                 double gapRight = Math.max(centerX + side.dx() * firstExtent, nextX - side.dx() * nextExtent);
-                addBridge(gapLeft, centerY - 32, gapRight - gapLeft, true);
+                addBridge(gapLeft, centerY - 32, gapRight - gapLeft, true, surface);
             } else {
                 double firstExtent = height / 2;
                 double nextExtent = next.template().heightTiles() * TILE / 2;
                 double gapTop = Math.min(centerY + side.dy() * firstExtent, nextY - side.dy() * nextExtent);
                 double gapBottom = Math.max(centerY + side.dy() * firstExtent, nextY - side.dy() * nextExtent);
-                addBridge(centerX - 32, gapTop, gapBottom - gapTop, false);
+                addBridge(centerX - 32, gapTop, gapBottom - gapTop, false, surface);
             }
         }
     }
 
-    private void addBridge(double x, double y, double length, boolean horizontal) {
-        Canvas deck = art.bridge((int) length, horizontal);
+    private void addBridge(double x, double y, double length, boolean horizontal, RiverLandscape.Surface surface) {
+        boolean timber = surface == RiverLandscape.Surface.TIMBER || surface == RiverLandscape.Surface.CROSSING;
+        if (surface == RiverLandscape.Surface.CROSSING || stageNumber==3 && length>=140) {
+            var water = RiverLandscape.channel((int) length, horizontal, stageNumber);
+            addWorldNode(water, null, x + (horizontal ? 0 : 32 - water.getWidth()/2),
+                    y + (horizontal ? 32 - water.getHeight()/2 : 0), false).setZIndex(-50);
+        }
+        if (stageNumber == 3 && !timber && length >= 140) {
+            var wheel = RiverLandscape.mill((int) length);
+            addWorldNode(wheel, null, x + (horizontal ? (length-wheel.getWidth())/2 : 80),
+                    y + (horizontal ? 80 : (length-wheel.getHeight())/2), false).setZIndex(-40);
+        }
+        Canvas deck = timber ? art.bridge((int) length, horizontal)
+                : RiverLandscape.track((int) length, horizontal, stageNumber);
         addWorldNode(deck, null, x, y, false);
         Color rail = Color.TRANSPARENT;
         if (horizontal) {
-            addWorldNode(art.bridgeNearRail((int) length), null, x, y, false).setZIndex(depth(y + 56));
+            if (timber) addWorldNode(art.bridgeNearRail((int) length), null, x, y, false).setZIndex(depth(y + 56));
             // Moving north, the foot box hits with its top; the visible soles are at its bottom.
             addSolidShape(x, y, length, PixelArt.HORIZONTAL_BRIDGE_DECK_TOP - PLAYER_FOOT_HEIGHT, rail);
             addSolidShape(x, y + 56, length, 8, rail);
@@ -2008,7 +2026,7 @@ public final class ChambyrinthApp extends GameApplication {
                 double y = top + (row - 1) * TILE;
                 int runWidth = (col - first) * TILE;
                 addWorldShape(x, y, runWidth, TILE, Color.TRANSPARENT, false, EntityType.SOLID);
-                Canvas wall = RoomLandscape.wallRun(art.paving, cells, row, first, col);
+                Canvas wall = RoomLandscape.wallRun(art.paving, cells, row, first, col, false, stageNumber);
                 addWorldNode(wall, null, x, y - RoomLandscape.WALL_RISE, false).setZIndex(depth(y + TILE));
             }
         }
