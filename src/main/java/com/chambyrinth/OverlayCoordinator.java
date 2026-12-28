@@ -1,0 +1,915 @@
+package com.chambyrinth;
+
+import cover.TitleCover;
+import com.chambyrinth.PauseButton.Decoration;
+import com.chambyrinth.PauseButton.Tier;
+import javafx.geometry.Point2D;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.Slider;
+import javafx.scene.layout.Background;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+
+import static com.almasb.fxgl.dsl.FXGL.*;
+
+final class OverlayCoordinator {
+    private final ChambyrinthApp app;
+
+    OverlayCoordinator(ChambyrinthApp app) { this.app = app; }
+
+    private RunMode arrivalMode;
+    private CodexPanel codexEditor;
+    double chestPanelDelay;
+    boolean settingsFromPause;
+    private Label interactionBody;
+    private PauseButton interactionClose;
+    CheckBox fullscreenToggle;
+
+    void setMode(RunMode next) {
+        app.triggerHeld = false;
+        app.scoped = false;
+        app.secondaryScope = false;
+        // Releasing an empty shield synchronously calls shieldBroken().
+        app.mode = next;
+        app.reflect.release();
+        app.parryFeedback.clear();
+        app.updateShieldView();
+        if (next != RunMode.PLAYING) {
+            app.router.clearMovement();
+            app.stages.clearTrainingRoomSweep();
+            if (app.switchPrompt != null) app.switchPrompt.setVisible(false);
+            app.shootingCamera.reset();
+            app.resetWalkMotion();
+        }
+        app.syncTrainingHud();
+        if (app.noticeText != null) app.noticeText.setVisible(next == RunMode.PLAYING && app.noticeTime > 0);
+        app.syncTrainingGuides();
+        if (next != RunMode.PLAYING) app.updateInteractionHints(1);
+        if (app.bossIntroduction != null) app.bossIntroduction.setPaused(next != RunMode.PLAYING);
+        app.updateDepthOfField();
+        app.updateMusic();
+    }
+
+    void refreshStats() {
+        app.equip(app.weapons.equipped());
+        app.updateCombatHud(0);
+    }
+
+    void delayChestPanel() {
+        chestPanelDelay = .35;
+        app.modalOverlay.setVisible(false);
+    }
+
+    void advanceChestPanel(double elapsed) {
+        if (chestPanelDelay <= 0) return;
+        chestPanelDelay = Math.max(0, chestPanelDelay - elapsed);
+        if (chestPanelDelay == 0) {
+            app.modalOverlay.setVisible(true);
+            GameUi.reveal(app.modalOverlay.getChildren().getFirst());
+            GameUi.focusFirst(app.modalOverlay);
+        }
+    }
+
+    void advanceTransfer(double tpf) {
+        if (app.floorTransfer.advance(Math.min(tpf, .05))) {
+            app.transferLayer.getChildren().clear();
+            app.floorTransfer = null;
+            app.mode = arrivalMode;
+            app.syncTrainingHud();
+            app.updateMusic();
+            app.syncTrainingGuides();
+            if (app.mode == RunMode.PLAYING && app.page != null) showBriefing();
+            else if (app.mode == RunMode.PLAYING && app.workshop && app.loop.isOpening(app.stageNumber) && !app.dailyRun && !app.story.introduced)
+                showWorkshopStory();
+        }
+    }
+
+    void showTitle() {
+        setMode(RunMode.TITLE);
+        app.stages.clearFloor();
+        app.uiLayer.getChildren().clear();
+        String packagedVersion = System.getProperty("jpackage.app-version");
+        Pane backdrop = new TitleCover(
+                button("\u5f00\u59cb\u6e38\u620f", () -> app.stages.restartStudy(MeadowStudyLayout.THRESHING_YARD), true),
+                button("\u6bcf\u65e5\u6311\u6218", app.session::startDailyChallenge, false),
+                button("\u8bbe\u7f6e", () -> showSettings(false), false),
+                button("\u9000\u51fa", app::exitGame, false),
+                packagedVersion == null ? "\u5f00\u53d1\u7248" : "V" + packagedVersion,
+                target -> {
+                    if (app.mode == RunMode.TITLE) GameUi.focusFromKeyboard(target);
+                });
+        app.uiLayer.getChildren().add(backdrop);
+        GameUi.navigation(backdrop);
+    }
+
+    void trainingMenu() {
+        setMode(RunMode.INTERACTION);
+        var route = new OverlayPanel("前往草坪 1-1", ChambyrinthApp.pixelFontFamily);
+        route.line("练习改枪、冲刺与弹反", 16, "#E2EEF8");
+        route.line("1 配枪  →  2 改枪  →  3 冲刺  →  4 弹反  →  5 补给", 12, "#829EB8");
+        showOverlay(route, List.of(
+                overlayButton(ChambyrinthApp.BEGIN_TRAINING, Tier.PRIMARY, Decoration.NONE, ()->transferTo("配枪坪",app.session::enterTraining)),
+                overlayButton(ChambyrinthApp.SKIP_TRAINING, Tier.STANDARD, Decoration.NONE, ()->{
+                    app.settingsStore.markTrainingSeen();
+                    closeInteraction();
+                    requestWorkshopDeparture();
+                })));
+    }
+
+    void showTrainingFightBriefing() {
+        boolean melee=app.training.area==WorkshopTraining.Area.MELEE;
+        String instructions=melee ? """
+                绕墙让兽人多跑几步。
+                被追近时，按空格拉开距离。""" : "鼠标对准来弹，种弹贴近时点右键。";
+        setMode(RunMode.INTERACTION);
+        showOverlay(melee ? "近战实战" : "用弹反击败吐籽花",instructions,
+                List.of(overlayButton("知道了", Tier.PRIMARY, Decoration.NONE, () -> {
+                    // Retire the E prompt before the dialog restores the playing layer.
+                    app.trainingMarker.setVisible(false);
+                    closeInteraction();
+                    app.shots.clearPellets();
+                    app.reflect.release();
+                    app.battleDoors.close(app.training.area.room);
+                    app.training.startFight(new Point2D(app.playerX,app.playerY));
+                    app.syncTrainingHud();
+                })));
+    }
+
+    void readPaper(MillStory.Paper paper) {
+        GameSound.INTERACT.play();
+        app.story.keep(paper);
+        if (paper == MillStory.Paper.FERRY && !app.story.answeredKnock) {
+            showOar(false);
+            return;
+        }
+        boolean original = paper == MillStory.Paper.PACKING || paper == MillStory.Paper.ORDER;
+        showInteraction(paper.title, paper.text, "#FFE6A8", original ? "关闭" : "收好");
+    }
+
+    private void showOar(boolean again) {
+        setMode(RunMode.INTERACTION);
+        var oar = MillStory.Paper.FERRY;
+        var panel = new OverlayPanel(oar.title,ChambyrinthApp.pixelFontFamily);
+        panel.line(oar.text,16,"#FFE6A8");
+        if (again) panel.line("笃、笃、笃。对岸的灯亮了。",16,"#8EE9F6");
+        showOverlay(panel,List.of(
+                overlayButton(again ? "再敲三下" : "敲三下",Tier.BRASS,Decoration.NONE,() -> {
+                    GameSound.REEL_LATCH.play();
+                    if (!again) { showOar(true); return; }
+                    app.story.answeredKnock = true;
+                    showInteraction("水下的回音", "老麦在岸上喊：「听见啦！」\n你刚要放下桨，船底下也响了三声。", "#FFE6A8", "收好");
+                }), overlayButton("收好",Tier.STANDARD,Decoration.ESC,this::closeInteraction)));
+    }
+
+    void showStoryScene(StoryScene scene) {
+        setMode(RunMode.INTERACTION);
+        app.modalOverlay = centeredOverlay(scene);
+        app.uiLayer.getChildren().add(app.modalOverlay);
+        GameUi.navigation(app.modalOverlay);
+    }
+
+    void showWorkshopStory() {
+        app.story.introduced = true;
+        int visit = app.stageNumber >= 5 ? 5 : app.stageNumber >= 3 ? 3 : 1;
+        showStoryScene(StoryScene.workshop(ChambyrinthApp.pixelFontFamily, app.art, app.idleSheet, visit,
+                app.economy.passives(app.stageNumber), () -> { closeInteraction(); showPassives(); }, this::closeInteraction));
+    }
+
+    void startDialogue() {
+        setMode(RunMode.INTERACTION);
+        var dialogue = new RiverDialogue(ChambyrinthApp.pixelFontFamily,app.story,app.page,app.stageNumber,this::closeInteraction);
+        app.modalOverlay = centeredOverlay(dialogue);
+        app.modalOverlay.setBackground(Background.fill(Color.rgb(5,10,20,.27)));
+        StackPane.setAlignment(dialogue,Pos.BOTTOM_CENTER);
+        StackPane.setMargin(dialogue,new Insets(0,0,34,0));
+        app.uiLayer.getChildren().add(app.modalOverlay);
+        GameUi.navigation(app.modalOverlay);
+    }
+
+    void showBriefing() {
+        if (app.floorTransfer != null || app.inBattle() || app.mode != RunMode.PLAYING) return;
+        if (app.workshop) { showWorkshopStory(); return; }
+        if (app.page == null) return;
+        setMode(RunMode.INTERACTION);
+        var panel = new StoryPanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.stages.river, app.page,
+                app.story.question(app.stageNumber,app.page),app.story.reply(app.stageNumber,app.page),
+                this::closeInteraction, () -> showPaper(0), app.story.papers().size(), () -> showGuide(false), () -> showGuide(true));
+        app.modalOverlay = centeredOverlay(panel);
+        app.uiLayer.getChildren().add(app.modalOverlay);
+        GameUi.navigation(app.modalOverlay);
+    }
+
+    private void showGuide(boolean props) {
+        var journal = app.modalOverlay;
+        app.uiLayer.getChildren().remove(journal);
+        Runnable back = () -> {
+            app.uiLayer.getChildren().remove(app.modalOverlay);
+            app.modalOverlay = journal;
+            app.uiLayer.getChildren().add(journal);
+            GameUi.focusFirst(journal);
+        };
+        var guide = props ? new PropGuidePanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.story.props,
+                MeadowStudyLayout.forRoom(app.gameMap.room(app.currentRoomId)), back, this::closeInteraction)
+                : new BestiaryPanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, back, this::closeInteraction);
+        app.modalOverlay = centeredOverlay(guide);
+        app.uiLayer.getChildren().add(app.modalOverlay);
+        GameUi.navigation(app.modalOverlay);
+    }
+
+    private void showPaper(int index) {
+        app.uiLayer.getChildren().remove(app.modalOverlay);
+        var papers = app.story.papers();
+        var paper = papers.get(index);
+        var panel = new OverlayPanel(paper.title, ChambyrinthApp.pixelFontFamily);
+        panel.line("手记   " + (index+1) + " / " + papers.size(),14,"#8EE9F6");
+        panel.line(paper.text,16,"#FFE6A8");
+        var actions = new ArrayList<PauseButton>();
+        if (papers.size()>1) actions.add(overlayButton("下一张",Tier.BRASS,Decoration.NONE,
+                () -> showPaper((index+1)%papers.size())));
+        actions.add(overlayButton("回到手记",Tier.PRIMARY,Decoration.NONE, () -> {
+            closeInteraction();
+            showBriefing();
+        }));
+        showOverlay(panel,actions);
+    }
+
+    private void showEpilogue() {
+        app.menuOverlay.setVisible(false);
+        app.story.keep(MillStory.Paper.LAST);
+        var panel = new EpiloguePanel(ChambyrinthApp.pixelFontFamily, app.story, () -> {
+            app.uiLayer.getChildren().remove(app.modalOverlay);
+            app.modalOverlay = null;
+            app.menuOverlay.setVisible(true);
+            GameUi.focusFirst(app.menuOverlay);
+        });
+        app.modalOverlay = centeredOverlay(panel);
+        app.uiLayer.getChildren().add(app.modalOverlay);
+        GameUi.navigation(app.modalOverlay);
+    }
+
+    void toggleMap() {
+        if (app.combatHud == null || app.gameMap == null || app.inBattle()) return;
+        GameSound.MENU.play();
+        app.mapExpanded = !app.mapExpanded;
+        setMode(app.mapExpanded ? RunMode.MAP : RunMode.PLAYING);
+        app.combatHud.expandMap(app.mapExpanded);
+        if (app.shots != null) app.shots.feedback.setVisible(!app.mapExpanded);
+        app.drawRoomMap();
+    }
+
+    void panel(VBox content) {
+        setMode(RunMode.INTERACTION);
+        app.modalOverlay=centeredOverlay(content);
+        app.uiLayer.getChildren().add(app.modalOverlay);
+        if (EconomyPanel.SHOP_ID.equals(content.getId())) GameUi.focusFirst(app.modalOverlay);
+        else if (!WorkshopPanel.ID.equals(content.getId())) GameUi.navigation(app.modalOverlay);
+    }
+    void showPassives() {
+        panel(EconomyPanel.passives(app.economy,app.stageNumber,app.loop.label(app.stageNumber),()->{
+            refreshStats();
+            if (app.tutorialCue!=null) {
+                app.uiLayer.getChildren().remove(app.tutorialCue);
+                app.tutorialCue=null;
+            }
+            for (var f:app.interactables) if (f.id().equals("能力选择")) f.sprite().setOpacity(.5);
+        },this::closeInteraction,ChambyrinthApp.pixelFontFamily));
+    }
+    void showExitPortal() {
+        boolean finalStage = app.stageNumber == CampaignLoop.LAST_STAGE;
+        if (finalStage && !app.bossDefeated) return;
+        if (app.loop == CampaignLoop.FIRST) {
+            String next = CampaignLoop.workshopBefore(app.stageNumber+1) ? "安全工坊" : "运粮河 " + app.loop.label(app.stageNumber+1);
+            showStoryScene(StoryScene.crossing(ChambyrinthApp.pixelFontFamily,app.stageNumber,app.story.crossing(app.stageNumber),next,
+                    () -> transferTo(next,app.session::advanceStage),this::closeInteraction,null));
+            return;
+        }
+        setMode(RunMode.INTERACTION);
+        String next = app.loop.destinationAfter(app.stageNumber);
+        var portal = new OverlayPanel(finalStage ? "草坪通关" : "出口传送门", ChambyrinthApp.pixelFontFamily);
+        portal.line(finalStage ? "凯旋回家，查看本局战报" : "前往 " + next, 20, "#E2EEF8");
+        var actions = new ArrayList<PauseButton>();
+        actions.add(overlayButton(finalStage ? "凯旋回家" : "确认传送", Tier.PRIMARY, Decoration.NONE,
+                () -> transferTo(next, app.session::advanceStage)));
+        portal.line("传送奖励  ·  改枪券 +1", 16, "#58E6FF");
+        actions.add(overlayButton("继续探索", Tier.STANDARD, Decoration.ESC, this::closeInteraction));
+        showOverlay(portal, actions);
+    }
+
+    void requestWorkshopDeparture() {
+        if (!app.economy.passivePending(app.stageNumber)) {
+            leaveWorkshop();
+            return;
+        }
+        setMode(RunMode.INTERACTION);
+        var departure = new OverlayPanel("离开工坊", ChambyrinthApp.pixelFontFamily);
+        departure.line("能力老虎机还亮着。现在离开，就错过这次选择了。", 18, "#FFE080");
+        showOverlay(departure, List.of(
+                overlayButton("选择能力", Tier.PRIMARY, Decoration.NONE, ()->{closeInteraction();showPassives();}),
+                overlayButton("直接离开", Tier.STANDARD, Decoration.NONE, this::leaveWorkshop),
+                overlayButton("留下", Tier.STANDARD, Decoration.ESC, this::closeInteraction)));
+    }
+
+    private void leaveWorkshop() {
+        transferTo("运粮河 " + app.loop.label(app.stageNumber), app.stages::startCampaignStage);
+    }
+
+    void transferTo(String destination, Runnable loadFloor) {
+        if (app.floorTransfer != null) return;
+        Point2D departure = transferAnchor(true);
+        if (app.mode == RunMode.INTERACTION) app.uiLayer.getChildren().remove(app.modalOverlay);
+        setMode(RunMode.TRANSFER);
+        GameSound.TELEPORT.play();
+        app.floorTransfer = new FloorTransfer(app.transferArt, destination, departure, app.settingsStore.visuals(), () -> {
+            GameSound.prewarmAll();
+            PixelFxLayer.prewarmAll();
+            loadFloor.run();
+            app.floorTransfer.arriveAt(transferAnchor(false));
+            arrivalMode = app.mode;
+            app.mode = RunMode.TRANSFER;
+        });
+        app.transferLayer.getChildren().add(app.floorTransfer.view);
+        app.floorTransfer.view.requestFocus();
+    }
+
+    private Point2D transferAnchor(boolean departing) {
+        if (app.player == null || app.mode == RunMode.TITLE || app.mode == RunMode.DEFEAT)
+            return new Point2D(getAppWidth() / 2.0, getAppHeight() / 2.0);
+
+        double x = app.playerX, y = app.playerY;
+        if (departing && (app.mode == RunMode.PLAYING || app.mode == RunMode.INTERACTION)) {
+            // By the time the player confirms, the modal has disabled interactionTarget().
+            for (ChambyrinthApp.Fixture fixture : app.interactables) {
+                boolean portal = switch (fixture.id()) {
+                    case "homeExit", "workshopExit", "trainingExit", "传送门" -> true;
+                    default -> false;
+                };
+                if (portal && Math.hypot(fixture.x() - app.playerX, fixture.y() - app.playerY) < 84) {
+                    x = fixture.x();
+                    y = fixture.entity().getY() + fixture.sprite().getFitHeight() / 2;
+                    break;
+                }
+            }
+        }
+        var viewport = getGameScene().getViewport();
+        return new Point2D((x - viewport.getX()) * viewport.getZoom(),
+                           (y - viewport.getY()) * viewport.getZoom());
+    }
+
+    void result(boolean won) {
+        (won ? GameSound.VICTORY : GameSound.DEFEAT).play();
+        setMode(RunMode.DEFEAT);
+        var summary = new OverlayPanel(app.loop.settlementTitle(won), ChambyrinthApp.pixelFontFamily, 520);
+        int half = summary.halfButtonWidth();
+        app.lastReportText = app.session.buildRunReport(won);
+        if (app.dailyRun) summary.line(DailyChallenge.label(app.dailyDate) + "  \u00b7  \u79cd\u5b50 " + app.runSeed, 15, "#FFE080");
+        summary.line(app.loop.label(app.stageNumber) + "  \u00b7  \u7528\u65f6 " + RunSession.formatDuration(app.session.runElapsed)
+                + "  \u00b7  \u6e05\u623f " + app.clearedRooms, 16, "#E2EEF8");
+        summary.line("\u5f39\u53cd " + app.session.parryCount + "\uff08\u5b8c\u7f8e " + app.session.perfectParryCount
+                + "\uff09  \u00b7  \u673a\u5173\u51fb\u6740 " + app.session.trapKills, 15, "#B8E6D0");
+        summary.line("\u5f00\u7bb1 " + app.chestsTaken + "  \u00b7  \u91d1\u5e01 " + app.vitals.coins(), 16, "#FFE080");
+        String equipment = app.weapons.loadoutText();
+        if (!equipment.isEmpty()) {
+            summary.separator();
+            summary.line(equipment, 14, "#BADAF8");
+        }
+        summary.passives(app.economy.passiveNames());
+        if (won) {
+            summary.separator();
+            summary.line("阿禾还在铁门后面。地窖里的铁盖响了三声。", 16, "#FFE080");
+            summary.button(overlayButton("展开饼纸", Tier.BRASS, summary.buttonWidth(), Decoration.NONE, this::showEpilogue));
+        }
+        var copy = overlayButton("\u590d\u5236\u6218\u62a5", Tier.STANDARD, half, 44, Decoration.NONE, app.session::copyRunReport);
+        var export = overlayButton("\u5bfc\u51fa\u6218\u62a5", Tier.STANDARD, half, 44, Decoration.NONE, app.session::exportRunReport);
+        var retry = overlayButton("\u91cd\u8bd5", Tier.PRIMARY, half, 44, Decoration.NONE, app.session::restartCurrentRun);
+        var title = overlayButton("\u8fd4\u56de\u6807\u9898", Tier.STANDARD, half, 44, Decoration.ESC, this::showTitle);
+        summary.buttonRow(List.of(copy, export));
+        summary.buttonRow(List.of(retry, title));
+        summary.finish();
+        showOverlay(summary);
+        if (won && !app.dailyRun && app.loop == CampaignLoop.FIRST) showEpilogue();
+    }
+
+    void showInteraction(String title, String body) { showInteraction(title, body, "#E2EEF8", "关闭", 14); }
+
+    void showInteraction(String title, String body, String accent, String closeText) {
+        showInteraction(title, body, accent, closeText, 18);
+    }
+
+    void showInteraction(String title, String body, String accent, String closeText, int size) {
+        setMode(RunMode.INTERACTION);
+        var panel = new OverlayPanel(title, ChambyrinthApp.pixelFontFamily);
+        app.interactionTitle = panel.heading;
+        interactionBody = panel.line(body, size, accent);
+        interactionClose = pauseButton(closeText, Tier.PRIMARY, 216, 42, Decoration.ESC, this::closeInteraction);
+        showOverlay(panel, List.of(interactionClose));
+    }
+
+    void openEventRoom(EventRoom.Type type) {
+        EventRoom event=app.session.eventRooms.get(app.currentRoomId);
+        if(event==null || event.type!=type) {
+            showInteraction(type.title,"这个事件房当前不可用。","#E2EEF8","关闭");
+            return;
+        }
+        if(event.used()) {
+            showInteraction(type.title,"这里已经完成了事件。","#A9B7C6","关闭");
+            return;
+        }
+        if (type == EventRoom.Type.FORGE) {
+            showEventForge(event, null, 0);
+            return;
+        }
+        setMode(RunMode.INTERACTION);
+        var panel = new OverlayPanel(type.title, ChambyrinthApp.pixelFontFamily, 520);
+        int full = panel.buttonWidth();
+        switch (type) {
+            case ALTAR -> {
+                var offers = event.altarOffers(app.weapons);
+                panel.line("最大生命 -1  ·  顶级改件优先装入空槽，否则放入背包", 14, "#FF7B92");
+                if (app.vitals.maxHealth() <= 1) {
+                    panel.line("最大生命仅剩 1 点，无法献祭", 14, "#A9B7C6");
+                } else if (offers.isEmpty()) {
+                    panel.line("当前无可选顶级改件", 14, "#A9B7C6");
+                } else {
+                    var preview = new LinkedHashMap<PauseButton, WeaponMod>();
+                    for (var mod : offers) {
+                        var choice = overlayButton(mod.name + "  ·  " + mod.theme.name + "流派",
+                                Tier.PRIMARY, full, Decoration.NONE, () -> claimAltar(event, mod));
+                        choice.setAccessibleText("献祭最大生命 1 点，换取" + mod.name);
+                        choice.setAccessibleHelp(mod.name + "\n" + app.economy.partDetails(mod));
+                        preview.put(choice, mod);
+                        panel.button(choice);
+                    }
+                    panel.partPreview(preview, mod -> mod.descriptionFor(app.weapons.compatibleProfile(mod)));
+                }
+            }
+            case TRIAL -> {
+                panel.line("%d 秒内击败 %d 只精英  →  改枪券 +%d".formatted(
+                        EventRoom.TRIAL_SECONDS, EventRoom.TRIAL_ELITES, EventRoom.TRIAL_TICKETS), 16, "#FFE080");
+                panel.line("敲钟后封锁房间，超时仍需清场才能离开", 14, "#FF7B92");
+                var start = overlayButton("敲钟开始试炼", Tier.PRIMARY, full, Decoration.NONE, () -> startEventTrial(event));
+                start.setAccessibleText("敲钟开始精英试炼");
+                start.setAccessibleHelp("%d 秒内击败 %d 只精英可获 %d 张改枪券，超时仍需清场。".formatted(
+                        EventRoom.TRIAL_SECONDS, EventRoom.TRIAL_ELITES, EventRoom.TRIAL_TICKETS));
+                panel.button(start);
+            }
+            case FORGE -> throw new IllegalStateException("Opened through the forge picker");
+        }
+        var leave = overlayButton("离开", Tier.STANDARD, full, Decoration.ESC, this::closeInteraction);
+        leave.setAccessibleText("离开" + type.title);
+        panel.button(leave);
+        panel.finish();
+        showOverlay(panel);
+    }
+
+    private void claimAltar(EventRoom event,WeaponMod mod) {
+        if (!event.claimAltar(app.weapons, app.vitals, mod)) { closeInteraction(); return; }
+        GameSound.EVENT_ALTAR.play();
+        closeInteraction();
+        app.noticeText.setText(ChambyrinthApp.altarNotice(mod, event.altarTarget()));
+        app.noticeTime = 5;
+        app.refreshLoadout();
+    }
+
+    private void startEventTrial(EventRoom event) {
+        if (!event.used() && app.battle != null
+                && app.battle.startEventTrial(app.currentRoomId, new Point2D(app.playerX,app.playerY))) {
+            GameSound.EVENT_TRIAL_BELL.play();
+            app.economy.beginBattle();
+        }
+        closeInteraction();
+    }
+
+    private void showEventForge(EventRoom event, WeaponMod first, int page) {
+        setMode(RunMode.INTERACTION);
+        var choices = event.forgeMaterials(app.weapons, first);
+        var panel = new OverlayPanel(event.type.title, ChambyrinthApp.pixelFontFamily, 520);
+        int full = panel.buttonWidth();
+        int half = panel.halfButtonWidth();
+        int pageSize = 4;
+        int pages = Math.max(1, (choices.size() + pageSize - 1) / pageSize);
+        String stepLine = first == null ? "选择第 1 件库存改件（不耗已装备）" : "已选 " + first.name + "  ·  选择第 2 件";
+        if (pages > 1) stepLine += "  ·  %d/%d".formatted(page + 1, pages);
+        panel.line(stepLine, 14, "#91E7CC");
+        if (choices.isEmpty()) panel.line("库存中无可重铸为更高品质的组合", 14, "#A9B7C6");
+        var preview = new LinkedHashMap<PauseButton, WeaponMod>();
+        for (var mod : choices.stream().skip((long) page * pageSize).limit(pageSize).toList()) {
+            int count = app.weapons.reserveCount(mod) - (first == mod ? 1 : 0);
+            var choice = overlayButton(mod.name + "  ×" + count + "  ·  " + mod.quality.label,
+                    Tier.STANDARD, full, Decoration.NONE, () -> {
+                        if (first == null) showEventForge(event, mod, 0);
+                        else confirmEventForge(event, event.forgeOffer(app.weapons, first, mod), page);
+                    });
+            choice.setAccessibleText((first == null ? "选择第 1 件材料 " : "选择第 2 件材料 ")
+                    + mod.name + "，可用 " + count + " 件，" + mod.quality.label);
+            choice.setAccessibleHelp(mod.name + "\n" + app.economy.partDetails(mod));
+            preview.put(choice, mod);
+            panel.button(choice);
+        }
+        if (!preview.isEmpty()) {
+            panel.partPreview(preview, mod -> mod.descriptionFor(app.weapons.compatibleProfile(mod)));
+        }
+        if (pages > 1) {
+            var prev = overlayButton("上一页", Tier.STANDARD, half, 44, Decoration.NONE,
+                    () -> showEventForge(event, first, page - 1));
+            prev.setAccessibleText("上一页材料列表");
+            if (page == 0) {
+                prev.setDisable(true);
+                prev.setAccessibleHelp("已在第一页");
+            }
+            var next = overlayButton("下一页", Tier.STANDARD, half, 44, Decoration.NONE,
+                    () -> showEventForge(event, first, page + 1));
+            next.setAccessibleText("下一页材料列表");
+            if (page + 1 >= pages) {
+                next.setDisable(true);
+                next.setAccessibleHelp("已在最后一页");
+            }
+            panel.buttonRow(List.of(prev, next));
+        }
+        if (first != null) {
+            var reselect = overlayButton("重选第一件", Tier.STANDARD, half, 44, Decoration.NONE,
+                    () -> showEventForge(event, null, 0));
+            reselect.setAccessibleText("返回重选第一件材料");
+            var leave = overlayButton("离开", Tier.STANDARD, half, 44, Decoration.ESC, this::closeInteraction);
+            leave.setAccessibleText("离开" + event.type.title);
+            panel.buttonRow(List.of(reselect, leave));
+        } else {
+            var leave = overlayButton("离开", Tier.STANDARD, full, 44, Decoration.ESC, this::closeInteraction);
+            leave.setAccessibleText("离开" + event.type.title);
+            panel.button(leave);
+        }
+        panel.finish();
+        showOverlay(panel);
+    }
+
+    private void confirmEventForge(EventRoom event, EventRoom.ForgeOffer offer, int page) {
+        if (offer == null) { showEventForge(event, null, 0); return; }
+        var panel = new OverlayPanel(event.type.title, ChambyrinthApp.pixelFontFamily, 520);
+        int full = panel.buttonWidth();
+        int half = panel.halfButtonWidth();
+        panel.line("消耗库存  ·  " + offer.first().name + " + " + offer.second().name, 14, "#FF7B92");
+        panel.line("重铸获得  →  " + offer.result().name + "（入库）", 15, "#91E7CC");
+        var confirm = overlayButton("确认重铸", Tier.PRIMARY, full, Decoration.NONE, () -> forgeEvent(event, offer));
+        confirm.setAccessibleText("确认消耗 " + offer.first().name + " 与 " + offer.second().name
+                + "，重铸获得 " + offer.result().name);
+        confirm.setAccessibleHelp(offer.result().name + "\n" + app.economy.partDetails(offer.result()));
+        var preview = new LinkedHashMap<PauseButton, WeaponMod>();
+        preview.put(confirm, offer.result());
+        panel.partPreview(preview, mod -> mod.descriptionFor(app.weapons.compatibleProfile(mod)));
+        panel.button(confirm);
+        var reselect = overlayButton("重选第二件", Tier.STANDARD, half, 44, Decoration.NONE,
+                () -> showEventForge(event, offer.first(), page));
+        reselect.setAccessibleText("返回重选第二件材料");
+        var leave = overlayButton("离开", Tier.STANDARD, half, 44, Decoration.ESC, this::closeInteraction);
+        leave.setAccessibleText("取消重铸并离开" + event.type.title);
+        panel.buttonRow(List.of(reselect, leave));
+        panel.finish();
+        showOverlay(panel);
+    }
+
+    private void forgeEvent(EventRoom event,EventRoom.ForgeOffer offer) {
+        if (!event.claimForge(app.weapons, offer)) {
+            closeInteraction();
+            return;
+        }
+        GameSound.EVENT_FORGE.play();
+        closeInteraction();
+        app.noticeText.setText("改件熔炉  ·  "+offer.result().name+" 已入库\n"+app.economy.partDetails(offer.result()));
+        app.noticeTime=5;
+        app.updateCombatHud(0);
+    }
+
+    void closeInteraction() {
+        chestPanelDelay=0;
+        app.uiLayer.getChildren().remove(app.modalOverlay);
+        setMode(RunMode.PLAYING);
+    }
+
+    void handleEscape() {
+        // Delegated actions own their tick. Blocked modes stay silent.
+        switch (app.mode) {
+            case MAP -> { toggleMap(); return; }
+            case DEFEAT -> {
+                if (app.modalOverlay != null && app.uiLayer.getChildren().contains(app.modalOverlay)
+                        && app.modalOverlay.getChildren().getFirst() instanceof EpiloguePanel end) {
+                    end.back.fire();
+                    return;
+                }
+                showTitle();
+            }
+            case LOADOUT, PLAYING -> showPause();
+            case MOD_TEST -> resume();
+            case SETTINGS -> closeSettings();
+            case INTERACTION -> {
+                if (app.modalOverlay instanceof PauseMenu) showPause();
+                else if (app.modalOverlay.getChildren().getFirst() instanceof FieldGuidePanel guide) {
+                    guide.back.fire();
+                    return;
+                } else closeInteraction();
+            }
+            case PAUSED -> {
+                if (app.menuOverlay != null && "weapon-picker".equals(app.menuOverlay.getId())) {
+                    showDeveloperOptions();
+                } else if (app.menuOverlay != null && app.menuOverlay.getChildren().getFirst() instanceof DeveloperPanel) {
+                    showPause();
+                } else {
+                    resume();
+                }
+            }
+            default -> { return; }
+        }
+        GameSound.MENU.play();
+    }
+
+    private StackPane centeredOverlay(Region panel) {
+        panel.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        StackPane overlay = new StackPane(panel);
+        GameUi.reveal(panel);
+        overlay.setPrefSize(getAppWidth(), getAppHeight());
+        overlay.setBackground(Background.fill(Color.rgb(5, 10, 20, .74)));
+        return overlay;
+    }
+
+    private void showPause() {
+        setMode(RunMode.PAUSED);
+        if (app.training != null) {
+            showPauseMenu(PauseMenu.Kind.TRAINING, "返回工坊将结束本次练习", List.of(), List.of(
+                    pauseButton("继续练习", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
+                    pauseButton("跳过本站", Tier.STANDARD, PauseMenu.CONTENT_WIDTH, 44, Decoration.NONE,
+                            () -> { resume(); app.skipTrainingStep(); }),
+                    pauseButton("返回工坊", Tier.DANGER, PauseMenu.CONTENT_WIDTH, 42, Decoration.NONE,
+                            () -> app.session.leaveTraining(false))));
+            return;
+        }
+        showPauseMenu(PauseMenu.Kind.NORMAL, app.session.floorCaption(), app.economy.passiveNames(), List.of(
+                pauseButton("继续游戏", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
+                pauseButton("已安装配件", Tier.STANDARD, PauseMenu.CONTENT_WIDTH, 44, Decoration.MODS, this::showLoadout),
+                pauseButton("设置", Tier.STANDARD, PauseMenu.CONTENT_WIDTH, 44, Decoration.NONE, () -> showSettings(true)),
+                pauseButton("开发者选项", Tier.DEV, PauseMenu.CONTENT_WIDTH, 40, Decoration.DEV, this::showDeveloperOptions),
+                pauseButton("返回标题", Tier.DANGER, PauseMenu.HALF_WIDTH, 44, Decoration.NONE, () -> confirmLeave(false)),
+                pauseButton("退出游戏", Tier.DANGER, PauseMenu.HALF_WIDTH, 44, Decoration.NONE, () -> confirmLeave(true))));
+    }
+
+    private PauseButton pauseButton(String text, Tier tier, int width, int height, Decoration decoration, Runnable action) {
+        var button = new PauseButton(text, ChambyrinthApp.pixelFontFamily, tier, width, height, decoration, app.weapons, action);
+        button.setCursor(app.art.hand);
+        return button;
+    }
+
+    private void showPauseMenu(PauseMenu.Kind kind, String context, List<String> passives, List<PauseButton> buttons) {
+        if (app.modalOverlay == app.menuOverlay) app.modalOverlay = null;
+        app.uiLayer.getChildren().remove(app.menuOverlay);
+        app.menuOverlay = new PauseMenu(getAppWidth(), getAppHeight(), ChambyrinthApp.pixelFontFamily, kind, context, passives, buttons);
+        app.uiLayer.getChildren().add(app.menuOverlay);
+    }
+
+    private void showLoadout() {
+        setMode(RunMode.LOADOUT);
+        var back = submenuButton("返回暂停菜单", Tier.STANDARD, 194, 40, Decoration.ESC, this::showPause);
+        var codex = submenuButton("图鉴", Tier.DEV, 194, 40, Decoration.NONE, this::showCodex);
+        showPauseSubmenu(new LoadoutPanel(app.weapons, ChambyrinthApp.pixelFontFamily, back, codex,
+                !app.inBattle(), app::refreshLoadout, app.art::weaponIcon));
+    }
+
+    private void showCodex() {
+        setMode(RunMode.LOADOUT);
+        var back = submenuButton("返回已安装配件", Tier.STANDARD, 194, 40, Decoration.ESC, this::showLoadout);
+        showPauseSubmenu(new CodexPanel(app.weapons, app.economy, ChambyrinthApp.pixelFontFamily, back, false, null));
+    }
+
+    private void showCodexEditor() {
+        setMode(RunMode.LOADOUT);
+        var back = submenuButton("返回开发者选项", Tier.STANDARD, 194, 40, Decoration.ESC, this::showDeveloperOptions);
+        var save = submenuButton("保存文案", Tier.PRIMARY, 194, 40, Decoration.NONE, () -> {
+            if (codexEditor != null) codexEditor.saveDescription();
+        });
+        codexEditor = new CodexPanel(app.weapons, app.economy, ChambyrinthApp.pixelFontFamily, back, true, save);
+        showPauseSubmenu(codexEditor);
+    }
+
+    private void showDeveloperOptions() {
+        setMode(RunMode.PAUSED);
+        var floors = new ArrayList<PauseButton>();
+        for (int stage = 1; stage <= CampaignLoop.LAST_STAGE; stage++) {
+            final int destination = stage;
+            floors.add(submenuButton(app.loop.label(stage), Tier.STANDARD, 94, 40, Decoration.NONE, () -> {
+                app.stageNumber = destination;
+                GameSound.TELEPORT.play();
+                app.stages.startCampaignStage();
+            }));
+        }
+        floors.add(submenuButton("改枪房", Tier.BRASS, 94, 40, Decoration.NONE, () -> {
+            GameSound.TELEPORT.play();
+            app.showWorkshop();
+        }));
+        var complete = submenuButton("完成当前房间", Tier.STANDARD, 322, 40, Decoration.NONE, () -> {
+            app.completeCurrentRoom();
+            resume();
+        });
+        complete.setDisable(!app.inBattle() && app.dormantMimicInRoom() == null);
+        var unlockWeapons = submenuButton("选择武器", Tier.STANDARD, 322, 40, Decoration.NONE,
+                () -> showWeaponPicker(null));
+        var toggles = List.of(
+                developerToggle("无限能量",app.developer.infiniteEnergy,value->app.developer.infiniteEnergy=value),
+                developerToggle("无限生命",app.developer.infiniteHealth,value->app.developer.infiniteHealth=value),
+                developerToggle("无视伤害判定",app.developer.ignoreDamage,value->app.developer.ignoreDamage=value),
+                developerToggle("一击必杀",app.developer.oneHitKill,value->{
+                    app.developer.oneHitKill=value;
+                    if(app.shots!=null) app.shots.setOneHitKill(value);
+                }),
+                developerToggle("显示全图所有房间", app.developer.showFullMap, value -> {
+                    app.developer.showFullMap = value;
+                    app.drawRoomMap();
+                }),
+                developerToggle("显示实时 FPS (F3)", app.developer.showFps, app::setFpsVisible));
+        var lab = submenuButton("配件测试", Tier.DEV, 322, 40, Decoration.LAB, this::showModTest);
+        var codex = submenuButton("图鉴编辑", Tier.DEV, 322, 40, Decoration.NONE, this::showCodexEditor);
+        var back = submenuButton("返回暂停菜单", Tier.PRIMARY, 194, 42, Decoration.ESC, this::showPause);
+        showPauseSubmenu(new DeveloperPanel(ChambyrinthApp.pixelFontFamily, app.runSeed, toggles,
+                List.of(unlockWeapons, lab, complete, codex), floors, back));
+    }
+
+    private void showWeaponPicker(WeaponState.Profile incoming) {
+        var choices = new ArrayList<PauseButton>();
+        for (var gun : WeaponState.WEAPONS) {
+            if (incoming == null && !app.weapons.unlocked(gun)) {
+                choices.add(overlayButton("获取" + gun.displayName, Tier.STANDARD, Decoration.NONE, () -> {
+                    if (app.weapons.unlock(gun)) {
+                        app.refreshLoadout();
+                        showDeveloperOptions();
+                    } else showWeaponPicker(gun);
+                }));
+            } else if (incoming != null && app.weapons.unlocked(gun)) {
+                choices.add(overlayButton("换下" + gun.displayName, Tier.STANDARD, Decoration.NONE, () -> {
+                    app.weapons.replaceForTesting(gun, incoming);
+                    app.refreshLoadout();
+                    showDeveloperOptions();
+                }));
+            }
+        }
+        choices.add(overlayButton(incoming == null ? "返回开发者选项" : "放弃新枪", Tier.PRIMARY,
+                Decoration.ESC, this::showDeveloperOptions));
+        showOverlay(incoming == null ? "选择武器" : "获取" + incoming.displayName,
+                incoming == null ? "最多同时携带两把武器" : "已携带两把武器，选择要换下的枪", choices);
+        app.menuOverlay.setId("weapon-picker");
+    }
+
+    private void showModTest() {
+        setMode(RunMode.MOD_TEST);
+        var back = submenuButton("返回开发者选项", Tier.STANDARD, 182, 40, Decoration.NONE, this::showDeveloperOptions);
+        var resume = submenuButton("继续游戏", Tier.PRIMARY, 166, 40, Decoration.ESC, this::resume);
+        showPauseSubmenu(new ModTestPanel(app.weapons, ChambyrinthApp.pixelFontFamily, app::refreshLoadout, back, resume, app.art.hand));
+    }
+
+    private PauseButton submenuButton(String text, Tier tier, int width, int height,
+                                      Decoration decoration, Runnable action) {
+        var button = pauseButton(text, tier, width, height, decoration, action);
+        button.setFont(Font.font(ChambyrinthApp.pixelFontFamily, 14));
+        return button;
+    }
+
+    private void showPauseSubmenu(PauseSubmenu content) {
+        app.uiLayer.getChildren().remove(app.menuOverlay);
+        app.menuOverlay = centeredOverlay(content);
+        app.uiLayer.getChildren().add(app.menuOverlay);
+        GameUi.navigation(app.menuOverlay);
+    }
+
+    private CheckBox developerToggle(String text,boolean selected,Consumer<Boolean> changed) {
+        CheckBox check=new CheckBox(text);
+        check.setCursor(app.art.hand);
+        check.setFont(Font.font(ChambyrinthApp.pixelFontFamily,16));
+        check.setSelected(selected);
+        check.setTextFill(Color.web("#e8e7d5"));
+        check.selectedProperty().addListener((observable,previous,value)->changed.accept(value));
+        return check;
+    }
+
+    private void confirmLeave(boolean exit) {
+        setMode(RunMode.INTERACTION);
+        showPauseMenu(PauseMenu.Kind.CONFIRM, "离开将结束本局，进度不会保留", List.of(), List.of(
+                pauseButton("继续游戏", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
+                pauseButton(exit ? "确认退出" : "确认返回标题", Tier.DANGER, PauseMenu.CONTENT_WIDTH, 44,
+                        Decoration.NONE, exit ? app::exitGame : this::showTitle)));
+        app.modalOverlay = app.menuOverlay;
+    }
+
+    private void resume() {
+        if (app.modalOverlay == app.menuOverlay) app.modalOverlay = null;
+        app.uiLayer.getChildren().remove(app.menuOverlay);
+        setMode(RunMode.PLAYING);
+    }
+
+    void setVolume(double value) {
+        app.settingsStore.setVolume(value);
+        getSettings().setGlobalMusicVolume(value);
+        getSettings().setGlobalSoundVolume(value);
+    }
+
+    private Slider settingsSlider(String title, double initial, DoubleConsumer update, String id) {
+        Slider slider=new Slider(0,1,initial);
+        slider.setCursor(app.art.adjust);
+        slider.setBlockIncrement(.05);
+        slider.setAccessibleText(title);
+        slider.setId(id);
+        slider.valueProperty().addListener((o,a,b)->update.accept(b.doubleValue()));
+        return slider;
+    }
+
+    private void closeSettings() {
+        if (settingsFromPause) showPause();
+        else showTitle();
+    }
+
+    private void showSettings(boolean fromPause) {
+        settingsFromPause = fromPause;
+        setMode(RunMode.SETTINGS);
+        fullscreenToggle = new CheckBox("无边框全屏");
+        fullscreenToggle.setCursor(app.art.hand);
+        fullscreenToggle.setSelected(app.fullscreen);
+        fullscreenToggle.selectedProperty().addListener((obs, oldValue, selected) -> app.applyWindowMode(selected));
+        var audio = List.of(
+                settingsSlider("总音量", app.settingsStore.volume(), this::setVolume, "audio-master"),
+                settingsSlider("动作音效", app.settingsStore.actionVolume(), app.settingsStore::setActionVolume, "audio-actions"),
+                settingsSlider("界面音效", app.settingsStore.uiVolume(), app.settingsStore::setUiVolume, "audio-ui"),
+                settingsSlider("背景音乐", app.settingsStore.musicVolume(), app.settingsStore::setMusicVolume, "audio-music"));
+        var visuals = new ArrayList<Slider>();
+        for (var channel:VisualOptions.Channel.values()) {
+            visuals.add(settingsSlider(channel.label, app.settingsStore.visuals().get(channel),
+                    value -> app.settingsStore.visuals().set(channel, value), channel.key));
+        }
+        var back = submenuButton("返回", Tier.PRIMARY, 158, 42, Decoration.ESC, this::closeSettings);
+        showPauseSubmenu(new SettingsPanel(ChambyrinthApp.pixelFontFamily, audio, visuals, fullscreenToggle, back));
+    }
+
+    private PauseButton overlayButton(String text, Tier tier, Decoration decoration, Runnable action) {
+        return overlayButton(text, tier, PauseMenu.CONTENT_WIDTH, tier == Tier.PRIMARY ? 46 : 44, decoration, action);
+    }
+
+    private PauseButton overlayButton(String text, Tier tier, int width, Decoration decoration, Runnable action) {
+        return overlayButton(text, tier, width, tier == Tier.PRIMARY ? 46 : 44, decoration, action);
+    }
+
+    private PauseButton overlayButton(String text, Tier tier, int width, int height, Decoration decoration, Runnable action) {
+        var button = pauseButton(text, tier, width, height, decoration, () -> {
+            if (app.mode != RunMode.TRANSFER) action.run();
+        });
+        GameUi.bindActionSound(button, () -> app.mode != RunMode.TRANSFER);
+        return button;
+    }
+
+    private void showOverlay(String titleText, String subtitleText, List<PauseButton> buttons) {
+        var panel = new OverlayPanel(titleText, ChambyrinthApp.pixelFontFamily);
+        panel.line(subtitleText, 16, "#E2EEF8");
+        showOverlay(panel, buttons);
+    }
+
+    private void showOverlay(OverlayPanel panel) {
+        showOverlay(panel, List.of());
+    }
+
+    private void showOverlay(OverlayPanel panel, List<PauseButton> buttons) {
+        panel.finish(buttons);
+        app.uiLayer.getChildren().remove(app.menuOverlay);
+        app.menuOverlay = centeredOverlay(panel);
+        if (app.mode == RunMode.INTERACTION) app.modalOverlay = app.menuOverlay;
+        app.uiLayer.getChildren().add(app.menuOverlay);
+        GameUi.navigation(app.menuOverlay);
+    }
+
+    private Button button(String text, Runnable action, boolean primary) {
+        Button button = new Button(text);
+        button.setCursor(app.art.hand);
+        button.setFont(new Font(ChambyrinthApp.pixelFontFamily, 18));
+        button.setTextFill(Color.web(primary ? "#19241e" : "#e8eadc"));
+        button.setPrefHeight(44);
+        button.setMaxWidth(Double.MAX_VALUE);
+        GameUi.button(button,primary);
+        GameUi.bindActionSound(button, () -> app.mode != RunMode.TRANSFER);
+        button.setOnAction(event -> {
+            if (app.mode != RunMode.TRANSFER) action.run();
+        });
+        return button;
+    }
+
+    Label label(String text, double size, String color, boolean bold) {
+        Label label = new Label(text);
+        label.setFont(new Font(ChambyrinthApp.pixelFontFamily, size));
+        label.setMinWidth(Label.USE_PREF_SIZE);
+        label.setTextFill(Color.web(color));
+        return label;
+    }
+}

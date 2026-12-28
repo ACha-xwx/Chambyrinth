@@ -27,6 +27,24 @@ final class PixelFxLayer {
         }
     }
     private static final Map<String,Strip> strips=new HashMap<>();
+    private static final String[] ATLAS_IDS = atlas.stringPropertyNames().stream().sorted().toArray(String[]::new);
+
+    static boolean prewarmNext(int maxStrips) {
+        if (strips.size() == ATLAS_IDS.length) return false;
+        for (String id : ATLAS_IDS) {
+            if (maxStrips <= 0) break;
+            if (!strips.containsKey(id)) {
+                strip(id);
+                maxStrips--;
+            }
+        }
+        return strips.size() < ATLAS_IDS.length;
+    }
+
+    static void prewarmAll() { prewarmNext(ATLAS_IDS.length); }
+    static int cachedStripCount() { return strips.size(); }
+    static int totalStripCount() { return ATLAS_IDS.length; }
+
     private static final class Burst {
         final ImageView view;
         final Strip strip;

@@ -2,7 +2,7 @@ package com.chambyrinth;
 
 import com.almasb.fxgl.dsl.FXGL;
 import com.almasb.fxgl.audio.AudioType;
-import javafx.scene.media.MediaException;
+import com.almasb.fxgl.audio.Audio;
 
 import java.net.URL;
 import java.util.HashMap;
@@ -91,7 +91,7 @@ enum GameSound {
     VICTORY("victory", 1400),
     DEFEAT("defeat", 900);
 
-    private static final Map<String,com.almasb.fxgl.audio.Audio> AUDIO=new HashMap<>();
+    private static final Map<String,Audio> AUDIO=new HashMap<>();
     private static SettingsStore settings;
     private static Consumer<GameSound> observer;
     final String file;
@@ -108,7 +108,56 @@ enum GameSound {
         this.category=category;
         available=System.nanoTime()-spacing;
     }
-    static void configure(SettingsStore store) { settings=store; }
+
+    private static final GameSound[] CUES = values();
+    private static boolean unavailable;
+    private static int nextCue;
+
+    static void configure(SettingsStore store) {
+        settings = store;
+        unavailable = false;
+    }
+
+    private static Audio loadCue(GameSound cue) {
+        Audio cached = AUDIO.get(cue.file);
+        if (cached != null) return cached;
+        URL resource = GameSound.class.getResource("/assets/sounds/" + cue.file);
+        if (resource == null) throw new IllegalStateException("Missing sound " + cue.file);
+        Audio loaded = FXGL.getAudioPlayer().loadAudio(AudioType.SOUND, resource, false);
+        AUDIO.put(cue.file, loaded);
+        return loaded;
+    }
+
+    private static void disablePrewarm(GameSound cue, RuntimeException failure) {
+        if (unavailable) return;
+        unavailable = true;
+        System.getLogger(GameSound.class.getName()).log(System.Logger.Level.WARNING,
+                "Audio unavailable while loading or playing " + cue.file, failure);
+    }
+
+    /** Returns true while another audio step is needed. Never starts playback. */
+    static boolean prewarmNext(int maxCues) {
+        if (settings == null || unavailable) return false;
+        while (nextCue < CUES.length && maxCues > 0) {
+            GameSound cue = CUES[nextCue];
+            try {
+                if (!AUDIO.containsKey(cue.file)) {
+                    loadCue(cue);
+                    maxCues--;
+                }
+                nextCue++;
+            } catch (RuntimeException failure) {
+                disablePrewarm(cue, failure);
+                return false;
+            }
+        }
+        return !isPrewarmComplete();
+    }
+
+    static void prewarmAll() { prewarmNext(CUES.length); }
+    static int cachedCountForTest() { return AUDIO.size(); }
+    static boolean isPrewarmComplete() { return nextCue == CUES.length; }
+
     static void observeForTest(Consumer<GameSound> listener) { observer=listener; }
     static void resetCooldownsForTest() {
         long now=System.nanoTime();
@@ -122,20 +171,13 @@ enum GameSound {
     void play() {
         if(!accept(System.nanoTime())) return;
         if(observer!=null) observer.accept(this);
-        if(settings==null) return;
+        if (settings == null) return;
         try {
-            var audio=AUDIO.get(file);
-            if(audio==null) {
-                URL resource=GameSound.class.getResource("/assets/sounds/"+file);
-                if(resource==null) throw new IllegalStateException("Missing sound "+file);
-                audio=FXGL.getAudioPlayer().loadAudio(AudioType.SOUND,resource,false);
-                AUDIO.put(file,audio);
-            }
+            Audio audio = loadCue(this);
             audio.setVolume(settings.soundGain(category));
             audio.play();
-        } catch(MediaException unavailable) {
-            System.getLogger(GameSound.class.getName()).log(System.Logger.Level.WARNING,
-                    "Could not play "+file,unavailable);
+        } catch (RuntimeException failure) {
+            disablePrewarm(this, failure);
         }
     }
 }

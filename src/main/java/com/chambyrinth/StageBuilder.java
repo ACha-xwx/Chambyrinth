@@ -1,0 +1,921 @@
+package com.chambyrinth;
+
+import com.chambyrinth.map.DoorSide;
+import com.chambyrinth.map.ExplorationState;
+import com.chambyrinth.map.MeadowLayout;
+import com.chambyrinth.map.RoomKind;
+import com.chambyrinth.map.RoomNode;
+import com.chambyrinth.map.RoomShape;
+import com.chambyrinth.map.RoomTemplate;
+import com.almasb.fxgl.entity.Entity;
+import com.almasb.fxgl.entity.components.CollidableComponent;
+import com.almasb.fxgl.physics.BoundingShape;
+import com.almasb.fxgl.physics.HitBox;
+import javafx.geometry.Point2D;
+import javafx.geometry.Rectangle2D;
+import javafx.geometry.Pos;
+import javafx.scene.Group;
+import javafx.scene.Node;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.control.Label;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.random.RandomGenerator;
+
+import static com.almasb.fxgl.dsl.FXGL.*;
+
+final class StageBuilder {
+    private final ChambyrinthApp app;
+
+    StageBuilder(ChambyrinthApp app) { this.app = app; }
+
+    final List<Entity> sceneEntities = new ArrayList<>();
+    Label ferryHint, ferryPrompt;
+    private MeadowStudyLayout studyCheckpoint = MeadowStudyLayout.THRESHING_YARD;
+    PracticeDamageMeter practiceMeter;
+    Label practiceReadout;
+    Entity practiceTarget;
+    Image river;
+    MeadowFx entranceButterfly;
+
+    void restartStudy(MeadowStudyLayout layout) {
+        studyCheckpoint = layout;
+        app.session.startNewGame();
+    }
+
+    void showHome() {
+        app.gameMap = null;
+        app.exploration = null;
+        app.activeFloor = "654184 角色之家";
+        app.currentRoomId = -1;
+        app.uiLayer.getChildren().clear();
+        prepareFloor();
+        buildIndoorFloor(IndoorPlan.HOME);
+        setFloorZoom();
+        addMat("bed-rug", -102, -150);
+        addFurnishing("bed", -96, -155);
+        addFurnishing("nightstand", -55, -150);
+        addFurnishing("shelf", 17, -157);
+        addFurnishing("stairs", -247, -99);
+        addFurnishing("pantry", 179, -156);
+        addFurnishing("crates", 89, -141);
+        addFurnishing("plant-pot", 209, -103);
+        addMat("home-rug", -100, 28);
+        addFurnishing("table", -68, 48);
+        addFurnishing("low-table", -239, 84);
+        addFurnishing("chair-left", -254, 91);
+        addFurnishing("chair-right", -189, 91);
+        addFurnishing("weapon-rack", 109, 77);
+        addResident(31, -50, new Rectangle2D(-68, -68, 110, 42));
+        addFixture("home-note", -144, -64, "老麦的字条", "阿禾一早就得去磨坊送谷子。你来趟村口的工坊，我跟你师父在那儿等你。\n——老麦", Color.web("#d9a75c"));
+        addFixture("homeExit", 216, 0, "前往工坊", "离开角色之家并进入安全工坊。", Color.web("#7dd3ad"));
+        app.playerSprite.setOpacity(1);
+        app.playerX = 0;
+        app.playerY = 0;
+        app.attachPlayer();
+        app.showHud();
+        if (!app.settingsStore.trainingSeen())
+            app.showTutorialHint("老麦在工坊等你     WASD 移动    右侧传送门 [E]");
+        app.overlays.setMode(RunMode.PLAYING);
+        bindCameraToPlayer();
+        app.drawRoomMap();
+    }
+
+    void showWorkshop(boolean returning) {
+        app.gameMap=null; app.exploration=null;
+        app.activeFloor = "安全工坊";
+        app.currentRoomId = -1;
+        app.uiLayer.getChildren().clear();
+        prepareFloor();
+        app.workshop = true;
+        if (!returning) app.machine=new SlotMachine(null,app.loop.isOpening(app.stageNumber),app.loop.seed(app.runSeed)+37L*app.stageNumber);
+        if(app.economy.passivePending(app.stageNumber)) {
+            addFixture("能力选择",24,91,"能力老虎机","三选一，本局生效，不消耗改枪券。",Color.GOLD);
+        }
+        buildIndoorFloor(IndoorPlan.WORKSHOP);
+        setFloorZoom();
+        addFurnishing("coal", -151, -93);
+        addFurnishing("supply-shelf", -15, -123);
+        addFurnishing("supply-shelf", 128, -123);
+        addFurnishing("stock", -160, 15);
+        addMat("shop-mat", 10, 35);
+        addFurnishing("display-counter", -11, 41);
+        addFurnishing("display-end", 124, 60);
+        addResident(-84, 96, null);
+        addSolidShape(-119, 80, 70, 16, Color.TRANSPARENT);
+        addFixture("改枪老虎机", -70, -42, "转机 · 改枪老虎机", "投入一张改枪券，三个相同图案连成一线就能铸出配件。", Color.web("#e1b45e"));
+        addFixture("试射靶", 73, -101, "试射位", "工坊内左键免费试射\nDPS 为最近一秒伤害", Color.web("#d07852"));
+        addFixture("workshopExit", 152, 20, "进入 "+app.loop.label(app.stageNumber), "离开工坊，进入草坪。", Color.web("#79d5ac"));
+        app.playerX = returning ? 146 : -140;
+        app.playerY = returning ? 43 : 0;
+        app.attachPlayer();
+        app.showHud();
+        if (app.loop.isOpening(app.stageNumber) && !app.settingsStore.trainingSeen())
+            app.showTutorialHint("右侧出口 [E]    练习或出发");
+        else if (app.economy.passivePending(app.stageNumber))
+            app.showTutorialHint(app.stageNumber == 3 ? "掌心的印记变了    [J] 问师父" : "水闸的灯还亮着    [J] 问师父");
+        app.overlays.setMode(RunMode.PLAYING);
+        bindCameraToPlayer();
+        app.drawRoomMap();
+    }
+
+    void loadTrainingArea(WorkshopTraining.Area area) {
+        app.reflect.enterRoom(0,area.room.id());
+        app.uiLayer.getChildren().clear();
+        prepareFloor();
+        app.currentRoomId=area.room.id();
+        app.activeFloor=area.title;
+        var doors=area.room.doorSides();
+        var ground=RoomLandscape.meadow(352,224,false,doors,app.art.grass,31+area.ordinal(),List.of());
+        if (area==WorkshopTraining.Area.RANGE) WorkshopTraining.markGround(ground);
+        addWorldNode(ground,null,-176,-112,false);
+        buildWalls(-176,-112,22,14,false,doors);
+        ImageView launcher=null;
+        switch (area) {
+            case RANGE -> {
+                addTrainingWall(-121,18,54);
+                addTrainingRange();
+            }
+            case MACHINE -> addFixture("改枪老虎机",0,0,"练习改枪机","",Color.GOLD);
+            case MELEE -> {
+                addTrainingWall(-109,-32,57);
+                addTrainingWall(25,32,65);
+            }
+            case SHIELD -> launcher=addTrainingLauncher();
+            case SUPPLIES -> addFixture("trainingChest",WorkshopTraining.CHEST.getX(),WorkshopTraining.CHEST.getY(),
+                    "练习宝箱","",Color.GOLD);
+        }
+        app.combatWorld=app.createCombatWorld();
+        app.battleDoors=new BattleDoors(app.solidBounds,app.combatWorld,app.art.paving);
+        app.battleDoors.close(area.room);
+        app.battle=new GrassBattle(area.room,app.solidBounds,app.shots,app.combatWorld,app.battleDoors);
+        app.training=new WorkshopTraining(area,launcher,app.battle);
+        addWorldNode(app.training.guides,null,-176,-112,false).setZIndex(5);
+        app.trainingMarker=app.overlays.label("",14,"#FFE080",true);
+        app.trainingMarker.setMouseTransparent(true);
+        app.trainingMarker.setOpacity(0);
+        app.trainingMarker.translateXProperty().bind(app.trainingMarker.widthProperty().multiply(-.5));
+        addWorldNode(app.trainingMarker,null,0,0,false).setZIndex(39500);
+        Point2D spawn=switch (area) {
+            case RANGE -> new Point2D(-147,55);
+            case MELEE -> WorkshopTraining.PAD;
+            case SHIELD -> new Point2D(-95,4);
+            case MACHINE, SUPPLIES -> new Point2D(-110,0);
+        };
+        app.playerX=spawn.getX();app.playerY=spawn.getY();
+        app.attachPlayer();
+        app.showHud();
+        app.training.drawGuide(new Point2D(app.playerX,app.playerY),app.dash,app.trainingMarker);
+        app.trainingHud = new TrainingHud(ChambyrinthApp.pixelFontFamily, getAppWidth(), getAppHeight());
+        app.trainingHint = app.trainingHud.hint;
+        app.trainingFeedback = app.trainingHud.feedback;
+        app.trainingMeterText = app.trainingHud.meterText;
+        app.trainingMeterPanel = app.trainingHud.meterPanel;
+        app.uiLayer.getChildren().add(app.trainingHud);
+        setFloorZoom();
+        app.overlays.setMode(RunMode.PLAYING);
+        // Keep the whole practice area in view while allowing small camera shifts with movement.
+        var viewport=getGameScene().getViewport();
+        int halfWidth=(int)Math.ceil(getAppWidth()/viewport.getZoom()/2);
+        int halfHeight=(int)Math.ceil(getAppHeight()/viewport.getZoom()/2);
+        viewport.setBounds(-halfWidth-30,-halfHeight-18,halfWidth+30,halfHeight+18);
+        bindCameraToPlayer();
+        app.trainingGuide = new TrainingGuideOverlay(app.trainingMarker, viewport, ChambyrinthApp.pixelFontFamily);
+        app.uiLayer.getChildren().add(app.trainingGuide);
+        app.syncTrainingGuides();
+    }
+
+    private void addTrainingWall(double x,double y,int width) {
+        var wall=MeadowStudyRoom.image("weathered_wall");
+        wall.setFitWidth(width+7);wall.setFitHeight(28);
+        addWorldNode(wall,null,x-3,y-15,false).setZIndex(depth(y+5));
+        app.solidBounds.add(new SolidBounds(x,y,width,10));
+    }
+
+    private void addTrainingRange() {
+        app.shots.onPlateHit(WorkshopTraining.TARGET_PLATE, profile -> {
+            if (!app.training.targetHit(profile)) return;
+            app.shots.forgetPlate(WorkshopTraining.TARGET_PLATE);
+            app.shots.effects.play("impacts/parry",WorkshopTraining.TARGET.getX(),WorkshopTraining.TARGET.getY(),22,.28);
+        });
+        var box=MeadowStudyRoom.image("crate");
+        box.setFitWidth(25);box.setFitHeight(26);
+        var crate=addWorldNode(box,null,-70,-17,false);
+        crate.setZIndex(depth(3));
+        app.solidBounds.add(WorkshopTraining.BOX);
+        app.shots.onCrateHit(WorkshopTraining.BOX,()->{
+            app.solidBounds.remove(WorkshopTraining.BOX);
+            app.shots.forgetWall(WorkshopTraining.BOX);
+            app.combatWorld.remove(crate);
+            app.shots.effects.play("impacts/wood-crate-break",-57,-3,56,.48);
+            app.battle.refreshRoomWalls(app.currentRoomId,app.solidBounds);
+            app.weapons.unlock(WeaponState.Profile.SHOTGUN);
+            app.training.boxBroken();
+            GameSound.CRATE_BREAK.play();
+        });
+    }
+
+    private ImageView addTrainingLauncher() {
+        var launcher=app.art.fixture("试射靶");
+        addWorldNode(launcher,null,119,-34,false).setZIndex(depth(8));
+        app.solidBounds.add(new SolidBounds(130,-1,36,8));
+        // A short metal barrel points back along the same line as the practice seed.
+        Canvas barrel=new Canvas(14,10);
+        var metal=barrel.getGraphicsContext2D();
+        metal.setFill(Color.web("#414b4c"));metal.fillRect(0,1,14,8);
+        metal.setFill(Color.web("#98a29a"));metal.fillRect(2,2,10,2);
+        metal.setFill(Color.web("#252d34"));metal.fillRect(0,3,3,4);
+        metal.setFill(Color.web("#d09d61"));metal.fillRect(5,1,2,8);
+        barrel.translateYProperty().bind(launcher.translateYProperty());
+        addWorldNode(barrel,null,119,-11,false).setZIndex(depth(9));
+        return launcher;
+    }
+
+    void startCampaignStage() {
+        startLevel(app.loop.seed(app.runSeed) + app.stageNumber - 1);
+    }
+
+    void startLevel(long seed) {
+        switch (chapter()) {
+            case MEADOW -> startMeadow(seed);
+            case BONE_DUNGEON -> throw new UnsupportedOperationException("Chapter 2");
+        }
+    }
+
+    enum Chapter { MEADOW, BONE_DUNGEON }
+
+    Chapter chapter() { return Chapter.MEADOW; }
+
+    void startMeadow(long seed) {
+        app.music.beginGrass(app.mode, app.settingsStore.musicGainProperty());
+        app.economy.enterFreshFloor(app.stageNumber,app.loop.number());
+        app.weapons.enterStage(app.stageNumber);
+        boolean preview = ChambyrinthApp.ROOM_STUDY && app.loop.isOpening(app.stageNumber);
+        app.gameMap = preview ? MeadowStudyLayout.apply(MeadowStudyLayout.baseMap(seed,app.stageNumber))
+                : MeadowStudyLayout.campaign(seed,app.stageNumber);
+        app.session.themeMachines.clear();
+        app.session.roomBounties.clear();
+        app.session.activeBounty=null;
+        app.bountyNoticeTime=0;
+        app.exploration = new ExplorationState(app.gameMap);
+        app.currentRoomId = app.gameMap.entranceId();
+        app.activeFloor = app.loop.label(app.stageNumber)+"  ·  " + app.session.roomName(app.gameMap.room(app.currentRoomId).kind());
+        app.uiLayer.getChildren().clear();
+        prepareFloor();
+        for (RoomNode room : app.gameMap.rooms()) {
+            if(room.kind()==RoomKind.SHOP) app.economy.shop(app.stageNumber,room.id());
+            RoomBounty bounty=RoomBounty.forRoom(app.loop.seed(app.runSeed),app.stageNumber,room);
+            if (bounty!=null) app.session.roomBounties.put(room.id(),bounty);
+            if(room.kind()==RoomKind.EVENT) app.session.eventRooms.put(room.id(),new EventRoom(
+                    EventRoom.Type.fromFixtureId(room.template().interactions().getFirst().id()),
+                    app.gameMap.seed()^((long)app.stageNumber<<32)^room.id()));
+            addMapRoom(room);
+        }
+        for (RoomNode room : app.gameMap.rooms()) drawBridgeConnections(room);
+        app.meadowLighting = new MeadowLighting(app.gameMap, seed, app.stageNumber);
+        app.meadowLighting.view.opacityProperty().bind(app.settingsStore.visuals().lightProperty());
+        addWorldNode(app.meadowLighting.view, null, 0, 0, false).setZIndex(10000);
+        app.meadowAtmosphere = new MeadowAtmosphere(app.meadowLighting,app.stageNumber,seed,app.settingsStore.visuals());
+        addWorldNode(app.meadowAtmosphere.view,null,0,0,false).setZIndex(12000);
+        app.session.openedChests.clear();
+        app.combatWorld=app.createCombatWorld();
+        app.battleDoors=new BattleDoors(app.solidBounds,app.combatWorld,app.art.paving,app.stageNumber);
+        for (RoomNode room : app.gameMap.rooms()) app.battleDoors.markEliteEntrances(room);
+        for (RoomNode room : app.gameMap.rooms()) {
+            var layout = MeadowStudyLayout.forRoom(room);
+            if (layout==null) continue;
+            app.studyRooms.add(new MeadowStudyRoom(room,layout,app.solidBounds,app.shots,app.combatWorld,this::revealMillersNote));
+            if (layout.hasBoat()) app.studyFerries.put(room.id(),new MeadowFerry(room,layout,app.combatWorld));
+        }
+        app.battle=new GrassBattle(app.gameMap,app.solidBounds,app.shots,app.combatWorld,app.stageNumber,app.battleDoors);
+        app.bossDefeated=false;
+        if (app.session.bossFloor()) app.startBoss(app.gameMap.room(app.gameMap.exitId()));
+        if (!preview) {
+            addWorldNode(RiverLandscape.fields(app.gameMap, app.art, app.stageNumber), null, 0, 0, false).setZIndex(-100);
+            if (app.loop == CampaignLoop.FIRST) addRiverStory();
+        }
+        setFloorZoom();
+        app.playerX = app.gameMap.room(app.currentRoomId).centerX() * ChambyrinthApp.TILE;
+        app.playerY = app.gameMap.room(app.currentRoomId).centerY() * ChambyrinthApp.TILE;
+        if (preview && studyCheckpoint!=MeadowStudyLayout.THRESHING_YARD) {
+            RoomNode sample = app.gameMap.room(studyCheckpoint.roomId);
+            DoorSide side = studyCheckpoint.previewEntry;
+            app.currentRoomId = sample.doors().get(side);
+            app.playerX = sample.centerX()*ChambyrinthApp.TILE + side.dx()*(sample.template().widthTiles()*8+28);
+            app.playerY = sample.centerY()*ChambyrinthApp.TILE + side.dy()*(sample.template().heightTiles()*8+28);
+        }
+        app.exploration.enter(app.currentRoomId);
+        app.attachPlayer();
+        app.showHud();
+        if (preview) {
+            app.noticeText.setText("沿桥进房 · F1–F2 / F4 / F6–F10 / F12 / 主键盘 3–9 选房 · R 重试");
+            app.noticeTime = 12;
+        }
+        if (app.page != null && app.floorTransfer == null) {
+            app.noticeText.setText("[J] 运粮河手记");
+            app.noticeTime = 3;
+        }
+        app.overlays.setMode(RunMode.PLAYING);
+        bindCameraToPlayer();
+        app.drawRoomMap();
+    }
+
+    private void prepareFloor() {
+        app.reflect.reset();
+        app.weapons.combos.reset();
+        app.weapons.resetShootingStreaks();
+        app.dash.thaw();app.playerSprite.setEffect(null);
+        removeWorldEntities();
+        app.solidBounds.clear();
+        RandomGenerator shotRandom = ChambyrinthApp.ROOM_STUDY
+                ? new Random(MeadowStudyRoom.SEED)
+                : app.dailyRun ? new Random(app.runSeed ^ 0x53484F545F524E47L)
+                : RandomGenerator.getDefault();
+        app.shots = new ShotField(app.solidBounds, shotRandom, app.uiLayer);
+        app.shots.useBattleSlot(app.weapons.slot);
+        app.shots.onSniperHit(amount -> app.weapons.restore(amount));
+        app.shots.onResonanceEnergy(amount -> app.weapons.restore(amount));
+        app.shots.onBurstFire(GameSound.BURST_PISTOL::play);
+        app.chestEffects = new PixelFxLayer(app.shots.layer);
+        app.shots.setOneHitKill(app.developer.oneHitKill);
+        app.shots.visuals(app.settingsStore.visuals(), app.shootingCamera::kick);
+        addWorldNode(app.shots.layer, null, 0, 0, false).setZIndex(40000);
+        getGameScene().getViewport().setZoom(1.0);
+        getGameScene().getViewport().setBounds(-10000, -10000, 20000, 20000);
+    }
+
+    private void setFloorZoom() {
+        getGameScene().getViewport().setZoom(ChambyrinthApp.WORLD_ZOOM);
+    }
+
+    void bindCameraToPlayer() {
+        double zoom = getGameScene().getViewport().getZoom();
+        getGameScene().getViewport().bindToEntity(app.shootingCamera.follow(app.player),
+                getAppWidth() / 2.0 - ChambyrinthApp.PLAYER_FRAME_SIZE / 2 * zoom,
+                getAppHeight() / 2.0 - ChambyrinthApp.PLAYER_FRAME_SIZE * 0.625 * zoom);
+        getGameScene().getViewport().onUpdate(0);
+    }
+
+    void clearFloor() {
+        removeWorldEntities();
+        app.player = null;
+    }
+
+    void clearTrainingRoomSweep() {
+        if (app.trainingRoomSweep == null) return;
+        app.transferLayer.getChildren().remove(app.trainingRoomSweep.view);
+        app.trainingRoomSweep = null;
+    }
+
+    private void removeWorldEntities() {
+        clearTrainingRoomSweep();
+        if (app.trainingHud != null) app.uiLayer.getChildren().remove(app.trainingHud);
+        app.trainingHud = null;
+        app.training=null;
+        app.session.eventRooms.clear();
+        app.tutorialCue=null;
+        if (app.trainingGuide != null) {
+            app.trainingGuide.dispose();
+            app.uiLayer.getChildren().remove(app.trainingGuide);
+            app.trainingGuide = null;
+        }
+        app.trainingHint=app.trainingFeedback=app.trainingMarker=app.trainingMeterText=null;
+        app.trainingMeterPanel=null;
+        app.studyRooms.clear();
+        app.studyFerries.clear();
+        app.interactables.clear();
+        ferryHint = ferryPrompt = null;
+        app.combatHud = null;
+        app.combatVitals = null;
+        app.combatLoadout = null;
+        app.combatNavigation = null;
+        app.combatModHint = null;
+        app.miniMap = null;
+        if(app.bossIntroduction!=null) {
+            app.bossIntroduction.cancel();
+            app.uiLayer.getChildren().remove(app.bossIntroduction.view());
+            app.bossIntroduction=null;
+        }
+        app.treeOcclusion.clear();
+        app.meadowLighting = null;
+        app.meadowAtmosphere = null;
+        app.page = null;
+        river = null;
+        practiceMeter = null;
+        practiceReadout = null;
+        practiceTarget = null;
+        entranceButterfly=null;
+        app.battleDoors=null;
+        app.mimic=null;
+        app.session.activeBounty=null;
+        app.session.roomBounties.clear();
+        app.bountyText=null;
+        app.bountyNoticeTime=0;
+        if(app.boss!=null){app.boss.dispose();app.boss=null;}
+        if(app.bossHud!=null){app.uiLayer.getChildren().remove(app.bossHud);app.bossHud=null;}
+        app.battle = null;
+        app.workshop = false;
+        app.triggerHeld = false;
+        app.shots = null;
+        app.chestEffects = null;
+        app.overlays.chestPanelDelay = 0;
+        app.resident = null;
+        app.indoorDoor = null;
+        sceneEntities.forEach(getGameWorld()::removeEntity);
+        sceneEntities.clear();
+    }
+
+    private void buildIndoorFloor(IndoorPlan plan) {
+        var outside = StoryArt.outside(plan == IndoorPlan.HOME ? 1 : app.stageNumber);
+        addWorldNode(outside,null,-outside.getWidth()/2,-outside.getHeight()/2,false).setZIndex(-100);
+        int left = -plan.width * ChambyrinthApp.TILE / 2, top = -plan.height * ChambyrinthApp.TILE / 2;
+        Canvas ground = new Canvas(plan.width * ChambyrinthApp.TILE, plan.height * ChambyrinthApp.TILE);
+        var g = ground.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        var random = new Random(31L * plan.width + plan.height);
+        for (int y = 0; y < ground.getHeight(); y += ChambyrinthApp.TILE)
+            for (int x = 0; x < ground.getWidth(); x += ChambyrinthApp.TILE)
+                if (plan.hasFloor(x + left, y + top))
+                    app.art.indoorTile(g, x, y, plan == IndoorPlan.WORKSHOP, x + left >= -16 && plan == IndoorPlan.WORKSHOP, random);
+
+        var lit = app.settingsStore.visuals().litFloor(ground,true,(x,y)->plan.hasFloor(x+left,y+top));
+        addWorldNode(lit, null, left, top, false);
+        for (var wall : plan.walls) addIndoorWall(plan, wall);
+    }
+
+    private void addIndoorWall(IndoorPlan plan, IndoorPlan.Wall wall) {
+        int x = wall.x(), y = wall.y(), length = wall.length();
+        if (wall.kind() == IndoorPlan.Kind.DOOR) {
+            boolean workshop = plan == IndoorPlan.WORKSHOP;
+            app.indoorDoor = new IndoorDoor(x, y, app.art.doorSheet(workshop), workshop);
+            // The source wall is 48 px tall. Its bottom 32 rows are the animated door.
+            int lintelHeight = IndoorPlan.RISE + IndoorPlan.THICKNESS - IndoorDoor.SIZE;
+            Canvas lintel = app.art.indoorWall(plan, wall, lintelHeight);
+            addWorldNode(lintel, null, x, y - IndoorPlan.RISE - 2, false).setZIndex(depth(y + 2));
+            // Sort the door leaf just behind the player at the sill so a character
+            // standing inside the room is drawn in front of the open doorway.
+            addWorldNode(app.indoorDoor.sprite, null, x, y + 2 - IndoorDoor.SIZE, false)
+                    .setZIndex(depth(y + 1));
+            return;
+        }
+        boolean side = wall.kind() == IndoorPlan.Kind.SIDE;
+        int thickness = IndoorPlan.THICKNESS;
+        addSolidShape(x - (side ? 2 : 0), y - (side ? 0 : 2),
+                side ? thickness : length, side ? length : thickness, Color.TRANSPARENT);
+        int drawTop = y - 2;
+        int bottom = y + 2;
+        if (side) {
+            if (plan.hasFacadeAt(x, y)) drawTop -= IndoorPlan.RISE;
+            bottom += length;
+        } else if (wall.kind() == IndoorPlan.Kind.FACE) drawTop -= IndoorPlan.RISE;
+        Canvas visual = app.art.indoorWall(plan, wall, bottom - drawTop);
+        addWorldNode(visual, null, x - (side ? 2 : 0), drawTop, false)
+                .setZIndex(depth(side ? y + length : y));
+    }
+
+    private void addMapRoom(RoomNode room) {
+        double centerX = room.centerX() * ChambyrinthApp.TILE;
+        double centerY = room.centerY() * ChambyrinthApp.TILE;
+        double width = room.template().widthTiles() * ChambyrinthApp.TILE;
+        double height = room.template().heightTiles() * ChambyrinthApp.TILE;
+
+        boolean round = room.template().shape() == RoomShape.CIRCLE;
+        double left = centerX - width / 2, top = centerY - height / 2;
+        long meadowSeed = app.gameMap.seed() + room.id() * 0x9E3779B97F4A7C15L;
+        var obstacles=room.template().obstacles();
+        var study = MeadowStudyLayout.forRoom(room);
+        Canvas ground = RoomLandscape.meadow((int)width,(int)height,round,study!=null ? java.util.Set.of() : room.doorSides(),app.art.grass,
+                meadowSeed,obstacles);
+        if (app.stageNumber > 1) RiverLandscape.shadeFloor(ground,round,app.stageNumber);
+        addWorldNode(ground,null,left,top,false);
+        buildWalls(left, top, room.template().widthTiles(), room.template().heightTiles(), round, room.doorSides());
+        boolean bossRoom = app.session.bossFloor() && room.kind()==RoomKind.EXIT;
+        var meadow=MeadowLayout.grow(room,meadowSeed,bossRoom);
+        if(room.kind()==RoomKind.ENTRANCE && !meadow.clusters().isEmpty()) {
+            var perch=meadow.clusters().getFirst();
+            entranceButterfly=new MeadowFx("critters/butterfly",32);
+            entranceButterfly.view.opacityProperty().bind(app.settingsStore.visuals().particlesProperty());
+            addWorldNode(entranceButterfly.view,null,centerX+perch.x()-16,centerY+perch.y()-38,false)
+                    .setZIndex(depth(centerY+perch.y()+1));
+        }
+        for(var shrub:meadow.shrubs()) {
+            if (study!=null && Math.abs(shrub.x())<width/2-48) continue;
+            ImageView sprite=app.art.meadowShrub(shrub.variant());
+            double footY=centerY+shrub.y();
+            addWorldNode(sprite,null,centerX+shrub.x()-sprite.getFitWidth()/2,
+                    footY-sprite.getFitHeight(),false).setZIndex(depth(footY));
+        }
+        if (study==null) MeadowGrass.rows(meadow).forEach((row,strip) ->
+                addWorldNode(strip,null,centerX,centerY+row,false).setZIndex(depth(centerY+row)));
+        for (var obstacle : room.template().obstacles()) {
+            double x = centerX + obstacle.x() * ChambyrinthApp.TILE;
+            double y = centerY + obstacle.y() * ChambyrinthApp.TILE;
+            ImageView visual = app.art.meadowObstacle(obstacle);
+            double footX = x + obstacle.width() * ChambyrinthApp.TILE / 2.0;
+            double footY = y + obstacle.height() * ChambyrinthApp.TILE;
+            double sortY;
+            if (study != null && obstacle.kind() == RoomTemplate.ObstacleKind.TREE) {
+                addSolidShape(footX - 4, footY - 12, 8, 8, Color.TRANSPARENT);
+                addSolidShape(footX - 7, footY - 4, 14, 4, Color.TRANSPARENT);
+                sortY = footY-6;
+            } else {
+                var collision = MeadowLayout.collisionBounds(obstacle, ChambyrinthApp.TILE);
+                addSolidShape(centerX + collision.x(), centerY + collision.y(), collision.width(),
+                        collision.height(), Color.TRANSPARENT);
+                sortY = centerY + collision.y() + collision.height()/2;
+            }
+            double treeLeft = footX - visual.getFitWidth() / 2;
+            double treeTop = footY - visual.getFitHeight();
+            addWorldNode(visual, null, treeLeft, treeTop, false).setZIndex(depth(sortY));
+            if (obstacle.kind() == RoomTemplate.ObstacleKind.TREE)
+                app.treeOcclusion.track(visual, treeLeft, treeTop, sortY);
+        }
+        for (RoomTemplate.InteractionPoint point : room.template().interactions()) {
+            double x = centerX + point.position().x();
+            double y = centerY + point.position().y();
+            String fixtureId = switch (point.id()) {
+                case "chest" -> "宝箱";
+                case "shop" -> "商店";
+                case "elite" -> "精英房";
+                case "portal" -> "传送门";
+                default -> point.id();
+            };
+            String description = switch (point.id()) {
+                case "portal" -> "穿过传送门，前往下一站。";
+                case "chest" -> "打开箱盖，查看里面的物品。";
+                case "shop" -> "查看商品与价格。";
+                default -> point.label();
+            };
+            String title = point.label();
+            if (bossRoom || room.kind()==RoomKind.ELITE) continue;
+            if(room.kind()==RoomKind.CHEST && !app.economy.guaranteedWeaponChestPending(app.stageNumber)){
+                Random outcome=new Random(app.gameMap.seed()^((long)room.id()*280049));
+                int roll=outcome.nextInt(100);
+                if(roll<35) {
+                    SlotMachine slot=SlotMachine.chestMachine(outcome.nextLong());
+                    app.session.themeMachines.put(room.id(),slot);
+                    addFixture("主题机",x,y,slot.theme.name+"老虎机",slot.theme.name+"主题改件 · 最多免费3次",
+                            Color.web(slot.theme.color));
+                    continue;
+                }
+                if(roll>=88) {
+                    fixtureId="拟态箱";
+                }
+            }
+            addFixture(fixtureId, x, y, title, description, room.kind() == RoomKind.CHEST
+                    ? Color.web("#dcaf5d") : room.kind() == RoomKind.ELITE ? Color.web("#df7758") : Color.web("#87c9a0"));
+        }
+    }
+
+    private void drawBridgeConnections(RoomNode room) {
+        double centerX = room.centerX() * ChambyrinthApp.TILE;
+        double centerY = room.centerY() * ChambyrinthApp.TILE;
+        double width = room.template().widthTiles() * ChambyrinthApp.TILE;
+        double height = room.template().heightTiles() * ChambyrinthApp.TILE;
+        for (Map.Entry<DoorSide, Integer> door : room.doors().entrySet()) {
+            if (room.id() > door.getValue()) continue;
+            DoorSide side = door.getKey();
+            RoomNode next = app.gameMap.room(door.getValue());
+            double nextX = next.centerX() * ChambyrinthApp.TILE;
+            double nextY = next.centerY() * ChambyrinthApp.TILE;
+            var surface = ChambyrinthApp.ROOM_STUDY && app.stageNumber == 1 ? RiverLandscape.Surface.TIMBER
+                    : RiverLandscape.surface(app.stageNumber, room, next);
+            if (side == DoorSide.EAST || side == DoorSide.WEST) {
+                double firstExtent = width / 2;
+                double nextExtent = next.template().widthTiles() * ChambyrinthApp.TILE / 2;
+                double gapLeft = Math.min(centerX + side.dx() * firstExtent, nextX - side.dx() * nextExtent);
+                double gapRight = Math.max(centerX + side.dx() * firstExtent, nextX - side.dx() * nextExtent);
+                addBridge(gapLeft, centerY - 32, gapRight - gapLeft, true, surface);
+            } else {
+                double firstExtent = height / 2;
+                double nextExtent = next.template().heightTiles() * ChambyrinthApp.TILE / 2;
+                double gapTop = Math.min(centerY + side.dy() * firstExtent, nextY - side.dy() * nextExtent);
+                double gapBottom = Math.max(centerY + side.dy() * firstExtent, nextY - side.dy() * nextExtent);
+                addBridge(centerX - 32, gapTop, gapBottom - gapTop, false, surface);
+            }
+        }
+    }
+
+    private void addBridge(double x, double y, double length, boolean horizontal, RiverLandscape.Surface surface) {
+        boolean timber = surface == RiverLandscape.Surface.TIMBER || surface == RiverLandscape.Surface.CROSSING;
+        if (surface == RiverLandscape.Surface.CROSSING || app.stageNumber==3 && length>=140) {
+            var water = RiverLandscape.channel((int) length, horizontal, app.stageNumber);
+            addWorldNode(water, null, x + (horizontal ? 0 : 32 - water.getWidth()/2),
+                    y + (horizontal ? 32 - water.getHeight()/2 : 0), false).setZIndex(-50);
+        }
+        if (app.stageNumber == 3 && !timber && length >= 140) {
+            var wheel = RiverLandscape.mill((int) length);
+            addWorldNode(wheel, null, x + (horizontal ? (length-wheel.getWidth())/2 : 80),
+                    y + (horizontal ? 80 : (length-wheel.getHeight())/2), false).setZIndex(-40);
+        }
+        Canvas deck = timber ? app.art.bridge((int) length, horizontal)
+                : RiverLandscape.track((int) length, horizontal, app.stageNumber);
+        addWorldNode(deck, null, x, y, false);
+        Color rail = Color.TRANSPARENT;
+        if (horizontal) {
+            if (timber) addWorldNode(app.art.bridgeNearRail((int) length), null, x, y, false).setZIndex(depth(y + 56));
+            // Moving north, the foot box hits with its top; the visible soles are at its bottom.
+            addSolidShape(x, y, length, PixelArt.HORIZONTAL_BRIDGE_DECK_TOP - ChambyrinthApp.PLAYER_FOOT_HEIGHT, rail);
+            addSolidShape(x, y + 56, length, 8, rail);
+        } else {
+            addSolidShape(x, y, 8, length, rail);
+            addSolidShape(x + 48, y, 16, length, rail);
+        }
+    }
+
+    static int depth(double feetY) { return 20000 + (int) Math.round(feetY); }
+
+    private void buildWalls(double left, double top, int width, int height, boolean round,
+                            java.util.Set<DoorSide> doors) {
+        boolean[][] cells = RoomLandscape.perimeter(width, height, round, doors);
+        for (int row = 0; row < cells.length; row++) {
+            int col = 0;
+            while (col < cells[row].length) {
+                if (!cells[row][col]) { col++; continue; }
+                int first = col;
+                while (col < cells[row].length && cells[row][col]) col++;
+                double x = left + (first - 1) * ChambyrinthApp.TILE;
+                double y = top + (row - 1) * ChambyrinthApp.TILE;
+                int runWidth = (col - first) * ChambyrinthApp.TILE;
+                addWorldShape(x, y, runWidth, ChambyrinthApp.TILE, Color.TRANSPARENT, false, EntityType.SOLID);
+                Canvas wall = RoomLandscape.wallRun(app.art.paving, cells, row, first, col, false, app.stageNumber);
+                addWorldNode(wall, null, x, y - RoomLandscape.WALL_RISE, false).setZIndex(depth(y + ChambyrinthApp.TILE));
+            }
+        }
+    }
+
+    private void addRiverStory() {
+        app.page = MillStory.page(app.stageNumber, app.gameMap);
+        app.story.enterFloor(app.gameMap);
+        river = StoryArt.river(app.stageNumber);
+        var entry = app.gameMap.room(app.gameMap.entranceId());
+        double side = entry.template().obstacles().stream().anyMatch(o -> o.x()<0) ? 1 : -1;
+        addFixture("miller", entry.centerX()*ChambyrinthApp.TILE+56*side, entry.centerY()*ChambyrinthApp.TILE-20, "老麦", app.page.question(), Color.GOLD);
+        if (app.stageNumber == 2) {
+            var exit = app.gameMap.room(app.gameMap.exitId());
+            double bankSide = exit.template().obstacles().stream().anyMatch(o -> o.x()<0) ? 1 : -1;
+            placePaper(new Point2D(exit.centerX()*ChambyrinthApp.TILE+68*bankSide,exit.centerY()*ChambyrinthApp.TILE+8), MillStory.Paper.TAG);
+        } else if (app.stageNumber == 4) {
+            var ferry = MillStory.ferryRoom(app.gameMap);
+            // Keep the oar on the far bank, away from the recall lever on either orientation.
+            var placement = ferry.template().meadow();
+            int farBank = placement.quarterTurn() ? placement.entry().dx() : -placement.entry().dy();
+            var bank = MeadowStudyLayout.transform(placement, 103, 88*farBank);
+            placePaper(bank.add(ferry.centerX()*ChambyrinthApp.TILE,ferry.centerY()*ChambyrinthApp.TILE), MillStory.Paper.FERRY);
+        }
+    }
+
+    void placePaper(Point2D at, MillStory.Paper paper) {
+        installFixture("river-paper", at.getX(), at.getY(), paper.title, paper.text, Color.GOLD, paper);
+    }
+
+    private void revealMillersNote(Point2D at) {
+        addFixture("rotor-note",at.getX(),at.getY(),MillStory.Paper.ORDER.title,
+                MillStory.Paper.ORDER.text,Color.GOLD);
+        app.noticeText.setText("五轴齐鸣 · 北边的轴座里滑出一张工单");
+        app.noticeTime=3;
+        GameSound.INTERACT.play();
+    }
+
+    void addFixture(String id, double x, double y, String title, String description, Color color) {
+        installFixture(id,x,y,title,description,color,null);
+    }
+
+    private void installFixture(String id, double x, double y, String title, String description, Color color, MillStory.Paper paper) {
+        boolean portal = id.equals("传送门") || id.equals("homeExit") || id.equals("workshopExit");
+        ImageView object = id.equals("cellar") ? StoryArt.cellarEntrance() :
+                id.equals("能力选择") ? StoryArt.abilityMachine(app.economy.passives(app.stageNumber)) :
+                paper != null ? app.art.paper(paper) : app.art.fixture(portal ? "传送门" : switch(id){
+            case "trainingExit"->"传送门";case "trainingChest","拟态箱"->"宝箱";case "主题机"->"改枪老虎机";default->id;});
+        Label caption = app.overlays.label(title, 12, "#E2EEF8", true);
+        // World fixtures render at WORLD_ZOOM (2x), so 1px world border/shadow maps to the V3 2px grid.
+        String plaqueBorder = id.equals("主题机") && color != null ? ChambyrinthApp.toHex(color) : "#365280";
+        if (id.equals("主题机") && color != null) caption.setTextFill(color);
+        caption.setStyle("-fx-background-color: rgba(8,17,27,.92); -fx-background-insets: 0; -fx-background-radius: 0; "
+                + "-fx-border-color: " + plaqueBorder + "; -fx-border-width: 1; -fx-border-radius: 0; "
+                + "-fx-padding: 1 4; -fx-effect: dropshadow(one-pass-box, #050A14, 0, 1, 1, 1);");
+        double width = object.getFitWidth();
+        boolean captionAbove = id.equals("商店");
+        if (captionAbove) {
+            caption.translateYProperty().bind(caption.heightProperty().negate().subtract(3));
+        } else {
+            caption.setTranslateY(object.getFitHeight() + 2);
+        }
+        caption.translateXProperty().bind(caption.widthProperty().multiply(-0.5).add(width / 2));
+        Group fixture = new Group(object);
+        if (id.equals("主题机") || app.workshop && id.equals("改枪老虎机")) {
+            var stamp = new Canvas(42,22);
+            var brush = stamp.getGraphicsContext2D();
+            brush.setImageSmoothing(false);
+            StoryArt.seal(brush,12,2,1,color);
+            if (id.equals("主题机")) object.setOpacity(.78);
+            stamp.relocate((width-42)/2,object.getFitHeight()-39);
+            fixture.getChildren().add(stamp);
+        }
+        if (id.equals("home-note")) {
+            var note=StoryArt.letter();
+            note.relocate(12,1);
+            fixture.getChildren().add(note);
+        }
+        if (paper == MillStory.Paper.LAST) {
+            var lamp=StoryArt.lampAtGate();
+            lamp.relocate(-25,-12);
+            fixture.getChildren().add(lamp);
+        }
+        if(id.equals("主题机") || (app.workshop || app.training==null && app.currentRoomId==WorkshopTraining.Area.MACHINE.room.id()) && id.equals("改枪老虎机"))
+            WorkshopPanel.circuit(fixture,width,object.getFitHeight(),app.weapons);
+        app.settingsStore.visuals().lightFixture(fixture,id,width,object.getFitHeight(),
+                id.equals("主题机") ? color : null);
+        double top = y - object.getFitHeight() + (portal ? 0 : 6);
+        boolean chest = id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱");
+        Label prompt = ChestInteractCue.createPrompt(ChambyrinthApp.INTERACT_HINT);
+        prompt.setTranslateX(Math.round((width - ChestInteractCue.WIDTH) / 2.0));
+        if (chest) {
+            // Keep the hidden caption in captions so disguise/playthrough checks still read its label.
+            caption.setVisible(false);
+            caption.setManaged(false);
+            prompt.setTranslateY(-20);
+        } else if (captionAbove) {
+            prompt.translateYProperty().bind(caption.translateYProperty().subtract(ChestInteractCue.HEIGHT + 1));
+        } else {
+            prompt.setTranslateY(-ChestInteractCue.HEIGHT);
+        }
+        // Keep both lines above the foliage, including the live readout on the practice target.
+        Group captions = new Group(caption, prompt);
+        captions.setMouseTransparent(true);
+        // Tutorial fixtures use the larger guide marker for their interaction cue.
+        if (id.equals("trainingChest") || id.equals("trainingExit")
+                || (id.equals("改枪老虎机") && app.currentRoomId==WorkshopTraining.Area.MACHINE.room.id()))
+            captions.setVisible(false);
+        Entity captionEntity = addWorldNode(captions, null, x - width / 2, top, false);
+        captionEntity.setZIndex(39000);
+        Entity entity = addWorldNode(fixture, EntityType.INTERACTABLE, x - width / 2, top, false);
+        if (portal || id.equals("cellar")) {
+            entity.setZIndex(15000);
+        } else if (id.equals("trainingChest") || id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱")) {
+            SolidBounds plinth = ArenaGrid.chestFootprint(x,y);
+            addSolidShape(plinth.x(),plinth.y(),plinth.width(),plinth.height(),Color.TRANSPARENT);
+            entity.setZIndex(depth(plinth.y()+plinth.height()/2));
+        } else if (id.equals("商店")) {
+            addSolidShape(x - 22, top + 51, 44, 9, Color.TRANSPARENT);
+            entity.setZIndex(depth(top + 60));
+        } else if (id.equals("home-note")) {
+            addSolidShape(x-20,y-18,40,22,Color.TRANSPARENT);
+            entity.setZIndex(depth(y));
+        } else if (id.equals("改枪老虎机") || id.equals("主题机")) {
+            // The forge's brick plinth occupies the bottom 22 px of its sprite.
+            addSolidShape(x - 20, top + 54, 40, 22, Color.TRANSPARENT);
+            entity.setZIndex(depth(top + 76));
+        } else if (id.startsWith("event-")) {
+            addSolidShape(x - 21, y - 7, 42, 10, Color.TRANSPARENT);
+            entity.setZIndex(depth(y));
+        } else if (id.equals("试射靶")) {
+            practiceMeter = new PracticeDamageMeter();
+            practiceReadout = caption;
+            practiceTarget = entity;
+            caption.setText("试射靶");
+            caption.setId("practice-readout");
+            caption.setTranslateY(object.getFitHeight()-23);
+            caption.setMouseTransparent(true);
+            SolidBounds plate=new SolidBounds(x-28,top+2,56,42);
+            entity.setProperty("damage",0);
+            entity.setProperty("practiceDamage",0.0);
+            entity.setProperty("practiceDps",0.0);
+            app.shots.trackPracticeHit(entity,()->plate,(amount,direction,critical)->{
+                practiceMeter.hit(amount);
+                entity.setProperty("practiceDamage",practiceMeter.total());
+                entity.setProperty("practiceDps",practiceMeter.dps());
+                entity.setProperty("damage",(int)Math.floor(practiceMeter.total()+1e-9));
+                caption.setText("DPS "+DamageNumbers.format(practiceMeter.dps())+"   累计 "
+                        +DamageNumbers.format(practiceMeter.total()));
+                return amount;
+            });
+            addSolidShape(x - 27, top + 37, 54, 6, Color.TRANSPARENT);
+            entity.setZIndex(depth(top + 43));
+        } else if (id.equals("miller") || id.equals("river-paper") || id.equals("能力选择")) {
+            entity.setZIndex(depth(y));
+            caption.setTextFill(Color.web("#FFE080"));
+        } else if (id.equals("harvest-mark")) {
+            addSolidShape(x-width/2+3,top+4,width-6,object.getFitHeight()-5,Color.TRANSPARENT);
+            entity.setZIndex(depth(y));
+        }
+        app.interactables.add(new ChambyrinthApp.Fixture(id, x, y, title, description, object,entity,captionEntity,prompt,paper));
+    }
+
+    private void addFurnishing(String id, double x, double y) {
+        ImageView object = app.art.fixture(id);
+        addWorldNode(object, null, x, y, false).setZIndex(depth(y + object.getFitHeight() - 2));
+        addWorldShape(x + 2, y + 8, object.getFitWidth() - 4, object.getFitHeight() - 10,
+                Color.TRANSPARENT, false, EntityType.SOLID);
+    }
+
+    private void addMat(String id, int x, int y) {
+        addWorldNode(app.art.fixture(id), null, x, y, false).setZIndex(1);
+    }
+
+    private void addResident(double x, double y, Rectangle2D walkingArea) {
+        ImageView sprite = new ImageView();
+        Entity body = addWorldNode(sprite, EntityType.RESIDENT, x, y, false);
+        app.resident = new RoomResident(body, sprite, app.art, new Random(app.runSeed ^ app.activeFloor.hashCode()),
+                x, y, walkingArea);
+        if (walkingArea==null) {
+            var prompt=app.interactionPrompt(11);
+            var name=app.overlays.label("工坊老匠",12,"#FFE080",true);
+            name.setStyle("-fx-background-color: rgba(12,24,34,.85); -fx-padding: 1 3;");
+            var captions=new VBox(2,name,prompt);
+            captions.setPrefWidth(90);
+            captions.resize(90,45);
+            captions.setAlignment(Pos.TOP_CENTER);
+            captions.setMouseTransparent(true);
+            var marker=addWorldNode(captions,null,x-33,y+10,false);
+            marker.setZIndex(39000);
+            app.interactables.add(new ChambyrinthApp.Fixture("master",x,y,"工坊老匠","",sprite,body,marker,prompt,null));
+        }
+    }
+
+    private void addSolidShape(double x, double y, double width, double height, Color color) {
+        addWorldShape(x, y, width, height, color, false, EntityType.SOLID);
+    }
+
+    private void addWorldShape(double x, double y, double width, double height, Color color, boolean rounded, EntityType type) {
+        Rectangle shape = new Rectangle(width, height, color);
+        if (rounded) { shape.setArcWidth(5); shape.setArcHeight(5); }
+        if (type == EntityType.SOLID) app.solidBounds.add(new SolidBounds(x, y, width, height));
+        addWorldNode(shape, type, x, y, type == EntityType.SOLID);
+    }
+
+    Entity addWorldNode(Node node, EntityType type, double x, double y, boolean useBounds) {
+        var builder = entityBuilder().at(x, y).view(node);
+        if (type != null) builder.type(type);
+        if (useBounds) builder.bbox(new HitBox(BoundingShape.box(node.getLayoutBounds().getWidth(),
+                node.getLayoutBounds().getHeight()))).with(new CollidableComponent(true));
+        Entity entity = builder.buildAndAttach();
+        sceneEntities.add(entity);
+        return entity;
+    }
+
+    void placeRewardChest(int roomId, Point2D preferred,String title,String description) {
+        RoomNode room = app.gameMap.room(roomId);
+        ArenaGrid arena = new ArenaGrid(room,app.solidBounds);
+        Point2D site = arena.rewardSite(preferred,new Point2D(app.playerX,app.playerY));
+        String chestId = room.kind()==RoomKind.EXIT && app.bossDefeated ? "首领宝箱" : "宝箱";
+        addFixture(chestId,site.getX(),site.getY(),title,description,Color.GOLD);
+    }
+
+    void checkRoomTransition() {
+        if (app.gameMap == null || app.currentRoomId < 0) return;
+        // playerX/Y locate the feet, not the center of the sprite.
+        Point2D playerCenter = new Point2D(app.playerX, app.playerY);
+        for (int neighborId : app.gameMap.adjacency().get(app.currentRoomId)) {
+            RoomNode room = app.gameMap.room(app.currentRoomId);
+            RoomNode next = app.gameMap.room(neighborId);
+            if (RoomEntryTrigger.entered(room, next, playerCenter)) {
+                app.currentRoomId = neighborId;
+                app.reflect.release();
+                app.reflect.enterRoom(app.loop.floorId(app.stageNumber),neighborId);
+                app.weapons.slot.enterRoom(app.loop.floorId(app.stageNumber),neighborId);
+                app.weapons.combos.reset();
+                app.parryFeedback.clear();
+                app.exploration.enter(neighborId);
+                if(app.boss!=null && next.kind()==RoomKind.EXIT && !app.bossDefeated) app.beginBossIntroduction(next);
+                if (app.battle!=null) {
+                    app.battle.enter(neighborId,new Point2D(app.playerX,app.playerY));
+                    if(app.battle.locked()) {
+                        GameSound.GATE.play();app.economy.beginBattle();
+                        app.session.activeBounty=app.session.roomBounties.get(neighborId);
+                        if (app.session.activeBounty!=null) {
+                            app.session.activeBounty.start();
+                            app.bountyText.setText(app.session.activeBounty.description());
+                            app.bountyNoticeTime=0;
+                        }
+                    }
+                }
+                var layout = MeadowStudyLayout.forRoom(next);
+                if (ChambyrinthApp.ROOM_STUDY && layout!=null) studyCheckpoint = layout;
+                app.activeFloor = app.loop.label(app.stageNumber)+"  ·  " + (layout==null ? app.session.roomName(next.kind()) : layout.title);
+                app.drawRoomMap();
+                return;
+            }
+        }
+    }
+
+    private Color roomFloorColor(RoomKind kind) {
+        return switch (kind) {
+            case ENTRANCE -> Color.web("#71835b");
+            case COMBAT -> Color.web("#75885c");
+            case CHEST -> Color.web("#8c7951");
+            case SHOP -> Color.web("#647f68");
+            case ELITE -> Color.web("#895f4e");
+            case EVENT -> Color.web("#846b92");
+            case EXIT -> Color.web("#5e827a");
+        };
+    }
+}
