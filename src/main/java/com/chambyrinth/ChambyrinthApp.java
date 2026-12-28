@@ -1362,7 +1362,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void startLevel(long seed) {
         music.beginGrass(mode, settingsStore.musicGainProperty());
-        economy.enterFreshFloor(stageNumber);
+        economy.enterFreshFloor(stageNumber,loop.number());
         weapons.enterStage(stageNumber);
         boolean preview = ROOM_STUDY && loop.isOpening(stageNumber);
         gameMap = preview ? MeadowStudyLayout.apply(MeadowStudyLayout.baseMap(seed,stageNumber))
@@ -2510,7 +2510,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void result(boolean won) {
         (won ? GameSound.VICTORY : GameSound.DEFEAT).play();
         setMode(RunMode.DEFEAT);
-        var summary = new OverlayPanel(won ? "\u8349\u576a\u901a\u5173" : "\u672c\u5c40\u7ed3\u675f", pixelFontFamily);
+        var summary = new OverlayPanel(loop.settlementTitle(won), pixelFontFamily);
         lastReportText = buildRunReport(won);
         if (dailyRun) summary.line(DailyChallenge.label(dailyDate) + "  \u00b7  \u79cd\u5b50 " + runSeed, 16, "#FFE080");
         summary.line("\u7528\u65f6 " + formatDuration(runElapsed) + "  \u00b7  \u5f39\u53cd " + parryCount
@@ -2532,8 +2532,10 @@ public final class ChambyrinthApp extends GameApplication {
 
     private String buildRunReport(boolean won) {
         StringBuilder report = new StringBuilder("Chambyrinth \u672c\u5730\u6218\u62a5\n");
-        if (dailyRun) report.append("\u65e5\u671f\uff1a").append(dailyDate).append("\n\u6a21\u5f0f\uff1a\u6bcf\u65e5\u6311\u6218\n");
-        else report.append("\u6a21\u5f0f\uff1a\u666e\u901a\n");
+        if (dailyRun) report.append("\u65e5\u671f\uff1a").append(dailyDate).append('\n');
+        report.append("\u6a21\u5f0f\uff1a").append(dailyRun ? "\u6bcf\u65e5\u6311\u6218" : "\u666e\u901a");
+        if (loop == CampaignLoop.SECOND) report.append(" \u00b7 \u4e8c\u5468\u76ee");
+        report.append('\n');
         report.append("\u79cd\u5b50\uff1a").append(runSeed).append("\n")
                 .append("关卡：").append(loop.label(stageNumber)).append("\n")
                 .append("\u7ed3\u679c\uff1a").append(won ? "\u901a\u5173" : "\u5931\u8d25").append("\n")

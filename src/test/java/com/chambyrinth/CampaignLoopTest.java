@@ -29,6 +29,12 @@ class CampaignLoopTest {
         }
     }
 
+    @Test void settlementNamesDistinguishASecondLoopVictory() {
+        assertEquals("草坪通关", CampaignLoop.FIRST.settlementTitle(true));
+        assertEquals("二周目通关", CampaignLoop.SECOND.settlementTitle(true));
+        assertEquals("本局结束", CampaignLoop.SECOND.settlementTitle(false));
+    }
+
     @Test void onlySecondLoopIncreasesEnemyAttackDamageByFiftyPercent() {
         assertEquals(1.0, CampaignLoop.FIRST.enemyDamageMultiplier());
         assertEquals(1.5, CampaignLoop.SECOND.enemyDamageMultiplier());

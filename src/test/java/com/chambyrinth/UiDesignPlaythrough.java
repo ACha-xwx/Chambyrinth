@@ -515,6 +515,8 @@ public final class UiDesignPlaythrough {
             finishTransfer();
             check(state("mode") == RunMode.DEFEAT && (int)state("tickets") == tickets+1
                     && state("lastReportText").toString().contains("关卡：1-5"), "settle first loop");
+            check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
+                    .anyMatch(label -> "草坪通关".equals(label.getText())), "first-loop settlement title");
             esc();
             actionMatching("每日挑战"::equals).fire();
             finishTransfer();
@@ -611,7 +613,11 @@ public final class UiDesignPlaythrough {
                     .noneMatch(b -> "再转一轮".equals(b.getText())), "no third loop");
             actionMatching("凯旋回家"::equals).fire();
             finishTransfer();
-            check(state("lastReportText").toString().contains("关卡：2-5"), "settle second loop");
+            check(state("lastReportText").toString().contains("关卡：2-5")
+                    && state("lastReportText").toString().contains("模式：每日挑战 · 二周目"),
+                    "second-loop settlement reports its numbered stage and mode");
+            check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
+                    .anyMatch(label -> "二周目通关".equals(label.getText())), "second-loop settlement title");
             actionMatching("重试"::equals).fire();
             finishTransfer();
             check(state("loop") == CampaignLoop.FIRST && (int)state("stageNumber") == 1

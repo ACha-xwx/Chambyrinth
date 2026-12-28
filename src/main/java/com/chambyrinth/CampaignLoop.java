@@ -10,6 +10,8 @@ enum CampaignLoop {
 
     CampaignLoop(int number) { this.number = number; }
 
+    int number() { return number; }
+
     String label(int stage) { return number + "-" + stage; }
 
     int floorId(int stage) { return (number - 1) * LAST_STAGE + stage; }
@@ -36,5 +38,10 @@ enum CampaignLoop {
     String destinationAfter(int stage) {
         if (stage == LAST_STAGE) return "草坪结算";
         return workshopBefore(stage + 1) ? "独立改枪层" : "草坪 " + label(stage + 1);
+    }
+
+    String settlementTitle(boolean won) {
+        if (!won) return "本局结束";
+        return this == SECOND ? "二周目通关" : "草坪通关";
     }
 }
