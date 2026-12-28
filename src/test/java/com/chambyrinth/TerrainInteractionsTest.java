@@ -116,7 +116,8 @@ class TerrainInteractionsTest {
 
     @Test void wallStopsBladeKnockbackWithoutDealingExtraDamage() throws Exception {
         onFx(() -> {
-            var arena = new Arena(MeadowStudyLayout.ROTOR_YARD, new SolidBounds(18,-20,20,40));
+            var wall = new SolidBounds(18,-20,20,40);
+            var arena = new Arena(MeadowStudyLayout.ROTOR_YARD, wall);
             var player = new Point2D(-80,0);
             arena.battle.startTrainingFight(0, EnemyKind.GUARD, List.of(Point2D.ZERO), player, 10);
             arena.battle.update(.31, player, 0);
@@ -127,13 +128,18 @@ class TerrainInteractionsTest {
             arena.battle.update(.05, player, 0);
             var pushed = enemy.feet;
             assertTrue(pushed.getX() > 0);
-            arena.battle.update(.05, player, 0);
-            assertEquals(pushed, enemy.feet);
-            assertEquals(7, enemy.hp);
+            // Knockback no longer freezes the guard. It can walk back toward the player.
+            for (int i=0; i<4; i++) {
+                var box = enemy.collisionbox();
+                assertTrue(box.x()+box.width() <= wall.x(), "the guard cannot cross the wall");
+                assertEquals(7, enemy.hp, "impact must not add a second damage event");
+                arena.battle.update(.05, player, 0);
+            }
+            assertTrue(enemy.feet.getX()<pushed.getX(), "the guard resumes its pursuit");
         });
     }
 
-    @Test void flourBlocksAimForThreeSecondsButLetsShotsPassThrough() throws Exception {
+    @Test void flourBlocksAimForFiveSecondsButLetsShotsPassThrough() throws Exception {
         onFx(() -> {
             var arena = new Arena(MeadowStudyLayout.FLOUR_YARD);
             var player = new Point2D(-35,43);
@@ -142,13 +148,13 @@ class TerrainInteractionsTest {
             int[] hits = {0};
             arena.shots.trackPrecise(new Object(), () -> new SolidBounds(94,38,10,10), damage -> hits[0]++);
             arena.shootRight(new ShotSpec(WeaponState.Profile.PISTOL, WeaponMod.BURNING, null, 1, 440, false), player);
-            arena.study.update(2.98, player, arena.battle, 0);
+            arena.study.update(4.98, player, arena.battle, 0);
             assertEquals(1, hits[0]);
             assertEquals(0, arena.world.damageTaken);
 
             arena.battle.startTrainingFight(0, EnemyKind.RED_BUD, List.of(new Point2D(100,43)), player, 10);
             arena.battle.update(.31, player, 0);
-            // Hold the room at 2.99 seconds while the plant attempts a full attack.
+            // Hold the room at 4.99 seconds while the plant attempts a full attack.
             arena.battle.update(.56, player, 0);
             arena.battle.update(.56, player, 0);
             assertEquals(0, arena.world.seedsFired);
@@ -179,5 +185,35 @@ class TerrainInteractionsTest {
         assertFalse(MeadowStudyLayout.SHUTTLE_YARD.hasEnvironmentalTraps());
         assertTrue(MeadowStudyLayout.ROTOR_YARD.hasEnvironmentalTraps());
         assertTrue(MeadowStudyLayout.CHARCOAL_YARD.hasEnvironmentalTraps());
+    }
+
+    private ArenaGrid emptyRoom() {
+        var template=new RoomTemplate("test",RoomShape.RECTANGLE,20,16,List.of(),
+                new RoomTemplate.Point(0,0),List.of());
+        return new ArenaGrid(new RoomNode(0,RoomKind.COMBAT,0,0,template,new java.util.EnumMap<>(DoorSide.class)),List.of());
+    }
+
+    @Test void bladeKnockbackDoesNotInterruptWindupOrTunnelThroughWalls() {
+        var grid=emptyRoom();
+        var mob=new GrassEnemy(EnemyKind.GUARD,false,Point2D.ZERO);
+        mob.action=GrassEnemy.Action.WINDUP;
+        mob.pushFromBlade(new Point2D(1,0),40);
+        mob.update(.08,grid,new Point2D(0,8),Point2D.ZERO,List.of());
+        assertEquals(30,mob.feet.getX(),.01);
+        assertEquals(GrassEnemy.Action.WINDUP,mob.action);
+        assertEquals(.08,mob.time,1e-6);
+        mob.update(.08,grid,new Point2D(0,8),Point2D.ZERO,List.of(new SolidBounds(39,-20,2,40)));
+        assertTrue(mob.feet.getX()<39);
+    }
+
+    @Test void bladeTravelIsIndependentOfFrameRate() {
+        for (int frames : new int[]{1,10,24}) {
+            var push=new BladePush();
+            push.start(new Point2D(24,-32));
+            var moved=Point2D.ZERO;
+            for(int i=0;i<frames;i++) moved=moved.add(push.advance(.20/frames));
+            assertEquals(0,moved.distance(24,-32),1e-8);
+            assertFalse(push.active());
+        }
     }
 }

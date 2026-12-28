@@ -196,6 +196,7 @@ public final class ChambyrinthApp extends GameApplication {
     private double playerX;
     private double playerY;
     private Point2D playerVelocity=Point2D.ZERO;
+    private final BladePush bladePush = new BladePush();
     private final WalkMotion walkMotion = new WalkMotion();
     private int frame;
     private double strideDistance;
@@ -747,6 +748,10 @@ public final class ChambyrinthApp extends GameApplication {
             double maxSpeed=PLAYER_SPEED * economy.walkMultiplier() * groundSpeed * shieldSpeed * sniperMove * slotStride;
             travel=walkMotion.advance(inputX(),inputY(),maxSpeed,dt);
             if(boss!=null) travel=boss.adjustWalkingTravel(new Point2D(playerX,playerY),travel,dt);
+        }
+        if (bladePush.active()) {
+            if (dashing) bladePush.clear();
+            else travel=travel.add(bladePush.advance(dt));
         }
         double length = travel.magnitude();
         if (length > 1e-9) {
@@ -1649,6 +1654,12 @@ public final class ChambyrinthApp extends GameApplication {
                 shots.effects.play("nature/earth-spike",playerX,playerY-5,40,.42);
             }
             public double particleStrength() { return settingsStore.visuals().get(VisualOptions.Channel.PARTICLES); }
+            public boolean bladeHit(Point2D push) {
+                if (developer.ignoreDamage || dash.immuneToDirectHit() || economy.trapImmune() || vitals.recentlyHit()) return false;
+                damagePlayer(1);
+                bladePush.start(push);
+                return true;
+            }
             public void hazard(FloorHazard.Type type) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || type==FloorHazard.Type.SPIKE && economy.trapImmune()
                         || type==FloorHazard.Type.FIRE && economy.fireImmune()
@@ -2151,6 +2162,7 @@ public final class ChambyrinthApp extends GameApplication {
     private final javafx.scene.effect.ColorAdjust vineBindTint=new javafx.scene.effect.ColorAdjust(.28,.45,-.12,.05);
 
     private void attachPlayer() {
+        bladePush.clear();
         resetWalkMotion();
         dash = new DashState();
         iceFreeze.clear();

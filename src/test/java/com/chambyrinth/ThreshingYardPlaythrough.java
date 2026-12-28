@@ -82,13 +82,17 @@ final class ThreshingYardPlaythrough extends GrassPlaythrough {
         var battle = (GrassBattle)field(app,"battle");
         var missiles = Collections.newSetFromMap(new IdentityHashMap<>());
         Point2D sack = center().add(66,48);
-        if (fire) hold(sack.getX(),sack.getY());
+        // Shoot through the same patch twice more after the bag has broken.
+        var shots=(ShotField)field(app,"shots");
         for (int i=0;i<20;i++) {
+            if (fire && i%7==0) {
+                var from=sack.add(32,2);
+                shots.fire(ShotSpec.plain(WeaponState.Profile.PISTOL),false,from,from,Math.PI,null);
+            }
             getInput().update(STEP);
             app.onUpdate(STEP);
             missiles.addAll((List<?>)field(battle,"missiles"));
         }
-        if (fire) release(sack.getX(),sack.getY());
         var grid = (ArenaGrid)field(field(battle,"active"),"grid");
         check((!grid.flourClouds.isEmpty())==fire,"powder state before moving");
         check(grid.flourBlocksAim(sack.add(0,-55),sack.add(0,55))==fire,
@@ -107,6 +111,13 @@ final class ThreshingYardPlaythrough extends GrassPlaythrough {
             getInput().mockKeyRelease(KeyCode.A);
         }
         check(feet().getX()<0,"cut across the room");
+        if (fire) {
+            tick(126);
+            grid=(ArenaGrid)field(field(battle,"active"),"grid");
+            check(grid.flourBlocksAim(sack.add(0,-55),sack.add(0,55)),"dust survives repeated fire and lasts beyond four seconds");
+            tick(72);
+            check(grid.flourClouds.isEmpty(),"dust clears after five seconds");
+        }
         return missiles.size();
     }
 

@@ -26,6 +26,7 @@ final class MeadowStudyRoom {
     static final int BLAST_RADIUS = 5 * RoomLandscape.TILE;
     private static final int POISON_RADIUS = 38;
     private static final int POISON_DAMAGE = 2;
+    static final int FLOUR_SECONDS = 5;
     private static final double POISON_SECONDS = 3.2;
     private static final String POISON_EFFECT = FloorHazard.POISON_EFFECT;
 
@@ -35,7 +36,7 @@ final class MeadowStudyRoom {
         final ImageView blade;
         final Circle reach = new Circle(BLADE_RADIUS,BLADE_RADIUS,BLADE_RADIUS,Color.TRANSPARENT);
         final Map<GrassEnemy,Double> damageReadyAt = new HashMap<>();
-        double speed, angle, time, pushTimer;
+        double speed, angle, time, pushTimer, playerReadyAt;
 
         Rotor(Point2D at,ImageView blade) {
             this.at=at;
@@ -73,7 +74,7 @@ final class MeadowStudyRoom {
     private static final class Dust {
         final Entity view;
         final Point2D at;
-        double time = 3.0;
+        double time = FLOUR_SECONDS;
         Dust(Entity view, Point2D at) { this.view=view; this.at=at; }
     }
     private final List<Dust> dustClouds = new ArrayList<>();
@@ -243,7 +244,13 @@ final class MeadowStudyRoom {
         rotor.reach.setVisible(armed);
         if (armed && rotor.pushTimer<=0) {
             rotor.damageReadyAt.values().removeIf(ready -> ready<=rotor.time);
-            battle.bladeStrike(rotor.at,120+rotor.speed*68,rotor.damageReadyAt,rotor.time);
+            double distance=32+rotor.speed*5;
+            if (rotor.time>=rotor.playerReadyAt && player.distance(rotor.at)<=BLADE_RADIUS && visible(rotor.at,player)) {
+                Point2D away=player.subtract(rotor.at);
+                if (away.magnitude()<.001) away=new Point2D(0,1);
+                if (world.bladeHit(away.normalize().multiply(distance))) rotor.playerReadyAt=rotor.time+.60;
+            }
+            battle.bladeStrike(rotor.at,distance,rotor.damageReadyAt,rotor.time);
             battle.deflectEnemySeeds(roomId,rotor.at,player);
             rotor.pushTimer=.18;
         }

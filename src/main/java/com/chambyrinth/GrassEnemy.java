@@ -39,10 +39,12 @@ final class GrassEnemy {
 
     void pushMagnetic(Point2D displacement) { magneticPush=magneticPush.add(displacement); }
 
-    private void applyMagneticPush(ArenaGrid grid,java.util.List<SolidBounds> others) {
-        int steps=(int)Math.ceil(magneticPush.magnitude()/2);
+    private void applyPush(double dt,ArenaGrid grid,java.util.List<SolidBounds> others) {
+        Point2D displacement=magneticPush;
+        if (bladePush.active()) displacement=displacement.add(bladePush.advance(dt));
+        int steps=(int)Math.ceil(displacement.magnitude()/2);
         if(steps==0) return;
-        Point2D step=magneticPush.multiply(1.0/steps);
+        Point2D step=displacement.multiply(1.0/steps);
         magneticPush=Point2D.ZERO;
         for(int i=0;i<steps;i++) {
             Point2D next=feet.add(step);
@@ -51,14 +53,10 @@ final class GrassEnemy {
         }
     }
 
-    private double stumble;
+    private final BladePush bladePush = new BladePush();
 
-    void pushFromBlade(Point2D direction, double strength) {
-        if (direction.magnitude() == 0) return;
-        recoil = direction.normalize().multiply(strength * (elite ? .65 : 1));
-        // Regain footing after a blade strike before winding up the next attack.
-        stumble = elite ? .24 : .52;
-        change(Action.RECOVER);
+    void pushFromBlade(Point2D direction, double distance) {
+        bladePush.start(direction.normalize().multiply(distance * (elite ? .65 : 1)));
     }
 
     void pushFromHit(Point2D direction, boolean critical) {
@@ -156,14 +154,10 @@ final class GrassEnemy {
     }
     private void change(Action next) { action=next; time=0; }
     boolean update(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {
-        applyMagneticPush(grid,others);
+        applyPush(dt,grid,others);
         if(supportElite) return false;
         applyRecoil(dt,grid,others);
         if(arrival>0) {arrival=Math.max(0,arrival-dt);return false;}
-        if (stumble>0) {
-            stumble=Math.max(0,stumble-dt);
-            return false;
-        }
         double combatDt=dt*attackSpeedMultiplier();
         time+=action==Action.WINDUP || action==Action.BETWEEN_SLASHES || action==Action.RECOVER
                 ? combatDt : dt;
@@ -259,7 +253,7 @@ final class GrassEnemy {
 
     boolean updateSupport(double dt,ArenaGrid grid,Point2D allyCenter,Point2D separation,
                           java.util.List<SolidBounds> others) {
-        applyMagneticPush(grid,others);
+        applyPush(dt,grid,others);
         applyRecoil(dt,grid,others);
         if(arrival>0) {arrival=Math.max(0,arrival-dt);return false;}
         time+=dt;

@@ -4,26 +4,109 @@ import com.chambyrinth.map.GameMap;
 import javafx.geometry.Point2D;
 import javafx.scene.input.KeyCode;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
 import static com.almasb.fxgl.dsl.FXGL.getInput;
 import static com.chambyrinth.MeadowStudyLayout.ROTOR_YARD;
 
-/** Compares the same opening path with and without the floor rotors. */
+/** Checks blade impacts separately from the ordinary combat and reward route. */
 final class RotorYardPlaythrough extends GrassPlaythrough {
-    private record Replay(int firstHits, int nextHits) {}
+    static void verifyImpacts() throws Exception {
+        CompactRoomPlaythrough.enter(ROTOR_YARD,KeyCode.DIGIT7,KeyCode.W);
+        var rotors = rotors();
+        check(rotors.size()==5,"five independent mechanisms");
+        var first = rotors.get(1);
+        var next = rotors.get(2);
+        var at = (Point2D)field(first,"at");
+        var scouts = delayEnemies().stream().filter(m -> m.kind==EnemyKind.SCOUT && !m.elite).toList();
+        check(scouts.size()>=2,"two ordinary scouts for the blade checks");
+        var vitals = (PlayerVitals)field(app,"vitals");
+        int shield = vitals.shield();
+
+        // Stop inside the idle blade's reach, with room to be pushed back toward the entrance.
+        for (int i=0;i<40 && feet().getX()<at.getX()-12;i++) move(KeyCode.D,1);
+        for (int i=0;i<40 && feet().getY()>at.getY()+18;i++) move(KeyCode.W,1);
+        tick(10);
+        double before = feet().distance(at);
+        check(before<MeadowStudyRoom.BLADE_RADIUS && speed(first)==0 && vitals.shield()==shield,
+                "the stationary blade is safe to approach");
+        strike(first,scouts.getFirst());
+        check(vitals.shield()==shield-1,"the blade removes one shield point");
+        check(feet().distance(at)>before+20,"the blade pushes the player away");
+        check(speed(next)==0 && speed(rotors.getFirst())==0,"only the struck rotor spins");
+        snapshot("rotor-impact");
+        strike(next,scouts.get(1));
+        check(speed(first)>0 && speed(rotors.getFirst())==0,"two rotors spin independently");
+        snapshot("rotor-yard-second-hit");
+        verifySpikes();
+        System.out.println("MILL HAZARDS PASS: blade damage and knockback, timed spike damage");
+    }
+
+    private static void strike(Object rotor,GrassEnemy mob) throws Exception {
+        var at = (Point2D)field(rotor,"at");
+        mob.feet = at.add(20,0);
+        mob.arrival = 0;
+        double hp = mob.hp;
+        // Fire across the axle, not at the enemy. Let the push play out with normal AI active.
+        var from = at.add(-26,0);
+        var shots = (ShotField)field(app,"shots");
+        shots.fire(ShotSpec.plain(WeaponState.Profile.PISTOL),false,from,from,0,null);
+        double farthest = 0;
+        for (int i=0;i<12;i++) {
+            tick(1);
+            farthest = Math.max(farthest,mob.feet.getX()-at.getX());
+        }
+        check(speed(rotor)>0 && hits(rotor).containsKey(mob),"the shot activates a blade strike");
+        check(hp-mob.hp==3,"the blade deals three damage to the enemy");
+        check(farthest>35,"the blade pushes the enemy away: "+farthest);
+    }
+
+    private static void verifySpikes() throws Exception {
+        CompactRoomPlaythrough.enter(MeadowStudyLayout.SPIKE_PASSAGE,KeyCode.DIGIT4,KeyCode.S);
+        delayEnemies();
+        var vitals = (PlayerVitals)field(app,"vitals");
+        int shield = vitals.shield();
+        var entry = feet();
+        var spike = TrapRoomPlaythrough.spikes(0).stream()
+                .min(Comparator.comparingDouble(s -> s.at.distance(entry))).orElseThrow();
+        for (int i=0;i<60 && feet().getY()<spike.at.getY()-6;i++) move(KeyCode.S,1);
+        check(!spike.active() && vitals.shield()==shield,"retracted spikes are safe");
+        for (int i=0;i<180 && !spike.active();i++) tick(1);
+        check(spike.hits(feet()) && TrapRoomPlaythrough.spikeHit(0),"spikes erupt under the player");
+        tick(10);
+        check(vitals.shield()==shield-1,"one eruption removes one shield point");
+        snapshot("mill-spikes");
+    }
+
+    private static List<GrassEnemy> delayEnemies() throws Exception {
+        var actors = (List<?>)field(field(battle(),"active"),"actors");
+        var enemies = new ArrayList<GrassEnemy>();
+        for (var actor : actors) {
+            var mob = (GrassEnemy)field(actor,"mob");
+            mob.arrival = 4;
+            enemies.add(mob);
+        }
+        return enemies;
+    }
 
     static void verify() throws Exception {
-        Replay quiet = replay(KeyCode.DIGIT7,false);
-        Replay armed = replay(KeyCode.R,true);
-        System.out.printf("ROTOR ROUTES: idle %s, armed %s%n",quiet,armed);
-        check(quiet.firstHits==0 && quiet.nextHits==0 && armed.firstHits>0 && armed.nextHits>0,
-                "the same route can pull enemies past two independently armed rotors");
-
-        CompactRoomPlaythrough.enter(ROTOR_YARD,KeyCode.R,KeyCode.W);
-        move(KeyCode.W,32);
-        check((double)field(app,"playerY")<center().getY(),"the opening between the first two rotors reaches the center");
+        CompactRoomPlaythrough.enter(ROTOR_YARD,KeyCode.DIGIT7,KeyCode.W);
+        CompactRoomPlaythrough.capture(ROTOR_YARD);
+        var east = rotors().get(1);
+        var target = (Point2D)field(east,"at");
+        hold(target.getX(),target.getY());
+        for (int i=0;i<30 && speed(east)==0;i++) {
+            getInput().update(1.0/60);
+            tick(1);
+        }
+        release(target.getX(),target.getY());
+        check(speed(east)>0,"the player can shoot the southeast rotor from the entrance");
+        var middle = center();
+        for (int i=0;i<60 && feet().getY()>=middle.getY();i++) move(KeyCode.W,1);
+        check(feet().getY()<middle.getY(),"the opening between the first two rotors reaches the center");
 
         CompactRoomPlaythrough.enter(ROTOR_YARD,KeyCode.R,KeyCode.W);
         var battle = battle();
@@ -45,50 +128,9 @@ final class RotorYardPlaythrough extends GrassPlaythrough {
         System.out.println("ROTOR ROOM PASS: entered, cleared, claimed reward and returned");
     }
 
-    private static Replay replay(KeyCode key,boolean arm) throws Exception {
-        CompactRoomPlaythrough.enter(ROTOR_YARD,key,KeyCode.W);
-        if (!arm) CompactRoomPlaythrough.capture(ROTOR_YARD);
-        var rotors = rotors();
-        check(rotors.size()==5,"five independent mechanisms");
-        var first = rotors.get(1);
-        var next = rotors.get(2);
-        shot(first,arm);
-        check((speed(first)>0)==arm && speed(next)==0 && speed(rotors.getFirst())==0,
-                "a shot only winds up the rotor it strikes");
-        move(KeyCode.D,28);
-        move(KeyCode.W,11);
-        int firstHits = hits(first).size();
-        if (arm) {
-            check(hits(first).keySet().stream().anyMatch(m -> m.hp<=m.kind.hp(m.elite)-3),
-                    "first rotor removed actual enemy health");
-            check(hits(first).keySet().stream().anyMatch(m -> m.action==GrassEnemy.Action.RECOVER),
-                    "struck pursuer is recovering from knockback");
-            snapshot("rotor-yard-first-hit");
-        }
-        shot(next,arm);
-        check((speed(next)>0)==arm,"aiming down the east lane can start the next rotor");
-        move(KeyCode.W,31);
-        int nextHits = 0;
-        // Track impacts throughout the pursuers' approach; each victim leaves the cooldown map again.
-        for (int i=0; i<30; i++) {
-            tick(1);
-            nextHits = Math.max(nextHits,hits(next).size());
-        }
-        if (arm) snapshot("rotor-yard-second-hit");
-        check((double)field(app,"playerY")<center().getY()-40,"the east lane reaches the far half");
-        return new Replay(firstHits,nextHits);
+    private static Point2D feet() throws Exception {
+        return new Point2D((double)field(app,"playerX"),(double)field(app,"playerY"));
     }
-
-    private static void shot(Object rotor,boolean arm) throws Exception {
-        var at = (Point2D)field(rotor,"at");
-        if (arm) hold(at.getX(),at.getY());
-        for (int i=0;i<14;i++) {
-            getInput().update(1.0/60);
-            tick(1);
-        }
-        if (arm) release(at.getX(),at.getY());
-    }
-
     private static double speed(Object rotor) throws Exception { return (double)field(rotor,"speed"); }
     @SuppressWarnings("unchecked")
     private static Map<GrassEnemy,Double> hits(Object rotor) throws Exception {
