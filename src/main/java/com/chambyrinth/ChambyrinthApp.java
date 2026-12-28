@@ -1904,9 +1904,20 @@ public final class ChambyrinthApp extends GameApplication {
         settingsStore.visuals().lightFixture(fixture,id,width,object.getFitHeight(),
                 id.equals("主题机") ? color : null);
         double top = y - object.getFitHeight() + (portal ? 0 : 6);
-        Label prompt = interactionPrompt(11);
-        prompt.translateXProperty().bind(prompt.widthProperty().multiply(-.5).add(width / 2));
-        prompt.translateYProperty().bind(caption.translateYProperty().add(caption.heightProperty()).add(1));
+        boolean chest = id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱");
+        Label prompt;
+        if (chest) {
+            // Keep the hidden caption in captions so disguise/playthrough checks still read its label.
+            caption.setVisible(false);
+            caption.setManaged(false);
+            prompt = ChestInteractCue.createPrompt(INTERACT_HINT);
+            prompt.setTranslateX(11);
+            prompt.setTranslateY(-20);
+        } else {
+            prompt = interactionPrompt(11);
+            prompt.translateXProperty().bind(prompt.widthProperty().multiply(-.5).add(width / 2));
+            prompt.translateYProperty().bind(caption.translateYProperty().add(caption.heightProperty()).add(1));
+        }
         // Keep both lines above the foliage, including the live readout on the practice target.
         Group captions = new Group(caption, prompt);
         captions.setMouseTransparent(true);
@@ -2223,8 +2234,10 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void updateInteractionHints(double dt) {
         InteractionTarget target = interactionTarget();
-        for (Fixture fixture : interactables)
+        for (Fixture fixture : interactables) {
             fadePrompt(fixture.prompt(), fixture == target.fixture(), dt);
+            if (fixture.prompt().isVisible()) ChestInteractCue.update(fixture.prompt(), poseClock);
+        }
         if (ferryHint == null) return;
         var status = target.ferryStatus();
         fadePrompt(ferryPrompt, status.actionable(), dt);
