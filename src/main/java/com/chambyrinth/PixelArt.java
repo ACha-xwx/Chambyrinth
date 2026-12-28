@@ -8,12 +8,15 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
 
 final class PixelArt {
     // Timber starts at row 14 of the 40 px horizontal tile, drawn 64 world pixels tall.
     static final int HORIZONTAL_BRIDGE_DECK_TOP = 23;
+    private static final Map<WeaponState.Profile, Image> WEAPON_SPRITES = new EnumMap<>(WeaponState.Profile.class);
     private final Image bush = load("bush/Bush_blue_flowers1.png");
     private final Image tree = load("tree/Tree1.png");
     private final Image mossTree = load("meadow/Moss_tree1.png");
@@ -26,18 +29,19 @@ final class PixelArt {
     final javafx.scene.ImageCursor hand = cursor("0058", 6, 1);
     final javafx.scene.ImageCursor adjust = cursor("0001", 7.5, 7.5);
     final javafx.scene.ImageCursor inspect = cursor("0006", 7, 7);
-    private final Image pistol = load("gun/4_1.png");
-    private final Image shotgun = load("gun/8_1.png");
-    private final Image smg = load("gun/6_1.png");
-    private final Image sniper = load("gun/sniper.png");
+
+    static Image weaponSprite(WeaponState.Profile profile) {
+        WeaponState.Profile key = profile == WeaponState.Profile.EMERGENCY ? WeaponState.Profile.PISTOL : profile;
+        return WEAPON_SPRITES.computeIfAbsent(key, p -> switch (p) {
+            case PISTOL, EMERGENCY -> load("gun/4_1.png");
+            case SHOTGUN -> load("gun/8_1.png");
+            case SMG -> load("gun/6_1.png");
+            case SNIPER -> load("gun/sniper.png");
+        });
+    }
 
     Image weapon(WeaponState.Profile profile) {
-        return switch (profile) {
-            case PISTOL, EMERGENCY -> pistol;
-            case SHOTGUN -> shotgun;
-            case SMG -> smg;
-            case SNIPER -> sniper;
-        };
+        return weaponSprite(profile);
     }
 
     Image weaponIcon(WeaponState.Profile profile) {
@@ -91,8 +95,8 @@ final class PixelArt {
                 Math.round(y - size / 2.0), size, size);
     }
 
-    private Image load(String file) {
-        return new Image(Objects.requireNonNull(getClass().getResource("/art/" + file), file).toExternalForm());
+    private static Image load(String file) {
+        return new Image(Objects.requireNonNull(PixelArt.class.getResource("/art/" + file), file).toExternalForm());
     }
 
     void indoorTile(GraphicsContext g, int x, int y, boolean workshop, boolean wood, Random random) {

@@ -20,7 +20,8 @@ final class SettingsPanel extends PauseSubmenu {
         super(780, 528, 100, "设置", font);
         setId("pause-sub-settings");
         section("音量", LEFT, 56, COLUMN, CYAN);
-        for (int i = 0; i < audio.size(); i++) addSlider(audio.get(i), LEFT, 90 + 62 * i, CYAN, "#DAFDFF");
+        for (int i = 0; i < audio.size(); i++) addSlider(audio.get(i), LEFT, 90 + 58 * i, CYAN, "#DAFDFF");
+        section("显示", LEFT, 342, COLUMN, CYAN);
         PauseToggle.style(fullscreen, font, COLUMN, 40);
         place(fullscreen, LEFT, 374, COLUMN, 40);
         fullscreen.setAccessibleHelp("F11 切换全屏");

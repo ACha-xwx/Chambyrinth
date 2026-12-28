@@ -79,28 +79,70 @@
     -fx-background-radius: 0 8 8 8;
 }
 .workshop-panel .workshop-scroll .scroll-bar:vertical,
-.pause-mod-library .scroll-bar:vertical {
+.pause-mod-library .scroll-bar:vertical,
+.codex-list .scroll-bar:vertical,
+.codex-detail-scroll .scroll-bar:vertical,
+.codex-editor .scroll-bar:vertical {
     -fx-background-color: transparent;
     -fx-pref-width: 8;
     -fx-padding: 4 1;
 }
+.pause-mod-library .scroll-bar:horizontal,
+.codex-list .scroll-bar:horizontal,
+.codex-detail-scroll .scroll-bar:horizontal,
+.codex-editor .scroll-bar:horizontal {
+    -fx-background-color: transparent;
+    -fx-pref-height: 8;
+    -fx-padding: 1 4;
+}
 .workshop-panel .workshop-scroll .scroll-bar:vertical .track,
-.pause-mod-library .scroll-bar:vertical .track {
+.pause-mod-library .scroll-bar .track,
+.codex-list .scroll-bar .track,
+.codex-detail-scroll .scroll-bar .track,
+.codex-editor .scroll-bar .track {
     -fx-background-color: transparent;
     -fx-background-radius: 4;
 }
+.pause-mod-library .scroll-bar .track-background,
+.codex-list .scroll-bar .track-background,
+.codex-detail-scroll .scroll-bar .track-background,
+.codex-editor .scroll-bar .track-background {
+    -fx-background-color: #08111B;
+}
 .workshop-panel .workshop-scroll .scroll-bar:vertical .thumb,
-.pause-mod-library .scroll-bar:vertical .thumb {
+.pause-mod-library .scroll-bar .thumb,
+.codex-list .scroll-bar .thumb,
+.codex-detail-scroll .scroll-bar .thumb,
+.codex-editor .scroll-bar .thumb {
     -fx-background-color: #6e94c6;
     -fx-background-radius: 4;
+}
+.pause-mod-library .scroll-bar .thumb:hover,
+.codex-list .scroll-bar .thumb:hover,
+.codex-detail-scroll .scroll-bar .thumb:hover,
+.codex-editor .scroll-bar .thumb:hover {
+    -fx-background-color: #9cc0ea;
+}
+.pause-mod-library .scroll-bar .thumb:pressed,
+.codex-list .scroll-bar .thumb:pressed,
+.codex-detail-scroll .scroll-bar .thumb:pressed,
+.codex-editor .scroll-bar .thumb:pressed {
+    -fx-background-color: #ffe080;
 }
 .workshop-panel .workshop-scroll .scroll-bar .increment-button,
 .workshop-panel .workshop-scroll .scroll-bar .decrement-button,
 .pause-mod-library .scroll-bar .increment-button,
-.pause-mod-library .scroll-bar .decrement-button {
+.pause-mod-library .scroll-bar .decrement-button,
+.codex-list .scroll-bar .increment-button,
+.codex-list .scroll-bar .decrement-button,
+.codex-detail-scroll .scroll-bar .increment-button,
+.codex-detail-scroll .scroll-bar .decrement-button,
+.codex-editor .scroll-bar .increment-button,
+.codex-editor .scroll-bar .decrement-button {
     -fx-padding: 0;
     -fx-pref-height: 0;
     -fx-pref-width: 0;
+    -fx-background-color: transparent;
 }
 .pause-mod-library {
     -fx-background: #0B1522;
@@ -110,9 +152,26 @@
     -fx-padding: 0 2 0 0;
 }
 .pause-mod-library > .viewport { -fx-background-color: #0B1522; }
-.pause-mod-library .scroll-bar:vertical .thumb { -fx-background-radius: 0; }
+.pause-mod-library .scroll-bar .track,
+.codex-list .scroll-bar .track,
+.codex-detail-scroll .scroll-bar .track,
+.codex-editor .scroll-bar .track,
+.pause-mod-library .scroll-bar .thumb,
+.codex-list .scroll-bar .thumb,
+.codex-detail-scroll .scroll-bar .thumb,
+.codex-editor .scroll-bar .thumb { -fx-background-radius: 0; -fx-background-insets: 0; }
 .pause-mod-library .scroll-bar .increment-arrow,
-.pause-mod-library .scroll-bar .decrement-arrow { -fx-padding: 0; -fx-background-color: transparent; }
+.pause-mod-library .scroll-bar .decrement-arrow,
+.codex-list .scroll-bar .increment-arrow,
+.codex-list .scroll-bar .decrement-arrow,
+.codex-detail-scroll .scroll-bar .increment-arrow,
+.codex-detail-scroll .scroll-bar .decrement-arrow,
+.codex-editor .scroll-bar .increment-arrow,
+.codex-editor .scroll-bar .decrement-arrow { -fx-padding: 0; -fx-shape: ""; -fx-background-color: transparent; }
+.pause-mod-library .corner,
+.codex-list .corner,
+.codex-detail-scroll .corner,
+.codex-editor .corner { -fx-background-color: #08111B; }
 .workshop-panel .workshop-part-card {
     -fx-background-color: #13232a;
     -fx-border-color: #324c56;
@@ -229,3 +288,144 @@
     -fx-border-width: 2;
 }
 .workshop-panel .game-action.workshop-tab:focused { -fx-border-color: #ffe080; }
+
+/* Codex V3 list and multiline description editor. */
+.codex-list {
+    -fx-background-color: #08111B;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: #365280;
+    -fx-border-width: 2;
+    -fx-border-radius: 0;
+    /* 6px top/bottom leaves 418px (11 * 38px) with no half-row clip; 2px sides separate focus & cell borders. */
+    -fx-padding: 6 2;
+    -fx-control-inner-background: #08111B;
+    -fx-control-inner-background-alt: #08111B;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+    -fx-selection-bar: #1C364E;
+    -fx-selection-bar-non-focused: #14273A;
+}
+.codex-list:focused {
+    -fx-background-color: #08111B;
+    -fx-background-insets: 0;
+    -fx-border-color: #FFE080;
+    -fx-border-width: 2;
+}
+.codex-list .virtual-flow,
+.codex-list .clipped-container,
+.codex-list .sheet {
+    -fx-background-color: #08111B;
+}
+.codex-list .placeholder .label {
+    -fx-text-fill: #70859A;
+}
+.codex-list .list-cell {
+    -fx-background-color: #08111B;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 2;
+    -fx-border-radius: 0;
+    -fx-padding: 0 10;
+    -fx-text-fill: #E2EEF8;
+}
+.codex-list .list-cell:empty,
+.codex-list .list-cell:empty:hover {
+    -fx-background-color: #08111B;
+    -fx-border-color: transparent;
+    -fx-text-fill: transparent;
+}
+.codex-list .list-cell:filled {
+    -fx-background-color: #08111B;
+    -fx-border-color: transparent transparent #16263A transparent;
+    -fx-text-fill: #E2EEF8;
+}
+.codex-list .list-cell.codex-locked:filled {
+    -fx-text-fill: #70859A;
+}
+.codex-list .list-cell:filled:hover {
+    -fx-background-color: #122334;
+    -fx-border-color: #365280;
+    -fx-text-fill: #EFF8FF;
+}
+.codex-list .list-cell:filled:selected {
+    -fx-background-color: #14273A;
+    -fx-border-color: #A4762A;
+    -fx-text-fill: #FFF8D6;
+}
+.codex-list:focused .list-cell:filled:focused {
+    -fx-border-color: #FFE080;
+}
+.codex-list:focused .list-cell:filled:selected,
+.codex-list .list-cell:filled:selected:hover {
+    -fx-background-color: #1C364E;
+    -fx-border-color: #FFE080;
+    -fx-text-fill: #FFE080;
+}
+.codex-list .list-cell.codex-locked:filled:hover {
+    -fx-text-fill: #AFC4D8;
+}
+.codex-list .list-cell.codex-locked:filled:selected {
+    -fx-text-fill: #D8C78A;
+}
+.codex-list:focused .list-cell.codex-locked:filled:selected,
+.codex-list .list-cell.codex-locked:filled:selected:hover {
+    -fx-text-fill: #FFE080;
+}
+.codex-list .list-cell:disabled {
+    -fx-opacity: .78;
+    -fx-text-fill: #70859A;
+}
+
+.codex-detail-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+.codex-detail-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.codex-editor {
+    -fx-background-color: #08111B;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: #365280;
+    -fx-border-width: 2;
+    -fx-border-radius: 0;
+    -fx-padding: 0;
+    -fx-text-fill: #E2EEF8;
+    -fx-prompt-text-fill: #70859A;
+    -fx-highlight-fill: #2B4C70;
+    -fx-highlight-text-fill: #FFF8D6;
+    -fx-control-inner-background: #08111B;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+}
+.codex-editor:focused {
+    -fx-background-color: #08111B;
+    -fx-background-insets: 0;
+    -fx-border-color: #FFE080;
+    -fx-border-width: 2;
+}
+.codex-editor .scroll-pane,
+.codex-editor .scroll-pane > .viewport {
+    -fx-background-color: #08111B;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+.codex-editor .content,
+.codex-editor:focused .content {
+    -fx-background-color: #08111B;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 8 10;
+}
+.codex-editor:disabled {
+    -fx-opacity: .78;
+    -fx-text-fill: #70859A;
+}

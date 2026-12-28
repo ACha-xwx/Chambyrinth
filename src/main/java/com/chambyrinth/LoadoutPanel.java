@@ -62,7 +62,7 @@ final class LoadoutPanel extends PauseSubmenu {
             details.getChildren().addAll(partBadge(null, 56), label("尚未安装配件", 20, PAPER),
                     label("可在工坊改枪机安装", 15, MUTED));
         }
-        guide("↑ ↓ 切换槽位", LEFT, 418, 360);
+        guide("↑ ↓ 切换槽位", LEFT, 418, 250);
         if (codex != null) place(codex, 312, 406, 194, 40);
         place(back, 524, 406, 194, 40);
         focusArrows();
