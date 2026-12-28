@@ -216,6 +216,7 @@ final class WeaponState {
         energyQuarters += restoredQuarters;
         return (double)restoredQuarters / QUARTERS_PER_ENERGY;
     }
+    void refill() { energyQuarters = capacity() * QUARTERS_PER_ENERGY; }
     boolean hasEnergy() { return energyQuarters > 0; }
     boolean spendEnergy(int amount) {
         if (amount <= 0) return false;

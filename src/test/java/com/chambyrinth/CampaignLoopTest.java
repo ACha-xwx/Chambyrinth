@@ -44,4 +44,35 @@ class CampaignLoopTest {
             }
         }
     }
+
+    @Test void secondLoopRecoveryRefillsVitalsWithoutChangingUpgrades() {
+        var weapons = new WeaponState();
+        weapons.unlock(WeaponState.Profile.SHOTGUN);
+        weapons.install(WeaponMod.HIVE_CELL);
+        weapons.increaseCapacity();
+        assertEquals(340, weapons.capacity());
+        assertTrue(weapons.spendEnergy(180));
+
+        var vitals = new PlayerVitals(weapons);
+        vitals.setMaxHealth(9);
+        vitals.setHealth(3);
+        vitals.setMaxShield(8);
+        vitals.setShield(1);
+        vitals.setCoins(37);
+        assertTrue(vitals.applyPoison());
+
+        vitals.recoverForSecondLoop();
+        weapons.refill();
+
+        assertEquals(9, vitals.health());
+        assertEquals(9, vitals.maxHealth());
+        assertEquals(vitals.shieldCapacity(), vitals.shield());
+        assertEquals(9, vitals.shield());
+        assertEquals(37, vitals.coins());
+        assertTrue(vitals.poison() < 0);
+        assertFalse(vitals.recentlyHit());
+        assertEquals(weapons.capacity(), weapons.energy());
+        assertTrue(weapons.unlocked(WeaponState.Profile.SHOTGUN));
+        assertEquals(WeaponMod.HIVE_CELL, weapons.installed(WeaponMod.Slot.ACTION));
+    }
 }

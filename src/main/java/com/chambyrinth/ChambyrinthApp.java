@@ -2485,6 +2485,8 @@ public final class ChambyrinthApp extends GameApplication {
     private void startSecondLoop() {
         if (!loop.canRepeat(stageNumber, bossDefeated)) return;
         tickets++;
+        vitals.recoverForSecondLoop();
+        weapons.refill();
         loop = CampaignLoop.SECOND;
         stageNumber = 1;
         startCampaignStage();
