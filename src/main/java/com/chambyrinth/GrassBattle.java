@@ -17,6 +17,7 @@ final class GrassBattle {
         Entity place(Node node, Point2D at, int depth);
         void remove(Entity e);
         void hurt(int damage);
+        default boolean bladeHit(Point2D push) { hurt(1); return true; }
         default void sound(GameSound cue) {}
         default void absorbed() {}
         default void reflected(Point2D at, ReflectShield.ContactResult result) {}
@@ -463,16 +464,16 @@ final class GrassBattle {
 
     boolean fightingIn(int roomId) { return active!=null && active.grid.room.id()==roomId; }
 
-    void bladeStrike(Point2D center,double strength,Map<GrassEnemy,Double> damageReadyAt,double time) {
+    void bladeStrike(Point2D center,double distance,Map<GrassEnemy,Double> damageReadyAt,double time) {
         for (Actor actor : List.copyOf(active.actors)) {
             var mob = actor.mob;
             Point2D delta = mob.feet.subtract(center);
             if (mob.arrival>0 || delta.magnitude()>MeadowStudyRoom.BLADE_RADIUS
                     || !active.grid.sight(center,mob.feet)) continue;
             if (delta.equals(Point2D.ZERO)) delta=mob.facing.multiply(-1);
-            mob.pushFromBlade(delta,strength);
-            if (damageReadyAt.putIfAbsent(mob,time+.60)==null)
-                shots.damageOwner(mob,3,ShotField.DamageSource.TRAP);
+            if (damageReadyAt.putIfAbsent(mob,time+.60)!=null) continue;
+            mob.pushFromBlade(delta,distance);
+            shots.damageOwner(mob,3,ShotField.DamageSource.TRAP);
         }
     }
     void damageNearby(int roomId, Point2D center, double radius, double amount) {
@@ -625,8 +626,10 @@ final class GrassBattle {
         List<GrassEnemy> enemies=r.actors.stream().map(Actor::mob).toList();
         refreshSupportBuffs(enemies);
         Point2D allyCenter=supportAllyCenter(enemies);
-        for(Actor a:r.actors) {
+        // Breaking a prop can remove actors immediately, even mid-turn.
+        for(Actor a:List.copyOf(r.actors)) {
             GrassEnemy mob=a.mob;
+            if (mob.hp<=0) continue;
             Point2D push=Point2D.ZERO;
             List<SolidBounds> occupied=new ArrayList<>();
             for(Actor other:r.actors) if(other!=a){

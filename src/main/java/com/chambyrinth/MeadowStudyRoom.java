@@ -36,7 +36,7 @@ final class MeadowStudyRoom {
         final ImageView blade;
         final Circle reach = new Circle(BLADE_RADIUS,BLADE_RADIUS,BLADE_RADIUS,Color.TRANSPARENT);
         final Map<GrassEnemy,Double> damageReadyAt = new HashMap<>();
-        double speed, angle, time, pushTimer;
+        double speed, angle, time, pushTimer, playerReadyAt;
 
         Rotor(Point2D at,ImageView blade) {
             this.at=at;
@@ -244,7 +244,13 @@ final class MeadowStudyRoom {
         rotor.reach.setVisible(armed);
         if (armed && rotor.pushTimer<=0) {
             rotor.damageReadyAt.values().removeIf(ready -> ready<=rotor.time);
-            battle.bladeStrike(rotor.at,120+rotor.speed*68,rotor.damageReadyAt,rotor.time);
+            double distance=32+rotor.speed*5;
+            if (rotor.time>=rotor.playerReadyAt && player.distance(rotor.at)<=BLADE_RADIUS && visible(rotor.at,player)) {
+                Point2D away=player.subtract(rotor.at);
+                if (away.magnitude()<.001) away=new Point2D(0,1);
+                if (world.bladeHit(away.normalize().multiply(distance))) rotor.playerReadyAt=rotor.time+.60;
+            }
+            battle.bladeStrike(rotor.at,distance,rotor.damageReadyAt,rotor.time);
             battle.deflectEnemySeeds(roomId,rotor.at,player);
             rotor.pushTimer=.18;
         }
