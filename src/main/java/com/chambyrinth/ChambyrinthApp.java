@@ -170,6 +170,9 @@ public final class ChambyrinthApp extends GameApplication {
     private GrassBattle.World combatWorld;
     private BattleDoors battleDoors;
     private BossBattle boss;
+    private MillStory story = new MillStory();
+    private MillStory.Page page;
+    private Image river;
     private SlimeIntroduction bossIntroduction;
     private MeadowFx entranceButterfly, poisonPulse, slowDial;
     private Node bossHud;
@@ -368,6 +371,7 @@ public final class ChambyrinthApp extends GameApplication {
             bindPlayAction("试玩渠口草场", KeyCode.F10, () -> restartStudy(MeadowStudyLayout.CHANNEL_MEADOW));
             bindPlayAction("试玩浅渠货场", KeyCode.F12, () -> restartStudy(MeadowStudyLayout.SHUTTLE_YARD));
         } else bindPlayAction("摇绝境老虎机",KeyCode.R,this::startBattleSlot);
+        bindWeapon("运粮河手记", KeyCode.J, this::showBriefing);
         bindWeapon("开发者清房", KeyCode.Z, this::completeCurrentRoom);
         getInput().addAction(new UserAction("Interact") {
             @Override protected void onActionBegin() { tryInteract(); }
@@ -663,6 +667,9 @@ public final class ChambyrinthApp extends GameApplication {
                 syncTrainingHud();
                 updateMusic();
                 syncTrainingGuides();
+                if (mode == RunMode.PLAYING && page != null) showBriefing();
+                else if (mode == RunMode.PLAYING && workshop && loop.isOpening(stageNumber) && !dailyRun && !story.introduced)
+                    showWorkshopStory();
             }
             return;
         }
@@ -1146,6 +1153,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void loadNewRun() {
+        story = new MillStory();
         weapons = new WeaponState();
         vitals = new PlayerVitals(weapons);
         reflect = new ReflectShield(weapons);
@@ -1219,8 +1227,7 @@ public final class ChambyrinthApp extends GameApplication {
         workshop = true;
         if (!returning) machine=new SlotMachine(null,loop.isOpening(stageNumber),loop.seed(runSeed)+37L*stageNumber);
         if(economy.passivePending(stageNumber)) {
-            economy.passives(stageNumber);
-            addFixture("能力选择",24,91,"被动能力","选择一项本局能力",Color.GOLD);
+            addFixture("能力选择",24,91,"能力老虎机","三选一，本局生效，不消耗改枪券。",Color.GOLD);
         }
         buildIndoorFloor(IndoorPlan.WORKSHOP);
         setFloorZoom();
@@ -1242,6 +1249,8 @@ public final class ChambyrinthApp extends GameApplication {
         showHud();
         if (loop.isOpening(stageNumber) && !settingsStore.trainingSeen())
             showTutorialHint("右侧出口 [E]    练习或出发");
+        else if (economy.passivePending(stageNumber))
+            showTutorialHint(stageNumber == 3 ? "掌心的印记变了    [J] 问师父" : "水闸的灯还亮着    [J] 问师父");
         setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         drawRoomMap();
@@ -1515,9 +1524,10 @@ public final class ChambyrinthApp extends GameApplication {
         }
         battle=new GrassBattle(gameMap,solidBounds,shots,combatWorld,stageNumber,battleDoors);
         bossDefeated=false;
-        if(bossFloor()) startBoss(gameMap.room(gameMap.exitId()));
+        if (bossFloor()) startBoss(gameMap.room(gameMap.exitId()));
         if (!preview) {
             addWorldNode(RiverLandscape.fields(gameMap, art, stageNumber), null, 0, 0, false).setZIndex(-100);
+            if (loop == CampaignLoop.FIRST) addRiverStory();
         }
         setFloorZoom();
         playerX = gameMap.room(currentRoomId).centerX() * TILE;
@@ -1535,6 +1545,10 @@ public final class ChambyrinthApp extends GameApplication {
         if (preview) {
             noticeText.setText("沿桥进房 · F1–F2 / F4 / F6–F10 / F12 / 主键盘 3–9 选房 · R 重试");
             noticeTime = 12;
+        }
+        if (page != null && floorTransfer == null) {
+            noticeText.setText("[J] 运粮河手记");
+            noticeTime = 3;
         }
         setMode(RunMode.PLAYING);
         bindCameraToPlayer();
@@ -1791,6 +1805,8 @@ public final class ChambyrinthApp extends GameApplication {
         treeOcclusion.clear();
         meadowLighting = null;
         meadowAtmosphere = null;
+        page = null;
+        river = null;
         practiceMeter = null;
         practiceReadout = null;
         practiceTarget = null;
@@ -2034,18 +2050,161 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
+    private void addRiverStory() {
+        page = MillStory.page(stageNumber, gameMap);
+        story.enterFloor(gameMap);
+        river = StoryArt.river(stageNumber);
+        var entry = gameMap.room(gameMap.entranceId());
+        double side = entry.template().obstacles().stream().anyMatch(o -> o.x()<0) ? 1 : -1;
+        addFixture("miller", entry.centerX()*TILE+56*side, entry.centerY()*TILE-20, "老麦", page.question(), Color.GOLD);
+        if (stageNumber == 2) {
+            var exit = gameMap.room(gameMap.exitId());
+            double bankSide = exit.template().obstacles().stream().anyMatch(o -> o.x()<0) ? 1 : -1;
+            placePaper(new Point2D(exit.centerX()*TILE+68*bankSide,exit.centerY()*TILE+8), MillStory.Paper.TAG);
+        } else if (stageNumber == 4) {
+            var ferry = MillStory.ferryRoom(gameMap);
+            // Keep the oar on the far bank, away from the recall lever on either orientation.
+            var placement = ferry.template().meadow();
+            int farBank = placement.quarterTurn() ? placement.entry().dx() : -placement.entry().dy();
+            var bank = MeadowStudyLayout.transform(placement, 103, 88*farBank);
+            placePaper(bank.add(ferry.centerX()*TILE,ferry.centerY()*TILE), MillStory.Paper.FERRY);
+        }
+    }
+
+    private void placePaper(Point2D at, MillStory.Paper paper) {
+        installFixture("river-paper", at.getX(), at.getY(), paper.title, paper.text, Color.GOLD, paper);
+    }
+
+    private void readPaper(MillStory.Paper paper) {
+        GameSound.INTERACT.play();
+        story.keep(paper);
+        if (paper == MillStory.Paper.FERRY && !story.answeredKnock) {
+            showOar(false);
+            return;
+        }
+        boolean original = paper == MillStory.Paper.PACKING || paper == MillStory.Paper.ORDER;
+        showInteraction(paper.title, paper.text, "#FFE6A8", original ? "关闭" : "收好");
+    }
+
+    private void showOar(boolean again) {
+        setMode(RunMode.INTERACTION);
+        var oar = MillStory.Paper.FERRY;
+        var panel = new OverlayPanel(oar.title,pixelFontFamily);
+        panel.line(oar.text,16,"#FFE6A8");
+        if (again) panel.line("笃、笃、笃。对岸的灯亮了。",16,"#8EE9F6");
+        showOverlay(panel,List.of(
+                overlayButton(again ? "再敲三下" : "敲三下",Tier.BRASS,Decoration.NONE,() -> {
+                    GameSound.REEL_LATCH.play();
+                    if (!again) { showOar(true); return; }
+                    story.answeredKnock = true;
+                    showInteraction("水下的回音", "老麦在岸上喊：「听见啦！」\n你刚要放下桨，船底下也响了三声。", "#FFE6A8", "收好");
+                }), overlayButton("收好",Tier.STANDARD,Decoration.ESC,this::closeInteraction)));
+    }
+
+    private void showStoryScene(StoryScene scene) {
+        setMode(RunMode.INTERACTION);
+        modalOverlay = centeredOverlay(scene);
+        uiLayer.getChildren().add(modalOverlay);
+        GameUi.navigation(modalOverlay);
+    }
+
+    private void showWorkshopStory() {
+        story.introduced = true;
+        int visit = stageNumber >= 5 ? 5 : stageNumber >= 3 ? 3 : 1;
+        showStoryScene(StoryScene.workshop(pixelFontFamily, art, idleSheet, visit,
+                economy.passives(stageNumber), () -> { closeInteraction(); showPassives(); }, this::closeInteraction));
+    }
+
+    private void startDialogue() {
+        setMode(RunMode.INTERACTION);
+        var dialogue = new RiverDialogue(pixelFontFamily,story,page,stageNumber,this::closeInteraction);
+        modalOverlay = centeredOverlay(dialogue);
+        modalOverlay.setBackground(Background.fill(Color.rgb(5,10,20,.27)));
+        StackPane.setAlignment(dialogue,Pos.BOTTOM_CENTER);
+        StackPane.setMargin(dialogue,new Insets(0,0,34,0));
+        uiLayer.getChildren().add(modalOverlay);
+        GameUi.navigation(modalOverlay);
+    }
+
+    private void showBriefing() {
+        if (floorTransfer != null || inBattle() || mode != RunMode.PLAYING) return;
+        if (workshop) { showWorkshopStory(); return; }
+        if (page == null) return;
+        setMode(RunMode.INTERACTION);
+        var panel = new StoryPanel(pixelFontFamily, stageNumber, river, page,
+                story.question(stageNumber,page),story.reply(stageNumber,page),
+                this::closeInteraction, () -> showPaper(0), story.papers().size(), () -> showGuide(false), () -> showGuide(true));
+        modalOverlay = centeredOverlay(panel);
+        uiLayer.getChildren().add(modalOverlay);
+        GameUi.navigation(modalOverlay);
+    }
+
+    private void showGuide(boolean props) {
+        var journal = modalOverlay;
+        uiLayer.getChildren().remove(journal);
+        Runnable back = () -> {
+            uiLayer.getChildren().remove(modalOverlay);
+            modalOverlay = journal;
+            uiLayer.getChildren().add(journal);
+            GameUi.focusFirst(journal);
+        };
+        var guide = props ? new PropGuidePanel(pixelFontFamily, stageNumber, story.props,
+                MeadowStudyLayout.forRoom(gameMap.room(currentRoomId)), back, this::closeInteraction)
+                : new BestiaryPanel(pixelFontFamily, stageNumber, back, this::closeInteraction);
+        modalOverlay = centeredOverlay(guide);
+        uiLayer.getChildren().add(modalOverlay);
+        GameUi.navigation(modalOverlay);
+    }
+
+    private void showPaper(int index) {
+        uiLayer.getChildren().remove(modalOverlay);
+        var papers = story.papers();
+        var paper = papers.get(index);
+        var panel = new OverlayPanel(paper.title, pixelFontFamily);
+        panel.line("手记   " + (index+1) + " / " + papers.size(),14,"#8EE9F6");
+        panel.line(paper.text,16,"#FFE6A8");
+        var actions = new ArrayList<PauseButton>();
+        if (papers.size()>1) actions.add(overlayButton("下一张",Tier.BRASS,Decoration.NONE,
+                () -> showPaper((index+1)%papers.size())));
+        actions.add(overlayButton("回到手记",Tier.PRIMARY,Decoration.NONE, () -> {
+            closeInteraction();
+            showBriefing();
+        }));
+        showOverlay(panel,actions);
+    }
+
+    private void showEpilogue() {
+        menuOverlay.setVisible(false);
+        story.keep(MillStory.Paper.LAST);
+        var panel = new EpiloguePanel(pixelFontFamily, story, () -> {
+            uiLayer.getChildren().remove(modalOverlay);
+            modalOverlay = null;
+            menuOverlay.setVisible(true);
+            GameUi.focusFirst(menuOverlay);
+        });
+        modalOverlay = centeredOverlay(panel);
+        uiLayer.getChildren().add(modalOverlay);
+        GameUi.navigation(modalOverlay);
+    }
+
     private void revealMillersNote(Point2D at) {
-        addFixture("rotor-note",at.getX(),at.getY(),"五轴工单",
-                "五根轴一齐转，第一袋面才算磨好。给晒谷坪捎个信：今晚烤饼，给装箱的人留一块。",Color.GOLD);
+        addFixture("rotor-note",at.getX(),at.getY(),MillStory.Paper.ORDER.title,
+                MillStory.Paper.ORDER.text,Color.GOLD);
         noticeText.setText("五轴齐鸣 · 北边的轴座里滑出一张工单");
         noticeTime=3;
         GameSound.INTERACT.play();
     }
 
     private void addFixture(String id, double x, double y, String title, String description, Color color) {
+        installFixture(id,x,y,title,description,color,null);
+    }
+
+    private void installFixture(String id, double x, double y, String title, String description, Color color, MillStory.Paper paper) {
         boolean portal = id.equals("传送门") || id.equals("homeExit") || id.equals("workshopExit");
-        ImageView object = art.fixture(portal ? "传送门" : switch(id){
-            case "trainingExit"->"传送门";case "trainingChest","拟态箱"->"宝箱";case "主题机"->"改枪老虎机";case "能力选择"->"plant-pot";default->id;});
+        ImageView object = id.equals("cellar") ? StoryArt.cellarEntrance() :
+                id.equals("能力选择") ? StoryArt.abilityMachine(economy.passives(stageNumber)) :
+                paper != null ? art.paper(paper) : art.fixture(portal ? "传送门" : switch(id){
+            case "trainingExit"->"传送门";case "trainingChest","拟态箱"->"宝箱";case "主题机"->"改枪老虎机";default->id;});
         Label caption = label(title, 12, "#E2EEF8", true);
         if (id.equals("主题机")) caption.setTextFill(color);
         caption.setStyle("-fx-background-color: rgba(12,24,34,.85); -fx-padding: 1 3;");
@@ -2056,6 +2215,25 @@ public final class ChambyrinthApp extends GameApplication {
         }
         caption.translateXProperty().bind(caption.widthProperty().multiply(-0.5).add(width / 2));
         Group fixture = new Group(object);
+        if (id.equals("主题机") || workshop && id.equals("改枪老虎机")) {
+            var stamp = new Canvas(42,22);
+            var brush = stamp.getGraphicsContext2D();
+            brush.setImageSmoothing(false);
+            StoryArt.seal(brush,12,2,1,color);
+            if (id.equals("主题机")) object.setOpacity(.78);
+            stamp.relocate((width-42)/2,object.getFitHeight()-39);
+            fixture.getChildren().add(stamp);
+        }
+        if (id.equals("home-note")) {
+            var note=StoryArt.letter();
+            note.relocate(12,1);
+            fixture.getChildren().add(note);
+        }
+        if (paper == MillStory.Paper.LAST) {
+            var lamp=StoryArt.lampAtGate();
+            lamp.relocate(-25,-12);
+            fixture.getChildren().add(lamp);
+        }
         if(id.equals("主题机") || (workshop || training==null && currentRoomId==WorkshopTraining.Area.MACHINE.room.id()) && id.equals("改枪老虎机"))
             WorkshopPanel.circuit(fixture,width,object.getFitHeight(),weapons);
         settingsStore.visuals().lightFixture(fixture,id,width,object.getFitHeight(),
@@ -2085,7 +2263,7 @@ public final class ChambyrinthApp extends GameApplication {
         Entity captionEntity = addWorldNode(captions, null, x - width / 2, top, false);
         captionEntity.setZIndex(39000);
         Entity entity = addWorldNode(fixture, EntityType.INTERACTABLE, x - width / 2, top, false);
-        if (portal) {
+        if (portal || id.equals("cellar")) {
             entity.setZIndex(15000);
         } else if (id.equals("trainingChest") || id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱")) {
             SolidBounds plinth = ArenaGrid.chestFootprint(x,y);
@@ -2127,11 +2305,14 @@ public final class ChambyrinthApp extends GameApplication {
             });
             addSolidShape(x - 27, top + 37, 54, 6, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 43));
+        } else if (id.equals("miller") || id.equals("river-paper") || id.equals("能力选择")) {
+            entity.setZIndex(depth(y));
+            caption.setTextFill(Color.web("#FFE080"));
         } else if (id.equals("harvest-mark")) {
             addSolidShape(x-width/2+3,top+4,width-6,object.getFitHeight()-5,Color.TRANSPARENT);
             entity.setZIndex(depth(y));
         }
-        interactables.add(new Fixture(id, x, y, title, description, object,entity,captionEntity,prompt));
+        interactables.add(new Fixture(id, x, y, title, description, object,entity,captionEntity,prompt,paper));
     }
 
     private void addFurnishing(String id, double x, double y) {
@@ -2150,6 +2331,19 @@ public final class ChambyrinthApp extends GameApplication {
         Entity body = addWorldNode(sprite, EntityType.RESIDENT, x, y, false);
         resident = new RoomResident(body, sprite, art, new Random(runSeed ^ activeFloor.hashCode()),
                 x, y, walkingArea);
+        if (walkingArea==null) {
+            var prompt=interactionPrompt(11);
+            var name=label("工坊老匠",12,"#FFE080",true);
+            name.setStyle("-fx-background-color: rgba(12,24,34,.85); -fx-padding: 1 3;");
+            var captions=new VBox(2,name,prompt);
+            captions.setPrefWidth(90);
+            captions.resize(90,45);
+            captions.setAlignment(Pos.TOP_CENTER);
+            captions.setMouseTransparent(true);
+            var marker=addWorldNode(captions,null,x-33,y+10,false);
+            marker.setZIndex(39000);
+            interactables.add(new Fixture("master",x,y,"工坊老匠","",sprite,body,marker,prompt,null));
+        }
     }
 
     private final List<Fixture> interactables = new ArrayList<>();
@@ -2378,7 +2572,9 @@ public final class ChambyrinthApp extends GameApplication {
                 double distance = Math.hypot(fixture.x() - playerX, fixture.y() - playerY);
                 double reach = switch (fixture.id()) {
                     case "trainingChest", "trainingExit" -> 43;
-                    case "harvest-mark" -> 51;
+                    case "harvest-mark", "river-paper", "cellar" -> 51;
+                    case "miller" -> 66;
+                    case "master" -> 58;
                     default -> 84;
                 };
                 if (distance < best && distance < reach) {
@@ -2416,6 +2612,12 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void tryInteract() {
         if (weapons.slot.spinning()) return;
+        if (mode == RunMode.INTERACTION && modalOverlay != null) {
+            var content = modalOverlay.getChildren().getFirst();
+            if (content instanceof RiverDialogue dialogue) dialogue.advance();
+            else if (content instanceof StoryScene scene) scene.advance();
+            return;
+        }
         if (training!=null && training.readyForFight() && mode==RunMode.PLAYING
                 && floorTransfer==null) {
             showTrainingFightBriefing();
@@ -2482,18 +2684,31 @@ public final class ChambyrinthApp extends GameApplication {
                     }
                 },this::closeInteraction,pixelFontFamily,settingsStore.visuals()));
             }
-            case "能力选择" -> showPassives();
+            case "能力选择" -> {
+                if (economy.passivePending(stageNumber)) showPassives();
+                else showInteraction("能力老虎机","转轮停了。这回的能力你已经选过了。","#FFE6A8","收好");
+            }
             case "event-altar", "event-trial", "event-forge" -> openEventRoom(EventRoom.Type.fromFixtureId(closest.id()));
             case "拟态箱" -> startMimic(closest);
             case "home-note" -> showInteraction(closest.title(),closest.description(),"#FFE6A8","收好");
-            case "试射靶", "rotor-note" -> showInteraction(closest.title(), closest.description());
-            case "harvest-mark" -> {
-                GameSound.INTERACT.play();
-                showInteraction("箱缝里的纸条", "青盖装空袋，金盖留新谷。谷晒好就装车，等第一袋面回来，就在这里烤饼。");
-            }
+            case "试射靶" -> showInteraction(closest.title(), closest.description());
+            case "miller" -> startDialogue();
+            case "master" -> showWorkshopStory();
+            case "harvest-mark" -> readPaper(MillStory.Paper.PACKING);
+            case "rotor-note" -> readPaper(MillStory.Paper.ORDER);
+            case "river-paper" -> readPaper(closest.paper());
             case "商店" -> {
                 GameSound.INTERACT.play();
                 panel(EconomyPanel.shop(economy,economy.shop(stageNumber,currentRoomId),this::refreshStats,this::closeInteraction,pixelFontFamily));
+            }
+            case "cellar" -> {
+                if (!loop.canRepeat(stageNumber, bossDefeated)) return;
+                showStoryScene(StoryScene.crossing(pixelFontFamily,stageNumber,story.crossing(stageNumber),
+                        "磨坊地窖", () -> {
+                            if (mode != RunMode.INTERACTION) return;
+                            closeInteraction();
+                            advanceStage();
+                        }, this::closeInteraction, () -> transferTo("运粮河 " + CampaignLoop.SECOND.label(1), this::startSecondLoop)));
             }
             case "传送门" -> showExitPortal();
             default -> showInteraction(closest.title(), closest.description());
@@ -2509,7 +2724,14 @@ public final class ChambyrinthApp extends GameApplication {
         else if (!WorkshopPanel.ID.equals(content.getId())) GameUi.navigation(modalOverlay);
     }
     private void showPassives() {
-        panel(EconomyPanel.passives(economy,stageNumber,loop.label(stageNumber),this::refreshStats,this::closeInteraction,pixelFontFamily));
+        panel(EconomyPanel.passives(economy,stageNumber,loop.label(stageNumber),()->{
+            refreshStats();
+            if (tutorialCue!=null) {
+                uiLayer.getChildren().remove(tutorialCue);
+                tutorialCue=null;
+            }
+            for (var f:interactables) if (f.id().equals("能力选择")) f.sprite().setOpacity(.5);
+        },this::closeInteraction,pixelFontFamily));
     }
     private void placeRewardChest(Point2D preferred,String title,String description) {
         RoomNode room = gameMap.room(currentRoomId);
@@ -2586,6 +2808,12 @@ public final class ChambyrinthApp extends GameApplication {
     private void showExitPortal() {
         boolean finalStage = stageNumber == CampaignLoop.LAST_STAGE;
         if (finalStage && !bossDefeated) return;
+        if (loop == CampaignLoop.FIRST) {
+            String next = CampaignLoop.workshopBefore(stageNumber+1) ? "安全工坊" : "运粮河 " + loop.label(stageNumber+1);
+            showStoryScene(StoryScene.crossing(pixelFontFamily,stageNumber,story.crossing(stageNumber),next,
+                    () -> transferTo(next,this::advanceStage),this::closeInteraction,null));
+            return;
+        }
         setMode(RunMode.INTERACTION);
         String next = loop.destinationAfter(stageNumber);
         var portal = new OverlayPanel(finalStage ? "草坪通关" : "出口传送门", pixelFontFamily);
@@ -2593,12 +2821,6 @@ public final class ChambyrinthApp extends GameApplication {
         var actions = new ArrayList<PauseButton>();
         actions.add(overlayButton(finalStage ? "凯旋回家" : "确认传送", Tier.PRIMARY, Decoration.NONE,
                 () -> transferTo(next, this::advanceStage)));
-        if (loop.canRepeat(stageNumber, bossDefeated)) {
-            String destination = "草坪 " + CampaignLoop.SECOND.label(1);
-            portal.line("再转一轮，带着当前装备进入" + destination, 16, "#FFE080");
-            actions.add(overlayButton("再转一轮", Tier.STANDARD, Decoration.NONE,
-                    () -> transferTo(destination, this::startSecondLoop)));
-        }
         portal.line("传送奖励  ·  改枪券 +1", 16, "#58E6FF");
         actions.add(overlayButton("继续探索", Tier.STANDARD, Decoration.ESC, this::closeInteraction));
         showOverlay(portal, actions);
@@ -2699,11 +2921,19 @@ public final class ChambyrinthApp extends GameApplication {
             summary.line(equipment, 16, "#BADAF8");
         }
         summary.passives(economy.passiveNames());
-        showOverlay(summary, List.of(
+        if (won) {
+            summary.separator();
+            summary.line("阿禾还在铁门后面。地窖里的铁盖响了三声。", 16, "#FFE080");
+        }
+        var actions = new ArrayList<PauseButton>();
+        if (won) actions.add(overlayButton("展开饼纸", Tier.BRASS, Decoration.NONE, this::showEpilogue));
+        actions.addAll(List.of(
                 overlayButton("\u590d\u5236\u6218\u62a5", Tier.STANDARD, Decoration.NONE, this::copyRunReport),
                 overlayButton("\u5bfc\u51fa\u6218\u62a5", Tier.STANDARD, Decoration.NONE, this::exportRunReport),
                 overlayButton("\u91cd\u8bd5", Tier.PRIMARY, Decoration.NONE, this::restartCurrentRun),
                 overlayButton("\u8fd4\u56de\u6807\u9898", Tier.STANDARD, Decoration.ESC, this::showTitle)));
+        showOverlay(summary, actions);
+        if (won && !dailyRun && loop == CampaignLoop.FIRST) showEpilogue();
     }
 
     private String buildRunReport(boolean won) {
@@ -2786,8 +3016,19 @@ public final class ChambyrinthApp extends GameApplication {
             bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;
             uiLayer.getChildren().remove(bossHud);
             placeRewardChest(center.add(48,32),"首领宝箱","草坪战利品");
-            addFixture("传送门",center.getX(),center.getY(),"草坪出口",
-                    loop==CampaignLoop.FIRST ? "结算本局或再转一轮" : "领取奖励并结束探险",Color.AQUAMARINE);
+            if (loop == CampaignLoop.SECOND) {
+                addFixture("传送门",center.getX(),center.getY(),"草坪出口",
+                        stageNumber == 3 ? "领取奖励后继续" : "领取奖励并结束探险",Color.AQUAMARINE);
+            } else if (stageNumber==5) {
+                addFixture("cellar",center.getX(),center.getY(),"磨坊地窖","沿石阶下去",Color.AQUAMARINE);
+            } else {
+                addFixture("传送门",center.getX(),center.getY(),"去上游","领取奖励后继续",Color.AQUAMARINE);
+            }
+            if (loop == CampaignLoop.FIRST) {
+                placePaper(center.add(-84,36), stageNumber == 3 ? MillStory.Paper.BRAKE : MillStory.Paper.LAST);
+                noticeText.setText(stageNumber == 3 ? "磨偶停了，一块红布从轴心掉了出来。" : "水退了。灯下压着阿禾的信。");
+                noticeTime = 4;
+            }
             if (stageNumber == 5) music.silenceAfterBoss();
             else updateMusic();
         };
@@ -2993,12 +3234,18 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void handleEscape() {
-        if (mode == RunMode.DEFEAT) { showTitle(); return; }
+        if (mode == RunMode.DEFEAT) {
+            if (modalOverlay != null && uiLayer.getChildren().contains(modalOverlay)
+                    && modalOverlay.getChildren().getFirst() instanceof EpiloguePanel end) end.back.fire();
+            else showTitle();
+            return;
+        }
         if (mode == RunMode.LOADOUT) { showPause(); return; }
         if (mode == RunMode.MOD_TEST) { resume(); return; }
         if (mode == RunMode.SETTINGS) { closeSettings(); return; }
         if (mode == RunMode.INTERACTION) {
             if (modalOverlay instanceof PauseMenu) showPause();
+            else if (modalOverlay.getChildren().getFirst() instanceof FieldGuidePanel guide) guide.back.fire();
             else closeInteraction();
             return;
         }
@@ -3356,5 +3603,5 @@ public final class ChambyrinthApp extends GameApplication {
     public static void main(String[] args) { launch(args); }
 
     private record Fixture(String id, double x, double y, String title, String description,
-                           ImageView sprite, Entity entity, Entity captionEntity, Label prompt) { }
+                           ImageView sprite, Entity entity, Entity captionEntity, Label prompt, MillStory.Paper paper) { }
 }
