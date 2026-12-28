@@ -56,7 +56,7 @@ final class ReflectShield {
     }
 
     boolean start(Point2D aim, boolean dashing) {
-        if (raised || dashing || !weapons.hasEnergy()
+        if (raised || mirror() || dashing || !weapons.hasEnergy()
                 || aim == null || !Double.isFinite(aim.magnitude())) return false;
         aimAt(aim);
         heldTime = 0;
@@ -68,7 +68,11 @@ final class ReflectShield {
         if (aim != null && Double.isFinite(aim.magnitude()) && aim.magnitude() > .001) direction = aim.normalize();
     }
 
-    boolean raised() { return raised && weapons.hasEnergy(); }
+    boolean mirror() { return weapons.slot.active(BattleSlot.Result.MIRROR); }
+    boolean raised() { return raised && !mirror() && weapons.hasEnergy(); }
+    Point2D returnDirection(Point2D incoming) {
+        return mirror() ? incoming.normalize().multiply(-1) : direction;
+    }
     boolean parryWindowExpired() { return raised() && heldTime > PARRY_WINDOW; }
     double holdRemaining() { return weapons.shieldEnergy() / ENERGY_PER_SECOND; }
     double energyFraction() { return weapons.shieldEnergy() / weapons.capacity(); }
@@ -84,7 +88,7 @@ final class ReflectShield {
     void advance(double dt) {
         if (!Double.isFinite(dt) || dt <= 0) return;
         lowerIfDepleted();
-        if (!raised) return;
+        if (!raised || mirror()) return;
         heldTime += dt;
         weapons.drainShield(dt * ENERGY_PER_SECOND);
         lowerIfDepleted();
@@ -93,11 +97,11 @@ final class ReflectShield {
     ContactResult intercept(double timeToContact, boolean canAbsorb) {
         if (!Double.isFinite(timeToContact) || timeToContact < 0) return ContactResult.MISS;
         double age = heldTime + timeToContact;
-        if (!raised() || timeToContact >= holdRemaining() - CONTACT_EPSILON) {
+        if (!mirror() && (!raised() || timeToContact >= holdRemaining() - CONTACT_EPSILON)) {
             breakStreak();
             return ContactResult.MISS;
         }
-        if (age < PERFECT_WINDOW - 1e-9) {
+        if (mirror() || age < PERFECT_WINDOW - 1e-9) {
             parryStreak++;
             return new ContactResult(Interception.PERFECT, weapons.restore(PERFECT_ENERGY), ++perfectStreak);
         }
@@ -113,7 +117,7 @@ final class ReflectShield {
 
     /** First entry into the shield band along an inward-moving projectile's displacement. */
     double contact(Point2D fromCenter, Point2D step) {
-        if (!raised() || !Double.isFinite(fromCenter.magnitude()) || !Double.isFinite(step.magnitude()))
+        if ((!raised() && !mirror()) || !Double.isFinite(fromCenter.magnitude()) || !Double.isFinite(step.magnitude()))
             return Double.POSITIVE_INFINITY;
         double startRadiusSquared = fromCenter.dotProduct(fromCenter);
         double radialStep = fromCenter.dotProduct(step);
@@ -128,7 +132,7 @@ final class ReflectShield {
         double entry = outside / (Math.sqrt(discriminant) - radialStep);
         if (entry > 1 + CONTACT_EPSILON) return Double.POSITIVE_INFINITY;
         double exit = 1;
-        if (halfAngle < 180) {
+        if (!mirror() && halfAngle < 180) {
             double angle = Math.toRadians(halfAngle);
             Point2D forward = direction.multiply(Math.sin(angle));
             Point2D side = new Point2D(-direction.getY(), direction.getX()).multiply(Math.cos(angle));

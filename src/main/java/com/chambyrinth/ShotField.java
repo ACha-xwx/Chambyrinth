@@ -102,6 +102,7 @@ final class ShotField {
     private final Deque<BurstRound> burstRounds=new ArrayDeque<>();
     private final Deque<Defeat> defeats=new ArrayDeque<>();
     private final List<SniperTrail> sniperTrails = new ArrayList<>();
+    private final List<FirePatch> firePatches = new ArrayList<>();
     private static final int MAX_FLASHES = 96;
     private final ArrayDeque<Flash> flashes = new ArrayDeque<>(MAX_FLASHES);
 
@@ -110,6 +111,34 @@ final class ShotField {
         flashes.addLast(flash);
     }
     private double time;
+
+    private static final class FirePatch {
+        final Point2D point;
+        final Circle view;
+        double remaining = 1.5, nextDamage = .5;
+        FirePatch(Point2D point, Circle view) { this.point = point; this.view = view; }
+    }
+
+    void fireTrail(Point2D point) {
+        if (point == null) return;
+        Circle flame = new Circle(7, Color.web("#ff784b", .55));
+        flame.setCenterX(point.getX()); flame.setCenterY(point.getY());
+        layer.getChildren().add(flame);
+        firePatches.add(new FirePatch(point, flame));
+    }
+
+    void fireBurst(Point2D point, double radius, int damage, SolidBounds door) {
+        if (point == null) return;
+        Circle burst = new Circle(radius, Color.web("#ff784b", .22));
+        burst.setCenterX(point.getX()); burst.setCenterY(point.getY());
+        layer.getChildren().add(burst);
+        addFlash(new Flash(burst, 12));
+        for (Target target : List.copyOf(targets)) {
+            Point2D center = target.center();
+            if (target.enemy && center.distance(point) <= radius && visible(point, center, door))
+                target.apply(damage, center.subtract(point), false, null, DamageSource.TRAP);
+        }
+    }
     private Target markedTarget, heatTarget;
     private double markedUntil, magneticClock;
     private int heatStreak;
@@ -119,6 +148,8 @@ final class ShotField {
     private boolean mirrorResonance;
     private DoubleConsumer resonanceEnergy = amount -> {};
     private double dashResonanceCooldown;
+    private BattleSlot battleSlot;
+    void useBattleSlot(BattleSlot slot) { battleSlot = slot; }
     private Runnable burstFire = () -> {};
     private final Set<Object> dashTargets=Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean dashRefunded;
@@ -440,6 +471,10 @@ final class ShotField {
         weaponBasis *= mainDamageMultiplier * spec.burstCount() * spec.burstShare();
         VolleyBudget volley = new VolleyBudget(spec, weaponBasis, practice, mirrorResonance,
                 sniperMove ? Point2D.ZERO : launchVelocity);
+        if (!practice && battleSlot != null && spec.profile() != Profile.EMERGENCY) {
+            volley.arcReady = battleSlot.active(BattleSlot.Result.ARC);
+            if (battleSlot.launchBee()) launchHivePrize(feet,muzzle,angle,spec,door);
+        }
         if (locked != null && spec.uses(SwitchCombo.Skill.RIPOSTE)) {
             // Resolve exactly one hit on the attacker. No ray test against walls or intervening bodies.
             Point2D at = locked.center();
@@ -567,6 +602,19 @@ final class ShotField {
         layer.getChildren().add(line);
         addFlash(new Flash(line,5));
     }
+    // The bonus bee has its own damage budget and never consumes an attachment proc.
+    private void launchHivePrize(Point2D feet, Point2D muzzle, double angle, ShotSpec spec, SolidBounds door) {
+        double damage = spec.baseDamage() * .5;
+        var beeSpec = new ShotSpec(Profile.PISTOL,null,null,1,320,false);
+        var budget = new VolleyBudget(beeSpec, damage);
+        var barrel = trace(feet,muzzle.subtract(feet),false,door,Set.of(),1,Profile.PISTOL);
+        var start = barrel.fraction <= 1 ? feet.interpolate(muzzle,barrel.fraction) : muzzle;
+        var bee = createPellet(budget,false,false,damage,-1,start,angle,Projectile.BEE,220,true);
+        bee.sprite.setImage(tracerImage(WeaponMod.HOMING_BEE));
+        bee.pursuit = nearbyEnemies(start,220,door).stream().findFirst().orElse(null);
+        launch(bee,barrel,door);
+    }
+
     private void launchBee(VolleyBudget volley,boolean practice,double ratio,Point2D start,double angle,
                            Contact barrel,SolidBounds door,boolean homing) {
         var spec=volley.spec;
@@ -686,6 +734,23 @@ final class ShotField {
 
     void update(double dt,SolidBounds door) {
         time+=dt;
+        firePatches.removeIf(patch -> {
+            patch.remaining -= dt;
+            patch.nextDamage -= dt;
+            if (patch.nextDamage <= 1e-9) {
+                patch.nextDamage += .5;
+                for (Target target : List.copyOf(targets)) {
+                    Point2D center = target.center();
+                    if (target.enemy && center.distance(patch.point) <= 7 + RoomLandscape.TILE / 4.0
+                            && visible(patch.point, center, door))
+                        target.apply(2, Point2D.ZERO, false, null, DamageSource.TRAP);
+                }
+            }
+            patch.view.setOpacity(Math.max(0, patch.remaining / 1.5));
+            if (patch.remaining > 1e-9) return false;
+            layer.getChildren().remove(patch.view);
+            return true;
+        });
         while(!burstRounds.isEmpty() && burstRounds.peekFirst().at<=time+1e-9) {
             BurstRound round=burstRounds.removeFirst();
             launchMainRound(round.volley,round.damage,round.start,round.angle,round.barrel,door);
@@ -816,8 +881,13 @@ final class ShotField {
             damage *= 1 + sniperBonus / 100.0;
             double characterDamage = p.volley.claimCharacterDamage(target.owner, p.pelletIndex, p.critical);
             double actual=deal(p.volley,target,damage,p.direction,p.critical || resonanceCritical,characterDamage);
-            if (actual > 0 && p.pelletIndex >= 0)
+            if (actual > 0 && p.pelletIndex >= 0) {
                 p.volley.recordMainHit(target.owner, p.critical || resonanceCritical);
+                if (target.enemy && p.volley.arcReady) {
+                    p.volley.arcReady = false;
+                    chainLightning(target,p.point,spec.profile(),door);
+                }
+            }
             if (actual > 0 && sniperBonus > 0) p.volley.claimImpact();
             impactSpark(p, p.critical ? critSpark : hitSpark);
             if(actual>0 && p.kind==Projectile.RESONANCE_BEE) {
@@ -940,6 +1010,25 @@ final class ShotField {
     private List<Target> nearbyEnemies(Point2D point,double radius,SolidBounds door) {
         return targets.stream().filter(t->t.enemy && t.center().distance(point)<=radius
                 && visible(point,t.center(),door)).sorted(Comparator.comparingDouble(t->t.center().distance(point))).toList();
+    }
+
+    private void chainLightning(Target original, Point2D from, Profile profile, SolidBounds door) {
+        double damage = profile.damage;
+        // Keep prize damage independent of the main shot's budget and sniper refund.
+        var visited = new HashSet<Target>();
+        visited.add(original);
+        effects.play("lightning/zap-hit",from.getX(),from.getY(),20,.24);
+        for (double ratio : new double[]{.5,.25}) {
+            Target next = nearbyEnemies(from,3*TILE,door).stream()
+                    .filter(t -> !visited.contains(t)).findFirst().orElse(null);
+            if (next == null) break;
+            visited.add(next);
+            Point2D to = next.center();
+            next.apply(damage*ratio,to.subtract(from).normalize(),false,null,DamageSource.WEAPON);
+            arc(from,to);
+            effects.play("lightning/zap-hit",to.getX(),to.getY(),20,.24);
+            from = to;
+        }
     }
 
     void parryResonance(Point2D at) {

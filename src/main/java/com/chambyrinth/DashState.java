@@ -26,6 +26,7 @@ final class DashState {
     }
 
     double cooldownRemaining() { return cooldown; }
+    void refresh() { cooldown = 0; }
     double cooldownProgress() {
         return cooldown <= 1e-9 ? 1 : Math.clamp(1 - cooldown / cooldownDuration, 0, 1);
     }

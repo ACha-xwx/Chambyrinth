@@ -183,6 +183,7 @@ public final class ChambyrinthApp extends GameApplication {
     private CombatVitalsHud combatVitals;
     private CombatLoadoutHud combatLoadout;
     private CombatNavigationHud combatNavigation;
+    private BattleSlotHud battleSlotHud;
     private CombatModHint combatModHint;
     private double hudClock;
     private int lastCoins, lastTickets;
@@ -366,7 +367,7 @@ public final class ChambyrinthApp extends GameApplication {
             bindPlayAction("试玩晒谷坪", KeyCode.F9, () -> restartStudy(MeadowStudyLayout.THRESHING_YARD));
             bindPlayAction("试玩渠口草场", KeyCode.F10, () -> restartStudy(MeadowStudyLayout.CHANNEL_MEADOW));
             bindPlayAction("试玩浅渠货场", KeyCode.F12, () -> restartStudy(MeadowStudyLayout.SHUTTLE_YARD));
-        }
+        } else bindPlayAction("摇绝境老虎机",KeyCode.R,this::startBattleSlot);
         bindWeapon("开发者清房", KeyCode.Z, this::completeCurrentRoom);
         getInput().addAction(new UserAction("Interact") {
             @Override protected void onActionBegin() { tryInteract(); }
@@ -612,6 +613,38 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
+    private void startBattleSlot() {
+        if (!inBattle() || training!=null || !weapons.slot.start()) return;
+        triggerHeld=false;
+        reflect.release();
+        shots.cancelBurst();
+        weapons.combos.cancelAutomatic();
+        updateShieldView();
+        updateLoadoutHud(0);
+        if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,true);
+    }
+
+    private void resolveBattleSlot(BattleSlot.Result result) {
+        GameSound.ABILITY.play();
+        switch(result) {
+            case ARC -> noticeText.setText("三电弧 · 8 秒免费开火，命中连锁闪电");
+            case MIRROR -> noticeText.setText("三镜面 · 6 秒全向完美弹反");
+            case FIRE -> noticeText.setText("三燃点 · 8 秒疾行火轨与冲刺爆破");
+            case HIVE -> noticeText.setText("三蜂巢 · 8 秒每四枪召唤追踪蜂");
+            case MIXED -> {
+                if (battle!=null) battle.clearHostileShots();
+                if (boss!=null) boss.clearHostileShots();
+                vitals.setShield(vitals.shieldCapacity());
+                dash.refresh();
+                noticeText.setText("混搭保底 · 弹幕清空，护盾、冲刺恢复");
+            }
+        }
+        noticeTime=3;
+        updateShieldView();
+        updateCombatHud(0);
+        if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
+    }
+
     @Override
     protected void onUpdate(double tpf) {
         updateFps(tpf);
@@ -648,8 +681,18 @@ public final class ChambyrinthApp extends GameApplication {
             }
         }
         if (mode != RunMode.PLAYING || player == null) return;
+        if (weapons.slot.spinning()) {
+            var result=weapons.slot.spin(realFrameElapsed);
+            if (result!=null) resolveBattleSlot(result);
+            if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
+            return;
+        }
         double dt = hitStop.advance(realFrameElapsed);
-        if (dt <= 1e-9) return;
+        if (dt <= 1e-9) {
+            if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
+            return;
+        }
+        weapons.slot.advance(dt);
         runElapsed += dt;
         if (activeBounty!=null) activeBounty.advance(dt);
         var ferry = studyFerries.get(currentRoomId);
@@ -696,7 +739,8 @@ public final class ChambyrinthApp extends GameApplication {
             double groundSpeed=boss==null?1:boss.walkMultiplier(new Point2D(playerX,playerY));
             double shieldSpeed = reflect.raised() ? ReflectShield.WALK_MULTIPLIER : 1;
             double sniperMove = weapons.equipped() == WeaponState.Profile.SNIPER ? .90 : 1;
-            double maxSpeed=PLAYER_SPEED * economy.walkMultiplier() * groundSpeed * shieldSpeed * sniperMove;
+            double slotStride=weapons.slot.active(BattleSlot.Result.FIRE)?1.40:1;
+            double maxSpeed=PLAYER_SPEED * economy.walkMultiplier() * groundSpeed * shieldSpeed * sniperMove * slotStride;
             travel=walkMotion.advance(inputX(),inputY(),maxSpeed,dt);
             if(boss!=null) travel=boss.adjustWalkingTravel(new Point2D(playerX,playerY),travel,dt);
         }
@@ -723,7 +767,10 @@ public final class ChambyrinthApp extends GameApplication {
                     break;
                 }
                 if (dashing && !(freeX && freeY)) { dash.stopAtWall(); break; }
+                if (weapons.slot.active(BattleSlot.Result.FIRE)) shots.fireTrail(new Point2D(playerX,playerY));
             }
+            if (dashing && !dash.active() && weapons.slot.active(BattleSlot.Result.FIRE))
+                shots.fireBurst(new Point2D(playerX,playerY),3*RoomLandscape.TILE,6,closedDoor());
             if (dashing && (playerX != initialX || playerY != initialY)) {
                 shots.dashResonance(new Point2D(initialX,initialY),new Point2D(playerX,playerY),closedDoor());
             }
@@ -848,6 +895,7 @@ public final class ChambyrinthApp extends GameApplication {
         fireAutomatic();
         if (triggerHeld && bossIntroduction==null) fireWeapon();
         updateSwitchPrompt();
+        if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
         updateShieldView();
         updateCombatHud(dt);
         dashTrail.setVisible(dash.active());
@@ -923,7 +971,7 @@ public final class ChambyrinthApp extends GameApplication {
                 : dash.active() ? playerVelocity : walkMotion.slingReady() ? walkMotion.velocity() : Point2D.ZERO;
         boolean moving = dash.active() || launchVelocity.magnitude() > 1e-9;
         var shot = weapons.shoot(workshop,vitals.shield()==vitals.shieldCapacity(),
-                moving,economy.power(),economy.saving());
+                moving,economy.power(),economy.saving(),weapons.slot.active(BattleSlot.Result.ARC));
         if (shot == null) return;
         shots.setResonances(economy.resonances());
         shots.setMirrorResonance(economy.resonance(WeaponMod.Theme.MIRROR)
@@ -1011,6 +1059,7 @@ public final class ChambyrinthApp extends GameApplication {
         int shieldLost=Math.max(0,shieldBefore-vitals.shield());
         int healthLost=Math.max(0,healthBefore-vitals.health());
         if(shieldLost+healthLost==0) return;
+        if (healthBefore>1 && vitals.health()==1 && weapons.slot.full()) startBattleSlot();
         reflect.breakStreak();
         if (healthLost>0 && activeBounty!=null) activeBounty.healthLost();
         shots.showPlayerDamage(new Point2D(playerX,playerY-30),shieldLost,healthLost);
@@ -1496,6 +1545,7 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void enemyDefeated(Point2D at, boolean burning, boolean environmental) {
                 economy.enemyDefeated();
+                if (training==null) weapons.slot.kill(vitals.health(),vitals.shield(),environmental);
                 if (environmental) {
                     trapKills++;
                     if (activeBounty!=null) activeBounty.trapKill();
@@ -1516,6 +1566,10 @@ public final class ChambyrinthApp extends GameApplication {
                 updateLoadoutHud(0);
                 parryCount++;
                 if (result.perfect()) perfectParryCount++;
+                if (result.perfect() && !reflect.mirror() && training==null) {
+                    weapons.slot.perfectParry();
+                    if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
+                }
                 if (training!=null) training.reflected(result);
                 if (result.perfect()) {
                     hitStop.request(HitStop.Impact.PERFECT_PARRY);
@@ -1653,6 +1707,7 @@ public final class ChambyrinthApp extends GameApplication {
                 : dailyRun ? new Random(runSeed ^ 0x53484F545F524E47L)
                 : RandomGenerator.getDefault();
         shots = new ShotField(solidBounds, shotRandom, uiLayer);
+        shots.useBattleSlot(weapons.slot);
         shots.onSniperHit(amount -> weapons.restore(amount));
         shots.onResonanceEnergy(amount -> weapons.restore(amount));
         shots.onBurstFire(GameSound.BURST_PISTOL::play);
@@ -2083,6 +2138,7 @@ public final class ChambyrinthApp extends GameApplication {
         reflect.release();
         reflect.aimAt(new Point2D(1,0));
         reflect.enterRoom(loop.floorId(stageNumber),currentRoomId);
+        weapons.slot.enterRoom(loop.floorId(stageNumber),currentRoomId);
         shieldView.getTransforms().setAll(shieldAngle);
         shieldView.setTranslateX(PLAYER_FRAME_SIZE/2-30);
         shieldView.setTranslateY(PLAYER_FRAME_SIZE*.625-40);
@@ -2180,8 +2236,9 @@ public final class ChambyrinthApp extends GameApplication {
             notices.getChildren().addAll(ferryHint, ferryPrompt);
         }
         mapExpanded = false;
+        battleSlotHud = new BattleSlotHud(pixelFontFamily, getAppWidth(), getAppHeight());
         combatHud = new CombatHudLayout(getAppWidth(), getAppHeight(), combatVitals, combatLoadout,
-                miniMap, combatNavigation.wallet(), combatModHint, notices);
+                miniMap, combatNavigation.wallet(), combatModHint, notices, battleSlotHud);
         switchPrompt = new SwitchPrompt(pixelFontFamily);
         combatHud.getChildren().add(switchPrompt);
         uiLayer.getChildren().add(combatHud);
@@ -2451,6 +2508,7 @@ public final class ChambyrinthApp extends GameApplication {
             var at=defeated.feet();
             int coins=defeated.rewardCoins();
             mimic=null;battleDoors.open();economy.enemyDefeated();shots.enemyDefeated(at,false);
+            if (training==null) weapons.slot.kill(vitals.health(),vitals.shield(),false);
             combatWorld.reward(coins,0);combatWorld.cleared(at);
         });
     }
@@ -2681,6 +2739,7 @@ public final class ChambyrinthApp extends GameApplication {
         boss=new SlimeBattle(center,shots,combatWorld,()->{
             if(vitals.health()==0 || bossDefeated) return;
             economy.bossDefeated();
+            weapons.slot.kill(vitals.health(),vitals.shield(),false);
             shots.enemyDefeated(center,false);
             bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;
             uiLayer.getChildren().remove(bossHud);
@@ -2724,6 +2783,7 @@ public final class ChambyrinthApp extends GameApplication {
             if (RoomEntryTrigger.entered(room, next, playerCenter)) {
                 currentRoomId = neighborId;
                 reflect.enterRoom(loop.floorId(stageNumber),neighborId);
+                weapons.slot.enterRoom(loop.floorId(stageNumber),neighborId);
                 weapons.combos.reset();
                 parryFeedback.clear();
                 exploration.enter(neighborId);
