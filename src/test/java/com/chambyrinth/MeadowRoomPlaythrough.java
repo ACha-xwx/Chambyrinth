@@ -11,14 +11,17 @@ final class MeadowRoomPlaythrough extends GrassPlaythrough {
         button("开始游戏");
         verifyLayout();
 
+        RotorYardPlaythrough.verifyImpacts();
+        RotorYardPlaythrough.verify();
         ThreshingYardPlaythrough.verify();
+        if (Boolean.getBoolean("play.millHazards")) return;
+
         ChannelMeadowPlaythrough.verify();
         CompactRoomPlaythrough.verify();
         CharcoalYardPlaythrough.verify();
         MushroomGardenPlaythrough.verify();
         SpikeGatePlaythrough.verify();
         TrapRoomPlaythrough.verify();
-        RotorYardPlaythrough.verify();
         ShapedRoomPlaythrough.verify();
     }
 
