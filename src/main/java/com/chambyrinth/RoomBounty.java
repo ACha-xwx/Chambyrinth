@@ -110,4 +110,21 @@ final class RoomBounty {
             case SPEED_CLEAR, NO_HEALTH_LOSS -> true;
         };
     }
+
+    record State(Kind kind, int target, double timeLimit, int rewardTickets, int progress, double elapsed,
+                boolean started, boolean failed, boolean resolved) {}
+
+    State save() {
+        return new State(kind, target, timeLimit, rewardTickets, progress, elapsed, started, failed, resolved);
+    }
+
+    static RoomBounty restore(State s) {
+        var result = new RoomBounty(s.kind, s.target, s.timeLimit, s.rewardTickets);
+        result.progress = s.progress;
+        result.elapsed = s.elapsed;
+        result.started = s.started;
+        result.failed = s.failed;
+        result.resolved = s.resolved;
+        return result;
+    }
 }

@@ -403,6 +403,7 @@ final class WorkshopPanel {
         int[] before=new int[9];
         for(int i=0;i<before.length;i++) before[i]=machine.cell(i);
         if(!machine.spin(weapons,tickets.getAsInt(),spend)) return;
+        machine.onSpin.run();
         pendingSettlement=true;
         jackpotBadge=false;
         spin.setText(machine.spinLabel());

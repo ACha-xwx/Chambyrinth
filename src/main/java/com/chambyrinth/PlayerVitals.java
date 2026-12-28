@@ -156,4 +156,34 @@ final class PlayerVitals {
     }
 
     boolean recentlyHit() { return invulnerable > 0; }
+
+    record State(int health, int shield, int maxHealth, int maxShield, int coins, boolean lastStandAvailable,
+                 double regenDelay, double poison, int poisonDuration, int poisonTicksLeft,
+                 int poisonDamageWhole, double poisonDamageFraction, double poisonDamageRemainder,
+                 double invulnerable, double rechargeDelayLeft, double rechargeProgress) {}
+
+    State save() {
+        return new State(health, shield, maxHealth, maxShield, coins, lastStandAvailable, regenDelay, poison,
+                poisonDuration, poisonTicksLeft, poisonDamageWhole, poisonDamageFraction,
+                poisonDamageRemainder, invulnerable, rechargeDelayLeft, rechargeProgress);
+    }
+
+    void restore(State s) {
+        health = s.health;
+        shield = s.shield;
+        maxHealth = s.maxHealth;
+        maxShield = s.maxShield;
+        coins = s.coins;
+        lastStandAvailable = s.lastStandAvailable;
+        regenDelay = s.regenDelay;
+        poison = s.poison;
+        poisonDuration = s.poisonDuration;
+        poisonTicksLeft = s.poisonTicksLeft;
+        poisonDamageWhole = s.poisonDamageWhole;
+        poisonDamageFraction = s.poisonDamageFraction;
+        poisonDamageRemainder = s.poisonDamageRemainder;
+        invulnerable = s.invulnerable;
+        rechargeDelayLeft = s.rechargeDelayLeft;
+        rechargeProgress = s.rechargeProgress;
+    }
 }

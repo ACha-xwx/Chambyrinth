@@ -178,10 +178,14 @@ final class RunSession {
         app.economy=new RunEconomy(app.runSeed,app.vitals,app.weapons,n->app.tickets+=n,
                 app.settingsStore::lastGuaranteedWeapon,app.settingsStore::rememberGuaranteedWeapon);
         if (ChambyrinthApp.ROOM_STUDY) app.stages.startLevel(app.runSeed);
-        else app.stages.showHome();
+        else {
+            app.saves.start();
+            app.stages.showHome();
+        }
     }
 
     void enterTraining() {
+        app.saves.checkpoint();
         savedKit=new WorkshopKit(app.weapons,app.vitals,app.economy,app.reflect,app.machine,app.tickets);
         app.weapons=new WeaponState();
         app.vitals=new PlayerVitals(app.weapons);

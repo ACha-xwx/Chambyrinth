@@ -150,7 +150,10 @@ final class SwitchCombo {
         }
         return null;
     }
+    java.util.function.Consumer<Skill> onActivated = skill -> {};
+
     void activate(Move move) {
+        onActivated.accept(move.skill());
         readyAt[move.skill.ordinal()] = now + COOLDOWN;
         feedback = active = move;
         feedbackUntil = now + .65;

@@ -52,6 +52,7 @@ final class StageBuilder {
     }
 
     void showHome() {
+        app.saves.beginFloor(false, 0);
         app.gameMap = null;
         app.exploration = null;
         app.activeFloor = "654184 角色之家";
@@ -80,23 +81,25 @@ final class StageBuilder {
         app.playerSprite.setOpacity(1);
         app.playerX = 0;
         app.playerY = 0;
-        app.attachPlayer();
+        app.saves.attachPlayer();
         app.showHud();
         if (!app.settingsStore.trainingSeen())
             app.showTutorialHint("老麦在工坊等你     WASD 移动    右侧传送门 [E]");
         app.overlays.setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         app.drawRoomMap();
+        app.saves.checkpoint();
     }
 
     void showWorkshop(boolean returning) {
+        app.saves.beginFloor(returning, 0);
         app.gameMap=null; app.exploration=null;
         app.activeFloor = "安全工坊";
         app.currentRoomId = -1;
         app.uiLayer.getChildren().clear();
         prepareFloor();
         app.workshop = true;
-        if (!returning) app.machine=new SlotMachine(null,app.loop.isOpening(app.stageNumber),app.loop.seed(app.runSeed)+37L*app.stageNumber);
+        if (!returning && app.saves.restoring == null) app.machine=new SlotMachine(null,app.loop.isOpening(app.stageNumber),app.loop.seed(app.runSeed)+37L*app.stageNumber);
         if(app.economy.passivePending(app.stageNumber)) {
             addFixture("能力选择",24,91,"能力老虎机","三选一，本局生效，不消耗改枪券。",Color.GOLD);
         }
@@ -116,7 +119,7 @@ final class StageBuilder {
         addFixture("workshopExit", 152, 20, "进入 "+app.loop.label(app.stageNumber), "离开工坊，进入草坪。", Color.web("#79d5ac"));
         app.playerX = returning ? 146 : -140;
         app.playerY = returning ? 43 : 0;
-        app.attachPlayer();
+        app.saves.attachPlayer();
         app.showHud();
         if (app.loop.isOpening(app.stageNumber) && !app.settingsStore.trainingSeen())
             app.showTutorialHint("右侧出口 [E]    练习或出发");
@@ -125,6 +128,7 @@ final class StageBuilder {
         app.overlays.setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         app.drawRoomMap();
+        app.saves.checkpoint();
     }
 
     void loadTrainingArea(WorkshopTraining.Area area) {
@@ -256,12 +260,15 @@ final class StageBuilder {
 
     void startMeadow(long seed) {
         app.music.beginGrass(app.mode, app.settingsStore.musicGainProperty());
-        app.economy.enterFreshFloor(app.stageNumber,app.loop.number());
-        app.weapons.enterStage(app.stageNumber);
+        app.saves.beginFloor(false, seed);
+        if (app.saves.restoring == null) {
+            app.economy.enterFreshFloor(app.stageNumber,app.loop.number());
+            app.weapons.enterStage(app.stageNumber);
+        }
         boolean preview = ChambyrinthApp.ROOM_STUDY && app.loop.isOpening(app.stageNumber);
         app.gameMap = preview ? MeadowStudyLayout.apply(MeadowStudyLayout.baseMap(seed,app.stageNumber))
                 : MeadowStudyLayout.campaign(seed,app.stageNumber);
-        app.session.themeMachines.clear();
+
         app.session.roomBounties.clear();
         app.session.activeBounty=null;
         app.bountyNoticeTime=0;
@@ -285,7 +292,7 @@ final class StageBuilder {
         addWorldNode(app.meadowLighting.view, null, 0, 0, false).setZIndex(10000);
         app.meadowAtmosphere = new MeadowAtmosphere(app.meadowLighting,app.stageNumber,seed,app.settingsStore.visuals());
         addWorldNode(app.meadowAtmosphere.view,null,0,0,false).setZIndex(12000);
-        app.session.openedChests.clear();
+
         app.combatWorld=app.createCombatWorld();
         app.battleDoors=new BattleDoors(app.solidBounds,app.combatWorld,app.art.paving,app.stageNumber);
         for (RoomNode room : app.gameMap.rooms()) app.battleDoors.markEliteEntrances(room);
@@ -296,8 +303,20 @@ final class StageBuilder {
             if (layout.hasBoat()) app.studyFerries.put(room.id(),new MeadowFerry(room,layout,app.combatWorld));
         }
         app.battle=new GrassBattle(app.gameMap,app.solidBounds,app.shots,app.combatWorld,app.stageNumber,app.battleDoors);
-        app.bossDefeated=false;
-        if (app.session.bossFloor()) app.startBoss(app.gameMap.room(app.gameMap.exitId()));
+        app.bossDefeated = app.saves.restoring != null && app.saves.restoring.bossDefeated();
+        if (app.session.bossFloor()) {
+            var exit = app.gameMap.room(app.gameMap.exitId());
+            if (app.bossDefeated) {
+                if (app.stageNumber == CampaignLoop.LAST_STAGE) app.music.silenceAfterBoss();
+                placeBossExit(new Point2D(exit.centerX()*16, exit.centerY()*16));
+            } else app.startBoss(exit);
+        }
+        app.saves.rewardChestPositions.forEach((id, site) -> {
+            boolean boss = app.bossDefeated && id == app.gameMap.exitId();
+            addFixture(boss ? "首领宝箱" : "宝箱", site.x(), site.y(),
+                    boss ? "首领宝箱" : "清房宝箱", boss ? "草坪战利品" : "战斗奖励", Color.GOLD);
+            restoreChest(id);
+        });
         if (!preview) {
             addWorldNode(RiverLandscape.fields(app.gameMap, app.art, app.stageNumber), null, 0, 0, false).setZIndex(-100);
             if (app.loop == CampaignLoop.FIRST) addRiverStory();
@@ -313,7 +332,7 @@ final class StageBuilder {
             app.playerY = sample.centerY()*ChambyrinthApp.TILE + side.dy()*(sample.template().heightTiles()*8+28);
         }
         app.exploration.enter(app.currentRoomId);
-        app.attachPlayer();
+        app.saves.attachPlayer();
         app.showHud();
         if (preview) {
             app.noticeText.setText("沿桥进房 · F1–F2 / F4 / F6–F10 / F12 / 主键盘 3–9 选房 · R 重试");
@@ -326,6 +345,7 @@ final class StageBuilder {
         app.overlays.setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         app.drawRoomMap();
+        app.saves.checkpoint();
     }
 
     private void prepareFloor() {
@@ -556,7 +576,8 @@ final class StageBuilder {
             };
             String title = point.label();
             if (bossRoom || room.kind()==RoomKind.ELITE) continue;
-            if(room.kind()==RoomKind.CHEST && !app.economy.guaranteedWeaponChestPending(app.stageNumber)){
+            if (app.saves.defeatedMimicRoomIds.contains(room.id())) continue;
+            if(room.kind()==RoomKind.CHEST && !app.saves.guaranteedChestLayout){
                 Random outcome=new Random(app.gameMap.seed()^((long)room.id()*280049));
                 int roll=outcome.nextInt(100);
                 if(roll<35) {
@@ -572,6 +593,7 @@ final class StageBuilder {
             }
             addFixture(fixtureId, x, y, title, description, room.kind() == RoomKind.CHEST
                     ? Color.web("#dcaf5d") : room.kind() == RoomKind.ELITE ? Color.web("#df7758") : Color.web("#87c9a0"));
+            if (fixtureId.equals("宝箱")) restoreChest(room.id());
         }
     }
 
@@ -680,6 +702,9 @@ final class StageBuilder {
     private void revealMillersNote(Point2D at) {
         addFixture("rotor-note",at.getX(),at.getY(),MillStory.Paper.ORDER.title,
                 MillStory.Paper.ORDER.text,Color.GOLD);
+        if (app.saves.restoring != null) return;
+        app.saves.profile.keepsakes.add(PlayerProfile.Keepsake.MINI_WINDMILL);
+        app.saves.checkpoint();
         app.noticeText.setText("五轴齐鸣 · 北边的轴座里滑出一张工单");
         app.noticeTime=3;
         GameSound.INTERACT.play();
@@ -867,10 +892,13 @@ final class StageBuilder {
         ArenaGrid arena = new ArenaGrid(room,app.solidBounds);
         Point2D site = arena.rewardSite(preferred,new Point2D(app.playerX,app.playerY));
         String chestId = room.kind()==RoomKind.EXIT && app.bossDefeated ? "首领宝箱" : "宝箱";
+        app.saves.rewardChestPositions.put(roomId, new RunSaveData.Site(site.getX(), site.getY()));
         addFixture(chestId,site.getX(),site.getY(),title,description,Color.GOLD);
     }
 
-    void checkRoomTransition() {
+    void checkRoomTransition() { checkRoomTransition(app.playerX, app.playerY); }
+
+    void checkRoomTransition(double previousX, double previousY) {
         if (app.gameMap == null || app.currentRoomId < 0) return;
         // playerX/Y locate the feet, not the center of the sprite.
         Point2D playerCenter = new Point2D(app.playerX, app.playerY);
@@ -878,6 +906,10 @@ final class StageBuilder {
             RoomNode room = app.gameMap.room(app.currentRoomId);
             RoomNode next = app.gameMap.room(neighborId);
             if (RoomEntryTrigger.entered(room, next, playerCenter)) {
+                if (!app.saves.clearedRoomIds.contains(neighborId)
+                        && (next.kind() == RoomKind.COMBAT || next.kind() == RoomKind.ELITE
+                        || next.kind() == RoomKind.EXIT && app.boss != null && !app.bossDefeated))
+                    app.saves.beforeCombat(previousX, previousY);
                 app.currentRoomId = neighborId;
                 app.reflect.release();
                 app.reflect.enterRoom(app.loop.floorId(app.stageNumber),neighborId);
@@ -899,9 +931,11 @@ final class StageBuilder {
                     }
                 }
                 var layout = MeadowStudyLayout.forRoom(next);
+                app.saves.visit(layout);
                 if (ChambyrinthApp.ROOM_STUDY && layout!=null) studyCheckpoint = layout;
                 app.activeFloor = app.loop.label(app.stageNumber)+"  ·  " + (layout==null ? app.session.roomName(next.kind()) : layout.title);
                 app.drawRoomMap();
+                app.saves.checkpoint();
                 return;
             }
         }
@@ -917,5 +951,26 @@ final class StageBuilder {
             case EVENT -> Color.web("#846b92");
             case EXIT -> Color.web("#5e827a");
         };
+    }
+
+    private void restoreChest(int roomId) {
+        if (!app.economy.opened(app.stageNumber, roomId)) return;
+        var sprite = app.interactables.getLast().sprite();
+        app.art.showOpenedChest(sprite);
+        app.session.openedChests.add(sprite);
+    }
+
+    void placeBossExit(Point2D center) {
+        if (app.loop == CampaignLoop.SECOND) {
+            addFixture("传送门",center.getX(),center.getY(),"草坪出口",
+                    app.stageNumber == 3 ? "领取奖励后继续" : "领取奖励并结束探险",Color.AQUAMARINE);
+        } else if (app.stageNumber==5) {
+            addFixture("cellar",center.getX(),center.getY(),"磨坊地窖","沿石阶下去",Color.AQUAMARINE);
+        } else {
+            addFixture("传送门",center.getX(),center.getY(),"去上游","领取奖励后继续",Color.AQUAMARINE);
+        }
+        if (app.loop == CampaignLoop.FIRST) {
+            placePaper(center.add(-84,36), app.stageNumber == 3 ? MillStory.Paper.BRAKE : MillStory.Paper.LAST);
+        }
     }
 }

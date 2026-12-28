@@ -67,6 +67,7 @@ final class OverlayCoordinator {
     void refreshStats() {
         app.equip(app.weapons.equipped());
         app.updateCombatHud(0);
+        app.saves.checkpoint();
     }
 
     void delayChestPanel() {
@@ -92,22 +93,64 @@ final class OverlayCoordinator {
             app.syncTrainingHud();
             app.updateMusic();
             app.syncTrainingGuides();
+            if (continuing) { continuing = false; return; }
             if (app.mode == RunMode.PLAYING && app.page != null) showBriefing();
             else if (app.mode == RunMode.PLAYING && app.workshop && app.loop.isOpening(app.stageNumber) && !app.dailyRun && !app.story.introduced)
                 showWorkshopStory();
         }
     }
 
+    private boolean continuing, recordsCodex;
+
+    private void continueAdventure(RunSaveData data) {
+        continuing = true;
+        String destination = switch (data.location()) {
+            case HOME -> "角色之家";
+            case WORKSHOP -> "安全工坊";
+            case STAGE -> "运粮河 " + data.loop().label(data.stageNumber());
+        };
+        transferTo(destination, () -> app.saves.resume(data));
+    }
+
+    private void showRecords() {
+        settingsFromPause = recordsCodex = false;
+        setMode(RunMode.SETTINGS);
+        showOverlay(recordsPanel());
+    }
+
+    OverlayPanel recordsPanel() {
+        var panel = ProfileRecordsPanel.create(app.saves.profile, ChambyrinthApp.pixelFontFamily);
+        panel.buttonRow(List.of(
+                overlayButton("查看总图鉴", Tier.PRIMARY, panel.halfButtonWidth(), 44, Decoration.NONE, this::showTotalCodex),
+                overlayButton("返回标题", Tier.STANDARD, panel.halfButtonWidth(), 44, Decoration.ESC, this::showTitle)));
+        return panel;
+    }
+
+    private void showTotalCodex() {
+        recordsCodex = true;
+        var guns = new WeaponState();
+        var catalog = new RunEconomy(0, new PlayerVitals(guns), guns, ignored -> {});
+        app.saves.profile.seed(catalog);
+        var back = submenuButton("返回战绩", Tier.STANDARD, 194, 40, Decoration.ESC, this::showRecords);
+        showPauseSubmenu(new CodexPanel(guns, catalog, ChambyrinthApp.pixelFontFamily, back, false, null));
+    }
+
     void showTitle() {
+        app.saves.suspend();
+        continuing = recordsCodex = false;
         setMode(RunMode.TITLE);
         app.stages.clearFloor();
         app.uiLayer.getChildren().clear();
         String packagedVersion = System.getProperty("jpackage.app-version");
-        Pane backdrop = new TitleCover(
-                button("\u5f00\u59cb\u6e38\u620f", () -> app.stages.restartStudy(MeadowStudyLayout.THRESHING_YARD), true),
-                button("\u6bcf\u65e5\u6311\u6218", app.session::startDailyChallenge, false),
-                button("\u8bbe\u7f6e", () -> showSettings(false), false),
-                button("\u9000\u51fa", app::exitGame, false),
+        var rows = new ArrayList<Button>();
+        if (!ChambyrinthApp.ROOM_STUDY) app.saves.store.loadRun().ifPresent(data ->
+                rows.add(button("继续冒险", () -> continueAdventure(data), true)));
+        rows.add(button("开始游戏", () -> app.stages.restartStudy(MeadowStudyLayout.THRESHING_YARD), rows.isEmpty()));
+        rows.add(button("每日挑战", app.session::startDailyChallenge, false));
+        rows.add(button("总图鉴与战绩", this::showRecords, false));
+        rows.add(button("设置", () -> showSettings(false), false));
+        rows.add(button("退出", app::exitGame, false));
+        Pane backdrop = new TitleCover(rows,
                 packagedVersion == null ? "\u5f00\u53d1\u7248" : "V" + packagedVersion,
                 target -> {
                     if (app.mode == RunMode.TITLE) GameUi.focusFromKeyboard(target);
@@ -152,6 +195,7 @@ final class OverlayCoordinator {
     void readPaper(MillStory.Paper paper) {
         GameSound.INTERACT.play();
         app.story.keep(paper);
+        app.saves.checkpoint();
         if (paper == MillStory.Paper.FERRY && !app.story.answeredKnock) {
             showOar(false);
             return;
@@ -370,6 +414,10 @@ final class OverlayCoordinator {
     }
 
     void result(boolean won) {
+        boolean epilogue = won && !app.dailyRun && app.loop == CampaignLoop.FIRST
+                && app.stageNumber == CampaignLoop.LAST_STAGE;
+        if (epilogue) app.story.keep(MillStory.Paper.LAST);
+        app.saves.settle(won);
         (won ? GameSound.VICTORY : GameSound.DEFEAT).play();
         setMode(RunMode.DEFEAT);
         var summary = new OverlayPanel(app.loop.settlementTitle(won), ChambyrinthApp.pixelFontFamily, 520);
@@ -400,7 +448,7 @@ final class OverlayCoordinator {
         summary.buttonRow(List.of(retry, title));
         summary.finish();
         showOverlay(summary);
-        if (won && !app.dailyRun && app.loop == CampaignLoop.FIRST) showEpilogue();
+        if (epilogue) showEpilogue();
     }
 
     void showInteraction(String title, String body) { showInteraction(title, body, "#E2EEF8", "关闭", 14); }
@@ -485,6 +533,7 @@ final class OverlayCoordinator {
     }
 
     private void startEventTrial(EventRoom event) {
+        if (!event.used() && app.battle != null) app.saves.beforeCombat();
         if (!event.used() && app.battle != null
                 && app.battle.startEventTrial(app.currentRoomId, new Point2D(app.playerX,app.playerY))) {
             GameSound.EVENT_TRIAL_BELL.play();
@@ -593,6 +642,7 @@ final class OverlayCoordinator {
     }
 
     void closeInteraction() {
+        app.saves.checkpoint();
         chestPanelDelay=0;
         app.uiLayer.getChildren().remove(app.modalOverlay);
         setMode(RunMode.PLAYING);
@@ -800,7 +850,7 @@ final class OverlayCoordinator {
 
     private void confirmLeave(boolean exit) {
         setMode(RunMode.INTERACTION);
-        showPauseMenu(PauseMenu.Kind.CONFIRM, "离开将结束本局，进度不会保留", List.of(), List.of(
+        showPauseMenu(PauseMenu.Kind.CONFIRM, "自动保存进度，战斗中离开将从入场前继续", List.of(), List.of(
                 pauseButton("继续游戏", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
                 pauseButton(exit ? "确认退出" : "确认返回标题", Tier.DANGER, PauseMenu.CONTENT_WIDTH, 44,
                         Decoration.NONE, exit ? app::exitGame : this::showTitle)));
@@ -830,7 +880,8 @@ final class OverlayCoordinator {
     }
 
     private void closeSettings() {
-        if (settingsFromPause) showPause();
+        if (recordsCodex) showRecords();
+        else if (settingsFromPause) showPause();
         else showTitle();
     }
 

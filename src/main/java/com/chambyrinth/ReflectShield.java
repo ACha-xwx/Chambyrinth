@@ -216,4 +216,24 @@ final class ReflectShield {
             return Double.POSITIVE_INFINITY;
         return entry;
     }
+
+    record Credit(RunEconomy.RoomKey key, double energy) {}
+    record State(RunEconomy.RoomKey room, java.util.List<Credit> roomParryEnergy, double charge,
+                 double releaseCooldown, double regenDelay, double breakCooldown) {}
+
+    State save() {
+        return new State(room, roomParryEnergy.entrySet().stream()
+                .map(e -> new Credit(e.getKey(), e.getValue())).toList(),
+                charge, releaseCooldown, regenDelay, breakCooldown);
+    }
+
+    void restore(State state) {
+        room = state.room;
+        roomParryEnergy.clear();
+        state.roomParryEnergy.forEach(c -> roomParryEnergy.put(c.key, c.energy));
+        charge = state.charge;
+        releaseCooldown = state.releaseCooldown;
+        regenDelay = state.regenDelay;
+        breakCooldown = state.breakCooldown;
+    }
 }

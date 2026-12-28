@@ -170,6 +170,12 @@ public final class ChambyrinthApp extends GameApplication {
     StackPane modalOverlay;
     Label interactionTitle;
 
+    final RunPersistence saves;
+
+    public ChambyrinthApp() { this(new SaveStore()); }
+
+    ChambyrinthApp(SaveStore store) { saves = new RunPersistence(this, store); }
+
     final InputRouter router = new InputRouter(this);
     final RunSession session = new RunSession(this);
     final StageBuilder stages = new StageBuilder(this);
@@ -579,7 +585,7 @@ public final class ChambyrinthApp extends GameApplication {
                 transferLayer.getChildren().add(trainingRoomSweep.view);
                 return;
             }
-            stages.checkRoomTransition();
+            stages.checkRoomTransition(initialX, initialY);
         }
         if (dashing) {
             playerVelocity = dt > 1e-9
@@ -618,7 +624,7 @@ public final class ChambyrinthApp extends GameApplication {
         int healthBeforeTick=vitals.health();
         boolean lastStandReady=vitals.lastStandAvailable();
         developer.updateVitals(vitals,dt,playerX != initialX || playerY != initialY);
-        reportPlayerDamage(shieldBeforeTick,healthBeforeTick);
+        reportPlayerDamage(shieldBeforeTick,healthBeforeTick, PlayerProfile.Cause.POISON, "POISON");
         if(lastStandReady && !vitals.lastStandAvailable() && vitals.health()>0) announceLastStand();
         if (battleDoors != null) battleDoors.update(dt);
         if (battle != null) {
@@ -677,11 +683,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         playerSprite.setOpacity(vitals.recentlyHit() ? .75 : 1);
         if (vitals.health()==0) {
-            updateCombatHud(dt);
-            overlays.setMode(RunMode.DYING);
-            deathTime=0; playerSprite.setImage(deathSheet);equippedGun.setVisible(false);
-            equippedGun.spillLight().setVisible(false);
-            dashTrail.setVisible(false);playerSprite.setOpacity(1);
+            beginDying(dt);
             return;
         }
         fireAutomatic();
@@ -698,6 +700,19 @@ public final class ChambyrinthApp extends GameApplication {
             dashTrail.setTranslateX(-dash.directionX() * trailLength);
             dashTrail.setTranslateY(-dash.directionY() * trailLength);
         }
+    }
+
+    void beginDying(double dt) {
+        // Close the save before the death animation, even if the process stops during it.
+        if (training == null) saves.settle(false);
+        updateCombatHud(dt);
+        overlays.setMode(RunMode.DYING);
+        deathTime = 0;
+        playerSprite.setImage(deathSheet);
+        equippedGun.setVisible(false);
+        equippedGun.spillLight().setVisible(false);
+        dashTrail.setVisible(false);
+        playerSprite.setOpacity(1);
     }
 
     private void updateFps(double tpf) {
@@ -850,17 +865,20 @@ public final class ChambyrinthApp extends GameApplication {
         playerVelocity = Point2D.ZERO;
     }
 
-    private void damagePlayer(int damage) {
+    private void damagePlayer(int damage, PlayerProfile.Cause cause, String source) {
         int shieldBefore=vitals.shield();
         int healthBefore=vitals.health();
         boolean lastStandReady=vitals.lastStandAvailable();
         developer.applyDamage(vitals,damage);
-        reportPlayerDamage(shieldBefore,healthBefore);
+        reportPlayerDamage(shieldBefore,healthBefore,cause,source);
         if(lastStandReady && !vitals.lastStandAvailable() && vitals.health()>0) announceLastStand();
     }
 
     private void damageEnemy(int damage) {
-        damagePlayer(loop.scaleEnemyDamage(damage));
+        var cause = mimic != null ? PlayerProfile.Cause.MIMIC :
+                bossMusicActive() ? PlayerProfile.Cause.BOSS : PlayerProfile.Cause.ENEMY;
+        String source = cause == PlayerProfile.Cause.BOSS ? (stageNumber == 3 ? "MILL_PUPPET" : "SLIME_HEART") : cause.name();
+        damagePlayer(loop.scaleEnemyDamage(damage), cause, source);
     }
 
     private void announceLastStand() {
@@ -869,10 +887,14 @@ public final class ChambyrinthApp extends GameApplication {
         GameSound.LAST_STAND.play();
     }
 
-    private void reportPlayerDamage(int shieldBefore,int healthBefore) {
+    private void reportPlayerDamage(int shieldBefore,int healthBefore, PlayerProfile.Cause cause, String source) {
         int shieldLost=Math.max(0,shieldBefore-vitals.shield());
         int healthLost=Math.max(0,healthBefore-vitals.health());
         if(shieldLost+healthLost==0) return;
+        if (training == null) {
+            saves.lastDamageCause = cause;
+            saves.lastDamageSource = source;
+        }
         if (healthBefore>1 && vitals.health()==1 && weapons.slot.full()) startBattleSlot();
         reflect.breakStreak();
         if (healthLost>0 && session.activeBounty!=null) session.activeBounty.healthLost();
@@ -1010,8 +1032,10 @@ public final class ChambyrinthApp extends GameApplication {
                 weapons.combos.parry(result.attacker());
                 updateSwitchPrompt();
                 updateLoadoutHud(0);
-                session.parryCount++;
-                if (result.perfect()) session.perfectParryCount++;
+                if (training == null) {
+                    session.parryCount++;
+                    if (result.perfect()) session.perfectParryCount++;
+                }
                 if (result.perfect() && !reflect.mirror() && training==null) {
                     weapons.slot.perfectParry();
                     if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
@@ -1074,7 +1098,7 @@ public final class ChambyrinthApp extends GameApplication {
             public double particleStrength() { return settingsStore.visuals().get(VisualOptions.Channel.PARTICLES); }
             public boolean bladeHit(Point2D push) {
                 if (developer.ignoreDamage || dash.immuneToDirectHit() || economy.trapImmune() || vitals.recentlyHit()) return false;
-                damagePlayer(1);
+                damagePlayer(1, PlayerProfile.Cause.TRAP, "ROTOR");
                 bladePush.start(push);
                 return true;
             }
@@ -1084,9 +1108,20 @@ public final class ChambyrinthApp extends GameApplication {
                         || type==FloorHazard.Type.SPORE && economy.poisonImmune()) return;
                 if(type==FloorHazard.Type.SPORE) {
                     if(vitals.applyPoison()) GameSound.PLAYER_POISON.play();
-                } else damagePlayer(1);
+                } else damagePlayer(1, type == FloorHazard.Type.FIRE ? PlayerProfile.Cause.FIRE
+                        : PlayerProfile.Cause.TRAP, type.name());
             }
             public ReflectShield reflector() { return reflect; }
+            public void encountered(GrassEnemy enemy) { saves.encountered(enemy); }
+            public void fireBarrelHit(int damage) {
+                if (training != null) { hurt(damage); return; }
+                if (!dash.immuneToDirectHit())
+                    damagePlayer(loop.scaleEnemyDamage(damage), PlayerProfile.Cause.FIRE, "FIRE_BARREL");
+            }
+            public void hurt(int damage, String source) {
+                if (training != null) { hurt(damage); return; }
+                if (!dash.immuneToDirectHit()) damagePlayer(loop.scaleEnemyDamage(damage), PlayerProfile.Cause.ENEMY, source);
+            }
             public void hurt(int damage) {
                 if (dash.immuneToDirectHit()) return;
                 if (training==null) { damageEnemy(damage); return; }
@@ -1097,7 +1132,11 @@ public final class ChambyrinthApp extends GameApplication {
             public void bossZoneDamage(SlimeEncounter.ZoneElement element) {
                 if(dash.immuneToDirectHit() || element==SlimeEncounter.ZoneElement.POISON && economy.poisonImmune()
                         || element==SlimeEncounter.ZoneElement.FIRE && economy.fireImmune()) return;
-                damageEnemy(1);
+                damagePlayer(loop.scaleEnemyDamage(1), switch (element) {
+                    case FIRE -> PlayerProfile.Cause.FIRE;
+                    case POISON -> PlayerProfile.Cause.POISON;
+                    case ICE -> PlayerProfile.Cause.BOSS;
+                }, "SLIME_HEART");
             }
             public void reward(int coins,int energy) {
                 vitals.addCoins(coins);
@@ -1129,6 +1168,7 @@ public final class ChambyrinthApp extends GameApplication {
                 economy.prepareChest(stageNumber,roomId,gameMap.room(roomId).kind()==RoomKind.ELITE?
                         RunEconomy.ChestKind.ELITE:RunEconomy.ChestKind.NORMAL);
                 stages.placeRewardChest(roomId, p,"清房宝箱","战斗奖励");
+                saves.cleared(roomId);
             }
             public void enemyHit(boolean sniper,boolean critical,boolean majorImpact) {
                 if (majorImpact) hitStop.request(HitStop.Impact.ELITE_DEFEAT_OR_ROOM_CLEAR);
@@ -1151,6 +1191,7 @@ public final class ChambyrinthApp extends GameApplication {
                     tickets += earned;
                     GameSound.CHEST.play();
                 }
+                saves.cleared(roomId);
                 noticeText.setText(earned > 0 ? "试炼完成  ·  改枪券 +" + earned
                         : "试炼结束  ·  未获得改枪券");
                 noticeTime=3;
@@ -1526,6 +1567,9 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startMimic(Fixture fixture,MimicRevealState reveal,double openingDamage) {
+        saves.profile.enemies.add("MIMIC");
+        saves.profile.keepsakes.add(PlayerProfile.Keepsake.SLEEPING_CHEST);
+        saves.beforeCombat();
         (reveal.stunned() ? GameSound.MIMIC_STUN : GameSound.MIMIC_REVEAL).play();
         shots.untrack(fixture.entity());
         if(fixture==trackedDormantMimic) {
@@ -1543,6 +1587,7 @@ public final class ChambyrinthApp extends GameApplication {
         var room=gameMap.room(currentRoomId);
         battleDoors.close(room);
         economy.beginBattle();
+        saves.checkpoint();
         var open=art.fixture("宝箱");art.showOpenedChest(open);
         mimic=new MimicFight(new Point2D(fixture.x(),fixture.y()),stageNumber,open,new ArenaGrid(room,solidBounds),
                 shots,combatWorld,fixture.entity(),reveal,openingDamage,()->{
@@ -1551,6 +1596,7 @@ public final class ChambyrinthApp extends GameApplication {
             int coins=defeated.rewardCoins();
             mimic=null;economy.enemyDefeated();shots.enemyDefeated(at,false);
             if (training==null) weapons.slot.kill(vitals.health(),vitals.shield(),false);
+            if (saves.defeatedMimicRoomIds.add(room.id())) saves.profile.totalMimicsDefeated++;
             combatWorld.reward(coins,0);combatWorld.cleared(room.id(), at);
             battleDoors.open();
         });
@@ -1607,16 +1653,10 @@ public final class ChambyrinthApp extends GameApplication {
             uiLayer.getChildren().remove(bossHud);
             stages.placeRewardChest(room.id(), center.add(48,32),"首领宝箱","草坪战利品");
             battleDoors.open();
-            if (loop == CampaignLoop.SECOND) {
-                stages.addFixture("传送门",center.getX(),center.getY(),"草坪出口",
-                        stageNumber == 3 ? "领取奖励后继续" : "领取奖励并结束探险",Color.AQUAMARINE);
-            } else if (stageNumber==5) {
-                stages.addFixture("cellar",center.getX(),center.getY(),"磨坊地窖","沿石阶下去",Color.AQUAMARINE);
-            } else {
-                stages.addFixture("传送门",center.getX(),center.getY(),"去上游","领取奖励后继续",Color.AQUAMARINE);
-            }
+            stages.placeBossExit(center);
+            saves.profile.bossCleared(loop, stageNumber);
+            saves.cleared(room.id());
             if (loop == CampaignLoop.FIRST) {
-                stages.placePaper(center.add(-84,36), stageNumber == 3 ? MillStory.Paper.BRAKE : MillStory.Paper.LAST);
                 noticeText.setText(stageNumber == 3 ? "磨偶停了，一块红布从轴心掉了出来。" : "水退了。灯下压着阿禾的信。");
                 noticeTime = 4;
             }
@@ -1632,6 +1672,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     void beginBossIntroduction(RoomNode room) {
         if(boss==null || boss.active() || bossIntroduction!=null || bossDefeated) return;
+        saves.profile.enemies.add(stageNumber == 3 ? "MILL_PUPPET" : "SLIME_HEART");
         battleDoors.close(room);
         GameSound.GATE.play();
         economy.beginBattle();
@@ -1698,7 +1739,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     @Override
-    protected void onExit() { music.close(); }
+    protected void onExit() { saves.suspend(); music.close(); }
 
     void exitGame() { getGameController().exit(); }
 

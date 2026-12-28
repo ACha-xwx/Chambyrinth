@@ -231,4 +231,18 @@ final class MillStory {
                 "沿着箱子漂来的方向去找磨坊。", EnemyKind.AXEMAN, place, route,
                 "谷子还能吃吗？", "谷子还挺香。倒是水里这股铁锈味，我以前只在磨坊的地窖里闻到过。");
     }
+
+    record State(boolean introduced, boolean shared, boolean answeredKnock, List<Paper> papers, Set<RiverProp> seenProps) {}
+
+    State save() { return new State(introduced, shared, answeredKnock, papers(), Set.copyOf(seen)); }
+
+    static MillStory restore(State state) {
+        var story = new MillStory();
+        story.introduced = state.introduced;
+        story.shared = state.shared;
+        story.answeredKnock = state.answeredKnock;
+        story.papers.addAll(state.papers);
+        story.seen.addAll(state.seenProps);
+        return story;
+    }
 }

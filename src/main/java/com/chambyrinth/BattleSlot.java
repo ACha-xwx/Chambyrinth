@@ -122,4 +122,24 @@ final class BattleSlot {
             remaining[i] = remaining[i] <= dt+EPS ? 0 : remaining[i]-dt;
     }
     boolean launchBee() { return active(Result.HIVE) && ++hiveShots % 4 == 0; }
+
+    record Parry(RunEconomy.RoomKey key, int count) {}
+    record State(int charge, RunEconomy.RoomKey room, java.util.List<Parry> parries, int hiveShots,
+                 double trapWindow, java.util.List<Double> remaining) {}
+
+    State save() {
+        return new State(charge, room, parries.entrySet().stream()
+                .map(e -> new Parry(e.getKey(), e.getValue())).toList(), hiveShots, trapWindow,
+                java.util.Arrays.stream(remaining).boxed().toList());
+    }
+
+    void restore(State state) {
+        charge = state.charge;
+        room = state.room;
+        parries.clear();
+        state.parries.forEach(p -> parries.put(p.key, p.count));
+        hiveShots = state.hiveShots;
+        trapWindow = state.trapWindow;
+        for (int i=0; i<remaining.length; i++) remaining[i] = state.remaining.get(i);
+    }
 }

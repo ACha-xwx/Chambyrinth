@@ -3,6 +3,7 @@ package com.chambyrinth;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Run-scoped rules. Every pellet keeps its immutable shot profile until impact. */
@@ -190,6 +191,8 @@ final class WeaponState {
         Loadout gun = carried.get(target);
         collectedMods.add(mod);
         WeaponMod replaced=gun.mods.put(mod.slot,mod);
+        if (gun.mods.size() == RESONANCE_PARTS && gun.mods.values().stream().allMatch(m -> m.theme == mod.theme))
+            onResonance.accept(mod.theme);
         if(replaced!=null) store(replaced);
         take(mod);
         if(mod==WeaponMod.THIRD) { gun.paidShots=0; gun.practiceShots=0; }
@@ -375,5 +378,63 @@ final class WeaponState {
                 && (practice ? ++gun.practiceSchedulerShots : ++gun.schedulerShots)%4==0;
         return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
                 directPower,action,talents.fire(equipped, rate),round);
+    }
+
+    java.util.function.Consumer<WeaponMod.Theme> onResonance = theme -> {};
+
+    record Gun(Map<WeaponMod.Slot,WeaponMod> mods, int paidShots, int practiceShots, int alternatingShots,
+               int alternatingPracticeShots, int economyShots, int homingShots, int practiceHomingShots,
+               int schedulerShots, int practiceSchedulerShots) {
+        Gun(Loadout g) {
+            this(Map.copyOf(g.mods), g.paidShots, g.practiceShots, g.alternatingShots, g.alternatingPracticeShots,
+                    g.economyShots, g.homingShots, g.practiceHomingShots, g.schedulerShots, g.practiceSchedulerShots);
+        }
+
+        Loadout loadout() {
+            var g = new Loadout();
+            g.mods.putAll(mods);
+            g.paidShots = paidShots;
+            g.practiceShots = practiceShots;
+            g.alternatingShots = alternatingShots;
+            g.alternatingPracticeShots = alternatingPracticeShots;
+            g.economyShots = economyShots;
+            g.homingShots = homingShots;
+            g.practiceHomingShots = practiceHomingShots;
+            g.schedulerShots = schedulerShots;
+            g.practiceSchedulerShots = practiceSchedulerShots;
+            return g;
+        }
+    }
+
+    record State(Profile equipped, int energyQuarters, int baseCapacity, Map<Profile,Gun> carried,
+                 Set<Profile> collected, Set<WeaponMod> collectedMods, Map<WeaponMod,Integer> reserve,
+                 BattleSlot.State battleSlot) {
+        State {
+            if (!carried.containsKey(equipped) || !WEAPONS.containsAll(carried.keySet())
+                    || carried.size() > CARRY_LIMIT || baseCapacity <= 0 || energyQuarters < 0
+                    || battleSlot.remaining().size() != BattleSlot.Result.values().length)
+                throw new IllegalArgumentException("Invalid loadout");
+        }
+    }
+
+    State save() {
+        var guns = new EnumMap<Profile,Gun>(Profile.class);
+        carried.forEach((profile, gun) -> guns.put(profile, new Gun(gun)));
+        return new State(equipped, energyQuarters, baseCapacity, java.util.Collections.unmodifiableMap(guns),
+                Set.copyOf(collected), Set.copyOf(collectedMods), Map.copyOf(reserve), slot.save());
+    }
+
+    static WeaponState restore(State s) {
+        var weapons = new WeaponState();
+        weapons.carried.clear();
+        s.carried.forEach((profile, gun) -> weapons.carried.put(profile, gun.loadout()));
+        weapons.equipped = s.equipped;
+        weapons.energyQuarters = s.energyQuarters;
+        weapons.baseCapacity = s.baseCapacity;
+        weapons.collected.addAll(s.collected);
+        weapons.collectedMods.addAll(s.collectedMods);
+        weapons.reserve.putAll(s.reserve);
+        weapons.slot.restore(s.battleSlot);
+        return weapons;
     }
 }

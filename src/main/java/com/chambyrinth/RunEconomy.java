@@ -508,4 +508,99 @@ final class RunEconomy {
         }
         return true;
     }
+
+    record ChestState(RoomKey key, ChestKind kind, List<String> receipts, Potion waiting, Potion lastTaken,
+                      WeaponState.Profile weapon, WeaponMod part, int coins, int energy, int tickets,
+                      boolean opened, boolean weaponTaken, WeaponMod receivedPart) {
+        ChestState {
+            Objects.requireNonNull(key);
+            Objects.requireNonNull(kind);
+        }
+
+        ChestState(RoomKey key, Chest c) {
+            this(key, c.kind, List.copyOf(c.receipts), c.waiting, c.lastTaken, c.weapon, c.part, c.coins,
+                    c.energy, c.tickets, c.opened, c.weaponTaken, c.receivedPart);
+        }
+
+        Chest restore() {
+            var chest = new Chest(kind);
+            chest.receipts.addAll(receipts);
+            chest.waiting = waiting;
+            chest.lastTaken = lastTaken;
+            chest.weapon = weapon;
+            chest.part = part;
+            chest.coins = coins;
+            chest.energy = energy;
+            chest.tickets = tickets;
+            chest.opened = opened;
+            chest.weaponTaken = weaponTaken;
+            chest.receivedPart = receivedPart;
+            return chest;
+        }
+    }
+
+    record ShopState(RoomKey key, List<Offer> goods, int remainingCredit, Set<Integer> sold,
+                     Map<Integer,Potion> leftOnCounter) {
+        ShopState {
+            Objects.requireNonNull(key);
+        }
+
+        ShopState(RoomKey key, Shop shop) {
+            this(key, shop.goods, shop.remainingCredit, Set.copyOf(shop.sold), Map.copyOf(shop.leftOnCounter));
+        }
+
+        Shop restore() {
+            var shop = new Shop(goods);
+            shop.remainingCredit = remainingCredit;
+            shop.sold.addAll(sold);
+            shop.leftOnCounter.putAll(leftOnCounter);
+            return shop;
+        }
+    }
+
+    record State(int loopNumber, boolean earlyWeaponGranted, boolean clearedOnFloor, int harvestKills,
+                 Set<Passive> acquired, Set<Integer> awarded, Map<Integer,List<Passive>> deals,
+                 Potion carried, Map<Potion,Integer> doses, List<ChestState> chests, List<ShopState> shops) {
+        State {
+            if (loopNumber < 1 || doses.values().stream().anyMatch(count -> count <= 0))
+                throw new IllegalArgumentException("Invalid loop number or potion duration");
+        }
+    }
+
+    State save(int stage) {
+        return new State(loopNumber, earlyWeaponGranted, clearedOnFloor, harvestKills, Set.copyOf(acquired),
+                Set.copyOf(awarded), Map.copyOf(deals), carried, Map.copyOf(doses),
+                chests.entrySet().stream().filter(e -> e.getKey().stage == stage)
+                        .map(e -> new ChestState(e.getKey(), e.getValue())).toList(),
+                shops.entrySet().stream().filter(e -> e.getKey().stage == stage)
+                        .map(e -> new ShopState(e.getKey(), e.getValue())).toList());
+    }
+
+    void restore(State s) {
+        loopNumber = s.loopNumber;
+        earlyWeaponGranted = s.earlyWeaponGranted;
+        clearedOnFloor = s.clearedOnFloor;
+        harvestKills = s.harvestKills;
+        acquired.clear();
+        acquired.addAll(s.acquired);
+        weapons.setPassives(acquired);
+        awarded.clear();
+        awarded.addAll(s.awarded);
+        deals.clear();
+        deals.putAll(s.deals);
+        carried = s.carried;
+        doses.clear();
+        doses.putAll(s.doses);
+        fighting = false;
+        refreshDoses();
+        chests.clear();
+        s.chests.forEach(c -> chests.put(c.key, c.restore()));
+        shops.clear();
+        s.shops.forEach(shop -> shops.put(shop.key, shop.restore()));
+    }
+
+    boolean opened(int stage, int roomId) {
+        Chest chest = chests.get(new RoomKey(stage, roomId));
+        return chest != null && chest.opened;
+    }
 }

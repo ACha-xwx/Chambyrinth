@@ -104,4 +104,17 @@ final class EventRoom {
                         && weapons.compatibleProfile(mod) != null)
                 .toList();
     }
+
+    record State(Type type, long seed, boolean used, WeaponState.Profile altarTarget) {}
+
+    State save() {
+        return new State(type, seed, used, altarTarget);
+    }
+
+    static EventRoom restore(State s) {
+        var result = new EventRoom(s.type, s.seed);
+        result.used = s.used;
+        result.altarTarget = s.altarTarget;
+        return result;
+    }
 }

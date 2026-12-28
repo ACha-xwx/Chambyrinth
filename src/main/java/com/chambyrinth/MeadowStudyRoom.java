@@ -47,6 +47,8 @@ final class MeadowStudyRoom {
         void spinUp() { speed=Math.min(3.5,speed+1.15); }
     }
 
+    private final List<Runnable> removeProps = new ArrayList<>();
+    private final List<Integer> removed = new ArrayList<>();
     private final ArrayDeque<Broken> broken = new ArrayDeque<>();
     private final List<SolidBounds> walls;
     private final List<Rotor> rotors = new ArrayList<>();
@@ -133,10 +135,16 @@ final class MeadowStudyRoom {
             default -> { return; }
         }
         var wall = footprint.getFirst();
-        Runnable breakProp = () -> {
-            if (!walls.remove(wall)) return;
+        int index = removeProps.size();
+        Runnable remove = () -> {
             shots.forgetWall(wall);
             world.remove(entity);
+            removed.add(index);
+        };
+        removeProps.add(() -> { if (walls.remove(wall)) remove.run(); });
+        Runnable breakProp = () -> {
+            if (!walls.remove(wall)) return;
+            remove.run();
             broken.add(new Broken(prop.kind(),at));
         };
         if (prop.kind()==Kind.CRATE) shots.onCrateHit(wall,breakProp);
@@ -257,6 +265,24 @@ final class MeadowStudyRoom {
         world.place(scorch, at.subtract(scorch.getImage().getWidth()/2, scorch.getImage().getHeight()/2), 3);
         shots.effects.play("fire/crate-burst",at.getX(),at.getY(),BLAST_RADIUS*2,.9);
         battle.damageNearby(roomId,at,BLAST_RADIUS,6);
-        if (player.distance(at)<=BLAST_RADIUS && visible(at,player)) world.hurt(2);
+        if (player.distance(at)<=BLAST_RADIUS && visible(at,player)) world.fireBarrelHit(2);
+    }
+
+    int id() { return roomId; }
+
+    record State(List<Integer> removed, boolean noteRevealed) {}
+
+    State save() { return new State(List.copyOf(removed), noteRevealed); }
+
+    void restore(State state, GrassBattle battle) {
+        // The layout fixes prop order. Remove obstacles without replaying explosions or awarding drops.
+        for (int index : state.removed) {
+            if (index >= 0 && index < removeProps.size()) removeProps.get(index).run();
+        }
+        if (!removed.isEmpty()) battle.refreshRoomWalls(roomId, walls);
+        if (state.noteRevealed) {
+            noteRevealed = true;
+            revealNote.accept(origin.add(-32,-96));
+        }
     }
 }

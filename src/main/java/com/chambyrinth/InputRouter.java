@@ -182,6 +182,7 @@ final class InputRouter {
                 } else app.training.potionStillFull();
             }
             app.updateCombatHud(0);
+            app.saves.checkpoint();
         });
         bindWeapon("手枪", Action.WEAPON_1, () -> app.equip(WeaponState.Profile.PISTOL));
         bindWeapon("霰弹枪", Action.WEAPON_2, () -> app.equip(WeaponState.Profile.SHOTGUN));

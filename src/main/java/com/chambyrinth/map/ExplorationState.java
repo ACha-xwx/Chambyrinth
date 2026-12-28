@@ -21,4 +21,11 @@ public final class ExplorationState {
     public boolean isRevealed(int roomId) { return revealed.contains(roomId); }
     public Set<Integer> visitedRooms() { return Set.copyOf(visited); }
     public Set<Integer> revealedRooms() { return Set.copyOf(revealed); }
+
+    public void restore(Set<Integer> visitedRooms, Set<Integer> revealedRooms) {
+        visited.clear();
+        visited.addAll(visitedRooms);
+        revealed.clear();
+        revealed.addAll(revealedRooms);
+    }
 }

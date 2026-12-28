@@ -6,7 +6,19 @@ import java.util.*;
 final class SlotMachine {
     static final int[][] LINES={{0,1,2},{3,4,5},{6,7,8},{0,3,6},{1,4,7},{2,5,8},{0,4,8},{2,4,6}};
     final WeaponMod.Theme theme;
-    private final Random random;
+    private final long seed;
+    private final BoardRandom random;
+    Runnable onSpin = () -> {};
+
+    // Same sequence as java.util.Random, with a checkpointable cursor for variable-length spins.
+    private static final class BoardRandom extends Random {
+        private long cursor;
+        BoardRandom(long seed) { cursor = (seed ^ 0x5DEECE66DL) & ((1L << 48) - 1); }
+        @Override protected int next(int bits) {
+            cursor = (cursor * 0x5DEECE66DL + 11) & ((1L << 48) - 1);
+            return (int)(cursor >>> (48 - bits));
+        }
+    }
     private final boolean starter;
     private final int freeSpinLimit;
     record Prize(int spin,int line,WeaponMod mod) {
@@ -30,7 +42,8 @@ final class SlotMachine {
         this.theme=theme;
         this.starter=starter && theme==null;
         this.freeSpinLimit=Math.max(0,freeSpinLimit);
-        random=new Random(seed);
+        this.seed = seed;
+        random = new BoardRandom(seed);
         Arrays.fill(cells,-1);
     }
     static SlotMachine training(long seed) {
@@ -160,5 +173,32 @@ final class SlotMachine {
     boolean install(Prize prize,WeaponState weapons) {
         if(!pending.contains(prize) || !weapons.receive(prize.mod())) return false;
         return pending.remove(prize);
+    }
+
+    record State(WeaponMod.Theme theme, boolean starter, long seed, long cursor, int freeSpinLimit,
+                 int spins, boolean everWon, List<Integer> cells, List<Integer> winningLines, List<Prize> pending) {
+        State {
+            int symbols = theme == null ? WeaponMod.Theme.values().length : 4;
+            if (cells.size() != 9 || spins < 0 || winningLines.stream().anyMatch(i -> i < 0 || i >= LINES.length)
+                    || cells.stream().anyMatch(i -> i < (spins == 0 ? -1 : 0) || i >= symbols)
+                    || pending.stream().anyMatch(p -> p.mod == null || p.line < 0 || p.line >= LINES.length))
+                throw new IllegalArgumentException("Invalid machine");
+        }
+    }
+
+    State save() {
+        return new State(theme, starter, seed, random.cursor, freeSpinLimit, spins, everWon,
+                Arrays.stream(cells).boxed().toList(), List.copyOf(winningLines), prizes());
+    }
+
+    static SlotMachine restore(State s) {
+        var machine = new SlotMachine(s.theme, s.starter, s.seed, s.freeSpinLimit);
+        machine.random.cursor = s.cursor;
+        machine.spins = s.spins;
+        machine.everWon = s.everWon;
+        for (int i=0; i<9; i++) machine.cells[i] = s.cells.get(i);
+        machine.winningLines = s.winningLines;
+        machine.pending.addAll(s.pending);
+        return machine;
     }
 }

@@ -367,4 +367,32 @@ class UiSoundConsistencyTest {
             }
         });
     }
+
+    @Test void recordsOpenSilentlyWithUnclippedTextAndAlignedActions() throws Exception {
+        onFx(() -> {
+            var app = new ChambyrinthApp();
+            app.art = new PixelArt();
+            var profile = app.saves.profile;
+            profile.totalRuns = 1234;
+            profile.fastestWinSeconds = 183.5;
+            profile.bestDaily = new PlayerProfile.Daily(java.time.LocalDate.of(2026,12,29), true, "2-5", 3683, 48);
+            var panel = app.overlays.recordsPanel();
+            panel.finish();
+            var root = new javafx.scene.layout.StackPane(panel);
+            new Scene(root, 1280, 720);
+            root.resize(1280, 720);
+            root.applyCss();
+            root.layout();
+            assertTrue(panel.getHeight() > 0 && panel.getHeight() <= 720);
+            for (var node : panel.lookupAll("*")) {
+                if (node instanceof javafx.scene.control.Labeled label && label.isVisible())
+                    assertFalse(label.isTextTruncated(), label.getText());
+            }
+            var buttons = panel.lookupAll(".button").stream().map(Button.class::cast).toList();
+            assertEquals(2, buttons.size());
+            for (var button : buttons) assertEquals(44, button.getHeight());
+            assertEquals(buttons.getFirst().getLayoutY(), buttons.getLast().getLayoutY());
+            assertTicks(0);
+        });
+    }
 }

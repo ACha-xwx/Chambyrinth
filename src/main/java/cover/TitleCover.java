@@ -30,7 +30,7 @@ public final class TitleCover extends Pane {
     private static final int WIDTH = 1280;
     private static final int HEIGHT = 720;
     private static final int MARKER_GAP = 16;
-    private static final int FIRST_ROW_Y = 426, ROW_STEP = 56, ROW_HEIGHT = 48;
+    private final int firstY, rowStep, rowHeight;
     private static final Font MENU_FONT = loadPixelFont();
     private static final Font VERSION_FONT = Font.font(MENU_FONT.getFamily(), 12);
     private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected-row");
@@ -59,13 +59,17 @@ public final class TitleCover extends Pane {
         this(List.of(start, daily, settings, exit), version, arrowFocus);
     }
 
-    private TitleCover(List<Button> menuButtons, String version, Consumer<Button> arrowFocus) {
+    public TitleCover(List<Button> menuButtons, String version, Consumer<Button> arrowFocus) {
         setPrefSize(WIDTH, HEIGHT);
         setClip(new Rectangle(WIDTH, HEIGHT));
         getStylesheets().add(Objects.requireNonNull(getClass().getResource("/art/title/cover.css")).toExternalForm());
         buttons = List.copyOf(menuButtons);
         markerX = new double[buttons.size()];
-        Button settings = buttons.get(buttons.size() == 4 ? 2 : 1);
+        if (buttons.size() < 3 || buttons.size() > 6) throw new IllegalArgumentException("Expected 3–6 rows");
+        Button settings = buttons.get(buttons.size() - 2);
+        firstY = switch (buttons.size()) { case 5 -> 418; case 6 -> 410; default -> 426; };
+        rowStep = switch (buttons.size()) { case 5 -> 54; case 6 -> 48; default -> 56; };
+        rowHeight = switch (buttons.size()) { case 5 -> 46; case 6 -> 44; default -> 48; };
 
         ImageView background = sprite(BACKGROUND, 0, 0, WIDTH, HEIGHT);
         TitleHeroAnimator hero = new TitleHeroAnimator(HERO);
@@ -94,7 +98,7 @@ public final class TitleCover extends Pane {
             button.setFont(MENU_FONT);
             button.setMnemonicParsing(false);
             button.setFocusTraversable(true);
-            place(button, 300, FIRST_ROW_Y + i * ROW_STEP, 680, ROW_HEIGHT);
+            place(button, 300, firstY + i * rowStep, 680, rowHeight);
             Text measured = new Text(button.getText());
             measured.setFont(MENU_FONT);
             double textLeft = (WIDTH - measured.getLayoutBounds().getWidth()) / 2;
@@ -130,7 +134,7 @@ public final class TitleCover extends Pane {
         selected = index;
         buttons.get(index).pseudoClassStateChanged(SELECTED, true);
         diamond.setLayoutX(markerX[index]);
-        diamond.setLayoutY(FIRST_ROW_Y + ROW_STEP * index + (ROW_HEIGHT - MARKER.getHeight()) / 2);
+        diamond.setLayoutY(firstY + rowStep * index + (rowHeight - MARKER.getHeight()) / 2);
     }
 
     private static void place(javafx.scene.layout.Region node, double x, double y, double w, double h) {

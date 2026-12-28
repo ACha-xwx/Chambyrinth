@@ -18,6 +18,9 @@ final class GrassBattle {
         Entity place(Node node, Point2D at, int depth);
         void remove(Entity e);
         void hurt(int damage);
+        default void fireBarrelHit(int damage) { hurt(damage); }
+        default void hurt(int damage, String source) { hurt(damage); }
+        default void encountered(GrassEnemy enemy) {}
         default boolean bladeHit(Point2D push) { hurt(1); return true; }
         default void sound(GameSound cue) {}
         default void absorbed(Point2D at) {}
@@ -378,7 +381,12 @@ final class GrassBattle {
         marks.clear();
     }
 
+    private static String source(GrassEnemy enemy) {
+        return enemy.elite ? enemy.eliteType.name() : enemy.kind.name();
+    }
+
     private void wake(Actor a,Room r,Point2D p) {
+        world.encountered(a.mob);
         a.mob.wake(p,r.spawn.nextDouble()*.24);
         shots.trackVolleyHit(a.mob,a.mob::hurtbox,()->a.mob.hp>=a.mob.kind.hp(a.mob.elite),
                 (damage,direction,critical,volley)->{
@@ -438,12 +446,24 @@ final class GrassBattle {
         return coinSpinFrames = frames;
     }
 
-    private void drop(Point2D p,int gold,int energy) {
+    record Pickup(double x, double y, int coins, int energy) {}
+
+    List<Pickup> pickups() {
+        return drops.stream().map(d -> new Pickup(d.at.getX(), d.at.getY(), d.coins, d.energy)).toList();
+    }
+
+    void restorePickups(List<Pickup> pickups) {
+        for (var item : pickups) drop(new Point2D(item.x, item.y), item.coins, item.energy, false);
+    }
+
+    private void drop(Point2D p,int gold,int energy) { drop(p, gold, energy, true); }
+
+    private void drop(Point2D p,int gold,int energy,boolean animate) {
         Group g=new Group();
         boolean combined=gold>0 && energy>0;
         ImageView coinView = null;
         if(gold>0) {
-            shots.coinDrop(p);
+            if (animate) shots.coinDrop(p);
             coinView = coinDropIcon(combined ? -17 : -9);
             g.getChildren().add(coinView);
         }
@@ -469,6 +489,7 @@ final class GrassBattle {
     }
     void refreshRoomWalls(int id, List<SolidBounds> solids) {
         Room room = rooms.get(id);
+        if (room == null) return;
         var dust = room.grid.flourClouds;
         room.grid = new ArenaGrid(room.grid.room, solids);
         room.grid.flourClouds.addAll(dust);
@@ -599,6 +620,19 @@ final class GrassBattle {
         doors.open();
     }
 
+    void markRestoredCleared(Set<Integer> clearedIds) {
+        for (int id : clearedIds) {
+            Room room = rooms.get(id);
+            if (room == null || room.cleared) continue;
+            for (Actor actor : room.actors) {
+                shots.untrack(actor.mob);
+                world.remove(actor.entity);
+            }
+            room.actors.clear();
+            room.cleared = true;
+        }
+    }
+
     void enter(int id, Point2D p) {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;
@@ -670,7 +704,7 @@ final class GrassBattle {
         thunderStrikes.removeIf(strike->{
             if(!strike.advance(dt)) return false;
             world.sound(GameSound.THUNDER_STRIKE);
-            if(strike.hits(p)) world.hurt(1);
+            if(strike.hits(p)) world.hurt(1, "THUNDER_WIZARD");
             return true;
         });
         List<GrassEnemy> enemies=r.actors.stream().map(Actor::mob).toList();
@@ -705,7 +739,7 @@ final class GrassBattle {
                     double angle=Math.toDegrees(Math.atan2(mob.facing.getY(),mob.facing.getX()));
                     shots.effects.play("melee/sword-slash",blade.getX(),blade.getY(),30,.22,angle);
                 }
-                if(mob.meleeConnects(r.grid,p)) world.hurt(mob.attackDamage());
+                if(mob.meleeConnects(r.grid,p)) world.hurt(mob.attackDamage(), source(mob));
                 else breakCrate(r,firstBarrier(r,mob.feet,mob.facing.multiply(mob.meleeAttackRange())));
             }
             art.draw(a.sprite,mob);
@@ -773,7 +807,7 @@ final class GrassBattle {
                 }
                 if(target!=null) shots.damageOwner(target.mob,ReflectShield.returnedDamage(b.damage),step.normalize());
             } else if(hit<wall && hit<=1) {
-                world.hurt(b.damage);
+                world.hurt(b.damage, m.owner == null ? "SEED" : source(m.owner));
                 if(b.freezes) world.freezePlayerFromSeed();
             }
             if(wall<=1 && wall<=hit) breakCrate(r,barrier);
@@ -850,7 +884,7 @@ final class GrassBattle {
             shots.effects.play("lightning/zap-hit",x,y,54,.36);
         }
         shots.effects.play("lightning/zap-hit",mob.feet.getX(),mob.feet.getY()-10,52,.36);
-        if(mob.feet.distance(player)<=radius) world.hurt(mob.attackDamage());
+        if(mob.feet.distance(player)<=radius) world.hurt(mob.attackDamage(), source(mob));
     }
 
     private void updateVineAttack(Actor actor,Point2D player,ArenaGrid grid,boolean strike) {
@@ -916,7 +950,7 @@ final class GrassBattle {
             }
         } else if(!axe.returning && !axe.hitPlayer && playerHit<=1 && playerHit<wall) {
             axe.hitPlayer=true;
-            world.hurt(axe.damage);
+            world.hurt(axe.damage, source(missile.owner));
         }
 
         missile.sprite.advance(dt);

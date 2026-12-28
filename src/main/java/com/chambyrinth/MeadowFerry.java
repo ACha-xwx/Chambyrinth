@@ -174,4 +174,21 @@ final class MeadowFerry {
         destination = -destination;
         return true;
     }
+
+    record State(double offset, int destination, double leverFrame, boolean passenger,
+                 double shuttleX, double shuttleTravel) {}
+
+    State save() { return new State(offset, destination, leverFrame, passenger, shuttleX, shuttleTravel); }
+
+    void restore(State state) {
+        hull.translate(automatic ? worldVector(state.shuttleX - shuttleX, 0) : worldVector(0, state.offset - offset));
+        offset = state.offset;
+        destination = state.destination;
+        leverFrame = state.leverFrame;
+        passenger = state.passenger;
+        shuttleX = state.shuttleX;
+        shuttleTravel = state.shuttleTravel;
+        var frame = new Rectangle2D(Math.round(leverFrame)*24, 0, 24, 16);
+        for (var lever : levers) lever.setViewport(frame);
+    }
 }
