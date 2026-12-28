@@ -73,6 +73,7 @@ final class PauseButton extends Button {
     PauseButton(String text, String fontFamily, Tier tier, int width, int height,
                 Decoration decoration, WeaponState weapons, Runnable action) {
         super(text);
+        GameUi.bindActionSound(this);
         this.tier = tier;
         this.decoration = decoration;
         this.weapons = weapons;

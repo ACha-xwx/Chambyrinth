@@ -99,7 +99,11 @@ final class CodexPanel extends PauseSubmenu {
                 setAccessibleText(reveal ? entry.name : "未发现条目");
             }
         });
-        entries.getSelectionModel().selectedItemProperty().addListener((obs,old,next)->show(next));
+        entries.getSelectionModel().selectedItemProperty().addListener((obs, old, next) -> {
+            // Saving a description replaces the entry without changing the selected row.
+            if (old != null && next != null && !old.key().equals(next.key())) GameSound.MENU.play();
+            show(next);
+        });
         entries.getSelectionModel().selectFirst();
         place(entries, 42, 86, 300, 434);
         details.setPadding(new Insets(18,20,18,20));

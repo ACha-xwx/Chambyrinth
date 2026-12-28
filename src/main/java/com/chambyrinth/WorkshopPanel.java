@@ -395,7 +395,7 @@ final class WorkshopPanel {
         var button=new Button(title);
         button.setFont(Font.font(font,16));
         GameUi.button(button,primary);
-        button.setOnAction(e->{GameSound.MENU.play();fn.run();});
+        button.setOnAction(e -> fn.run());
         return button;
     }
     private void spin() {

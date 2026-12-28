@@ -3,9 +3,11 @@ package com.chambyrinth;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
 import javafx.application.Platform;
+import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -18,8 +20,10 @@ import javafx.util.Duration;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 final class GameUi {
+    private static final Object ACTION_SOUND = new Object();
     private static final String SHEET = GameUi.class.getResource("/ui/chambyrinth.css").toExternalForm();
 
     static void theme(Parent root) {
@@ -32,7 +36,24 @@ final class GameUi {
     static void card(Region node) {
         node.getStyleClass().add("game-card");
     }
+
+    static void bindActionSound(ButtonBase control) {
+        bindActionSound(control, () -> true);
+    }
+
+    static void bindActionSound(ButtonBase control, BooleanSupplier enabled) {
+        // Restyling a tab or changing its guard must not install a second filter.
+        if (control.getProperties().put(ACTION_SOUND, enabled) != null) return;
+        control.addEventFilter(ActionEvent.ACTION, event -> {
+            if (event.getTarget() == control && !control.isDisabled()
+                    && ((BooleanSupplier) control.getProperties().get(ACTION_SOUND)).getAsBoolean()) {
+                GameSound.MENU.play();
+            }
+        });
+    }
+
     static void button(Button button, boolean primary) {
+        bindActionSound(button);
         button.setFocusTraversable(true);
         button.getStyleClass().removeAll("game-action", "game-primary");
         button.getStyleClass().add("game-action");
@@ -105,9 +126,18 @@ final class GameUi {
         var items = new ArrayList<Node>();
         controls(scope, items);
         if (items.isEmpty() || scope.getScene() == null) return false;
-        int index = items.indexOf(scope.getScene().getFocusOwner());
+        Node current = scope.getScene().getFocusOwner();
+        int index = items.indexOf(current);
         int next = backwards ? (index <= 0 ? items.size() - 1 : index - 1) : (index + 1) % items.size();
-        items.get(next).requestFocus();
+        if (items.size() == 1) items.getFirst().requestFocus();
+        else focusFromKeyboard(items.get(next));
         return true;
+    }
+
+    static void focusFromKeyboard(Node target) {
+        var scene = target.getScene();
+        if (scene == null || target == scene.getFocusOwner()) return;
+        target.requestFocus();
+        if (scene.getFocusOwner() == target) GameSound.MENU.play();
     }
 }

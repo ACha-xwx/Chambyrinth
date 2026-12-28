@@ -1,0 +1,263 @@
+package com.chambyrinth;
+
+import cover.TitleCover;
+import javafx.application.Platform;
+import javafx.event.EventType;
+import javafx.scene.Cursor;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ListView;
+import javafx.scene.control.Slider;
+import javafx.scene.image.WritableImage;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.VBox;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class UiSoundConsistencyTest {
+    private static final String FONT = "System";
+    private static final Runnable NOOP = () -> {};
+    private int ticks;
+
+    @BeforeAll static void startFx() {
+        try { Platform.startup(NOOP); } catch (IllegalStateException alreadyStarted) { }
+    }
+
+    private void onFx(Runnable checks) throws Exception {
+        var task = new FutureTask<Void>(() -> {
+            GameSound.resetCooldownsForTest();
+            GameSound.observeForTest(cue -> {
+                if (cue == GameSound.MENU) ticks++;
+                // A duplicate filter must fail the test even inside the 45 ms cooldown.
+                GameSound.resetCooldownsForTest();
+            });
+            try {
+                checks.run();
+                assertTicks(0);
+            } finally {
+                GameSound.observeForTest(null);
+                GameSound.resetCooldownsForTest();
+            }
+        }, null);
+        Platform.runLater(task);
+        task.get(15, TimeUnit.SECONDS);
+    }
+
+    private void assertTicks(int expected) {
+        assertEquals(expected, ticks);
+        ticks = 0;
+    }
+
+    private static PauseButton button() {
+        return new PauseButton("Back", FONT, PauseButton.Tier.STANDARD, 182, 42,
+                PauseButton.Decoration.NONE, null, NOOP);
+    }
+
+    private static void key(Node node, KeyCode code) {
+        node.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+    }
+
+    private static void mouse(Node node, EventType<MouseEvent> type) {
+        node.fireEvent(new MouseEvent(type, 1, 1, 1, 1, MouseButton.PRIMARY, 1,
+                false, false, false, false, false, false, false, false, false, false, null));
+    }
+
+    @Test void actionSurvivesHandlerReplacementAndRespectsDisabledAndTransferGuards() throws Exception {
+        onFx(() -> {
+            var b = button();
+            assertEquals(45_000_000L, GameSound.MENU.spacing);
+            b.fire();
+            assertTicks(1);
+            b.setOnAction(e -> b.setText("Next"));
+            b.fire();
+            assertTicks(1);
+            assertEquals("Next", b.getText());
+            b.setDisable(true);
+            b.fire();
+            assertTicks(0);
+            var tab = new Button();
+            for (int i = 0; i < 8; i++) GameUi.button(tab, i % 2 == 0);
+            tab.fire();
+            assertTicks(1);
+            GameUi.bindActionSound(tab, () -> false);
+            tab.fire();
+            assertTicks(0);
+            GameUi.bindActionSound(tab);
+            tab.fire();
+            assertTicks(1);
+        });
+    }
+
+    @Test void toggleAndSliderOnlySoundOnUserActions() throws Exception {
+        onFx(() -> {
+            var check = new CheckBox();
+            var slider = new Slider(0, 1, .5);
+            slider.setAccessibleText("Volume");
+            new SettingsPanel(FONT, List.of(slider), List.of(), check, button());
+            check.setSelected(true);
+            slider.setValue(.7);
+            mouse(slider, MouseEvent.MOUSE_ENTERED);
+            assertTicks(0);
+            check.fire();
+            assertTicks(1);
+            mouse(slider, MouseEvent.MOUSE_RELEASED);
+            assertTicks(1);
+            for (var code : List.of(KeyCode.RIGHT, KeyCode.LEFT, KeyCode.HOME, KeyCode.END)) {
+                key(slider, code);
+                assertTicks(1);
+            }
+            slider.setDisable(true);
+            key(slider, KeyCode.RIGHT);
+            mouse(slider, MouseEvent.MOUSE_RELEASED);
+        });
+    }
+
+    @Test void loadoutAndCodexStartSilentlyAndTickOnSelectionChanges() throws Exception {
+        onFx(() -> {
+            var weapons = new WeaponState();
+            assertTrue(weapons.install(WeaponMod.RICOCHET));
+            assertTrue(weapons.install(WeaponMod.POWER));
+            var panel = new LoadoutPanel(weapons, FONT, button(), new WritableImage(32, 32));
+            var first = (Button) panel.lookup("#loadout-TRAJECTORY");
+            var second = (Button) panel.lookup("#loadout-ACTION");
+            assertTicks(0);
+            second.fire();
+            assertTicks(1);
+            second.fire();
+            assertTicks(0);
+            new Scene(panel);
+            mouse(first, MouseEvent.MOUSE_ENTERED);
+            assertTicks(0);
+            first.fire();
+            assertTicks(1);
+            first.fire();
+            assertTicks(0);
+            key(first, KeyCode.DOWN);
+            assertTicks(1);
+
+            var run = new RunEconomy(3, new PlayerVitals(weapons), weapons, n -> {});
+            var codex = new CodexPanel(weapons, run, FONT, button(), true, button());
+            var list = (ListView<?>) codex.lookup("#codex-entries");
+            assertTicks(0);
+            list.getSelectionModel().select(1);
+            assertTicks(1);
+            list.getSelectionModel().select(1);
+            codex.saveDescription();
+        });
+    }
+
+    @Test void shopTabUsesItsOwnCategoryNavigationOnce() throws Exception {
+        onFx(() -> {
+            var weapons = new WeaponState();
+            var run = new RunEconomy(3, new PlayerVitals(weapons), weapons, n -> {});
+            var shop = EconomyPanel.shop(run, run.shop(1, 1), NOOP, NOOP, FONT);
+            new Scene(shop);
+            assertTicks(0);
+            key(shop, KeyCode.TAB);
+            assertTicks(1);
+        });
+    }
+
+    private void activate(Parent panel) {
+        assertTicks(0);
+        var control = panel.lookupAll("#pause-action").stream()
+                .filter(node -> !node.isDisabled()).findFirst().orElseThrow();
+        ((PauseButton) control).fire();
+        assertTicks(1);
+    }
+
+    @Test void directPanelButtonsIncludeStoryOverridesAndGuideTabs() throws Exception {
+        onFx(() -> {
+            var story = new MillStory();
+            var page = MillStory.page(1, null);
+            var scene = StoryScene.crossing(FONT, 1, story.crossing(1), "Mill", NOOP, NOOP, null);
+            scene.lookupAll("#pause-action").stream().map(PauseButton.class::cast)
+                    .filter(b -> b.getText().equals("确认传送")).findFirst().orElseThrow().fire();
+            assertTicks(1);
+            activate(new StoryPanel(FONT, 1, new WritableImage(32, 32), page, "?", "!", NOOP, NOOP, 1, NOOP, NOOP));
+            activate(new RiverDialogue(FONT, story, page, 1, NOOP));
+            activate(new BestiaryPanel(FONT, 1, NOOP, NOOP));
+            new EpiloguePanel(FONT, story, NOOP).back.fire();
+            assertTicks(1);
+            var weapons = new WeaponState();
+            assertTrue(weapons.install(WeaponMod.POWER));
+            activate(new ModTestPanel(weapons, FONT, NOOP, new Button(), new Button(), Cursor.HAND));
+        });
+    }
+
+    private void move(Node from, KeyCode code, Node to) {
+        from.requestFocus();
+        assertSame(from, from.getScene().getFocusOwner());
+        key(from, code);
+        assertSame(to, from.getScene().getFocusOwner());
+        assertTicks(from == to ? 0 : 1);
+    }
+
+    @Test void tabAndArrowsTickOnlyForRealMovesAndHoverIsSilent() throws Exception {
+        onFx(() -> {
+            var single = button();
+            var root = new VBox(single);
+            new Scene(root);
+            GameUi.navigation(root);
+            move(single, KeyCode.TAB, single);
+            var other = button();
+            root.getChildren().add(other);
+            move(single, KeyCode.TAB, other);
+            mouse(single, MouseEvent.MOUSE_ENTERED);
+            mouse(single, MouseEvent.MOUSE_MOVED);
+            assertTicks(0);
+            key(single, KeyCode.ENTER);
+            assertTicks(1);
+
+            var a = button();
+            var b = button();
+            new Scene(new PauseMenu(1280, 720, FONT, PauseMenu.Kind.CONFIRM, "", List.of(), List.of(a, b)));
+            move(a, KeyCode.LEFT, a);
+            move(a, KeyCode.DOWN, b);
+
+            var grid = new OverlayPanel("Grid", FONT);
+            var left = button();
+            var right = button();
+            grid.buttonRow(List.of(left, right));
+            grid.finish();
+            new Scene(grid);
+            move(left, KeyCode.RIGHT, right);
+            move(right, KeyCode.DOWN, right);
+
+            var check = new CheckBox();
+            var action = button();
+            var dev = new DeveloperPanel(FONT, 1, List.of(check), List.of(action), List.of(), button());
+            new Scene(dev);
+            dev.layout();
+            move(check, KeyCode.LEFT, check);
+            move(check, KeyCode.RIGHT, action);
+        });
+    }
+
+    @Test void titleArrowFilterMovesFocusAndHoverDoesNotTick() throws Exception {
+        onFx(() -> {
+            var start = new Button();
+            var daily = new Button();
+            var title = new TitleCover(start, daily, new Button(), new Button(), "test", GameUi::focusFromKeyboard);
+            new Scene(title);
+            try {
+                move(start, KeyCode.DOWN, daily);
+                mouse(start, MouseEvent.MOUSE_ENTERED);
+            } finally {
+                start.fire();
+            }
+        });
+    }
+}

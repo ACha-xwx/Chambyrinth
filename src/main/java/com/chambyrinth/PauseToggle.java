@@ -19,6 +19,7 @@ final class PauseToggle extends CheckBoxSkin {
     private final Font caption;
 
     static void style(CheckBox check, String font, int width, int height) {
+        GameUi.bindActionSound(check);
         check.setFont(Font.font(font, 14));
         check.setAlignment(Pos.CENTER_LEFT);
         check.setStyle("-fx-background-color: transparent; -fx-border-width: 0;"

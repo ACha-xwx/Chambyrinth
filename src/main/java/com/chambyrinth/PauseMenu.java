@@ -141,7 +141,7 @@ final class PauseMenu extends StackPane {
         };
         if (next >= 0) {
             event.consume();
-            buttons.get(next).requestFocus();
+            GameUi.focusFromKeyboard(buttons.get(next));
         }
     }
 

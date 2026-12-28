@@ -335,7 +335,7 @@ final class OverlayPanel extends VBox {
             target = verticalTarget(curRow, desiredCol, key == KeyCode.DOWN ? 1 : -1);
         }
         if (target != null) {
-            target.requestFocus();
+            GameUi.focusFromKeyboard(target);
             event.consume();
         }
     }

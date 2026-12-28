@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
@@ -46,14 +47,19 @@ public final class TitleCover extends Pane {
     private int selected;
 
     public TitleCover(Button start, Button settings, Button exit, String version) {
-        this(List.of(start, settings, exit), version);
+        this(List.of(start, settings, exit), version, Button::requestFocus);
     }
 
     public TitleCover(Button start, Button daily, Button settings, Button exit, String version) {
-        this(List.of(start, daily, settings, exit), version);
+        this(start, daily, settings, exit, version, Button::requestFocus);
     }
 
-    private TitleCover(List<Button> menuButtons, String version) {
+    public TitleCover(Button start, Button daily, Button settings, Button exit, String version,
+                      Consumer<Button> arrowFocus) {
+        this(List.of(start, daily, settings, exit), version, arrowFocus);
+    }
+
+    private TitleCover(List<Button> menuButtons, String version, Consumer<Button> arrowFocus) {
         setPrefSize(WIDTH, HEIGHT);
         setClip(new Rectangle(WIDTH, HEIGHT));
         getStylesheets().add(Objects.requireNonNull(getClass().getResource("/art/title/cover.css")).toExternalForm());
@@ -108,7 +114,7 @@ public final class TitleCover extends Pane {
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.UP || event.getCode() == KeyCode.DOWN) {
                 int next = selected + (event.getCode() == KeyCode.UP ? -1 : 1);
-                buttons.get(Math.floorMod(next, buttons.size())).requestFocus();
+                arrowFocus.accept(buttons.get(Math.floorMod(next, buttons.size())));
                 event.consume();
             }
         });

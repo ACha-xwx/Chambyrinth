@@ -7,6 +7,7 @@ import javafx.scene.media.MediaException;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** Game sound effects are assigned to the action or interface mix. */
 enum GameSound {
@@ -85,13 +86,14 @@ enum GameSound {
     BOUNTY_COMPLETE("bounty-complete", 350, SettingsStore.SoundCategory.UI),
 
     TELEPORT("teleport", 500),
-    MENU("menu-tick", 75, SettingsStore.SoundCategory.UI),
+    MENU("menu-tick", 45, SettingsStore.SoundCategory.UI),
     INTERACT("menu-interact", 200, SettingsStore.SoundCategory.UI),
     VICTORY("victory", 1400),
     DEFEAT("defeat", 900);
 
     private static final Map<String,com.almasb.fxgl.audio.Audio> AUDIO=new HashMap<>();
     private static SettingsStore settings;
+    private static Consumer<GameSound> observer;
     final String file;
     final long spacing;
     private final SettingsStore.SoundCategory category;
@@ -107,13 +109,20 @@ enum GameSound {
         available=System.nanoTime()-spacing;
     }
     static void configure(SettingsStore store) { settings=store; }
+    static void observeForTest(Consumer<GameSound> listener) { observer=listener; }
+    static void resetCooldownsForTest() {
+        long now=System.nanoTime();
+        for (GameSound cue : values()) cue.available=now-cue.spacing;
+    }
     boolean accept(long now) {
         if(now-available<0) return false;
         available=now+spacing;
         return true;
     }
     void play() {
-        if(!accept(System.nanoTime()) || settings==null) return;
+        if(!accept(System.nanoTime())) return;
+        if(observer!=null) observer.accept(this);
+        if(settings==null) return;
         try {
             var audio=AUDIO.get(file);
             if(audio==null) {

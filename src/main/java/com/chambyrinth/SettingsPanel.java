@@ -6,6 +6,7 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Slider;
 import javafx.scene.control.skin.SliderSkin;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
@@ -41,6 +42,16 @@ final class SettingsPanel extends PauseSubmenu {
         amount.textProperty().bind(Bindings.createStringBinding(
                 () -> Math.round(slider.getValue() * 100) + "%", slider.valueProperty()));
         slider.setFocusTraversable(true);
+        slider.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
+            if (!slider.isDisabled()) GameSound.MENU.play();
+        });
+        slider.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (slider.isDisabled()) return;
+            switch (event.getCode()) {
+                case LEFT, RIGHT, HOME, END -> GameSound.MENU.play();
+                default -> { }
+            }
+        });
         slider.setStyle("-fx-background-color: transparent; -fx-padding: 0;"
                 + "-fx-focus-color: transparent; -fx-faint-focus-color: transparent;");
         slider.setSkin(new MeterSkin(slider, Color.web(accent), Color.web(shine)));

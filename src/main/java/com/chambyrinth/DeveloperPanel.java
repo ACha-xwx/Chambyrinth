@@ -78,7 +78,7 @@ final class DeveloperPanel extends PauseSubmenu {
             }
         }
         if (best != null) {
-            best.requestFocus();
+            GameUi.focusFromKeyboard(best);
             event.consume();
         }
     }

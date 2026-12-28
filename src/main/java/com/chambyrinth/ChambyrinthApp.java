@@ -375,7 +375,10 @@ public final class ChambyrinthApp extends GameApplication {
             bindPlayAction("试玩渠口草场", KeyCode.F10, () -> restartStudy(MeadowStudyLayout.CHANNEL_MEADOW));
             bindPlayAction("试玩浅渠货场", KeyCode.F12, () -> restartStudy(MeadowStudyLayout.SHUTTLE_YARD));
         } else bindPlayAction("摇绝境老虎机",KeyCode.R,this::startBattleSlot);
-        bindWeapon("运粮河手记", KeyCode.J, this::showBriefing);
+        bindWeapon("运粮河手记", KeyCode.J, () -> {
+            showBriefing();
+            if (mode == RunMode.INTERACTION) GameSound.MENU.play();
+        });
         bindWeapon("开发者清房", KeyCode.Z, this::completeCurrentRoom);
         getInput().addAction(new UserAction("Interact") {
             @Override protected void onActionBegin() { tryInteract(); }
@@ -1159,7 +1162,10 @@ public final class ChambyrinthApp extends GameApplication {
                 button("\u6bcf\u65e5\u6311\u6218", this::startDailyChallenge, false),
                 button("\u8bbe\u7f6e", () -> showSettings(false), false),
                 button("\u9000\u51fa", this::exitGame, false),
-                packagedVersion == null ? "\u5f00\u53d1\u7248" : "V" + packagedVersion);
+                packagedVersion == null ? "\u5f00\u53d1\u7248" : "V" + packagedVersion,
+                target -> {
+                    if (mode == RunMode.TITLE) GameUi.focusFromKeyboard(target);
+                });
         uiLayer.getChildren().add(backdrop);
         GameUi.navigation(backdrop);
     }
@@ -2610,6 +2616,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void toggleMap() {
         if (combatHud == null || gameMap == null || inBattle()) return;
+        GameSound.MENU.play();
         mapExpanded = !mapExpanded;
         setMode(mapExpanded ? RunMode.MAP : RunMode.PLAYING);
         combatHud.expandMap(mapExpanded);
@@ -3378,32 +3385,39 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void handleEscape() {
-        if (mode == RunMode.DEFEAT) {
-            if (modalOverlay != null && uiLayer.getChildren().contains(modalOverlay)
-                    && modalOverlay.getChildren().getFirst() instanceof EpiloguePanel end) end.back.fire();
-            else showTitle();
-            return;
-        }
-        if (mode == RunMode.LOADOUT) { showPause(); return; }
-        if (mode == RunMode.MOD_TEST) { resume(); return; }
-        if (mode == RunMode.SETTINGS) { closeSettings(); return; }
-        if (mode == RunMode.INTERACTION) {
-            if (modalOverlay instanceof PauseMenu) showPause();
-            else if (modalOverlay.getChildren().getFirst() instanceof FieldGuidePanel guide) guide.back.fire();
-            else closeInteraction();
-            return;
-        }
-        if (mode == RunMode.MAP) { toggleMap(); return; }
-        if (mode == RunMode.PLAYING) showPause();
-        else if (mode == RunMode.PAUSED) {
-            if (menuOverlay != null && "weapon-picker".equals(menuOverlay.getId())) {
-                showDeveloperOptions();
-            } else if (menuOverlay != null && menuOverlay.getChildren().getFirst() instanceof DeveloperPanel) {
-                showPause();
-            } else {
-                resume();
+        // Delegated actions own their tick. Blocked modes stay silent.
+        switch (mode) {
+            case MAP -> { toggleMap(); return; }
+            case DEFEAT -> {
+                if (modalOverlay != null && uiLayer.getChildren().contains(modalOverlay)
+                        && modalOverlay.getChildren().getFirst() instanceof EpiloguePanel end) {
+                    end.back.fire();
+                    return;
+                }
+                showTitle();
             }
+            case LOADOUT, PLAYING -> showPause();
+            case MOD_TEST -> resume();
+            case SETTINGS -> closeSettings();
+            case INTERACTION -> {
+                if (modalOverlay instanceof PauseMenu) showPause();
+                else if (modalOverlay.getChildren().getFirst() instanceof FieldGuidePanel guide) {
+                    guide.back.fire();
+                    return;
+                } else closeInteraction();
+            }
+            case PAUSED -> {
+                if (menuOverlay != null && "weapon-picker".equals(menuOverlay.getId())) {
+                    showDeveloperOptions();
+                } else if (menuOverlay != null && menuOverlay.getChildren().getFirst() instanceof DeveloperPanel) {
+                    showPause();
+                } else {
+                    resume();
+                }
+            }
+            default -> { return; }
         }
+        GameSound.MENU.play();
     }
 
     private StackPane centeredOverlay(Region panel) {
@@ -3436,10 +3450,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private PauseButton pauseButton(String text, Tier tier, int width, int height, Decoration decoration, Runnable action) {
-        var button = new PauseButton(text, pixelFontFamily, tier, width, height, decoration, weapons, () -> {
-            GameSound.MENU.play();
-            action.run();
-        });
+        var button = new PauseButton(text, pixelFontFamily, tier, width, height, decoration, weapons, action);
         button.setCursor(art.hand);
         return button;
     }
@@ -3679,9 +3690,11 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private PauseButton overlayButton(String text, Tier tier, int width, int height, Decoration decoration, Runnable action) {
-        return pauseButton(text, tier, width, height, decoration, () -> {
+        var button = pauseButton(text, tier, width, height, decoration, () -> {
             if (mode != RunMode.TRANSFER) action.run();
         });
+        GameUi.bindActionSound(button, () -> mode != RunMode.TRANSFER);
+        return button;
     }
 
     private void showOverlay(String titleText, String subtitleText, List<PauseButton> buttons) {
@@ -3711,10 +3724,9 @@ public final class ChambyrinthApp extends GameApplication {
         button.setPrefHeight(44);
         button.setMaxWidth(Double.MAX_VALUE);
         GameUi.button(button,primary);
+        GameUi.bindActionSound(button, () -> mode != RunMode.TRANSFER);
         button.setOnAction(event -> {
-            if (mode == RunMode.TRANSFER) return;
-            GameSound.MENU.play();
-            action.run();
+            if (mode != RunMode.TRANSFER) action.run();
         });
         return button;
     }

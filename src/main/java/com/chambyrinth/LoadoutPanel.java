@@ -20,6 +20,7 @@ final class LoadoutPanel extends PauseSubmenu {
     private final VBox details = new VBox(10);
     private final WeaponState.Profile gun;
     private SlotCard selected;
+    private SlotCard displayed;
 
     LoadoutPanel(WeaponState weapons, String font, Button back) {
         this(weapons, font, back, new PixelArt().weaponIcon(weapons.equipped()), null);
@@ -69,9 +70,16 @@ final class LoadoutPanel extends PauseSubmenu {
     }
 
     private void inspect(SlotCard card, WeaponMod part) {
-        if (selected == card) return;
-        SlotCard previous = selected;
+        if (selected != null && selected != card) GameSound.MENU.play();
         selected = card;
+        preview(card, part);
+    }
+
+    // Hover is silent. Keyboard traversal already plays its own focus tick.
+    private void preview(SlotCard card, WeaponMod part) {
+        if (displayed == card) return;
+        SlotCard previous = displayed;
+        displayed = card;
         if (previous != null) previous.paint();
         card.paint();
 
@@ -144,10 +152,13 @@ final class LoadoutPanel extends PauseSubmenu {
                 setOnAction(event -> inspect(this, part));
                 addEventHandler(MouseEvent.MOUSE_ENTERED, event -> {
                     requestFocus();
-                    inspect(this, part);
+                    preview(this, part);
                 });
                 focusedProperty().addListener((observable, wasFocused, focused) -> {
-                    if (focused) inspect(this, part);
+                    if (focused) {
+                        if (!isHover()) selected = this;
+                        preview(this, part);
+                    }
                     paint();
                 });
             }
@@ -155,7 +166,7 @@ final class LoadoutPanel extends PauseSubmenu {
         }
 
         private void paint() {
-            boolean highlighted = selected == this;
+            boolean highlighted = displayed == this;
             var brush = art.getGraphicsContext2D();
             brush.clearRect(0, 0, 274, 80);
             WorkshopFramePainter.fillOctagon(brush, 0, 0, 274, 80, 6, Color.web("#050A14"));

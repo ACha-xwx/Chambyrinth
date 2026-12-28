@@ -85,7 +85,9 @@ final class EconomyPanel {
             if (event.getCode() != KeyCode.TAB || event.isControlDown() || event.isAltDown()) return;
             event.consume();
             int next = categories.indexOf(panel.activeCategory) + (event.isShiftDown() ? -1 : 1);
-            panel.shopView(shop, categories, categories.get(Math.floorMod(next, categories.size())), -1);
+            var category = categories.get(Math.floorMod(next, categories.size()));
+            if (category != panel.activeCategory) GameSound.MENU.play();
+            panel.shopView(shop, categories, category, -1);
         });
         panel.root.addEventFilter(KeyEvent.KEY_RELEASED, event -> {
             if (event.getCode() != KeyCode.ENTER) return;
@@ -206,10 +208,7 @@ final class EconomyPanel {
     }
 
     private PauseButton button(String title, Tier tier, int width, int height, Decoration decoration, Runnable action) {
-        var button = new PauseButton(title, font, tier, width, height, decoration, null, () -> {
-            GameSound.MENU.play();
-            action.run();
-        });
+        var button = new PauseButton(title, font, tier, width, height, decoration, null, action);
         // Rebuilding a shelf under a stationary pointer synthesizes enter events.
         // Let actual pointer motion (handled by PauseButton) transfer keyboard focus.
         button.setOnMouseEntered(null);
