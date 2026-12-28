@@ -26,6 +26,7 @@ final class MeadowStudyRoom {
     static final int BLAST_RADIUS = 5 * RoomLandscape.TILE;
     private static final int POISON_RADIUS = 38;
     private static final int POISON_DAMAGE = 2;
+    static final int FLOUR_SECONDS = 5;
     private static final double POISON_SECONDS = 3.2;
     private static final String POISON_EFFECT = FloorHazard.POISON_EFFECT;
 
@@ -73,7 +74,7 @@ final class MeadowStudyRoom {
     private static final class Dust {
         final Entity view;
         final Point2D at;
-        double time = 3.0;
+        double time = FLOUR_SECONDS;
         Dust(Entity view, Point2D at) { this.view=view; this.at=at; }
     }
     private final List<Dust> dustClouds = new ArrayList<>();

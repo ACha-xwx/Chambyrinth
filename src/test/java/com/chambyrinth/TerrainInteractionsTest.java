@@ -133,7 +133,7 @@ class TerrainInteractionsTest {
         });
     }
 
-    @Test void flourBlocksAimForThreeSecondsButLetsShotsPassThrough() throws Exception {
+    @Test void flourBlocksAimForFiveSecondsButLetsShotsPassThrough() throws Exception {
         onFx(() -> {
             var arena = new Arena(MeadowStudyLayout.FLOUR_YARD);
             var player = new Point2D(-35,43);
@@ -142,13 +142,13 @@ class TerrainInteractionsTest {
             int[] hits = {0};
             arena.shots.trackPrecise(new Object(), () -> new SolidBounds(94,38,10,10), damage -> hits[0]++);
             arena.shootRight(new ShotSpec(WeaponState.Profile.PISTOL, WeaponMod.BURNING, null, 1, 440, false), player);
-            arena.study.update(2.98, player, arena.battle, 0);
+            arena.study.update(4.98, player, arena.battle, 0);
             assertEquals(1, hits[0]);
             assertEquals(0, arena.world.damageTaken);
 
             arena.battle.startTrainingFight(0, EnemyKind.RED_BUD, List.of(new Point2D(100,43)), player, 10);
             arena.battle.update(.31, player, 0);
-            // Hold the room at 2.99 seconds while the plant attempts a full attack.
+            // Hold the room at 4.99 seconds while the plant attempts a full attack.
             arena.battle.update(.56, player, 0);
             arena.battle.update(.56, player, 0);
             assertEquals(0, arena.world.seedsFired);
