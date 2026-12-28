@@ -10,21 +10,21 @@ import javafx.geometry.Insets;
 import javafx.scene.layout.StackPane;
 import javafx.util.Duration;
 
-/** Brief title-card sequence played as the player crosses into the final arena. */
+/** Brief title-card sequence played as the player crosses into a boss arena. */
 final class SlimeIntroduction {
     static final String NAME = "失形之心";
-    static final String EPITHET = "THE SHAPE THAT WON'T HOLD";
+    static final String EPITHET = "孤灯下的三道影";
 
     private final StackPane overlay = new StackPane();
     private final SequentialTransition sequence;
     private final Runnable finished;
     private boolean complete;
 
-    SlimeIntroduction(String fontFamily, Runnable finished) {
+    SlimeIntroduction(String fontFamily, boolean mill, Runnable finished) {
         this.finished = finished;
-        var content = new PauseSubmenu(600, 184, 202, EPITHET, fontFamily);
-        var name = content.label(NAME, 38, "#FFE080");
-        var colors = content.label("青翡翠·冰系  /  紫晶·毒系  /  琥珀·火系", 16, "#DAFDFF");
+        var content = new PauseSubmenu(600, 184, 202, mill ? "逆流的守闸人" : EPITHET, fontFamily);
+        var name = content.label(mill ? MillBattle.NAME : NAME, 38, "#FFE080");
+        var colors = content.label(mill ? "避开红圈  /  射击发亮的轮轴，打断重碾" : "青翡翠·冰系  /  紫晶·毒系  /  琥珀·火系", 16, "#DAFDFF");
         var cue = content.label("空格  跳过", 12, "#ADC5DA");
         name.setAlignment(Pos.CENTER);
         colors.setAlignment(Pos.CENTER);

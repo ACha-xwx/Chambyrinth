@@ -143,11 +143,11 @@ public final class MapGenerator {
 
     private RoomTemplate template(int id, RoomKind kind, Random random, long meadowSeed) {
         boolean combat = kind == RoomKind.COMBAT || kind == RoomKind.ELITE;
-        boolean boss = kind==RoomKind.EXIT && stage==5;
+        boolean boss = kind==RoomKind.EXIT && (stage==3 || stage==5);
         boolean circle = boss || combat && (id == 3 || id == 4 || id > 4 && random.nextBoolean());
         RoomShape shape = circle ? RoomShape.CIRCLE : RoomShape.RECTANGLE;
         int width;
-        if (boss) width=32;
+        if (boss) width=stage==3 ? 26 : 32;
         else if (circle) width = id == 3 || id != 4 && random.nextBoolean() ? 24 : 30;
         else if (combat) width = id == 1 || id != 2 && random.nextBoolean() ? 32 : 24;
         else width = kind == RoomKind.EXIT ? 14 : 16;
@@ -158,7 +158,7 @@ public final class MapGenerator {
             case SHOP -> List.of(new RoomTemplate.InteractionPoint("shop", "草坪商店", new RoomTemplate.Point(0, 0)));
             case ELITE -> List.of(new RoomTemplate.InteractionPoint("elite", "精英房", new RoomTemplate.Point(68, -18)));
             case EVENT -> List.of(new RoomTemplate.InteractionPoint(eventFixtureId(), eventTitle(), new RoomTemplate.Point(0, 0)));
-            case EXIT -> List.of(new RoomTemplate.InteractionPoint("portal", "通往下一演示地图", new RoomTemplate.Point(0, 0)));
+            case EXIT -> List.of(new RoomTemplate.InteractionPoint("portal", "草坪出口", new RoomTemplate.Point(0, 0)));
             default -> List.of();
         };
         var obstacles = boss || kind == RoomKind.SHOP || kind == RoomKind.EVENT ? List.<RoomTemplate.Obstacle>of()
