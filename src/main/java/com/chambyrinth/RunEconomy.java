@@ -2,6 +2,8 @@ package com.chambyrinth;
 
 import java.util.*;
 import java.util.function.IntConsumer;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 final class RunEconomy {
     enum Potion {
@@ -96,6 +98,8 @@ final class RunEconomy {
     final PlayerVitals vitals;
     private final WeaponState weapons;
     private final IntConsumer tickets;
+    private final Supplier<WeaponState.Profile> previousGuaranteedWeapon;
+    private final Consumer<WeaponState.Profile> rememberGuaranteedWeapon;
     private final long seed;
     private final Map<RoomKey,Chest> chests = new HashMap<>();
     private final Map<RoomKey,Shop> shops = new HashMap<>();
@@ -118,7 +122,14 @@ final class RunEconomy {
     private int loopNumber=1;
 
     RunEconomy(long seed,PlayerVitals vitals,WeaponState weapons,IntConsumer addTickets) {
+        this(seed,vitals,weapons,addTickets,()->null,profile->{});
+    }
+    RunEconomy(long seed,PlayerVitals vitals,WeaponState weapons,IntConsumer addTickets,
+               Supplier<WeaponState.Profile> previousGuaranteedWeapon,
+               Consumer<WeaponState.Profile> rememberGuaranteedWeapon) {
         this.seed=seed; this.vitals=vitals; this.weapons=weapons; this.tickets=addTickets;
+        this.previousGuaranteedWeapon=previousGuaranteedWeapon==null?()->null:previousGuaranteedWeapon;
+        this.rememberGuaranteedWeapon=rememberGuaranteedWeapon==null?profile->{}:rememberGuaranteedWeapon;
         codexWeapons.add(WeaponState.Profile.PISTOL);
     }
     void discover(WeaponMod mod) { if(mod!=null) codexMods.add(mod); }
@@ -167,6 +178,18 @@ final class RunEconomy {
         }
         else chest.weapon = unowned.get(rng.nextInt(unowned.size()));
     }
+    private void guaranteedWeapon(Chest chest, Random rng) {
+        var unowned=WeaponState.WEAPONS.stream().filter(profile -> !weapons.collected(profile)).toList();
+        if (unowned.isEmpty()) {
+            weaponOrPart(chest,rng);
+            return;
+        }
+        var previous=previousGuaranteedWeapon.get();
+        var candidates=unowned.size()>1 && previous!=null
+                ? unowned.stream().filter(profile -> profile!=previous).toList()
+                : unowned;
+        chest.weapon=candidates.get(rng.nextInt(candidates.size()));
+    }
     boolean guaranteedWeaponChestPending(int stage) {
         return (stage==1 || stage==2) && !earlyWeaponGranted;
     }
@@ -211,7 +234,9 @@ final class RunEconomy {
         }
         if(!chest.opened) {
             if (chest.kind != ChestKind.BOSS && guaranteedWeaponChestPending(stage)) {
-                if (chest.weapon == null) weaponOrPart(chest,stream(key,0x1a2b3c4dL));
+                var previous=previousGuaranteedWeapon.get();
+                if (chest.weapon == null || chest.weapon==previous)
+                    guaranteedWeapon(chest,stream(key,0x1a2b3c4dL));
                 earlyWeaponGranted=true;
             }
             chest.opened=true;
@@ -229,6 +254,7 @@ final class RunEconomy {
     }
     private void recordWeapon(Chest chest) {
         chest.weaponTaken=true;
+        rememberGuaranteedWeapon.accept(chest.weapon);
         chest.receipts.add("获得武器 · "+chest.weapon.displayName);
     }
     List<WeaponState.Profile> carriedWeapons() {

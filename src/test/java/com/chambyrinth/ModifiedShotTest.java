@@ -10,6 +10,7 @@ import javafx.geometry.Point2D;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.image.ImageView;
 import javafx.scene.paint.Color;
+import javafx.scene.transform.Rotate;
 import org.junit.jupiter.api.*;
 import java.util.*;
 import java.util.concurrent.FutureTask;
@@ -35,6 +36,18 @@ class ModifiedShotTest {
         f.fire(s,false,ORIGIN,ORIGIN,0,null);
         for(int i=0;i<60;i++) f.update(1./60,null);
     }
+    @Test void unscopedSniperSpreadIsWiderWhileScopedShotRemainsAccurate() {
+        var unscoped=field();
+        unscoped.fire(ShotSpec.plain(WeaponState.Profile.SNIPER),false,ORIGIN,ORIGIN,0,null,false);
+        var unscopedSprite=(ImageView)unscoped.layer.getChildren().getFirst();
+        assertEquals(22.05,((Rotate)unscopedSprite.getTransforms().getFirst()).getAngle(),1e-8);
+
+        var scoped=field();
+        scoped.fire(ShotSpec.plain(WeaponState.Profile.SNIPER),false,ORIGIN,ORIGIN,0,null,true);
+        var scopedSprite=(ImageView)scoped.layer.getChildren().getFirst();
+        assertEquals(0,((Rotate)scopedSprite.getTransforms().getFirst()).getAngle(),1e-8);
+    }
+
     @Test void hiveKillDuringProjectileUpdateLaunchesBeeOnNextTick() {
         var shots = field();
         shots.setResonances(Set.of(Theme.HIVE));
@@ -92,9 +105,9 @@ class ModifiedShotTest {
         var field = new ShotField(List.of(), new Random() {
             @Override public double nextDouble() { return rolls.next(); }
         });
-        var above = target(field, new Object(), 160, -27, 4, 4);
+        var above = target(field, new Object(), 160, -68, 4, 4);
         var center = target(field, new Object(), 160, -2, 4, 4);
-        var below = target(field, new Object(), 160, 23, 4, 4);
+        var below = target(field, new Object(), 160, 64, 4, 4);
         var spec = ShotSpec.plain(WeaponState.Profile.SNIPER);
 
         field.fire(spec, false, ORIGIN, ORIGIN, 0, null, false);
