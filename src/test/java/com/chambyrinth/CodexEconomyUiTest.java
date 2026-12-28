@@ -5,12 +5,17 @@ import javafx.css.PseudoClass;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelReader;
+import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
@@ -18,6 +23,7 @@ import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -184,6 +190,160 @@ class CodexEconomyUiTest {
                     || Color.TRANSPARENT.equals(detailScroll.getBackground().getFills().getFirst().getFill()));
             return null;
         });
+    }
+
+    @Test void lockedCodexEntriesRenderDistinctSilhouettesWithoutSpoilersAndPreserveEditorMode() throws Exception {
+        runFx(() -> {
+            String font = pixelFont();
+            var weapons = new WeaponState();
+            var run = new RunEconomy(17, new PlayerVitals(weapons), weapons, n -> {});
+            var codex = new CodexPanel(weapons, run, font, new Button("返回"), false, null);
+            var root = new StackPane(codex);
+            new Scene(root, 1280, 720);
+            GameUi.theme(root);
+            root.applyCss();
+            root.layout();
+
+            var entries = (ListView<?>) codex.lookup("#codex-entries");
+            int modCount = WeaponMod.values().length;
+            int passiveCount = RunEconomy.Passive.values().length;
+            record Sample(int index, String realName, String realDesc, String clue) {}
+            var lockedSamples = List.of(
+                    new Sample(0, WeaponMod.SPLITTER.name, run.codexDescription(WeaponMod.SPLITTER),
+                            "在工坊改枪机、宝箱或事件房中遭遇后解锁"),
+                    new Sample(modCount + RunEconomy.Passive.STRIDE.ordinal(), RunEconomy.Passive.STRIDE.title,
+                            run.codexDescription(RunEconomy.Passive.STRIDE), "在能力台选取后解锁"),
+                    new Sample(modCount + RunEconomy.Passive.ARC.ordinal(), RunEconomy.Passive.ARC.title,
+                            run.codexDescription(RunEconomy.Passive.ARC), "在能力台选取后解锁"),
+                    new Sample(modCount + RunEconomy.Passive.QUICK_SHOOTER.ordinal(), RunEconomy.Passive.QUICK_SHOOTER.title,
+                            run.codexDescription(RunEconomy.Passive.QUICK_SHOOTER), "在能力台选取后解锁"),
+                    new Sample(modCount + RunEconomy.Passive.ANTIDOTE.ordinal(), RunEconomy.Passive.ANTIDOTE.title,
+                            run.codexDescription(RunEconomy.Passive.ANTIDOTE), "在能力台选取后解锁"),
+                    new Sample(modCount + RunEconomy.Passive.SHIELD.ordinal(), RunEconomy.Passive.SHIELD.title,
+                            run.codexDescription(RunEconomy.Passive.SHIELD), "在能力台选取后解锁"),
+                    new Sample(modCount + passiveCount + WeaponState.WEAPONS.indexOf(WeaponState.Profile.SHOTGUN),
+                            WeaponState.Profile.SHOTGUN.displayName, run.codexDescription(WeaponState.Profile.SHOTGUN),
+                            "在宝箱中拾取后解锁"),
+                    new Sample(modCount + passiveCount + WeaponState.WEAPONS.indexOf(WeaponState.Profile.SNIPER),
+                            WeaponState.Profile.SNIPER.displayName, run.codexDescription(WeaponState.Profile.SNIPER),
+                            "在宝箱中拾取后解锁"));
+
+            var params = new SnapshotParameters();
+            params.setFill(Color.TRANSPARENT);
+            for (var sample : lockedSamples) {
+                entries.getSelectionModel().select(sample.index);
+                root.applyCss();
+                root.layout();
+
+                assertNoTruncation(codex);
+                assertNearestNeighborImages(codex);
+
+                var badge = (Canvas) codex.lookup("#codex-locked-badge");
+                assertNotNull(badge, () -> "Missing silhouette badge for " + sample.realName);
+                assertEquals(60, badge.getWidth());
+                assertEquals(60, badge.getHeight());
+                assertSilhouetteContrast(badge.snapshot(params, null), sample.realName);
+
+                var detailTexts = codex.lookup("#codex-details").lookupAll(".label").stream()
+                        .map(Labeled.class::cast).map(Labeled::getText).toList();
+                assertTrue(detailTexts.contains("未发现"), () -> "Missing locked heading for " + sample.realName);
+                assertTrue(detailTexts.contains("尚未收录"), () -> "Missing locked status for " + sample.realName);
+                assertTrue(detailTexts.contains(sample.clue), () -> "Missing unlock clue for " + sample.realName);
+                for (String text : detailTexts) {
+                    assertFalse(text.contains(sample.realName), () -> "Leaked name in locked view: " + text);
+                    assertFalse(text.contains(sample.realDesc), () -> "Leaked description in locked view: " + text);
+                }
+            }
+
+            // Cover every distinct Passive.icon and every non-starting WeaponState.WEAPONS silhouette.
+            var seenIcons = new HashSet<Integer>();
+            for (var passive : RunEconomy.Passive.values()) {
+                if (!seenIcons.add(passive.icon)) continue;
+                entries.getSelectionModel().select(modCount + passive.ordinal());
+                root.applyCss();
+                root.layout();
+                var badge = (Canvas) codex.lookup("#codex-locked-badge");
+                assertNotNull(badge);
+                assertSilhouetteContrast(badge.snapshot(params, null), passive.title);
+            }
+            for (int w = 1; w < WeaponState.WEAPONS.size(); w++) {
+                entries.getSelectionModel().select(modCount + passiveCount + w);
+                root.applyCss();
+                root.layout();
+                var badge = (Canvas) codex.lookup("#codex-locked-badge");
+                assertNotNull(badge);
+                assertSilhouetteContrast(badge.snapshot(params, null), WeaponState.WEAPONS.get(w).displayName);
+            }
+            // Null / out-of-bounds crop fallback returns a safe 1x1 transparent image without throwing.
+            assertEquals(1, CodexPanel.silhouette(null, 0, 0, 16, 16).getWidth());
+            assertEquals(1, CodexPanel.silhouette(EconomyPanel.icon(0, 24).getImage(), 9999, 0, 24, 24).getWidth());
+
+            // Locked list cells keep the "????" contract, accessibleText, and a 10x12 pixel lock graphic.
+            entries.scrollTo(0);
+            root.applyCss();
+            root.layout();
+            var lockedCell = entries.lookupAll(".list-cell").stream()
+                    .map(ListCell.class::cast)
+                    .filter(c -> !c.isEmpty() && c.getStyleClass().contains("codex-locked"))
+                    .findFirst().orElseThrow();
+            assertTrue(lockedCell.getText().startsWith("????"));
+            assertEquals("未发现条目", lockedCell.getAccessibleText());
+            assertInstanceOf(Canvas.class, lockedCell.getGraphic());
+
+            // Developer mode still reveals real names, shows the description editor, and emits no "????".
+            var editor = new CodexPanel(weapons, run, font, new Button("返回"), true, new Button("保存"));
+            root.getChildren().setAll(editor);
+            root.applyCss();
+            root.layout();
+            var editorEntries = (ListView<?>) editor.lookup("#codex-entries");
+            editorEntries.getSelectionModel().select(modCount + RunEconomy.Passive.QUICK_SHOOTER.ordinal());
+            root.applyCss();
+            root.layout();
+            assertNoTruncation(editor);
+            assertNearestNeighborImages(editor);
+            assertNull(editor.lookup("#codex-locked-badge"));
+            assertFalse(editor.lookupAll(".list-cell").stream()
+                    .anyMatch(node -> ((Labeled) node).getText().startsWith("????")));
+            assertFalse(editor.lookupAll(".label").stream()
+                    .anyMatch(node -> ((Labeled) node).getText().contains("????")));
+            assertTrue(editor.lookup("#codex-details").lookupAll(".label").stream()
+                    .map(Labeled.class::cast).anyMatch(l -> RunEconomy.Passive.QUICK_SHOOTER.title.equals(l.getText())));
+            var textEditor = (TextArea) editor.lookup("#codex-description-editor");
+            assertNotNull(textEditor);
+            assertEquals(run.codexDescription(RunEconomy.Passive.QUICK_SHOOTER), textEditor.getText());
+            return null;
+        });
+    }
+
+    private static void assertSilhouetteContrast(WritableImage snap, String label) {
+        PixelReader reader = snap.getPixelReader();
+        assertNotNull(reader);
+        var distinct = new HashSet<Integer>();
+        int wellPixels = 0, fgPixels = 0;
+        // Sample inner silhouette well [10..41] x [10..39], avoiding octagon rim and bottom-right corner lock.
+        for (int y = 10; y < 40; y++) {
+            for (int x = 10; x < 42; x++) {
+                int argb = reader.getArgb(x, y);
+                int r = (argb >>> 16) & 0xFF, g = (argb >>> 8) & 0xFF, b = argb & 0xFF;
+                distinct.add(argb & 0x00FFFFFF);
+                assertTrue(r <= g + 2 && g <= b + 2,
+                        () -> label + " leaked non-monochrome tint rgb=(" + r + "," + g + "," + b + ")");
+                if (Math.abs(r - 9) <= 2 && Math.abs(g - 19) <= 2 && Math.abs(b - 31) <= 2) wellPixels++;
+                else fgPixels++;
+            }
+        }
+        int well = wellPixels, fg = fgPixels;
+        assertTrue(distinct.size() >= 3, () -> label + " silhouette collapsed to too few colors: " + distinct.size());
+        assertTrue(well >= 100, () -> label + " silhouette degraded to solid block, wellPixels=" + well);
+        assertTrue(fg >= 100, () -> label + " silhouette missing foreground outline, fgPixels=" + fg);
+    }
+
+    private static void assertNearestNeighborImages(Parent parent) {
+        for (Node node : parent.lookupAll("*")) {
+            if (node instanceof ImageView iv && iv.isVisible()) {
+                assertFalse(iv.isSmooth(), "Visible ImageView must use nearest-neighbor rendering");
+            }
+        }
     }
 
     private static void assertNoTruncation(Parent parent) {

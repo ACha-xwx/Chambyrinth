@@ -5,20 +5,47 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelReader;
+import javafx.scene.image.PixelWriter;
+import javafx.scene.image.WritableImage;
+import javafx.scene.layout.Background;
+import javafx.scene.layout.BackgroundFill;
+import javafx.scene.layout.Border;
+import javafx.scene.layout.BorderStroke;
+import javafx.scene.layout.BorderStrokeStyle;
+import javafx.scene.layout.BorderWidths;
+import javafx.scene.layout.CornerRadii;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 
 /** Player-facing discovery catalog. The developer variant exposes text overrides. */
 final class CodexPanel extends PauseSubmenu {
-    private static final String PAPER="#E2EEF8", MUTED="#8AA6C2", GOLD="#FFE080";
+    private static final String PAPER="#E2EEF8", GOLD="#FFE080";
+    private static final String SEAL_TITLE="#9BB4CC", SEAL_SUB="#6F8CA8", SEAL_COPY="#C2D8EC", SEAL_TAG="#70859A";
+    private static final Color WELL_BG = Color.web("#09131F");
+    private static final Color WELL_SHADOW = Color.web("#050B13");
+    private static final Color SIL_CORE = Color.web("#0D1C2E");
+    private static final Color SIL_INNER = Color.web("#162B44");
+    private static final Color SIL_RIM = Color.web("#26415E");
+    private static final Color SOLID_MID = Color.web("#1D3550");
+    private static final Color SOLID_HI = Color.web("#2B4B6E");
+    private static final Image STOCK = EconomyPanel.icon(0, 24).getImage();
+    private static final Map<String, WritableImage> SILHOUETTES = new HashMap<>();
     private final WeaponState weapons;
     private final RunEconomy economy;
     private final boolean editor;
@@ -45,16 +72,28 @@ final class CodexPanel extends PauseSubmenu {
         entries.setItems(FXCollections.observableArrayList(items));
         entries.setFixedCellSize(38);
         entries.setCellFactory(view -> new ListCell<>() {
+            private final Canvas icon = new Canvas(10, 12);
+            {
+                icon.setMouseTransparent(true);
+                setGraphicTextGap(8);
+            }
             @Override protected void updateItem(Entry entry, boolean empty) {
                 super.updateItem(entry, empty);
                 getStyleClass().remove("codex-locked");
                 if(empty || entry==null) {
                     setText(null);
+                    setGraphic(null);
                     setAccessibleText(null);
                     return;
                 }
                 boolean reveal = entry.unlocked || editor;
                 if(!entry.unlocked) getStyleClass().add("codex-locked");
+                GraphicsContext g = icon.getGraphicsContext2D();
+                g.setImageSmoothing(false);
+                g.clearRect(0, 0, 10, 12);
+                if (entry.unlocked) drawDiamondIcon(g, Color.web(accent(entry)));
+                else drawLock(g, 0, 0, false);
+                setGraphic(icon);
                 setText((reveal ? entry.name : "????") + "  ·  " + entry.category);
                 setFont(Font.font(font,15));
                 setAccessibleText(reveal ? entry.name : "未发现条目");
@@ -97,27 +136,24 @@ final class CodexPanel extends PauseSubmenu {
         details.getChildren().clear();
         if(entry==null) return;
         if(!entry.unlocked && !editor) {
-            var head = new HBox(14, partBadge(null, 60),
-                    new VBox(6, label("未发现", 23, MUTED),
-                            label(entry.category + "  ·  待解锁", 14, MUTED)));
+            var badge = lockedBadge(entry, 60);
+            badge.setId("codex-locked-badge");
+            var head = new HBox(14, badge,
+                    new VBox(6, label("未发现", 23, SEAL_TITLE),
+                            label(entry.category + "  ·  待解锁", 14, SEAL_SUB)));
             head.setAlignment(Pos.CENTER_LEFT);
-            details.getChildren().add(head);
+            details.getChildren().addAll(head, divider(), unlockClueCard(entry), label("尚未收录", 14, SEAL_TAG));
             return;
         }
         Node badge = entry.mod != null ? partBadge(entry.mod, 60)
                 : entry.passive != null ? EconomyPanel.passiveBadge(entry.passive, 60)
                 : EconomyPanel.weaponBadge(entry.weapon, 60);
-        String accent = entry.mod != null ? entry.mod.theme.color
-                : entry.passive != null ? EconomyPanel.passiveColor(entry.passive)
-                : GOLD;
+        String accent = accent(entry);
         var head = new HBox(14, badge,
                 new VBox(6, label(entry.name, 23, "#FFF8E0"),
                         label(entry.category + "  ·  " + meta(entry), 14, accent)));
         head.setAlignment(Pos.CENTER_LEFT);
-        var divider = new Canvas(448, 2);
-        divider.getGraphicsContext2D().setImageSmoothing(false);
-        PauseFramePainter.drawRule(divider.getGraphicsContext2D(), 0, 0, 448);
-        details.getChildren().addAll(head, divider);
+        details.getChildren().addAll(head, divider());
         if(editor) {
             editorText=new TextArea(entry.description);
             editorText.setId("codex-description-editor");
@@ -143,6 +179,242 @@ final class CodexPanel extends PauseSubmenu {
         if(entry.mod!=null) return entry.mod.quality.label + "  ·  " + entry.mod.slot.name;
         if(entry.passive!=null) return "角色被动";
         return "可装备枪械";
+    }
+
+    private static String accent(Entry entry) {
+        return entry.mod != null ? entry.mod.theme.color
+                : entry.passive != null ? EconomyPanel.passiveColor(entry.passive)
+                : GOLD;
+    }
+
+    private static Canvas divider() {
+        var divider = new Canvas(448, 2);
+        divider.getGraphicsContext2D().setImageSmoothing(false);
+        PauseFramePainter.drawRule(divider.getGraphicsContext2D(), 0, 0, 448);
+        return divider;
+    }
+
+    private VBox unlockClueCard(Entry entry) {
+        var tag = label("解锁途径", 12, SEAL_SUB);
+        var clue = label(unlockClue(entry), 16, SEAL_COPY);
+        clue.setWrapText(true);
+        clue.setLineSpacing(4);
+        clue.setMaxWidth(416);
+        clue.setMinHeight(Label.USE_PREF_SIZE);
+        var card = new VBox(6, tag, clue);
+        card.setId("codex-unlock-clue");
+        card.setPadding(new Insets(12, 14, 12, 14));
+        card.setMaxWidth(448);
+        card.setPrefWidth(448);
+        card.setBackground(new Background(new BackgroundFill(Color.web("#0A1522"), CornerRadii.EMPTY, Insets.EMPTY)));
+        card.setBorder(new Border(new BorderStroke(
+                Color.web("#243A56"), Color.web("#243A56"), Color.web("#243A56"), Color.web("#587BA3"),
+                BorderStrokeStyle.SOLID, BorderStrokeStyle.SOLID, BorderStrokeStyle.SOLID, BorderStrokeStyle.SOLID,
+                CornerRadii.EMPTY, new BorderWidths(2), Insets.EMPTY)));
+        return card;
+    }
+
+    private static String unlockClue(Entry entry) {
+        if (entry.mod != null) return "在工坊改枪机、宝箱或事件房中遭遇后解锁";
+        if (entry.passive != null) return "在能力台选取后解锁";
+        return "在宝箱中拾取后解锁";
+    }
+
+    private static Canvas lockedBadge(Entry entry, int size) {
+        Canvas badge = WorkshopFramePainter.partBadge(null, size);
+        GraphicsContext g = badge.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        // Replace the generic placeholder diamond with a deep sealed recess for the silhouette.
+        WorkshopFramePainter.fillOctagon(g, 6, 6, size - 6, size - 6, 4, WELL_BG);
+        g.setFill(WELL_SHADOW);
+        g.fillRect(10, 6, size - 20, 2);
+
+        WritableImage sil = entrySilhouette(entry);
+        int sw = (int) Math.round(sil.getWidth()), sh = (int) Math.round(sil.getHeight());
+        if (sw > 1 || sh > 1) {
+            int max = size - 12;
+            int maxScale = entry.weapon != null ? 4 : 2;
+            int w, h;
+            if (sw > max || sh > max) {
+                double down = Math.min((double) max / sw, (double) max / sh);
+                w = Math.max(1, (int) Math.round(sw * down));
+                h = Math.max(1, (int) Math.round(sh * down));
+            } else {
+                int scale = Math.max(1, Math.min(maxScale, Math.min(max / sw, max / sh)));
+                w = sw * scale;
+                h = sh * scale;
+            }
+            g.drawImage(sil, (size - w) / 2, (size - h) / 2, w, h);
+        }
+        drawLock(g, size - 16, size - 18, true);
+        return badge;
+    }
+
+    private static WritableImage entrySilhouette(Entry entry) {
+        if (entry.mod != null) {
+            return SILHOUETTES.computeIfAbsent("mod:" + entry.mod.ordinal(), k -> {
+                Image icon = ModArt.icon(entry.mod);
+                return silhouette(icon, 0, 0, (int) Math.round(icon.getWidth()), (int) Math.round(icon.getHeight()));
+            });
+        }
+        if (entry.passive != null) {
+            return SILHOUETTES.computeIfAbsent("passive:" + entry.passive.icon,
+                    k -> silhouette(STOCK, entry.passive.icon * 24, 0, 24, 24));
+        }
+        return SILHOUETTES.computeIfAbsent("weapon:" + entry.weapon.name(), k -> {
+            Image sprite = PixelArt.weaponSprite(entry.weapon);
+            return silhouette(sprite, 0, 0, (int) Math.round(sprite.getWidth()), (int) Math.round(sprite.getHeight()));
+        });
+    }
+
+    static WritableImage silhouette(Image source, int sx, int sy, int sw, int sh) {
+        PixelReader reader = source == null ? null : source.getPixelReader();
+        if (reader == null || sw <= 0 || sh <= 0) return new WritableImage(1, 1);
+        int iw = (int) Math.round(source.getWidth()), ih = (int) Math.round(source.getHeight());
+        int x0 = Math.max(0, sx), y0 = Math.max(0, sy);
+        int w = Math.min(sw, iw - x0), h = Math.min(sh, ih - y0);
+        if (w <= 0 || h <= 0) return new WritableImage(1, 1);
+
+        int minX = w, minY = h, maxX = -1, maxY = -1, opaque = 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if ((reader.getArgb(x0 + x, y0 + y) >>> 24) > 0) {
+                    opaque++;
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX < minX) return new WritableImage(1, 1);
+
+        int bx = x0 + minX, by = y0 + minY;
+        int bw = maxX - minX + 1, bh = maxY - minY + 1;
+        // Solid-backdrop skill tiles (such as stock.png tiles 7/8/9) fill >=90% of their opaque box.
+        boolean solidBg = opaque * 10 >= bw * bh * 9 && bw >= 16 && bh >= 16;
+        return solidBg
+                ? solidSilhouette(reader, bx, by, bw, bh)
+                : transparentSilhouette(reader, bx, by, bw, bh);
+    }
+
+    private static WritableImage solidSilhouette(PixelReader reader, int bx, int by, int bw, int bh) {
+        int[] rs = new int[bw * bh], gs = new int[bw * bh], bs = new int[bw * bh];
+        int n = 0;
+        for (int y = 0; y < bh; y++) {
+            for (int x = 0; x < bw; x++) {
+                if (x >= 2 && x < bw - 2 && y >= 2 && y < bh - 2) continue;
+                int argb = reader.getArgb(bx + x, by + y);
+                if ((argb >>> 24) == 0) continue;
+                rs[n] = (argb >>> 16) & 0xFF;
+                gs[n] = (argb >>> 8) & 0xFF;
+                bs[n] = argb & 0xFF;
+                n++;
+            }
+        }
+        Arrays.sort(rs, 0, n);
+        Arrays.sort(gs, 0, n);
+        Arrays.sort(bs, 0, n);
+        int bgR = n == 0 ? 0 : rs[n / 2];
+        int bgG = n == 0 ? 0 : gs[n / 2];
+        int bgB = n == 0 ? 0 : bs[n / 2];
+
+        var out = new WritableImage(bw, bh);
+        PixelWriter writer = out.getPixelWriter();
+        for (int y = 0; y < bh; y++) {
+            for (int x = 0; x < bw; x++) {
+                int argb = reader.getArgb(bx + x, by + y);
+                if ((argb >>> 24) == 0) continue;
+                int dr = ((argb >>> 16) & 0xFF) - bgR;
+                int dg = ((argb >>> 8) & 0xFF) - bgG;
+                int db = (argb & 0xFF) - bgB;
+                int distSq = dr * dr + dg * dg + db * db;
+                if (distSq >= 160 * 160) writer.setColor(x, y, SOLID_HI);
+                else if (distSq >= 100 * 100) writer.setColor(x, y, SOLID_MID);
+            }
+        }
+        return out;
+    }
+
+    private static WritableImage transparentSilhouette(PixelReader reader, int bx, int by, int bw, int bh) {
+        boolean[][] mask = new boolean[bh][bw];
+        int[] lums = new int[bw * bh];
+        int count = 0;
+        for (int y = 0; y < bh; y++) {
+            for (int x = 0; x < bw; x++) {
+                int argb = reader.getArgb(bx + x, by + y);
+                if ((argb >>> 24) == 0) continue;
+                mask[y][x] = true;
+                int r = (argb >>> 16) & 0xFF, g = (argb >>> 8) & 0xFF, b = argb & 0xFF;
+                lums[count++] = 299 * r + 587 * g + 114 * b;
+            }
+        }
+        Arrays.sort(lums, 0, count);
+        int minLum = count == 0 ? 0 : lums[0];
+        int hiLum = count == 0 ? 0 : lums[(int) (count * 0.72)];
+
+        int pw = bw + 2, ph = bh + 2;
+        var out = new WritableImage(pw, ph);
+        PixelWriter writer = out.getPixelWriter();
+        for (int py = 0; py < ph; py++) {
+            for (int px = 0; px < pw; px++) {
+                int sx = px - 1, sy = py - 1;
+                if (opaqueAt(mask, sx, sy)) {
+                    int argb = reader.getArgb(bx + sx, by + sy);
+                    int r = (argb >>> 16) & 0xFF, g = (argb >>> 8) & 0xFF, b = argb & 0xFF;
+                    int lum = 299 * r + 587 * g + 114 * b;
+                    writer.setColor(px, py, lum >= hiLum && hiLum > minLum ? SIL_INNER : SIL_CORE);
+                } else if (opaqueAt(mask, sx - 1, sy) || opaqueAt(mask, sx + 1, sy)
+                        || opaqueAt(mask, sx, sy - 1) || opaqueAt(mask, sx, sy + 1)) {
+                    writer.setColor(px, py, SIL_RIM);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean opaqueAt(boolean[][] mask, int x, int y) {
+        return y >= 0 && y < mask.length && x >= 0 && x < mask[0].length && mask[y][x];
+    }
+
+    private static void drawLock(GraphicsContext g, int x, int y, boolean brass) {
+        Color shackleHi = Color.web(brass ? "#9CB4CE" : "#8AA4C0");
+        Color shackleLo = Color.web(brass ? "#647E9C" : "#5F7996");
+        Color bodyTop = Color.web(brass ? "#E6BE68" : "#7894B2");
+        Color bodyMid = Color.web(brass ? "#C48F3A" : "#5B7694");
+        Color bodyDark = Color.web(brass ? "#7D541E" : "#3A516C");
+        Color ink = Color.web("#050A14");
+        if (brass) {
+            g.setFill(ink);
+            g.fillRect(x + 2, y - 2, 6, 2);
+            g.fillRect(x, y, 10, 4);
+            g.fillRect(x - 2, y + 4, 14, 8);
+            g.fillRect(x, y + 12, 10, 2);
+        }
+        g.setFill(shackleHi);
+        g.fillRect(x + 2, y, 6, 2);
+        g.setFill(shackleLo);
+        g.fillRect(x + 2, y + 2, 2, 2);
+        g.fillRect(x + 6, y + 2, 2, 2);
+        g.setFill(bodyTop);
+        g.fillRect(x, y + 4, 8, 2);
+        g.setFill(bodyMid);
+        g.fillRect(x + 8, y + 4, 2, 2);
+        g.fillRect(x, y + 6, 8, 4);
+        g.setFill(bodyDark);
+        g.fillRect(x + 8, y + 6, 2, 4);
+        g.fillRect(x, y + 10, 10, 2);
+        g.setFill(ink);
+        g.fillRect(x + 4, y + 6, 2, 4);
+    }
+
+    private static void drawDiamondIcon(GraphicsContext g, Color accent) {
+        g.setFill(accent);
+        g.fillRect(4, 2, 2, 8);
+        g.fillRect(2, 4, 6, 4);
+        g.fillRect(1, 5, 8, 2);
+        g.setFill(Color.web("#F4FCFF", .75));
+        g.fillRect(4, 5, 2, 2);
     }
 
     void saveDescription() {
