@@ -89,6 +89,7 @@ public final class ChambyrinthApp extends GameApplication {
     private MimicFight mimic;
     private Label noticeText;
     private Label tutorialCue;
+    private TrainingGuideOverlay trainingGuide;
     private double noticeTime;
     private final Map<Integer,SlotMachine> themeMachines=new java.util.HashMap<>();
     private Fixture trackedDormantMimic;
@@ -462,7 +463,10 @@ public final class ChambyrinthApp extends GameApplication {
         updateDepthOfField();
         equippedGun.equip(art.weapon(profile), profile, PLAYER_FRAME_SIZE / 64 * 0.8);
         updateLoadoutHud(0);
-        if (training!=null) training.weaponEquipped(profile);
+        if (training!=null) {
+            training.weaponEquipped(profile);
+            if (trainingGuide != null) refreshTrainingGuide();
+        }
     }
 
     private void setMode(RunMode next) {
@@ -480,7 +484,7 @@ public final class ChambyrinthApp extends GameApplication {
         mode = next;
         syncTrainingHud();
         if (noticeText != null) noticeText.setVisible(next == RunMode.PLAYING && noticeTime > 0);
-        if (tutorialCue != null) tutorialCue.setVisible(next == RunMode.PLAYING);
+        syncTrainingGuides();
         if (next != RunMode.PLAYING) updateInteractionHints(1);
         if (bossIntroduction != null) bossIntroduction.setPaused(next != RunMode.PLAYING);
         updateDepthOfField();
@@ -610,6 +614,7 @@ public final class ChambyrinthApp extends GameApplication {
                 mode = arrivalMode;
                 syncTrainingHud();
                 updateMusic();
+                syncTrainingGuides();
             }
             return;
         }
@@ -809,7 +814,8 @@ public final class ChambyrinthApp extends GameApplication {
             lastTrialTenths = lastTrialKills = lastTrialTotal = -1;
         }
         noticeTime=Math.max(0,noticeTime-dt);
-        noticeText.setVisible(noticeTime>0);
+        noticeText.setVisible(mode == RunMode.PLAYING && noticeTime > 0);
+        if (trainingGuide != null) syncTrainingGuides();
         updateInteractionHints(dt);
         if(injuryTime>0){
             injuryTime=Math.max(0,injuryTime-dt);
@@ -1151,7 +1157,10 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void trainingMenu() {
         setMode(RunMode.INTERACTION);
-        showOverlay("前往草坪 1-1","练习改枪、冲刺与弹反",List.of(
+        var route = new OverlayPanel("前往草坪 1-1", pixelFontFamily);
+        route.line("练习改枪、冲刺与弹反", 16, "#E2EEF8");
+        route.line("1 配枪  →  2 改枪  →  3 冲刺  →  4 弹反  →  5 补给", 12, "#829EB8");
+        showOverlay(route, List.of(
                 overlayButton(BEGIN_TRAINING, Tier.PRIMARY, Decoration.NONE, ()->transferTo("配枪坪",this::enterTraining)),
                 overlayButton(SKIP_TRAINING, Tier.STANDARD, Decoration.NONE, ()->{
                     settingsStore.markTrainingSeen();
@@ -1206,6 +1215,7 @@ public final class ChambyrinthApp extends GameApplication {
         addWorldNode(training.guides,null,-176,-112,false).setZIndex(5);
         trainingMarker=label("",14,"#FFE080",true);
         trainingMarker.setMouseTransparent(true);
+        trainingMarker.setOpacity(0);
         trainingMarker.translateXProperty().bind(trainingMarker.widthProperty().multiply(-.5));
         addWorldNode(trainingMarker,null,0,0,false).setZIndex(39500);
         Point2D spawn=switch (area) {
@@ -1232,6 +1242,9 @@ public final class ChambyrinthApp extends GameApplication {
         int halfHeight=(int)Math.ceil(getAppHeight()/viewport.getZoom()/2);
         viewport.setBounds(-halfWidth-30,-halfHeight-18,halfWidth+30,halfHeight+18);
         bindCameraToPlayer();
+        trainingGuide = new TrainingGuideOverlay(trainingMarker, viewport, pixelFontFamily);
+        uiLayer.getChildren().add(trainingGuide);
+        syncTrainingGuides();
     }
 
     private void addTrainingWall(double x,double y,int width) {
@@ -1280,13 +1293,20 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void showTutorialHint(String text) {
-        Label cue=label(text,18,"#E2EEF8",true);
-        tutorialCue=cue;
-        cue.setMouseTransparent(true);
-        hudSurface(cue);
-        cue.layoutXProperty().bind(cue.widthProperty().multiply(-.5).add(getAppWidth()/2.0));
-        cue.setLayoutY(80);
-        uiLayer.getChildren().add(cue);
+        tutorialCue = GuidePrompts.tutorialCue(text, pixelFontFamily, getAppWidth());
+        uiLayer.getChildren().add(tutorialCue);
+    }
+
+    // Input callbacks can change the lesson between game ticks.
+    private void refreshTrainingGuide() {
+        training.drawGuide(new Point2D(playerX, playerY), dash, trainingMarker);
+        syncTrainingGuides();
+    }
+
+    private void syncTrainingGuides() {
+        boolean playing = mode == RunMode.PLAYING && floorTransfer == null;
+        if (tutorialCue != null) tutorialCue.setVisible(playing);
+        if (trainingGuide != null) trainingGuide.update(playing, hudClock);
     }
 
     private void syncTrainingHud() {
@@ -1298,6 +1318,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void showTrainingExit() {
         addFixture("trainingExit",WorkshopTraining.EXIT.getX(),WorkshopTraining.EXIT.getY(),
                 "前往草坪","",Color.AQUAMARINE);
+        refreshTrainingGuide();
     }
 
     private void skipTrainingStep() {
@@ -1322,6 +1343,7 @@ public final class ChambyrinthApp extends GameApplication {
             }
             case PASSAGE, EXIT -> { }
         }
+        if (training.step == WorkshopTraining.Step.PASSAGE) refreshTrainingGuide();
     }
 
     private void showTrainingFightBriefing() {
@@ -1332,6 +1354,8 @@ public final class ChambyrinthApp extends GameApplication {
         setMode(RunMode.INTERACTION);
         showOverlay(melee ? "近战实战" : "用弹反击败吐籽花",instructions,
                 List.of(overlayButton("知道了", Tier.PRIMARY, Decoration.NONE, () -> {
+                    // Retire the E prompt before the dialog restores the playing layer.
+                    trainingMarker.setVisible(false);
                     closeInteraction();
                     shots.clearPellets();
                     reflect.release();
@@ -1631,6 +1655,11 @@ public final class ChambyrinthApp extends GameApplication {
         training=null;
         eventRooms.clear();
         tutorialCue=null;
+        if (trainingGuide != null) {
+            trainingGuide.dispose();
+            uiLayer.getChildren().remove(trainingGuide);
+            trainingGuide = null;
+        }
         trainingHint=trainingFeedback=trainingMarker=trainingMeterText=null;
         trainingMeterPanel=null;
         studyRooms.clear();
@@ -2090,10 +2119,7 @@ public final class ChambyrinthApp extends GameApplication {
         miniMap = combatNavigation.map();
         hudClock = 0;
         lastCoins = lastTickets = -1;
-        noticeText = hudText(16, "#edce83");
-        noticeText.setMinWidth(0);
-        noticeText.setMaxWidth(780);
-        noticeText.setWrapText(true);
+        noticeText = GuidePrompts.notice(pixelFontFamily);
         noticeTime = 0;
         VBox notices = new VBox(3, noticeText);
         bountyText = hudText(14, "#ffe7a3");
@@ -2179,7 +2205,8 @@ public final class ChambyrinthApp extends GameApplication {
 
     private Label interactionPrompt(int size) {
         Label prompt = label(INTERACT_HINT, size, "#FFE080", true);
-        prompt.setStyle("-fx-background-color: rgba(12,24,34,.94); -fx-padding: 1 4;");
+        prompt.setStyle("-fx-background-color: rgba(12,24,34,.95); -fx-padding: 0 4;"
+                + "-fx-border-color: #D6A03E; -fx-border-width: 2;");
         prompt.setMouseTransparent(true);
         prompt.setOpacity(0);
         prompt.setVisible(false);
@@ -2284,6 +2311,7 @@ public final class ChambyrinthApp extends GameApplication {
                     chestEffects.play("pickups/chest-open",closest.x(),closest.y()-28,72,3.7);
                     economy.putInBelt(RunEconomy.Potion.ENERGY_SMALL);
                     training.step=WorkshopTraining.Step.SUPPLY;
+                    refreshTrainingGuide();
                     fadePrompt(closest.prompt(),false,.24);
                     updateCombatHud(0);
                 }
@@ -2300,8 +2328,10 @@ public final class ChambyrinthApp extends GameApplication {
                     var group=(Group)closest.entity().getViewComponent().getChildren().getFirst();
                     WorkshopPanel.circuit(group,closest.sprite().getFitWidth(),closest.sprite().getFitHeight(),weapons);
                     if (practice && training.step==WorkshopTraining.Step.MACHINE
-                            && java.util.Arrays.stream(WeaponMod.Slot.values()).anyMatch(part->weapons.installed(part)!=null))
+                            && java.util.Arrays.stream(WeaponMod.Slot.values()).anyMatch(part->weapons.installed(part)!=null)) {
                         training.passage("改件已安装");
+                        refreshTrainingGuide();
+                    }
                 },this::closeInteraction,pixelFontFamily,settingsStore.visuals()));
             }
             case "能力选择" -> showPassives();

@@ -3,6 +3,7 @@ import com.chambyrinth.map.*;
 import com.almasb.fxgl.dsl.FXGL;
 import com.almasb.fxgl.entity.Entity;
 import javafx.application.Platform;
+import javafx.geometry.Point2D;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
@@ -47,6 +48,10 @@ public class GrassPlaythrough {
         try{javax.imageio.ImageIO.write(out,"png",new java.io.File("target/"+name+".png"));}catch(Exception ex){throw new RuntimeException(ex);}
     }
     static void tick(int n) { for(int i=0;i<n;i++) app.onUpdate(1./60); }
+    private static void nextGameplayFrame() throws Exception {
+        var stop = (HitStop) field(app, "hitStop");
+        tick(1 + (int) (stop.remaining() * 60));
+    }
     static void finishTransfer() throws Exception {
         check(field(app,"mode")==RunMode.TRANSFER,"transfer did not begin");
         tick(60);
@@ -63,6 +68,16 @@ public class GrassPlaythrough {
     static void release(double x,double y) {mouse(javafx.scene.input.MouseEvent.MOUSE_RELEASED,x,y);}
     static Object field(Object obj,String name) throws Exception {
         var f=obj.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(obj);
+    }
+    static void set(String name, Object value) throws Exception {
+        var f = ChambyrinthApp.class.getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(app, value);
+    }
+    static void teleport(Point2D at) throws Exception {
+        player().translate(at.getX() - (double) field(app, "playerX"), at.getY() - (double) field(app, "playerY"));
+        set("playerX", at.getX());
+        set("playerY", at.getY());
     }
     private static void toggleFullMap(boolean expectedBefore) {
         esc();
@@ -214,7 +229,7 @@ public class GrassPlaythrough {
             }
             var actors=(List<?>)field(active,"actors");
             for(Object a:List.copyOf(actors)) shots.damageOwner(field(a,"mob"),999);
-            tick(1);
+            nextGameplayFrame();
             if(wave<total){
                 check(((List<?>)field(battle,"marks")).isEmpty(),"early marks");tick(61);
                 var entities = ((List<?>)field(battle,"marks")).stream().map(Entity.class::cast).toList();
@@ -252,17 +267,25 @@ public class GrassPlaythrough {
         var start=player().getPosition();
         for (var keys : List.of(List.of(KeyCode.D), List.of(KeyCode.D,KeyCode.S))) {
             keys.forEach(getInput()::mockKeyPress);
+            // Allow the walk ramp to reach full speed before measuring a tenth of a second.
+            tick(8);
+            var cruising=player().getPosition();
+            check(cruising.distance(start)>0 && cruising.distance(start)<176*8./60,"accelerates from rest");
             tick(6);
             keys.forEach(getInput()::mockKeyRelease);
+            var released=player().getPosition();
+            check(Math.abs(released.distance(cruising)-17.6)<.001,"176 px/s for both straight and diagonal movement");
+            tick(4);
             var stop=player().getPosition();
-            check(Math.abs(stop.distance(start)-17.6)<.001,"176 px/s for both straight and diagonal movement");
+            check(stop.distance(released)>0 && stop.distance(released)<176*4./60,"brakes on release");
             tick(1);
-            check(stop.distance(player().getPosition())<.001,"immediate stop on release");
+            check(stop.distance(player().getPosition())<.001,"stationary after braking");
             var reverse=keys.stream().map(key->key==KeyCode.D ? KeyCode.A : KeyCode.W).toList();
             reverse.forEach(getInput()::mockKeyPress);
-            tick(6);
+            tick(14);
             reverse.forEach(getInput()::mockKeyRelease);
-            check(start.distance(player().getPosition())<.001,"immediate reversal");
+            tick(4);
+            check(start.distance(player().getPosition())<.001,"symmetric return to start");
         }
     }
 
@@ -445,24 +468,32 @@ public class GrassPlaythrough {
     private static void verifyInteractionHint() throws Exception {
         var fixtures = (List<?>)field(app, "interactables");
         Label prompt = null;
+        Point2D edge = null;
         for (var fixture : fixtures) {
-            if ("homeExit".equals(field(fixture, "id"))) prompt = (Label)field(fixture, "prompt");
+            if ("homeExit".equals(field(fixture, "id"))) {
+                prompt = (Label)field(fixture, "prompt");
+                edge = new Point2D((double) field(fixture, "x") - 84, (double) field(fixture, "y"));
+                break;
+            }
         }
         check(prompt != null && prompt.getText().equals("按E交互") && !prompt.isVisible(), "hidden from home spawn");
-        move(KeyCode.D, 33);
+        // Test the exact interaction boundary independently of acceleration and braking.
+        teleport(edge);
+        tick(1);
         press(KeyCode.E);
         check(field(app, "mode") == RunMode.PLAYING && !prompt.isVisible(), "84-unit boundary");
-        move(KeyCode.D, 1);
+        teleport(edge.add(4, 0));
         tick(8);
         check(prompt.isVisible() && prompt.getOpacity() == 1, "portal prompt in range");
         snapshot("portal-interaction-hint");
-        move(KeyCode.A, 1);
+        teleport(edge);
+        tick(1);
         check(prompt.getOpacity() > 0 && prompt.getOpacity() < 1, "prompt fading outside range");
         press(KeyCode.E);
         check(field(app, "mode") == RunMode.PLAYING, "fading prompt cannot activate portal");
         tick(16);
         check(!prompt.isVisible(), "prompt faded out");
-        move(KeyCode.D, 1);
+        teleport(edge.add(4, 0));
         press(KeyCode.E);
         finishTransfer();
     }
@@ -501,11 +532,12 @@ public class GrassPlaythrough {
         var parry=shield.intercept(0,true);
         check(parry.perfect(),"immediate parry is perfect");
         world.reflected(contact,parry);
-        tick(1);
+        nextGameplayFrame();
         check(vitals.shield()==4,"perfect parry restores one shield");
         check(weapons.energy()==Math.min(energyBefore+20,weapons.capacity()),"perfect parry restores shared energy");
-        check(((Label)field(app,"defenseText")).getText().contains("展开中"),"active shield HUD");
-        check(((Label)field(app,"noticeText")).getText().contains("护盾 +1"),"parry receipt");
+        check(((CombatLoadoutHud)field(app,"combatLoadout")).getAccessibleText().contains("右键盾 1.0s"),"active shield HUD");
+        var receipt=(Label)field(app,"noticeText");
+        check(receipt.isVisible() && receipt.getText().contains("护盾 +1") && !receipt.isTextTruncated(),"parry receipt");
         var feedback = (ParryFeedback)field(app, "parryFeedback");
         check(feedback.glow.isVisible() && feedback.badge.isVisible(), "perfect parry badge and glow");
         double brightness = feedback.glow.getOpacity(), radius = feedback.glow.getRadius();
