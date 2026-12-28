@@ -51,9 +51,29 @@ public final class CampaignPlaythrough {
         check((boolean)state("workshop"),"expected workshop");
         var economy=(RunEconomy)state("economy");
         int stage=(int)state("stageNumber");
+        snapshot(capture("workshop-"+stage));
+        if (Boolean.getBoolean("play.riverPapers")) {
+            press(KeyCode.J);
+            check(state("mode")==RunMode.INTERACTION,"missing smith replay");
+            if (initial) {
+                press(KeyCode.E);
+                button("上一页");
+                esc();
+            } else {
+                for (var beat:MillStory.workshop(stage,true)) {
+                    snapshot(capture("master-"+stage+"-"+beat.picture()));
+                    press(KeyCode.E);
+                }
+                check(economy.passivePending(stage),"lesson claimed ability");
+                named("领取"::equals);
+                esc();
+            }
+            check(state("mode")==RunMode.PLAYING,"master did not return control");
+        }
         if(initial) {
             move(KeyCode.D,17);
             press(KeyCode.E);
+            snapshot(capture("slot-machine"));
             var machine=(SlotMachine)state("machine");
             var weapons=(WeaponState)state("weapons");
             int before=(int)state("tickets");
@@ -73,6 +93,7 @@ public final class CampaignPlaythrough {
         if(initial) button(ChambyrinthApp.SKIP_TRAINING);
         else {
             named("选择能力"::equals).fire();
+            snapshot(capture("abilities-"+stage));
             named("领取"::equals).fire();
             check(!economy.passivePending(stage),"passive still pending");
             press(KeyCode.E);
@@ -113,7 +134,7 @@ public final class CampaignPlaythrough {
         var battle=(GrassBattle)state("battle");
         var shots=(ShotField)state("shots");
         boolean active=battle.locked();
-        var encounter=(SlimeBattle)state("boss");
+        var encounter=(BossBattle)state("boss");
         var intro=(SlimeIntroduction)state("bossIntroduction");
         if(intro!=null) {
             check(!encounter.active() && !((BattleDoors)state("battleDoors")).bars.isEmpty(),"entrance must lock before AI starts");
@@ -136,8 +157,8 @@ public final class CampaignPlaythrough {
         }
         boolean boss=encounter!=null && encounter.active();
         if(!active && !boss) return;
-        if(boss) snapshot(capture("boss"));
-        if(REAL) {
+        if (boss) snapshot(capture(encounter instanceof MillBattle ? "mill" : "boss"));
+        if(REAL || boss && encounter instanceof MillBattle && Boolean.getBoolean("play.millLive")) {
             CampaignLiveCombat.fight(app,battle,boss);
             cleared++;
             return;
@@ -150,7 +171,7 @@ public final class CampaignPlaythrough {
             }
             tick(1);
             if(!battle.locked() && (!boss || (boolean)state("bossDefeated"))) {
-                if (boss) {
+                if (boss && encounter instanceof SlimeBattle) {
                     var music = (GameMusic)state("music");
                     check(field(music,"boss")==null && field(music,"meadow")==null,
                             "defeated boss must leave the arena silent");
@@ -177,8 +198,16 @@ public final class CampaignPlaythrough {
             for(var c:route) {
                 var prev=feet();
                 var dir=c.x>prev.getX()+1?KeyCode.D:c.x<prev.getX()-1?KeyCode.A:c.y>prev.getY()?KeyCode.S:KeyCode.W;
-                move(dir,2);
-                var encounter=(SlimeBattle)state("boss");
+                // WalkMotion accelerates after a turn. Follow the cell instead of assuming two
+                // key frames always travel exactly eight pixels.
+                FXGL.getInput().mockKeyPress(dir);
+                for (int frame=0;frame<48 && feet().distance(c.x,c.y)>1;frame++) {
+                    FXGL.getInput().update(1./240);
+                    app.onUpdate(1./240);
+                    if (((GrassBattle)state("battle")).locked() || state("bossIntroduction")!=null) break;
+                }
+                FXGL.getInput().mockKeyRelease(dir);
+                var encounter=(BossBattle)state("boss");
                 if(((GrassBattle)state("battle")).locked() || state("bossIntroduction")!=null || encounter!=null && encounter.active()) {
                     settleFight();rebuild=true;break;
                 }
@@ -203,6 +232,22 @@ public final class CampaignPlaythrough {
         var path=new ArrayList<Integer>();for(int n=to;n!=from;n=via.get(n))path.add(n);
         Collections.reverse(path);return path;
     }
+    private static void visitScrap(MillStory.Paper paper) throws Exception {
+        for (var f : (List<?>)state("interactables")) {
+            if (field(f,"paper")!=paper) continue;
+            go((int)(double)field(f,"x"),(int)(double)field(f,"y"),18);
+            press(KeyCode.E);
+            if (paper == MillStory.Paper.FERRY) {
+                button("敲三下");button("再敲三下");
+                check(((MillStory)state("story")).answeredKnock,"missing answer to the oar");
+            }
+            snapshot(capture("paper-"+paper));
+            button("收好");
+            check(((MillStory)state("story")).papers().contains(paper),"paper missing from journal");
+            return;
+        }
+        throw new AssertionError("No interaction for "+paper);
+    }
     private static void visitFloor(int stage) throws Exception {
         var map=(GameMap)state("gameMap");
         int before=cleared;
@@ -213,8 +258,8 @@ public final class CampaignPlaythrough {
             check(installed.size()==authored.size(),"handcrafted room props must load on floor "+stage);
             System.out.println("AUTHORED FLOOR "+stage+" "+authored.stream().map(room -> room.template().id()).toList());
         }
-        if(stage==5) {
-            var encounter=(SlimeBattle)state("boss");
+        if(stage==3 || stage==5) {
+            var encounter=(BossBattle)state("boss");
             check(encounter!=null && !encounter.active() && !((javafx.scene.Node)state("bossHud")).isVisible(),"boss must be waiting");
             press(KeyCode.Z);
             check(!encounter.finished() && field(state("music"),"boss")==null,"outside clear engaged or killed boss");
@@ -222,6 +267,10 @@ public final class CampaignPlaythrough {
         for(int id:route(map,map.entranceId(),map.exitId())) {
             RoomNode room=map.room(id);
             var previous=map.room((int)state("currentRoomId"));
+            if ((stage==3 || stage==5) && previous.id()==map.entranceId() && Boolean.getBoolean("play.riverPapers")) {
+                go((room.centerX()+previous.centerX())*8,(room.centerY()+previous.centerY())*8,8);
+                snapshot(capture("road-"+stage));
+            }
             var previousLayout=MeadowStudyLayout.forRoom(previous);
             if (previousLayout!=null && previousLayout.hasBoat()) {
                 var exitSide=direction(previous,room);
@@ -252,11 +301,47 @@ public final class CampaignPlaythrough {
                 }
             } else go((int)center.getX(),(int)center.getY(),48);
             check((int)state("currentRoomId")==id,"incorrect room after doorway");
+            if (Boolean.getBoolean("play.riverPapers")) {
+                if (layout==MeadowStudyLayout.MUSHROOM_GARDEN || layout==MeadowStudyLayout.THRESHING_YARD) {
+                    press(KeyCode.J);
+                    button("道具手记");
+                    button(layout.title);
+                    snapshot(capture("room-guide-"+stage+"-"+layout.name()));
+                    esc();esc();
+                }
+                if (layout==MeadowStudyLayout.THRESHING_YARD) {
+                    go((int)center.getX()-96,(int)center.getY()-57,10);
+                    press(KeyCode.E);button("关闭");
+                }
+                if (stage==2 && id==map.exitId()) visitScrap(MillStory.Paper.TAG);
+                if (stage==4 && id==MillStory.ferryRoom(map).id()) visitScrap(MillStory.Paper.FERRY);
+            }
         }
         RoomNode exit=map.room(map.exitId());
-        if(stage==5) {
+        if(stage==3 || stage==5) {
             check((boolean)state("bossDefeated"),"boss did not unlock exit");
-            check(field(state("music"),"boss")==null && field(state("music"),"meadow")==null,"victory should leave boss arena silent");
+            check(field(state("music"),"boss")==null && (field(state("music"),"meadow")==null)==(stage==5),
+                    "only the final boss should leave the arena silent");
+            if (stage==3) {
+                go(exit.centerX()*16-84,exit.centerY()*16+36,16);
+                snapshot(capture("mill-cleared"));
+                press(KeyCode.E);
+                button("收好");
+                press(KeyCode.J);
+                named(t -> t.startsWith("纸条")).fire();
+                button("回到手记");
+                button("出发");
+                check(((MillStory)state("story")).papers().contains(MillStory.Paper.BRAKE),"lost the red knot");
+            }
+            if (stage==5) {
+                go(exit.centerX()*16-84,exit.centerY()*16+36,16);
+                snapshot(capture("lamp"));
+                press(KeyCode.E);
+                snapshot(capture("letter"));
+                button("收好");
+                var story=(MillStory)state("story");
+                check(story.papers().contains(MillStory.Paper.LAST) && !story.shared,"letter must precede cellar");
+            }
             go(exit.centerX()*16+48,exit.centerY()*16+32,28);
             press(KeyCode.E);
             named("返回"::equals).fire();
@@ -278,8 +363,21 @@ public final class CampaignPlaythrough {
             check(vitals.hit(1), "damage before transfer");
         }
         press(KeyCode.E);
-        String exitAction = stage == 5 ? "凯旋回家" : "确认传送";
-        named(exitAction::equals).fire();
+        var crossing = ((MillStory)state("story")).crossing(stage);
+        check(getPrimaryStage().getScene().getRoot().lookupAll(".label").stream()
+                .map(n -> ((Label)n).getText()).anyMatch(crossing.words()::equals),"missing story at exit "+stage);
+        snapshot(capture("milestone-"+stage));
+        if (stage==5) {
+            var fixtures=(List<?>)state("interactables");
+            int entrances=0;
+            for (var f:fixtures) {
+                check(!field(f,"id").equals("传送门"),"final room must not spawn a portal");
+                if (field(f,"id").equals("cellar")) entrances++;
+            }
+            check(entrances==1,"one staircase into the cellar");
+            named("沿石阶下去"::equals).fire();
+            check(state("floorTransfer")==null && state("mode")==RunMode.DEFEAT,"stairs go directly to the epilogue");
+        } else named("确认传送"::equals).fire();
         if (captureTransfer) {
             tick(10);
             check(state("gameMap")==map,"destination loaded before screen was covered");
@@ -291,7 +389,7 @@ public final class CampaignPlaythrough {
             tick(23);
             snapshot("floor-transfer-arrival");
         }
-        finishTransfer();
+        if (stage!=5) finishTransfer();
         if (captureTransfer) check(vitals.shield()==vitals.maxShield()-1,"floor transfer restored shield");
         check((int)state("tickets")==ticketsBefore+1,"exit reward was not granted exactly once");
         check(cleared>before,"route had no combat");
@@ -328,7 +426,14 @@ public final class CampaignPlaythrough {
 
     private static void verifyCampaign() throws Exception {
         app=FXGL.getAppCast();
-        button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
+        button("开始游戏");finishTransfer();snapshot(capture("house"));
+        if (Boolean.getBoolean("play.riverPapers")) {
+            var homeResident=state("resident");
+            var residentView=(javafx.scene.image.ImageView)field(homeResident,"view");
+            var art=(PixelArt)state("art");
+            check(residentView.getImage()==art.aHe,"the resident at home uses Ah He's portrait");
+        }
+        move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         String expectedRoom = System.getProperty("play.firstAuthoredRoom");
         if(Boolean.getBoolean("play.firstReward") || expectedRoom!=null) {
             move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
@@ -388,11 +493,50 @@ public final class CampaignPlaythrough {
         for(int stage=1;stage<=5;stage++) {
             if(stage==3||stage==5) workshop(false);
             check((int)state("stageNumber")==stage,"wrong floor");
+            press(KeyCode.J);
+            check(state("mode")==RunMode.INTERACTION,"journal unavailable");
+            snapshot(capture("briefing-"+stage));
+            button("1/2  下一页");
+            button("查看新怪物");
+            snapshot(capture("new-enemies-"+stage));
+            button("普通怪物");
+            if (stage==5) snapshot(capture("all-enemies"));
+            button("精英怪物");
+            if (stage==1) snapshot(capture("elites"));
+            button("本关新怪物");
+            if (stage==1) esc(); else button("回到手记");
+            button("道具手记");
+            snapshot(capture("props-"+stage));
+            if (!((MillStory)state("story")).props.fresh().isEmpty()) button("本关全部");
+            button("回到手记");
+            button("2/2  上一页");
+            esc();
+            if (stage==1) snapshot(capture("miller"));
+            press(KeyCode.E);
+            snapshot(capture("dialogue-"+stage));
+            var story = (MillStory)state("story");
+            if (stage==1) press(KeyCode.E);
+            else button(story.question(stage,(MillStory.Page)state("page")));
+            button(story.localTip(stage).question());
+            if (stage==2) snapshot(capture("mushroom-tip"));
+            button("有什么危险？");
+            button("告辞");
             visitFloor(stage);
         }
         check(getPrimaryStage().getScene().getRoot().lookupAll(".label").stream()
                 .map(n->((Label)n).getText()).anyMatch("草坪通关"::equals),"settlement missing");
-        snapshot(capture("victory"));button("返回标题");
+        snapshot(capture("epilogue"));
+        button("返回结算");
+        snapshot(capture("victory"));
+        button("展开饼纸");
+        button("分它半块");
+        snapshot(capture("cellar-key"));
+        check(((MillStory)state("story")).shared,"the skeleton did not receive the bread");
+        esc();
+        button("展开饼纸");
+        check(buttons().stream().noneMatch(b -> b.getText().equals("分它半块")),"bread duplicated");
+        button("返回结算");
+        button("返回标题");
         named("开始游戏"::equals);
         System.out.println("CAMPAIGN PASS all five stages with "+cleared+" cleared encounters and "+injected+" injected damage callbacks");
     }

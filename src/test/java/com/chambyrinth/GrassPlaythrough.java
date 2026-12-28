@@ -56,6 +56,27 @@ public class GrassPlaythrough {
         check(field(app,"mode")==RunMode.TRANSFER,"transfer did not begin");
         tick(60);
         check(field(app,"floorTransfer")==null,"transfer animation did not finish");
+        if (field(app,"mode")==RunMode.INTERACTION && (boolean)field(app,"workshop")) {
+            var overlay=(javafx.scene.layout.StackPane)field(app,"modalOverlay");
+            check(overlay.getChildren().getFirst() instanceof StoryScene,"wrong workshop introduction");
+            int tickets=(int)field(app,"tickets");
+            if (Boolean.getBoolean("play.riverPapers")) {
+                for (var beat:MillStory.workshop(1,false)) {
+                    if (beat.picture()!=MillStory.Picture.LINE) snapshot("campaign-prologue-"+beat.picture());
+                    button(beat.action());
+                }
+            } else esc();
+            check((int)field(app,"tickets")==tickets && ((SlotMachine)field(app,"machine")).spins()==0,
+                    "lesson spent a ticket or spun the machine");
+            check(field(app,"mode")==RunMode.PLAYING,"lesson did not release controls");
+        }
+        if (field(app,"page") != null && field(app,"mode") != RunMode.DEFEAT) {
+            check(field(app,"mode")==RunMode.INTERACTION,"missing campaign briefing");
+            var overlay=(javafx.scene.layout.StackPane)field(app,"modalOverlay");
+            check(overlay.getChildren().getFirst() instanceof StoryPanel,"wrong arrival overlay");
+            button("出发");
+            check(field(app,"mode")==RunMode.PLAYING,"briefing did not release controls");
+        }
     }
     static void mouse(javafx.event.EventType<javafx.scene.input.MouseEvent> type,double x,double y) {
         var view=getGameScene().getViewport(); view.onUpdate(1./60);
