@@ -59,12 +59,35 @@ class CombatLoadoutHudTest {
             }
 
             var ready = dashFace(hud);
-            assertTrue(hud.getAccessibleText().contains("右键盾 −8 能量/秒"));
+            assertTrue(hud.getAccessibleText().contains("右键盾 举盾 82%"));
             assertTrue(hud.getAccessibleText().contains("冲刺 就绪"));
             hud.update(0, weapons, reflect, dash, economy, vitals, true, false, options);
             assertNotEquals(ready.getPixelReader().getArgb(74, 168), dashFace(hud).getPixelReader().getArgb(74, 168));
             assertTrue(hud.getAccessibleText().contains("冰冻锁定"));
-            assertTrue(hud.getAccessibleText().contains("右键盾 −8 能量/秒"));
+            assertTrue(hud.getAccessibleText().contains("右键盾 举盾 82%"));
+        });
+    }
+
+    @Test void standbyBadgeWarnsOnlyBelowQuarterChargeAndMatchesBrokenShield() throws Exception {
+        onFx(options -> {
+            var hud = new CombatLoadoutHud("System", new PixelArt());
+            var weapons = new WeaponState();
+            var vitals = new PlayerVitals(weapons);
+            var economy = new RunEconomy(0, vitals, weapons, amount -> {});
+            var shield = new ReflectShield(weapons);
+            var dash = new DashState();
+            for (int remaining : new int[]{25, 24, 0}) {
+                shield.reset();
+                assertTrue(shield.start(Point2D.ZERO, false));
+                shield.advance((82 - remaining) / 45.);
+                shield.release();
+                shield.advance(.25);
+                assertFalse(shield.raised());
+                assertEquals(remaining == 0, shield.broken());
+                hud.update(0, weapons, shield, dash, economy, vitals, false, false, options);
+                assertEquals(Color.web(remaining < 25 ? "#FF7B92" : "#92B6D6"),
+                        dashFace(hud).getPixelReader().getColor(36, 4), "charge " + remaining);
+            }
         });
     }
 
@@ -88,10 +111,15 @@ class CombatLoadoutHudTest {
             assertTrue(weapons.spendEnergy(340));
             hud.update(0, weapons, reflect, dash, economy, vitals, false, false, options);
             assertTrue(hud.getAccessibleText().contains("0/340 应急弹"));
-            assertTrue(hud.getAccessibleText().contains("右键盾 缺能"));
+            assertTrue(hud.getAccessibleText().contains("右键盾 就绪 100%"));
             assertTrue(hud.getAccessibleText().contains("小瓶能量药 ×1"));
             var depletedShield = dashFace(hud).getPixelReader().getColor(42, 78);
-            assertTrue(readyShield.getGreen() > depletedShield.getGreen() + .2);
+            assertEquals(readyShield, depletedShield);
+            assertTrue(reflect.start(javafx.geometry.Point2D.ZERO, false));
+            reflect.advance(2);
+            reflect.advance(.6);
+            hud.update(0, weapons, reflect, dash, economy, vitals, false, false, options);
+            assertTrue(hud.getAccessibleText().contains("破盾 6.4s"));
             assertEquals(anchor, hud.energyAnchor().getBoundsInParent());
             assertEquals(172, hud.getLayoutBounds().getWidth());
             assertEquals(354, hud.getLayoutBounds().getHeight());

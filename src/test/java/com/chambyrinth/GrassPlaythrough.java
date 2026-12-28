@@ -472,13 +472,13 @@ public class GrassPlaythrough {
         getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
         getInput().mockButtonPress(javafx.scene.input.MouseButton.PRIMARY);
         tick(90);
-        check(shield.raised() && guns.remainingEnergy()==228,"no firing while holding shield");
+        check(shield.raised() && guns.remainingEnergy()==240,"no firing while holding shield");
         press(KeyCode.DIGIT2);
         check(shield.raised(),"same weapon keeps shield raised");
         press(KeyCode.Q);
         check(!shield.raised() && guns.equipped()==WeaponState.Profile.SNIPER,"switch lowers shield");
         tick(15);
-        check(guns.remainingEnergy()==218,"held trigger fires after switch");
+        check(guns.remainingEnergy()==230,"held trigger fires after switch");
         getInput().mockButtonRelease(javafx.scene.input.MouseButton.PRIMARY);
         getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
         press(KeyCode.DIGIT2);
@@ -617,7 +617,7 @@ public class GrassPlaythrough {
         nextGameplayFrame();
         check(vitals.shield()==4,"perfect parry restores one shield");
         check(weapons.energy()==Math.min(energyBefore+20,weapons.capacity()),"perfect parry restores shared energy");
-        check(((CombatLoadoutHud)field(app,"combatLoadout")).getAccessibleText().contains("−8 能量/秒"),"active shield HUD");
+        check(((CombatLoadoutHud)field(app,"combatLoadout")).getAccessibleText().contains("右键盾 举盾"),"active shield HUD");
         var receipt=(Label)field(app,"noticeText");
         check(receipt.isVisible() && receipt.getText().contains("护盾 +1") && !receipt.isTextTruncated(),"parry receipt");
         var feedback = (ParryFeedback)field(app, "parryFeedback");

@@ -905,20 +905,20 @@ public final class UiDesignPlaythrough {
             press(KeyCode.Q);
             check(weapons.equipped() == WeaponState.Profile.SHOTGUN && weapons.spendEnergy(84)
                             && weapons.remainingEnergy() == 1 && !weapons.canAfford(false),
-                    "one energy leaves enough for the shield and requires emergency ammo");
+                    "one energy requires emergency ammo");
             FXGL.getInput().mockButtonPress(MouseButton.SECONDARY);
             tick(3);
-            check(shield.raised() && shield.holdRemaining() < .125, "right-click shield drains energy");
+            check(shield.raised() && shield.chargeFraction() < .82 && weapons.remainingEnergy() == 1, "right-click spends only shield charge");
             checkEquipmentArt(10, "#FFEEF2", "#F0FAFF");
             snapshot("04-hud-emergency-raised", false);
 
-            tick(42);
-            check(!weapons.hasEnergy() && !shield.raised(), "held shield depletes energy");
-            checkEquipmentArt(10, "#FFEEF2", "#405C7C");
+            tick(120);
+            check(weapons.remainingEnergy() == 1 && shield.broken(), "shield breaks without spending ammo");
+            checkEquipmentArt(10, "#FFEEF2", "#FF7B92");
             snapshot("05-hud-emergency-depleted", false);
             FXGL.getInput().mockButtonRelease(MouseButton.SECONDARY);
             tick(1);
-            checkEquipmentArt(10, "#FFEEF2", "#405C7C");
+            checkEquipmentArt(10, "#FFEEF2", "#FF7B92");
         });
     }
 
@@ -1340,7 +1340,7 @@ public final class UiDesignPlaythrough {
             var shield = (ReflectShield) state("reflect");
             check(shield.start(new Point2D(1, 0), false), "reflect shield raised with reserve energy");
             tick(3);
-            check(shield.raised() && shield.holdRemaining() < .125, "reflect shield energy drain in progress");
+            check(shield.raised() && shield.chargeFraction() < .82 && weapons.remainingEnergy() == 1, "reflect shield energy drain in progress");
             snapshot("03-reflect-emergency", false);
         });
         step(() -> {

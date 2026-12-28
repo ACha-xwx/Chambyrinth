@@ -56,7 +56,7 @@ class SlimeSweepTest {
     }
 
     @Test void sweepCanBeParriedAtTheShieldArcBeforeReachingThePlayer() {
-        for (boolean raisedLate : new boolean[]{false,true}) {
+        for (double offset : new double[]{-.25, -.02, .02}) {
             var boss=new SlimeEncounter(1831);
             var hits=new Hits();
             for (int defeated=0;defeated<2;defeated++) {
@@ -71,7 +71,7 @@ class SlimeSweepTest {
             double arcPosition=chest.dotProduct(boss.sweepAxis)-ReflectShield.RADIUS;
             double arcTime=boss.warning+arcPosition / SlimeEncounter.sweepPosition(SlimeEncounter.SWEEP_DURATION)
                     * SlimeEncounter.SWEEP_DURATION;
-            double raiseTime=arcTime+(raisedLate ? .02 : -.02);
+            double raiseTime=arcTime+offset;
             double dt=1./120;
             while (boss.time<raiseTime) boss.update(dt,feet,hits);
             assertTrue(hits.shield.start(boss.sweepAxis.multiply(-1),false));
@@ -79,8 +79,9 @@ class SlimeSweepTest {
                 boss.update(dt,feet,hits);
                 hits.shield.advance(dt);
             }
-            assertEquals(raisedLate ? 2 : 0,hits.damage);
-            if (raisedLate) assertNull(hits.parriedAt);
+            boolean parried = offset == -.02;
+            assertEquals(parried ? 0 : 2,hits.damage);
+            if (!parried) assertNull(hits.parriedAt);
             else {
                 assertNotNull(hits.parriedAt);
                 assertEquals(ReflectShield.RADIUS,chest.distance(hits.parriedAt),1e-8);

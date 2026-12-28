@@ -81,8 +81,6 @@ class CampaignLoopTest {
         weapons.increaseCapacity();
         assertEquals(340, weapons.capacity());
         assertTrue(weapons.spendEnergy(180));
-        weapons.drainShield(.16);
-        assertTrue(weapons.shieldEnergy() < weapons.remainingEnergy());
 
         var vitals = new PlayerVitals(weapons);
         vitals.setMaxHealth(9);
@@ -103,7 +101,6 @@ class CampaignLoopTest {
         assertTrue(vitals.poison() < 0);
         assertFalse(vitals.recentlyHit());
         assertEquals(weapons.capacity(), weapons.energy());
-        assertEquals(weapons.capacity(), weapons.shieldEnergy(), 1e-9);
         assertTrue(weapons.unlocked(WeaponState.Profile.SHOTGUN));
         assertEquals(WeaponMod.HIVE_CELL, weapons.installed(WeaponMod.Slot.ACTION));
     }

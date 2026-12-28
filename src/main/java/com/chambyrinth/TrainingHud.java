@@ -37,7 +37,7 @@ final class TrainingHud extends Pane {
 
     private enum Meter {
         DASH_READY("就绪", GREEN), CHARGING("充能中", CYAN),
-        SHIELD_READY("就绪", GREEN), RAISED("举盾中", CYAN), LOW("低能量", ROSE), EMPTY("耗尽", ROSE);
+        SHIELD_READY("就绪", GREEN), RAISED("举盾中", CYAN), LOW("低能量", ROSE), BROKEN("冷却中", ROSE), RELEASING("收盾中", GOLD);
 
         final String caption;
         final Color color;
@@ -180,9 +180,10 @@ final class TrainingHud extends Pane {
     }
 
     private void updateMeter(DashState dash, ReflectShield reflect) {
-        if (step == Step.BLOCK) {
-            double progress = reflect.energyFraction();
-            drawMeter(progress <= 0 ? Meter.EMPTY : progress < .35 - 1e-9 ? Meter.LOW
+        if (step == Step.BLOCK || step == Step.PARRY) {
+            double progress = reflect.meterFraction();
+            drawMeter(reflect.broken() ? Meter.BROKEN : reflect.releasing() ? Meter.RELEASING
+                    : progress < .25 ? Meter.LOW
                     : reflect.raised() ? Meter.RAISED : Meter.SHIELD_READY, progress);
         } else if (step == Step.DASH || step == Step.MELEE) {
             double progress = dash.cooldownProgress();
@@ -205,7 +206,8 @@ final class TrainingHud extends Pane {
             meterText.setText(switch (next) {
                 case DASH_READY -> "冲刺就绪";
                 case CHARGING -> "冲刺冷却中";
-                default -> "举盾每秒耗能 8 · 松盾开火";
+                case BROKEN -> "护盾破损 · 冷却中";
+                default -> "独立盾条 · 耗尽冷却 7 秒";
             });
             drawInstrument(g);
         }
@@ -227,17 +229,17 @@ final class TrainingHud extends Pane {
             diamond(g, 31, 27, 9, DEEP_CYAN);
             CombatLoadoutHud.drawDashChevrons(g, 32, 28, meter == Meter.DASH_READY ? WHITE : ICE);
         } else {
-            boolean warning = meter == Meter.EMPTY || meter == Meter.LOW;
+            boolean warning = meter == Meter.BROKEN || meter == Meter.LOW;
             CombatLoadoutHud.drawShieldBadge(g, 22, 18, warning, warning ? ROSE : ICE);
         }
     }
 
     private void drawTrack(GraphicsContext g) {
         int x = TRACK_X + 2, y = TRACK_Y + 2;
-        rect(g, TRACK_X, TRACK_Y, TRACK_W, 14, meter == Meter.EMPTY ? ROSE : RULE);
+        rect(g, TRACK_X, TRACK_Y, TRACK_W, 14, meter == Meter.BROKEN ? ROSE : RULE);
         rect(g, x, y, INNER_W, 10, RECESS);
         if (filled > 0) {
-            boolean low = meter == Meter.LOW;
+            boolean low = meter == Meter.LOW || meter == Meter.BROKEN;
             rect(g, x, y, filled, 2, low ? WHITE : ICE);
             rect(g, x, y + 2, filled, 6, low ? ROSE : CYAN);
             rect(g, x, y + 8, filled, 2, low ? ALERT : DEEP_CYAN);

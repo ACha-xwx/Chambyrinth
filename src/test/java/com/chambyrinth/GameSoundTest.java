@@ -19,11 +19,24 @@ class GameSoundTest {
                 assertEquals(16,format.getSampleSizeInBits());
                 assertEquals(1,format.getChannels());
                 byte[] pcm=stream.readAllBytes();
+                double[] limits = switch (cue) {
+                    case SHIELD_BLOCK -> new double[]{.030, .20};
+                    case SHIELD_BREAK -> new double[]{.055, .38};
+                    case SHIELD_READY -> new double[]{.028, .18};
+                    default -> null;
+                };
+                if (limits != null) assertTrue(target.matches(source.getFormat()), cue.file);
+                double squares = 0;
                 int peak=0;
                 for(int i=0;i<pcm.length;i+=2) {
                     int sample=(short)((pcm[i]&255)|(pcm[i+1]<<8));
                     if(i==0 || i==pcm.length-2) assertTrue(Math.abs(sample)<=16,cue.file);
+                    squares += (double) sample * sample;
                     peak=Math.max(peak,Math.abs(sample));
+                }
+                if (limits != null) {
+                    assertEquals(limits[0], Math.sqrt(squares / (pcm.length / 2)) / 32768, .0001, cue.file);
+                    assertTrue(peak / 32768. <= limits[1], cue.file);
                 }
                 assertTrue(peak>1000 && peak<16000,cue.file);
             }

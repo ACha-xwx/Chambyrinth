@@ -207,7 +207,7 @@ final class CampaignLiveCombat {
         steer(feet,actors,target,missiles);
         // Press the normal secondary action when an incoming volley is about to arrive.
         var shield=(ReflectShield)field(game,"reflect");
-        if(guns.energy()>0 && !shield.raised()) {
+        if(!shield.broken() && !shield.releasing() && !shield.raised()) {
             var chest=feet.add(0,-10);
             var incoming=missiles.stream().filter(m->{
                 Point2D delta=chest.subtract(m.at);
