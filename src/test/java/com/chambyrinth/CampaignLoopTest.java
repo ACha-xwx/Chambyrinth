@@ -29,6 +29,29 @@ class CampaignLoopTest {
         }
     }
 
+    @Test void onlySecondLoopIncreasesEnemyAttackDamageByFiftyPercent() {
+        assertEquals(1.0, CampaignLoop.FIRST.enemyDamageMultiplier());
+        assertEquals(1.5, CampaignLoop.SECOND.enemyDamageMultiplier());
+        assertEquals(1, CampaignLoop.FIRST.scaleEnemyDamage(1));
+        assertEquals(2, CampaignLoop.SECOND.scaleEnemyDamage(1));
+        assertEquals(2, CampaignLoop.FIRST.scaleEnemyDamage(2));
+        assertEquals(3, CampaignLoop.SECOND.scaleEnemyDamage(2));
+        assertEquals(0, CampaignLoop.SECOND.scaleEnemyDamage(0));
+    }
+
+    @Test void secondLoopScalesEnemyPoisonDamageWithoutChangingFirstLoop() {
+        var firstVitals = new PlayerVitals();
+        var secondVitals = new PlayerVitals();
+        assertTrue(firstVitals.applyPoison(2, CampaignLoop.FIRST.enemyDamageMultiplier()));
+        assertTrue(secondVitals.applyPoison(2, CampaignLoop.SECOND.enemyDamageMultiplier()));
+
+        firstVitals.update(2, false);
+        secondVitals.update(2, false);
+
+        assertEquals(4, firstVitals.shield());
+        assertEquals(3, secondVitals.shield());
+    }
+
     @Test void newFloorsUseDistinctRoomKeysAndReproducibleMapSeeds() {
         long seed = 654184L;
         assertEquals(seed, CampaignLoop.FIRST.seed(seed));

@@ -5,6 +5,7 @@ enum CampaignLoop {
     FIRST(1), SECOND(2);
 
     static final int LAST_STAGE = 5;
+    static final double SECOND_LOOP_ENEMY_DAMAGE_MULTIPLIER = 1.5;
     private final int number;
 
     CampaignLoop(int number) { this.number = number; }
@@ -16,6 +17,15 @@ enum CampaignLoop {
     long seed(long runSeed) { return runSeed + floorId(1) - 1; }
 
     boolean isOpening(int stage) { return this == FIRST && stage == 1; }
+
+    double enemyDamageMultiplier() {
+        return this == SECOND ? SECOND_LOOP_ENEMY_DAMAGE_MULTIPLIER : 1.0;
+    }
+
+    int scaleEnemyDamage(int baseDamage) {
+        if (baseDamage <= 0) return 0;
+        return (int) Math.ceil(baseDamage * enemyDamageMultiplier());
+    }
 
     boolean canRepeat(int stage, boolean bossDefeated) {
         return this == FIRST && stage == LAST_STAGE && bossDefeated;

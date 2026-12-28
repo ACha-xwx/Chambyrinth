@@ -946,6 +946,10 @@ public final class ChambyrinthApp extends GameApplication {
         if(lastStandReady && !vitals.lastStandAvailable() && vitals.health()>0) announceLastStand();
     }
 
+    private void damageEnemy(int damage) {
+        damagePlayer(loop.scaleEnemyDamage(damage));
+    }
+
     private void announceLastStand() {
         noticeText.setText("不屈发动 · 免死 2 秒");
         noticeTime=1.5;
@@ -1480,7 +1484,7 @@ public final class ChambyrinthApp extends GameApplication {
             public void freeze(double duration) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || vitals.recentlyHit() || dash.frozen()) return;
                 dash.freeze(duration);
-                damagePlayer(1);
+                damageEnemy(1);
                 shots.effects.play("ice/frost-nova",playerX,playerY-10,40,.48);
             }
             public void freezePlayerFromSeed() {
@@ -1494,7 +1498,7 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void poisonPlayer(double duration,double damageMultiplier) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || economy.poisonImmune()) return;
-                vitals.applyPoison((int)Math.round(duration),damageMultiplier);
+                vitals.applyPoison((int)Math.round(duration),damageMultiplier*loop.enemyDamageMultiplier());
             }
             public void bindPlayer(double duration) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || !vineBinding.bind(duration)) return;
@@ -1513,7 +1517,7 @@ public final class ChambyrinthApp extends GameApplication {
             public ReflectShield reflector() { return reflect; }
             public void hurt(int damage) {
                 if (dash.immuneToDirectHit()) return;
-                if (training==null) { damagePlayer(damage); return; }
+                if (training==null) { damageEnemy(damage); return; }
                 training.hit(reflect);
                 injuryTime=.24;
                 weapons.restore(weapons.capacity());
@@ -1521,7 +1525,7 @@ public final class ChambyrinthApp extends GameApplication {
             public void bossZoneDamage(SlimeEncounter.ZoneElement element) {
                 if(dash.immuneToDirectHit() || element==SlimeEncounter.ZoneElement.POISON && economy.poisonImmune()
                         || element==SlimeEncounter.ZoneElement.FIRE && economy.fireImmune()) return;
-                damagePlayer(1);
+                damageEnemy(1);
             }
             public void reward(int coins,int energy) {
                 vitals.addCoins(coins);
