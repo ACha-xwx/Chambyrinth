@@ -20,6 +20,7 @@ final class CampaignLiveCombat {
     private ArenaGrid grid;
     private final Set<SolidBounds> crates;
     private final SlimeEncounter slime;
+    private final MillEncounter mill;
     private final PlayerVitals vitals;
     private final WeaponState guns;
     private final Point2D center;
@@ -41,11 +42,13 @@ final class CampaignLiveCombat {
         room=field(grass,"active");
         if(boss) {
             var battle=field(game,"boss");
-            slime=(SlimeEncounter)field(battle,"model");
+            var model=field(battle,"model");
+            slime=model instanceof SlimeEncounter s ? s : null;
+            mill=model instanceof MillEncounter m ? m : null;
             var map=(GameMap)field(game,"gameMap");
             grid=new ArenaGrid(map.room(map.exitId()),(List<SolidBounds>)field(game,"solidBounds"));
         } else {
-            slime=null;
+            slime=null;mill=null;
             grid=(ArenaGrid)field(room,"grid");
         }
         center=new Point2D(grid.room.centerX()*16,grid.room.centerY()*16);
@@ -68,7 +71,9 @@ final class CampaignLiveCombat {
     }
     private List<Target> targets() throws Exception {
         var list=new ArrayList<Target>();
-        if(slime==null) {
+        if (mill!=null) {
+            list.add(new Target(center,center.add(0,-16),true,false,(int)Math.ceil(mill.hp)));
+        } else if(slime==null) {
             for(var actor:(List<?>)field(room,"actors")) {
                 var mob=(GrassEnemy)field(actor,"mob");
                 list.add(new Target(mob.feet,mob.feet.add(0,-12),!mob.kind.ranged(),
@@ -85,7 +90,9 @@ final class CampaignLiveCombat {
     }
     private List<Threat> threats() throws Exception {
         var list=new ArrayList<Threat>();
-        if(slime==null) {
+        if (mill!=null) {
+            for (var k:mill.kernels) list.add(new Threat(center.add(k.at()),k.velocity()));
+        } else if(slime==null) {
             for(var missile:(List<?>)field(grass,"missiles")) {
                 var bolt=(SeedBolt)field(missile,"bolt");
                 if(!bolt.reflected) list.add(new Threat(bolt.position,new Point2D(Math.cos(bolt.angle),Math.sin(bolt.angle)).multiply(SeedBolt.SPEED)));
@@ -113,7 +120,7 @@ final class CampaignLiveCombat {
             keys(grid.crosswise ? -acrossKey : alongKey,grid.crosswise ? alongKey : acrossKey);
             return;
         }
-        if (!canal && slime==null && stale>=STALLED_DECISIONS && !grid.sight(feet,target.feet)) {
+        if (!canal && slime==null && mill==null && stale>=STALLED_DECISIONS && !grid.sight(feet,target.feet)) {
             Point2D step=grid.waypoint(feet,target.feet).subtract(feet);
             if (step.magnitude()>6) {
                 keys(Math.abs(step.getX())>4?(int)Math.signum(step.getX()):0,
@@ -127,7 +134,7 @@ final class CampaignLiveCombat {
             Point2D dir=new Point2D(x,y).normalize(),future=feet.add(dir.multiply(28));
             if(!inside(future)||!grid.sight(feet,future)) continue;
             double safety=actors.stream().filter(Target::melee).mapToDouble(t->future.distance(t.feet)).min().orElse(120);
-            double ideal=slime==null?(stale>40?44:(guns.energy()>0?83:55)):81;
+            double ideal=slime==null && mill==null?(stale>40?44:(guns.energy()>0?83:55)):81;
             double score=Math.min(safety,80)*1.9-Math.abs(future.distance(target.feet)-ideal)*.65
                     +(grid.sight(future.add(0,-12),target.aim)?38:0)+dir.dotProduct(-radial.getY(),radial.getX())*flank*17;
             // Avoid choosing a cul-de-sac just because the first short step looks safe.
@@ -162,7 +169,7 @@ final class CampaignLiveCombat {
         var feet=feet();var actors=targets();
         int hp=actors.stream().mapToInt(Target::hp).sum();
         stale=hp==oldHp?stale+1:0;
-        if (slime==null && stale>=STALLED_DECISIONS) grid=(ArenaGrid)field(room,"grid");
+        if (slime==null && mill==null && stale>=STALLED_DECISIONS) grid=(ArenaGrid)field(room,"grid");
         oldHp=hp;
         if(stale>0&&stale%36==0)flank=-flank;
         if(actors.isEmpty()){
@@ -183,9 +190,9 @@ final class CampaignLiveCombat {
         Target target=actors.stream().min(Comparator.comparingDouble(t->feet.distance(t.feet)
                 +(grid.sight(feet,t.feet)?0:180)+t.hp*.15-(t.melee?92:0)-(t.winding?52:0))).orElseThrow();
         double dist=feet.distance(target.feet);
-        if(dist<94)press(KeyCode.DIGIT2);
+        if(dist<94 && guns.unlockedWeapons().contains(WeaponState.Profile.SHOTGUN))press(KeyCode.DIGIT2);
         if(dist>112)press(KeyCode.DIGIT1);
-        Point2D aim=(slime==null && stale>28)?target.feet.add(0,-2):target.aim;
+        Point2D aim=(slime==null && mill==null && stale>28)?target.feet.add(0,-2):target.aim;
         mouse(MouseEvent.MOUSE_MOVED,aim.getX(),aim.getY());
         // Open a firing lane through destructible crates if circling cover stops making progress.
         Point2D origin=feet.add(0,-12), line=aim.subtract(origin);
@@ -218,12 +225,13 @@ final class CampaignLiveCombat {
         int tickNo=0,initialEnergy=guns.energy(),minimumShield=vitals.shield();
         String id="stage="+stage+" room="+grid.room.id()+" "+grid.room.kind();
         try{
-            while((slime==null?grass.locked():!(boolean)field(game,"bossDefeated"))&&vitals.health()>0&&tickNo<18000){
+            while((slime==null && mill==null?grass.locked():!(boolean)field(game,"bossDefeated"))&&vitals.health()>0&&tickNo<18000){
                 if(tickNo%5==0) {
                     getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
                     decide();
                 }
                 tick(1);tickNo++;
+                if (mill!=null && tickNo==187) snapshot("campaign-mill-attack");
                 minimumShield=Math.min(minimumShield,vitals.shield());
             }
             String status=id+" steps="+tickNo+" health="+vitals.health()+" shield="+vitals.shield()

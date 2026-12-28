@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** FXGL presentation and hit-box adapter for the final grassland encounter. */
-final class SlimeBattle {
+final class SlimeBattle extends BossBattle {
     private static final int SIDE=480, HALF=SIDE/2;
     private static final double FINAL_CRYSTAL_HP=12, FINAL_CRYSTAL_DAMAGE=90;
     private static final List<Point2D> FINAL_CRYSTAL_POSITIONS=List.of(
@@ -107,7 +107,7 @@ final class SlimeBattle {
         model.bodies.forEach(this::drawBody);
     }
     boolean active() { return engaged && !disposed && !finished(); }
-    void clearHostileShots() { model.bolts.removeIf(b -> !b.friendly); }
+    @Override void clearHostileShots() { model.bolts.removeIf(b -> !b.friendly); }
 
     /** Arms the bodies already standing in the arena when the player crosses its threshold. */
     boolean activate() {
@@ -125,10 +125,10 @@ final class SlimeBattle {
         render();
         return true;
     }
-    private Image sheet(int index,String action) {
+    static Image sheet(int index,String action) {
         String id="Slime"+(index+1);
         String path="/art/boss/"+id+"/With_shadow/"+id+"_"+action+"_with_shadow.png";
-        return new Image(java.util.Objects.requireNonNull(getClass().getResource(path),path).toExternalForm());
+        return new Image(java.util.Objects.requireNonNull(SlimeBattle.class.getResource(path),path).toExternalForm());
     }
     Node hud(String pixelFontFamily) {
         panel.setFontFamily(pixelFontFamily);

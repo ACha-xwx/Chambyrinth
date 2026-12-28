@@ -169,7 +169,7 @@ public final class ChambyrinthApp extends GameApplication {
     private Entity practiceTarget;
     private GrassBattle.World combatWorld;
     private BattleDoors battleDoors;
-    private SlimeBattle boss;
+    private BossBattle boss;
     private SlimeIntroduction bossIntroduction;
     private MeadowFx entranceButterfly, poisonPulse, slowDial;
     private Node bossHud;
@@ -1515,7 +1515,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         battle=new GrassBattle(gameMap,solidBounds,shots,combatWorld,stageNumber,battleDoors);
         bossDefeated=false;
-        if(stageNumber==CampaignLoop.LAST_STAGE) startBoss(gameMap.room(gameMap.exitId()));
+        if(bossFloor()) startBoss(gameMap.room(gameMap.exitId()));
         if (!preview) {
             addWorldNode(RiverLandscape.fields(gameMap, art, stageNumber), null, 0, 0, false).setZIndex(-100);
         }
@@ -1877,7 +1877,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (stageNumber > 1) RiverLandscape.shadeFloor(ground,round,stageNumber);
         addWorldNode(ground,null,left,top,false);
         buildWalls(left, top, room.template().widthTiles(), room.template().heightTiles(), round, room.doorSides());
-        boolean bossRoom = stageNumber==CampaignLoop.LAST_STAGE && room.kind()==RoomKind.EXIT;
+        boolean bossRoom = bossFloor() && room.kind()==RoomKind.EXIT;
         var meadow=MeadowLayout.grow(room,meadowSeed,bossRoom);
         if(room.kind()==RoomKind.ENTRANCE && !meadow.clusters().isEmpty()) {
             var perch=meadow.clusters().getFirst();
@@ -2770,21 +2770,27 @@ public final class ChambyrinthApp extends GameApplication {
         return mimic!=null || battle!=null && battle.locked() || bossMusicActive();
     }
 
+    private boolean bossFloor() { return stageNumber == 3 || stageNumber == 5; }
+
     private void startBoss(RoomNode room) {
         if(boss!=null) return;
         Point2D center=new Point2D(room.centerX()*16,room.centerY()*16);
-        boss=new SlimeBattle(center,shots,combatWorld,()->{
+        Runnable victory = () -> {
             if(vitals.health()==0 || bossDefeated) return;
             economy.bossDefeated();
             weapons.slot.kill(vitals.health(),vitals.shield(),false);
             shots.enemyDefeated(center,false);
+            shots.clearPellets();
             bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;
             uiLayer.getChildren().remove(bossHud);
             placeRewardChest(center.add(48,32),"首领宝箱","草坪战利品");
             addFixture("传送门",center.getX(),center.getY(),"草坪出口",
                     loop==CampaignLoop.FIRST ? "结算本局或再转一轮" : "领取奖励并结束探险",Color.AQUAMARINE);
-            music.silenceAfterBoss();
-        });
+            if (stageNumber == 5) music.silenceAfterBoss();
+            else updateMusic();
+        };
+        boss = stageNumber == 3 ? new MillBattle(center,shots,combatWorld,victory)
+                : new SlimeBattle(center,shots,combatWorld,victory);
         bossHud=boss.hud(pixelFontFamily);
         bossHud.relocate((getAppWidth() - SlimeBattle.HUD_WIDTH) / 2.0, 10);
         uiLayer.getChildren().add(bossHud);
@@ -2798,7 +2804,7 @@ public final class ChambyrinthApp extends GameApplication {
         triggerHeld=false;
         reflect.release();
         updateShieldView();
-        bossIntroduction=new SlimeIntroduction(pixelFontFamily,()->{
+        bossIntroduction=new SlimeIntroduction(pixelFontFamily,stageNumber == 3,()->{
             uiLayer.getChildren().remove(bossIntroduction.view());
             bossIntroduction=null;
             if(vitals.health()>0 && !bossDefeated && boss!=null) boss.activate();
@@ -2812,7 +2818,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void checkRoomTransition() {
         if (gameMap == null || currentRoomId < 0) return;
-        // playerX/Y locate the feet while the 96 px sprite extends above them.
+        // playerX/Y locate the feet, not the center of the sprite.
         Point2D playerCenter = new Point2D(playerX, playerY);
         for (int neighborId : gameMap.adjacency().get(currentRoomId)) {
             RoomNode room = gameMap.room(currentRoomId);
@@ -2824,7 +2830,7 @@ public final class ChambyrinthApp extends GameApplication {
                 weapons.combos.reset();
                 parryFeedback.clear();
                 exploration.enter(neighborId);
-                if(stageNumber==CampaignLoop.LAST_STAGE && next.kind()==RoomKind.EXIT && !bossDefeated) beginBossIntroduction(next);
+                if(boss!=null && next.kind()==RoomKind.EXIT && !bossDefeated) beginBossIntroduction(next);
                 if (battle!=null) {
                     battle.enter(neighborId,new Point2D(playerX,playerY));
                     if(battle.locked()) {
@@ -3336,7 +3342,7 @@ public final class ChambyrinthApp extends GameApplication {
             case SHOP -> "商店";
             case ELITE -> "精英房";
             case EVENT -> eventRooms.containsKey(currentRoomId)?eventRooms.get(currentRoomId).type.title:"事件房";
-            case EXIT -> stageNumber==CampaignLoop.LAST_STAGE?"失形之心":"传送门";
+            case EXIT -> stageNumber==5 ? SlimeIntroduction.NAME : stageNumber==3 ? MillBattle.NAME : "传送门";
         };
     }
 
