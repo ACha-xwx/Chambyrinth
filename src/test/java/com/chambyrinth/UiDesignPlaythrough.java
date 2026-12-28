@@ -131,7 +131,10 @@ public final class UiDesignPlaythrough {
             check(height % 2 == 0 && height <= 720, name + " even frame height: " + frame);
             if (name.contains("-shop-")) check(width == 740, "shop frame width");
             if (name.equals("03-ability-3pick")) check(width == 740 && height == 464, "passive frame dimensions");
-            if (name.contains("chest")) check(width == 640 && height >= 216 && height <= 568, "loot frame dimensions");
+            if (name.contains("chest")) {
+                // The two-weapon swap prompt can add a 112 px row below the mod and potion cards.
+                check(width == 640 && height >= 216 && height <= 638, name + " loot frame dimensions: " + frame);
+            }
             check(root.lookupAll(".button").stream().allMatch(PauseButton.class::isInstance),
                     name + " uses the shared button painter");
         }
@@ -321,6 +324,7 @@ public final class UiDesignPlaythrough {
         snapshot("03-transfer-hold-workshop", false);
         tick(39);
         check(state("floorTransfer") == null, "workshop transfer finished by tick 60");
+        if (state("mode") == RunMode.INTERACTION) esc();
 
         use("workshopExit");
         button(ChambyrinthApp.SKIP_TRAINING);
@@ -344,6 +348,7 @@ public final class UiDesignPlaythrough {
         FXGL.getGameScene().update(0);
         snapshot("04-transfer-open", false);
         tick(16);
+        button("出发");
         check(state("floorTransfer") == null && state("mode") == RunMode.PLAYING, "control restored by tick 60");
     }
 
@@ -487,7 +492,7 @@ public final class UiDesignPlaythrough {
         if (state("bossIntroduction") != null) press(KeyCode.SPACE);
         press(KeyCode.Z);
         check((boolean)state("bossDefeated"), "boss defeated before using exit");
-        use("传送门");
+        use(state("loop")==CampaignLoop.FIRST && (int)state("stageNumber")==5 ? "cellar" : "传送门");
     }
 
     private static void reachFirstLoopBoss() throws Exception {
@@ -497,8 +502,8 @@ public final class UiDesignPlaythrough {
                 check((int)state("stageNumber") == currentFloor
                         && state("loop") == CampaignLoop.FIRST,
                         "first-loop route reached the wrong floor before 1-" + currentFloor);
-                enter(RoomKind.EXIT);
-                use("传送门");
+                if (state("boss")!=null) openBossExit();
+                else { enter(RoomKind.EXIT); use("传送门"); }
                 actionMatching("确认传送"::equals).fire();
                 finishTransfer();
                 if (currentFloor == 2 || currentFloor == 4) {
@@ -541,19 +546,20 @@ public final class UiDesignPlaythrough {
         capture("loop-choice", true);
         step(() -> {
             int tickets = (int)state("tickets");
-            checkFocused("凯旋回家");
+            checkFocused("沿石阶下去");
             menuKey(KeyCode.DOWN, false);
             checkFocused("再转一轮");
             menuKey(KeyCode.DOWN, false);
             checkFocused("继续探索");
             menuKey(KeyCode.ENTER, false);
             check(state("mode") == RunMode.PLAYING && (int)state("tickets") == tickets, "cancel grants nothing");
-            use("传送门");
+            use("cellar");
             esc();
             check(state("mode") == RunMode.PLAYING && (int)state("tickets") == tickets, "Escape cancels");
-            use("传送门");
-            actionMatching("凯旋回家"::equals).fire();
-            finishTransfer();
+            use("cellar");
+            actionMatching("沿石阶下去"::equals).fire();
+            check(state("floorTransfer")==null,"no transition to the cellar");
+            esc();
             check(state("mode") == RunMode.DEFEAT && (int)state("tickets") == tickets+1
                     && state("lastReportText").toString().contains("关卡：1-5"), "settle first loop");
             check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
@@ -639,8 +645,8 @@ public final class UiDesignPlaythrough {
                     openBossExit();
                     return;
                 }
-                enter(RoomKind.EXIT);
-                use("传送门");
+                if (state("boss")!=null) openBossExit();
+                else { enter(RoomKind.EXIT); use("传送门"); }
                 actionMatching("确认传送"::equals).fire();
                 finishTransfer();
                 if (floor == 2 || floor == 4) {
@@ -683,6 +689,15 @@ public final class UiDesignPlaythrough {
             finishTransfer();
             use("homeExit");
             finishTransfer();
+            use("master");
+        });
+        for (var beat:MillStory.workshop(1,false)) {
+            if (beat.picture()==MillStory.Picture.LINE) Thread.sleep(900);
+            capture("prologue-"+beat.picture(),true);
+            step(()->actionMatching(beat.action()::equals).fire());
+        }
+        step(() -> {
+            check(state("mode")==RunMode.PLAYING,"talking to the smith returns to the workshop");
             use("试射靶");
         });
         step(() -> {
@@ -798,6 +813,8 @@ public final class UiDesignPlaythrough {
             inspectScreen("claimed chest part", true);
             esc();
             enter(RoomKind.EXIT);
+            press(KeyCode.SPACE);
+            press(KeyCode.Z);
             use("传送门");
         });
         capture("06-portal-and-note", true);
@@ -816,13 +833,21 @@ public final class UiDesignPlaythrough {
             weapons.install(WeaponMod.ECONOMY);
             set("stageNumber", 5);
             call("startLevel", new Class<?>[]{long.class}, 654188L);
-            openBossExit();
-            actionMatching("凯旋回家"::equals).fire();
-            finishTransfer();
+            enter(RoomKind.EXIT);
+            press(KeyCode.SPACE);
+            press(KeyCode.Z);
+            use("cellar");
+            actionMatching("沿石阶下去"::equals).fire();
+            check(state("floorTransfer")==null,"the cellar has no teleport animation");
+        });
+        capture("05-cellar", true);
+        step(() -> {
+            checkFocused("分它半块");
+            esc();
         });
         capture("05-result-settlement", true);
         step(() -> {
-            checkFocused("复制战报");
+            checkFocused("展开饼纸");
             var names = visibleUi().lookupAll(".label").stream().map(Labeled.class::cast).map(Labeled::getText).toList();
             check(names.contains("草坪通关") && names.containsAll(((RunEconomy) state("economy")).passiveNames()),
                     "victory archive includes both passive chips");
@@ -836,6 +861,7 @@ public final class UiDesignPlaythrough {
         step(() -> {
             snapshot("08-defeat", true);
             checkFocused("复制战报");
+            actionMatching("重试"::equals);
             check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
                     .anyMatch(label -> "本局结束".equals(label.getText())), "defeat title");
             esc();
