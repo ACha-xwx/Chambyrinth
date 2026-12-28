@@ -212,21 +212,21 @@ class CodexEconomyUiTest {
                     new Sample(0, WeaponMod.SPLITTER.name, run.codexDescription(WeaponMod.SPLITTER),
                             "在工坊改枪机、宝箱或事件房中遭遇后解锁"),
                     new Sample(modCount + RunEconomy.Passive.STRIDE.ordinal(), RunEconomy.Passive.STRIDE.title,
-                            run.codexDescription(RunEconomy.Passive.STRIDE), "在能力台选取后解锁"),
+                            run.codexDescription(RunEconomy.Passive.STRIDE), "在能力台出现后解锁"),
                     new Sample(modCount + RunEconomy.Passive.ARC.ordinal(), RunEconomy.Passive.ARC.title,
-                            run.codexDescription(RunEconomy.Passive.ARC), "在能力台选取后解锁"),
+                            run.codexDescription(RunEconomy.Passive.ARC), "在能力台出现后解锁"),
                     new Sample(modCount + RunEconomy.Passive.QUICK_SHOOTER.ordinal(), RunEconomy.Passive.QUICK_SHOOTER.title,
-                            run.codexDescription(RunEconomy.Passive.QUICK_SHOOTER), "在能力台选取后解锁"),
+                            run.codexDescription(RunEconomy.Passive.QUICK_SHOOTER), "在能力台出现后解锁"),
                     new Sample(modCount + RunEconomy.Passive.ANTIDOTE.ordinal(), RunEconomy.Passive.ANTIDOTE.title,
-                            run.codexDescription(RunEconomy.Passive.ANTIDOTE), "在能力台选取后解锁"),
+                            run.codexDescription(RunEconomy.Passive.ANTIDOTE), "在能力台出现后解锁"),
                     new Sample(modCount + RunEconomy.Passive.SHIELD.ordinal(), RunEconomy.Passive.SHIELD.title,
-                            run.codexDescription(RunEconomy.Passive.SHIELD), "在能力台选取后解锁"),
+                            run.codexDescription(RunEconomy.Passive.SHIELD), "在能力台出现后解锁"),
                     new Sample(modCount + passiveCount + WeaponState.WEAPONS.indexOf(WeaponState.Profile.SHOTGUN),
                             WeaponState.Profile.SHOTGUN.displayName, run.codexDescription(WeaponState.Profile.SHOTGUN),
-                            "在宝箱中拾取后解锁"),
+                            "开箱发现该武器后解锁"),
                     new Sample(modCount + passiveCount + WeaponState.WEAPONS.indexOf(WeaponState.Profile.SNIPER),
                             WeaponState.Profile.SNIPER.displayName, run.codexDescription(WeaponState.Profile.SNIPER),
-                            "在宝箱中拾取后解锁"));
+                            "开箱发现该武器后解锁"));
 
             var params = new SnapshotParameters();
             params.setFill(Color.TRANSPARENT);

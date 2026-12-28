@@ -8,7 +8,9 @@ import javafx.scene.layout.Region;
 /** Coordinates use the FXGL logical viewport. */
 final class CombatHudLayout extends AnchorPane {
     private static final double EDGE = 16;
-    static final double LEFT_STACK_BOTTOM = 216.0;
+    static final double FPS_TOP = 236.0;
+    static final double LEFT_STACK_RIGHT = EDGE + CombatModHint.WIDTH + 8;
+    static final double LEFT_STACK_BOTTOM = FPS_TOP + 36;
     static final double NOTICES_LEFT = 216.0;
     static final double NOTICES_MAX_WIDTH = 640.0;
     private final Canvas map;

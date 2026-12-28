@@ -37,6 +37,22 @@ class CombatNavigationHudTest {
         return canvas.snapshot(options, null).getPixelReader();
     }
 
+    @Test void switchPromptClearsModHintAndFpsWhenAimingAtUpperLeft() throws Exception {
+        onFx(() -> {
+            var guns = new WeaponState();
+            guns.unlock(WeaponState.Profile.SHOTGUN);
+            guns.combos.parry(this);
+            var prompt = new SwitchPrompt("System");
+            for (int x : new int[]{4, 200, 400}) {
+                prompt.update(guns, new javafx.geometry.Point2D(x, 180), 1280, 720);
+                assertTrue(prompt.isVisible());
+                assertTrue(prompt.getLayoutY() >= CombatHudLayout.FPS_TOP + 32);
+            }
+            prompt.update(guns, new javafx.geometry.Point2D(640, 180), 1280, 720);
+            assertEquals(204, prompt.getLayoutY(), .01);
+        });
+    }
+
     @Test void cutCornerRadarPreservesFogInBothSizes() throws Exception {
         onFx(() -> {
             var map = new MapGenerator().generate(654184L);

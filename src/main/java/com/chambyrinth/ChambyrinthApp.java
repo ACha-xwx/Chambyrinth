@@ -272,7 +272,7 @@ public final class ChambyrinthApp extends GameApplication {
         depthOfField = new TiltShiftDepthOfField(getGameScene(), settingsStore.visuals());
         fpsLabel = label("FPS --", 12, "#DAFDFF", true);
         fpsLabel.setTranslateX(16);
-        fpsLabel.setTranslateY(236);
+        fpsLabel.setTranslateY(CombatHudLayout.FPS_TOP);
         GameUi.panel(fpsLabel);
         fpsLabel.setPadding(new Insets(4, 12, 4, 12));
         fpsLabel.setMouseTransparent(true);

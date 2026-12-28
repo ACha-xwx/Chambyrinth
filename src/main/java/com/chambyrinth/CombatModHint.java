@@ -8,7 +8,7 @@ import javafx.scene.text.Font;
 import java.util.EnumMap;
 
 final class CombatModHint extends Canvas {
-    private static final int WIDTH = 340;
+    static final int WIDTH = 340;
     private static final double SHOW_TIME = 2.0;
     private static final int TEXT_X = 18;
     private static final Color INK = Color.web("#050a14");

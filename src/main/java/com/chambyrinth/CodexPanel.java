@@ -216,8 +216,8 @@ final class CodexPanel extends PauseSubmenu {
 
     private static String unlockClue(Entry entry) {
         if (entry.mod != null) return "在工坊改枪机、宝箱或事件房中遭遇后解锁";
-        if (entry.passive != null) return "在能力台选取后解锁";
-        return "在宝箱中拾取后解锁";
+        if (entry.passive != null) return "在能力台出现后解锁";
+        return "开箱发现该武器后解锁";
     }
 
     private static Canvas lockedBadge(Entry entry, int size) {

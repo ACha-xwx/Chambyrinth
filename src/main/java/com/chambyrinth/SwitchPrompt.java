@@ -46,7 +46,7 @@ final class SwitchPrompt extends Canvas {
         double y = cursor.getY() > height-80 ? cursor.getY()-48 : cursor.getY()+24;
         y = Math.clamp(y,4,height-getHeight()-32);
         // Leave the corner HUDs legible when aiming at the screen edges.
-        if (x < CombatVitalsHud.WIDTH+24) y = Math.max(y, CombatHudLayout.LEFT_STACK_BOTTOM);
+        if (x < CombatHudLayout.LEFT_STACK_RIGHT) y = Math.max(y, CombatHudLayout.LEFT_STACK_BOTTOM);
         if (x+getWidth() > width-CombatNavigationHud.MAP_WIDTH-24)
             y = Math.max(y,CombatNavigationHud.MAP_HEIGHT+24);
         if (y+getHeight() > height-CombatLoadoutHud.HEIGHT-24)
