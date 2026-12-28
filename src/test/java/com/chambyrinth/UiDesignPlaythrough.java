@@ -952,7 +952,7 @@ public final class UiDesignPlaythrough {
         var sceneRoot = scene().getRoot();
         var canvas = (Canvas) sceneRoot.lookup("#hud-equipment-art");
         var anchor = sceneRoot.lookup("#hud-energy-anchor");
-        check(canvas.getWidth() == 172 && canvas.getHeight() == 354
+        check(canvas.getWidth() == CombatLoadoutHud.WIDTH && canvas.getHeight() == 354
                         && anchor.getBoundsInParent().getMinX() == 14 && anchor.getBoundsInParent().getMinY() == 102,
                 "equipment canvas and energy anchor retain logical coordinates");
         var params = new SnapshotParameters();
@@ -964,7 +964,7 @@ public final class UiDesignPlaythrough {
                 "both icons start at y=2 and end before y=22");
         check(pixels.getColor(14, 4).equals(Color.web(boltHighlight)), "bolt highlight " + boltHighlight);
         check(pixels.getColor(36, 4).equals(Color.web(shieldRim)), "shield rim " + shieldRim);
-        for (int x = 6; x < 54; x++) {
+        for (int x = 6; x < 76; x++) {
             check(pixels.getArgb(x, 22) == 0 && pixels.getArgb(x, 23) == 0, "two clear pixels above the bars");
         }
         int pitch = count == 8 ? 20 : 16;

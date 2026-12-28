@@ -114,6 +114,13 @@ class MeadowRoomSelectionTest {
             }
         }
         var grid = new ArenaGrid(room,walls);
+        var reward = grid.rewardSite(center, center);
+        var chest = ArenaGrid.chestFootprint(reward.getX(), reward.getY());
+        assertTrue(grid.walkable(reward));
+        assertTrue(walls.stream().noneMatch(chest::overlaps), layout.id);
+        assertEquals(layout.props.stream().filter(prop -> prop.kind() == MeadowStudyLayout.Kind.SPIKE)
+                .map(prop -> center.add(layout.propPosition(placement, prop))).toList(),
+                grid.spikeSites.stream().map(ArenaGrid.SpikeSite::at).toList());
         var random = new Random(room.id());
         var sites = grid.spawnPoints(random,null,12);
         assertEquals(12,sites.size());

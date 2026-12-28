@@ -40,7 +40,7 @@ final class GrassBattle {
         ReflectShield reflector();
         void hazard(FloorHazard.Type type);
         void reward(int coins, int energy);
-        void cleared(Point2D chest);
+        void cleared(int roomId, Point2D chest);
         default void trialExpired() { }
         default void trialFinished(int roomId, boolean success) { }
     }
@@ -73,9 +73,9 @@ final class GrassBattle {
         double age;
         Remnant(Actor a){entity=a.entity;mob=a.mob;sprite=a.sprite;}
     }
-    private record PlacedHazard(FloorHazard hazard,Entity entity) {}
+    private record SporePool(Room room, AcidPool pool) {}
     private final List<Remnant> remnants=new ArrayList<>();
-    private final List<PlacedHazard> hazards=new ArrayList<>();
+    private final List<SporePool> spores=new ArrayList<>();
     private final List<ThunderStrike> thunderStrikes=new ArrayList<>();
     private final List<Missile> missiles=new ArrayList<>();
     private final List<AxeMissile> axeMissiles=new ArrayList<>();
@@ -406,8 +406,7 @@ final class GrassBattle {
                 updateEmergence(a);
                 remnants.add(new Remnant(a));
                 if(!a.mob.isSupportElite() && a.mob.kind.leavesPoisonTrap()) {
-                    FloorHazard cloud=new FloorHazard(FloorHazard.Type.SPORE,a.mob.feet,false);
-                    hazards.add(new PlacedHazard(cloud,world.place(cloud.view,a.mob.feet.add(-28,-28),4)));
+                    spores.add(new SporePool(r, new AcidPool(a.mob.feet, world)));
                 }
                 int gold=coins(a.mob.elite,r.loot.nextDouble(),trapKill), en=energy(r.loot.nextDouble());
                 if(trapKill) shots.trapKillReward(a.mob.feet);
@@ -550,6 +549,8 @@ final class GrassBattle {
             world.remove(actor.entity);
         }
         room.actors.clear();
+        spores.forEach(spore -> world.remove(spore.pool.entity));
+        spores.clear();
         if (room.trialRoom) room.trialLeft = 0;
         clearSummonMarks();
         clearWaveShots();
@@ -583,18 +584,21 @@ final class GrassBattle {
     }
 
     private void finishRoom(Room room, Point2D player) {
+        // Callbacks refresh the HUD, but reward placement still needs the door footprints.
         room.cleared = true;
         active = null;
-        doors.open();
+        var node = room.grid.room;
         if (room.trialRoom) {
-            world.trialFinished(room.grid.room.id(), room.trialLeft > 0);
-            return;
+            world.trialFinished(node.id(), room.trialLeft > 0);
+        } else {
+            Point2D center = new Point2D(node.centerX()*16, node.centerY()*16);
+            Point2D chest = room.grid.cells.stream().map(room.grid::point).filter(q -> q.distance(player)>36)
+                    .min(Comparator.comparingDouble(q -> q.distance(center))).orElse(center);
+            world.cleared(node.id(), chest);
         }
-        Point2D center = new Point2D(room.grid.room.centerX()*16, room.grid.room.centerY()*16);
-        Point2D chest = room.grid.cells.stream().map(room.grid::point).filter(q -> q.distance(player)>36)
-                .min(Comparator.comparingDouble(q -> q.distance(center))).orElse(center);
-        world.cleared(chest);
+        doors.open();
     }
+
     void enter(int id, Point2D p) {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;
@@ -628,10 +632,12 @@ final class GrassBattle {
             remnant.entity.setZIndex(3);
             return true;
         });
-        hazards.removeIf(placed->{
-            if(placed.hazard.update(dt,p)) world.hazard(placed.hazard.type);
-            if(!placed.hazard.expired()) return false;
-            world.remove(placed.entity);
+        spores.removeIf(spore -> {
+            var pool = spore.pool;
+            if (pool.advance(dt) && pool.reaches(p, spore.room.grid::sight))
+                world.hazard(FloorHazard.Type.SPORE);
+            if (!pool.expired()) return false;
+            world.remove(pool.entity);
             return true;
         });
         Room playerRoom = rooms.get(currentRoomId);

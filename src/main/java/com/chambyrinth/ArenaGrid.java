@@ -31,7 +31,7 @@ final class ArenaGrid {
         centerY = room.centerY()*16;
         spikeSites = layout==null ? List.of() : layout.props.stream()
                 .filter(prop -> prop.kind()==MeadowStudyLayout.Kind.SPIKE)
-                .map(prop -> new SpikeSite(new Point2D(room.centerX()*16+prop.x(),centerY+prop.y()),prop.spikeGroup()))
+                .map(prop -> new SpikeSite(new Point2D(centerX,centerY).add(layout.propPosition(placement, prop)),prop.spikeGroup()))
                 .toList();
         width = room.template().widthTiles();
         height = room.template().heightTiles();
@@ -200,18 +200,49 @@ final class ArenaGrid {
                 .filter(prop -> prop.kind()==MeadowStudyLayout.Kind.MUSHROOM)
                 .map(prop -> center.add(garden.propPosition(room.template().meadow(),prop))).toList()
                 : List.<Point2D>of();
-        return cells.stream().map(this::point)
-                .filter(p -> p.distance(player) >= 46 && !nearDoor(p))
-                .filter(p -> mushrooms.stream().noneMatch(cap -> p.distance(cap)<MushroomChain.RADIUS+24))
-                .filter(p -> spikeSites.stream().noneMatch(site -> site.at().distance(p)<26))
-                .filter(p -> !ferryRoom || bank==0 || Math.signum(bankPosition(p))==bank)
-                .filter(p -> !manualFerry || Math.abs(bankPosition(p))>=100
-                        || Math.abs((crosswise ? p.getY()-centerY : p.getX()-centerX)-dockX)>=94)
-                .filter(p -> room.kind()!=com.chambyrinth.map.RoomKind.EXIT || p.distance(center)>=40)
-                .filter(p -> walkable(p.add(-24,-20)) && walkable(p.add(24,20))
-                        && walkable(p.add(24,-20)) && walkable(p.add(-24,20)))
-                .filter(p -> walls.stream().noneMatch(chestFootprint(p.getX(),p.getY())::overlaps))
-                .min(Comparator.comparingDouble(p -> p.distance(preferred))).orElseThrow();
+        Point2D target = preferred == null ? center : preferred;
+        Point2D best = target;
+        int bestTier = 5;
+        double bestDistance = Double.POSITIVE_INFINITY;
+        double bestSeparation = -1;
+        for (int cell : cells) {
+            Point2D p = point(cell);
+            var footprint = chestFootprint(p.getX(), p.getY());
+            if (walls.stream().anyMatch(footprint::overlaps)) continue;
+            double separation = p.distance(player);
+            int tier = 4;
+            if (separation >= 20 && walkable(p)
+                    && (!ferryRoom || bank == 0 || Math.signum(bankPosition(p)) == bank)
+                    && mushrooms.stream().noneMatch(cap -> p.distance(cap) < MushroomChain.RADIUS + 24)
+                    && spikeSites.stream().noneMatch(site -> site.at().distance(p) < 26)) {
+                tier = 3;
+                if (separation >= 32 && !nearDoor(p)
+                        && (!manualFerry || Math.abs(bankPosition(p)) >= 100
+                            || Math.abs((crosswise ? p.getY()-centerY : p.getX()-centerX)-dockX) >= 94)
+                        && (room.kind() != com.chambyrinth.map.RoomKind.EXIT || p.distance(center) >= 40)) {
+                    if (separation >= 46 && standingRoom(p, 24, 20)) tier = 1;
+                    else if (standingRoom(p, 14, 12)) tier = 2;
+                }
+            }
+            // Preserve nearest-to-preferred ordering except for the last-resort tier.
+            double distance = p.distance(target);
+            if (tier > bestTier) continue;
+            if (tier == bestTier) {
+                if (tier == 4 && separation != bestSeparation) {
+                    if (separation < bestSeparation) continue;
+                } else if (distance >= bestDistance) continue;
+            }
+            best = p;
+            bestTier = tier;
+            bestDistance = distance;
+            bestSeparation = separation;
+        }
+        return best;
+    }
+
+    private boolean standingRoom(Point2D p, int dx, int dy) {
+        return walkable(p.add(-dx,-dy)) && walkable(p.add(dx,dy))
+                && walkable(p.add(dx,-dy)) && walkable(p.add(-dx,dy));
     }
 
     static SolidBounds chestFootprint(double x,double y) {

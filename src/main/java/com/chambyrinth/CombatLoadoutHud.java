@@ -16,14 +16,20 @@ import java.util.Locale;
 
 /** The left combat controls share a fixed 2px grid and the gameplay clock. */
 final class CombatLoadoutHud extends Group {
-    static final int WIDTH = 172, HEIGHT = 354;
+    static final int WIDTH = 196, HEIGHT = 354;
 
     private static final int CELL = 2;
     private static final int ENERGY_X = 4, ENERGY_BOTTOM = 194;
     private static final int ENERGY_DEPTH = 14;
     private static final int REFLECT_X = 38, REFLECT_WIDTH = 12, REFLECT_TOP = 24, REFLECT_BOTTOM = 190;
+    private static final int SLOT_X = 60;
+    private static final Color MINT = Color.web("#70E3DC"), READY = Color.web("#FFD27C");
+    private static final String[] SLOT_ICON = {
+            "..KKKKKK..", ".KWWWWWHK.", "KHHFFFFFMK", "KFKKKKKKFK", "KFWFWFWFMK",
+            "KFWFWFWFMK", "KFKKKKKKFK", "KMFFFFFMDK", ".KMMMMMDK.", "..KKKKKK.."
+    };
     private static final int BADGE_TOP = 2, BADGE_SIZE = 20;
-    private static final int DASH_X = 78, DASH_Y = 164, DASH_RADIUS = 18;
+    private static final int DASH_X = 102, DASH_Y = 164, DASH_RADIUS = 18;
     private static final double TURN = Math.PI * 2;
     private static final Color INK = Color.web("#050A14");
     private static final Color NAVY = Color.web("#0C1728", .93);
@@ -118,6 +124,12 @@ final class CombatLoadoutHud extends Group {
     void update(double dt, WeaponState weapons, ReflectShield reflect, DashState dash,
                 RunEconomy economy, PlayerVitals vitals, boolean frozen, boolean workshop,
                 VisualOptions options) {
+        update(dt, weapons, reflect, dash, economy, vitals, frozen, workshop, options, economy.inBattle());
+    }
+
+    void update(double dt, WeaponState weapons, ReflectShield reflect, DashState dash,
+                RunEconomy economy, PlayerVitals vitals, boolean frozen, boolean workshop,
+                VisualOptions options, boolean inBattle) {
         clock = (clock + dt) % 2;
         brush.clearRect(0, 0, WIDTH, HEIGHT);
         double energy = weapons.remainingEnergy();
@@ -130,13 +142,14 @@ final class CombatLoadoutHud extends Group {
         boolean sniper = weapons.equipped() == WeaponState.Profile.SNIPER;
         String secondary = sniper ? "右键开镜" : "右键盾 " + drawReflect(reflect);
         if (sniper) {
-            plaque(60, 82, 106, 28, STEEL);
-            words("[右键] 开镜", 68, 90, WHITE);
+            plaque(84, 92, 106, 24, STEEL);
+            words("[右键] 开镜", 92, 98, WHITE);
         }
+        String slotText = drawTurnaround(weapons.slot, inBattle, flash);
         String dashText = drawDash(dash.cooldownProgress(), frozen);
         String potionText = drawEquipment(weapons, economy, vitals);
         String resonanceText = drawResonances(economy);
-        String summary = "能量 " + amount + " " + cost + "，" + secondary + "，空格 "
+        String summary = "能量 " + amount + " " + cost + "，" + secondary + "，" + slotText + "，空格 "
                 + dashText + "，" + weapons.equipped().displayName
                 + (weapons.canSwitchWeapon() ? "，Q 换枪" : "") + (economy.carried() == null ? "，药槽空" : "，F " + potionText)
                 + resonanceText + drawShootingTalents(weapons.shootingStatus());
@@ -157,10 +170,10 @@ final class CombatLoadoutHud extends Group {
             lines.add("精准打击 " + DamageNumbers.format(Math.ceil(status.criticalTime() * 10) / 10) + "s");
         if (status.focusDamage() > 0) lines.add("火力压制 +" + DamageNumbers.format(status.focusDamage()));
         for (int i = 0; i < Math.min(2, lines.size()); i++) {
-            int y = i == 0 ? 54 : 120;
-            rect(60, y, 106, 18, NAVY);
-            rect(60, y + 2, CELL, 14, GOLD);
-            words(lines.get(i), 66, y + 2, GOLD_LIGHT);
+            int y = i == 0 ? 52 : 72;
+            rect(84, y, 106, 18, NAVY);
+            rect(84, y + 2, CELL, 14, GOLD);
+            words(lines.get(i), 90, y + 2, GOLD_LIGHT);
         }
         return lines.isEmpty() ? "" : "，" + String.join("，", lines);
     }
@@ -192,11 +205,11 @@ final class CombatLoadoutHud extends Group {
             }
         }
         if (emergency) rect(ENERGY_X + 2, baseY + 4, 8, CELL, crystal);
-        plaque(60, 6, 106, 44, emergency ? crystal : extended ? ICE : GOLD);
+        plaque(84, 6, 106, 44, emergency ? crystal : extended ? ICE : GOLD);
         brush.setFont(energyFont);
-        words(amount, 68, 12, shine);
+        words(amount, 92, 12, shine);
         brush.setFont(labelFont);
-        words(cost, 68, 32, emergency ? crystal : extended ? ICE : GOLD_LIGHT);
+        words(cost, 92, 32, emergency ? crystal : extended ? ICE : GOLD_LIGHT);
     }
 
     private String drawReflect(ReflectShield reflect) {
@@ -212,28 +225,56 @@ final class CombatLoadoutHud extends Group {
         } else {
             drawBadge(SHIELD_ICON, badgeX, SHIELD_STANDBY, SHIELD_STANDBY_FACE, SHIELD_STANDBY_EDGE);
         }
-        rect(REFLECT_X, REFLECT_TOP, REFLECT_WIDTH, REFLECT_BOTTOM - REFLECT_TOP, INK);
-        rect(REFLECT_X + 2, REFLECT_TOP + 2, 8, REFLECT_BOTTOM - REFLECT_TOP - 4, DIM);
-        int inner = REFLECT_BOTTOM - REFLECT_TOP - 4;
-        int height = Math.min(inner, (int) Math.ceil(reflect.meterFraction() * inner / CELL) * CELL);
-        if (height > 0) {
-            int top = REFLECT_BOTTOM - height - 2;
-            Color fill = warning ? RED : standby ? REFLECT_STANDBY : CYAN;
-            Color rim = warning ? RED : standby ? REFLECT_STANDBY_RIM : ICE;
-            rect(REFLECT_X + 4, top, 4, height, fill);
-            rect(REFLECT_X + 4, top, CELL, height, rim);
-            rect(REFLECT_X + 2, top, 8, CELL, raised ? WHITE : rim);
-        }
+        Color fill = warning ? RED : standby ? REFLECT_STANDBY : CYAN;
+        Color rim = warning ? RED : standby ? REFLECT_STANDBY_RIM : ICE;
+        drawMeter(REFLECT_X, reflect.meterFraction(), fill, rim, raised ? WHITE : rim);
         String percent = Math.round(reflect.chargeFraction() * 100) + "%";
         boolean ready = standby && !reflect.mirror() && !reflect.releasing() && !reflect.recovering();
         String state = reflect.broken() ? "破盾 " + Math.ceil(reflect.breakRemaining() * 10 - 1e-9) / 10 + "s"
                 : reflect.mirror() ? "三镜面" : raised ? "举盾 " + percent
                 : reflect.releasing() ? "收盾中" : reflect.recovering() ? "缓充 " + percent : "[右键] 举盾";
-        plaque(60, 82, 106, 28, warning || raised ? reflectColor : STEEL);
-        words(state, 68, 90, reflectColor);
+        plaque(84, 92, 106, 24, warning || raised ? reflectColor : STEEL);
+        words(state, 92, 98, reflectColor);
         if (reflect.broken()) return state + (reflect.mirror() ? " 三镜面" : "");
         if (ready) return "就绪 " + percent;
         return reflect.mirror() || reflect.releasing() ? state + " " + percent : state;
+    }
+
+    private void drawMeter(int x, double fraction, Color fill, Color rim, Color cap) {
+        int inner = REFLECT_BOTTOM - REFLECT_TOP - 4;
+        rect(x, REFLECT_TOP, REFLECT_WIDTH, inner + 4, INK);
+        rect(x + 2, REFLECT_TOP + 2, 8, inner, DIM);
+        int height = Math.min(inner, (int) Math.ceil(fraction * inner / CELL) * CELL);
+        if (height <= 0) return;
+        int top = REFLECT_BOTTOM - height - 2;
+        rect(x + 4, top, 4, height, fill);
+        rect(x + 4, top, CELL, height, rim);
+        rect(x + 2, top, 8, CELL, cap);
+    }
+
+    private String drawTurnaround(BattleSlot slot, boolean inBattle, double flash) {
+        boolean ready = inBattle && slot.full();
+        double fraction = (double) slot.charge() / BattleSlot.CAPACITY;
+        Color accent = ready ? READY : MINT;
+        String status = ready ? "[R] 摇转机" : "转机 " + slot.charge() + "/" + BattleSlot.CAPACITY;
+        for (var prize : BattleSlot.SYMBOLS) {
+            if (!slot.active(prize)) continue;
+            fraction = slot.remaining(prize) / prize.seconds;
+            accent = Color.web(prize.theme.color);
+            status = prize.title + " " + (int) Math.ceil(slot.remaining(prize)) + "秒" + (ready ? " [R]" : "");
+            break;
+        }
+        if (slot.showingResult()) {
+            var prize = slot.roll().prize();
+            status = prize.title + (prize == BattleSlot.Result.MIXED ? " 保底" : " 三连");
+        }
+        Color rim = accent.interpolate(WHITE, .3 + (ready ? .6 * pulse() * flash : 0));
+        drawBadge(SLOT_ICON, SLOT_X - 4, SHIELD_STANDBY, accent, rim);
+        drawMeter(SLOT_X, fraction, accent, rim, WHITE);
+        Color text = ready || slot.showingResult() ? READY : accent;
+        plaque(84, 118, 106, 24, text);
+        centeredWords(status, 137, 124, 96, text);
+        return status;
     }
 
     private void drawBadge(String[] pixels, int left, BadgeTones tones, Color face, Color edge) {
@@ -306,8 +347,8 @@ final class CombatLoadoutHud extends Group {
         int percentage = Math.min(99, (int) (progress * 100 + 1e-9));
         String state = frozen ? "冰冻锁定" : ready ? "冲刺 就绪"
                 : String.format(Locale.ROOT, "冲刺 %02d%%", percentage);
-        plaque(98, 154, 72, 24, frozen ? ICE : ready ? CYAN : STEEL);
-        centeredWords(ready && !frozen ? "空格冲刺" : state, 134, 160, 62, frozen ? ICE : WHITE);
+        plaque(122, 154, 72, 24, frozen ? ICE : ready ? CYAN : STEEL);
+        centeredWords(ready && !frozen ? "空格冲刺" : state, 158, 160, 62, frozen ? ICE : WHITE);
         return state;
     }
 
@@ -378,7 +419,7 @@ final class CombatLoadoutHud extends Group {
         if (active.isEmpty()) return "";
         int index=0;
         for (var theme:active) {
-            int x=54+(index%2)*58;
+            int x=78+(index%2)*58;
             int y=186+(index/2)*14;
             Color color=Color.web(theme.color);
             rect(x,y+3,6,6,INK);

@@ -37,7 +37,10 @@ class EventRoomTest {
         assertTrue(room.claimAltar(weapons, vitals, offers.getFirst()));
         assertEquals(beforeMax - 1, vitals.maxHealth());
         assertEquals(vitals.maxHealth(), vitals.health());
-        assertTrue(weapons.reserveMods().contains(offers.getFirst()));
+        var part = offers.getFirst();
+        assertEquals(weapons.equipped(), room.altarTarget());
+        assertSame(part, weapons.installed(part.slot));
+        assertEquals(0, weapons.reserveCount(part));
         assertTrue(room.used());
         assertFalse(room.claimAltar(weapons, vitals, offers.get(1)));
     }
@@ -102,5 +105,45 @@ class EventRoomTest {
         assertEquals(0, room.finishTrial(false));
         assertTrue(room.used());
         assertEquals(0, room.finishTrial(true));
+    }
+
+    @Test void altarProtectsOccupiedSlotsAndKeepsRewardInReserve() {
+        var weapons = new WeaponState();
+        var room = new EventRoom(EventRoom.Type.ALTAR, 42);
+        var vitals = new PlayerVitals(weapons);
+        var reward = room.altarOffers(weapons).getFirst();
+        var original = switch (reward.slot) {
+            case ACTION -> WeaponMod.POWER;
+            case TRAJECTORY -> WeaponMod.RICOCHET;
+            case IMPACT -> WeaponMod.FUSE;
+        };
+        assertTrue(weapons.install(original));
+        assertTrue(room.claimAltar(weapons, vitals, reward));
+        assertNull(room.altarTarget());
+        assertSame(original, weapons.installed(reward.slot));
+        assertEquals(1, weapons.reserveCount(reward));
+        assertEquals(0, weapons.reserveCount(original));
+    }
+
+    @Test void emptySlotRewardsPreferEquippedThenOtherCarriedGunWithoutSwitching() {
+        var weapons = new WeaponState();
+        var shotgun = WeaponState.Profile.SHOTGUN;
+        assertTrue(weapons.unlock(shotgun));
+        assertSame(WeaponState.Profile.PISTOL, weapons.acquireAndEquipEmptySlot(WeaponMod.POWER));
+        assertSame(shotgun, weapons.acquireAndEquipEmptySlot(WeaponMod.LIGHT));
+        assertSame(WeaponMod.LIGHT, weapons.installed(shotgun, WeaponMod.Slot.ACTION));
+        assertSame(WeaponMod.POWER, weapons.installed(WeaponMod.Slot.ACTION));
+        assertNull(weapons.acquireAndEquipEmptySlot(WeaponMod.CONSTANT));
+        assertEquals(1, weapons.reserveCount(WeaponMod.CONSTANT));
+        assertFalse(weapons.install(WeaponState.Profile.SMG, WeaponMod.CONSTANT));
+        assertSame(WeaponState.Profile.PISTOL, weapons.equipped());
+        assertSame(WeaponState.Profile.PISTOL, weapons.fire(false), "no switch lock");
+    }
+
+    @Test void altarNoticeKeepsHealthCostInBothHeadlines() {
+        assertEquals("旧炉祭坛  ·  恒压枪机 已自动装配至 手枪  ·  最大生命 -1",
+                ChambyrinthApp.altarNotice(WeaponMod.CONSTANT, WeaponState.Profile.PISTOL));
+        assertEquals("旧炉祭坛  ·  恒压枪机 已放入背包  ·  最大生命 -1\n非战斗时可在暂停页「已安装配件」替换",
+                ChambyrinthApp.altarNotice(WeaponMod.CONSTANT, null));
     }
 }

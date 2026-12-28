@@ -50,7 +50,7 @@ class CombatLoadoutHudTest {
                 var now = dashFace(hud);
                 int[][] quadrants = {{86, 160}, {86, 168}, {70, 170}, {68, 160}};
                 for (int index = 0; index < quadrants.length; index++) {
-                    int x = quadrants[index][0], y = quadrants[index][1];
+                    int x = quadrants[index][0] + 24, y = quadrants[index][1];
                     int before = start.getPixelReader().getArgb(x, y);
                     int current = now.getPixelReader().getArgb(x, y);
                     if (index < step) assertNotEquals(before, current, "swept quadrant " + index);
@@ -62,7 +62,7 @@ class CombatLoadoutHudTest {
             assertTrue(hud.getAccessibleText().contains("右键盾 举盾 82%"));
             assertTrue(hud.getAccessibleText().contains("冲刺 就绪"));
             hud.update(0, weapons, reflect, dash, economy, vitals, true, false, options);
-            assertNotEquals(ready.getPixelReader().getArgb(74, 168), dashFace(hud).getPixelReader().getArgb(74, 168));
+            assertNotEquals(ready.getPixelReader().getArgb(98, 168), dashFace(hud).getPixelReader().getArgb(98, 168));
             assertTrue(hud.getAccessibleText().contains("冰冻锁定"));
             assertTrue(hud.getAccessibleText().contains("右键盾 举盾 82%"));
         });
@@ -121,7 +121,7 @@ class CombatLoadoutHudTest {
             hud.update(0, weapons, reflect, dash, economy, vitals, false, false, options);
             assertTrue(hud.getAccessibleText().contains("破盾 6.4s"));
             assertEquals(anchor, hud.energyAnchor().getBoundsInParent());
-            assertEquals(172, hud.getLayoutBounds().getWidth());
+            assertEquals(196, hud.getLayoutBounds().getWidth());
             assertEquals(354, hud.getLayoutBounds().getHeight());
 
             hud.update(0, weapons, reflect, dash, economy, vitals, false, true, options);
@@ -228,5 +228,66 @@ class CombatLoadoutHudTest {
         var parameters = new SnapshotParameters();
         parameters.setFill(Color.TRANSPARENT);
         return ((Canvas) hud.lookup("#hud-equipment-art")).snapshot(parameters, null);
+    }
+
+    @Test void turnaroundSharesShieldFrameAndCountsDownWithoutPaintingAdjacentControls() throws Exception {
+        onFx(options -> {
+            var slot = new BattleSlot(new java.util.Random(4096));
+            var guns = new WeaponState(slot);
+            var vitals = new PlayerVitals(guns);
+            var economy = new RunEconomy(0, vitals, guns, amount -> {});
+            var hud = new CombatLoadoutHud("System", new PixelArt());
+            var shield = new ReflectShield(guns);
+            var dash = new DashState();
+            guns.install(WeaponMod.POWER);
+            guns.install(WeaponMod.SPLITTER);
+            guns.install(WeaponMod.PRISM_RESONANCE);
+            Runnable render = () -> hud.update(0, guns, shield, dash, economy, vitals, false, false, options, true);
+            var overlay = new BattleSlotHud("System", 1280, 720);
+            assertNull(overlay.lookup("#battle-slot-meter"));
+            var reels = overlay.lookup("#battle-slot-reels");
+            assertFalse(reels.isVisible());
+            slot.kill(1, 0, false);
+            render.run();
+            assertTrue(hud.getAccessibleText().contains("转机 20/100"));
+            var charging = dashFace(hud).getPixelReader();
+            assertEquals(Color.web("#70E3DC"), charging.getColor(66, 170));
+            assertEquals(Color.web("#17253F"), charging.getColor(66, 100));
+            for (int x = 56; x < 76; x++) {
+                assertEquals(0, charging.getArgb(x, 22));
+                assertEquals(0, charging.getArgb(x, 23));
+            }
+            for (int i = 0; i < 4; i++) slot.kill(1, 0, false);
+            hud.update(0, guns, shield, dash, economy, vitals, false, false, options, false);
+            assertFalse(hud.getAccessibleText().contains("[R]"));
+            render.run();
+            assertTrue(hud.getAccessibleText().contains("[R] 摇转机"));
+            var full = dashFace(hud).getPixelReader();
+            assertEquals(Color.web("#FFD27C"), full.getColor(66, 30));
+            for (int y = 24; y < 190; y++) {
+                assertEquals(full.getArgb(38, y), full.getArgb(60, y));
+                assertEquals(full.getArgb(49, y), full.getArgb(71, y));
+                assertEquals(0, full.getArgb(55, y));
+                assertEquals(0, full.getArgb(74, y));
+            }
+            assertTrue(slot.start());
+            overlay.render(slot);
+            assertTrue(reels.isVisible());
+            var prize = slot.spin(BattleSlot.SPIN_SECONDS);
+            assertNotEquals(BattleSlot.Result.MIXED, prize);
+            slot.spin(BattleSlot.RESULT_HOLD_SECONDS);
+            overlay.render(slot);
+            assertFalse(reels.isVisible());
+            render.run();
+            assertTrue(hud.getAccessibleText().contains(prize.title + " 三连"));
+            slot.advance(prize.seconds / 2);
+            render.run();
+            assertTrue(hud.getAccessibleText().contains(prize.title + " " + (int)(prize.seconds / 2) + "秒"));
+            var buff = dashFace(hud).getPixelReader();
+            assertEquals(Color.web(prize.theme.color), buff.getColor(66, 150));
+            assertEquals(Color.web("#17253F"), buff.getColor(66, 60));
+            for (int y = 144; y < 216; y++) for (int x = 78; x < 196; x++)
+                assertEquals(charging.getArgb(x, y), buff.getArgb(x, y));
+        });
     }
 }

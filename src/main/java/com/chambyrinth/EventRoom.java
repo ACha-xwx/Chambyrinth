@@ -57,9 +57,14 @@ final class EventRoom {
         return pool.stream().limit(3).toList();
     }
 
+    private WeaponState.Profile altarTarget;
+
+    WeaponState.Profile altarTarget() { return altarTarget; }
+
     boolean claimAltar(WeaponState weapons, PlayerVitals vitals, WeaponMod mod) {
-        if (vitals.maxHealth() <= 1 || vitals.health() <= 0 || !altarOffers(weapons).contains(mod)
-                || !weapons.acquire(mod)) return false;
+        if (vitals.maxHealth() <= 1 || vitals.health() <= 0 || mod == null
+                || !altarOffers(weapons).contains(mod)) return false;
+        altarTarget = weapons.acquireAndEquipEmptySlot(mod);
         vitals.setMaxHealth(vitals.maxHealth() - 1);
         used = true;
         return true;

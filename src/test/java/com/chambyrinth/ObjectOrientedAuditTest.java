@@ -240,7 +240,7 @@ class ObjectOrientedAuditTest {
             public com.almasb.fxgl.entity.Entity place(javafx.scene.Node node,Point2D at,int depth){return null;}
             public void remove(com.almasb.fxgl.entity.Entity e){} public void hurt(int damage){}
             public ReflectShield reflector(){return new ReflectShield();} public void hazard(FloorHazard.Type type){}
-            public void reward(int coins,int energy){} public void cleared(Point2D chest){}
+            public void reward(int coins,int energy){} public void cleared(int roomId, Point2D chest){}
         };
         assertEquals(1,world.flashStrength()); world.enemyDefeated(new Point2D(0,0),false,true); world.trialExpired();
         var events=new SlimeEncounter.Events(){public void hurt(int damage){} public void energy(){} public ReflectShield reflector(){return new ReflectShield();}};
@@ -542,7 +542,7 @@ class ObjectOrientedAuditTest {
         public void poisonPlayer(double seconds) {}
         public void hazard(FloorHazard.Type type) {}
         public void reward(int coins,int energy) {}
-        public void cleared(Point2D at) {}
+        public void cleared(int roomId, Point2D at) {}
         public void remove(com.almasb.fxgl.entity.Entity entity) {}
         public com.almasb.fxgl.entity.Entity place(javafx.scene.Node node,Point2D at,int depth) {
             var entity=new com.almasb.fxgl.entity.Entity();

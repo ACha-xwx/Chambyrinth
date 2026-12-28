@@ -151,7 +151,8 @@ class CorrectnessAuditTest {
         assertTrue(altar.claimAltar(weapons, vitals, part));
         assertTrue(altar.used());
         assertFalse(altar.claimAltar(weapons, vitals, part));
-        assertEquals(2, weapons.reserveCount(part));
+        assertSame(part, weapons.installed(altar.altarTarget(), part.slot));
+        assertEquals(1, weapons.reserveCount(part));
     }
 
     @Test

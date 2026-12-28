@@ -36,7 +36,7 @@ class TrainingHudTest {
                 public void hurt(int damage) {}
                 public void hazard(FloorHazard.Type type) {}
                 public void reward(int coins, int energy) {}
-                public void cleared(Point2D at) {}
+                public void cleared(int roomId, Point2D at) {}
                 public void remove(com.almasb.fxgl.entity.Entity entity) {}
                 public com.almasb.fxgl.entity.Entity place(javafx.scene.Node visual, Point2D at, int depth) {
                     return new com.almasb.fxgl.entity.Entity();

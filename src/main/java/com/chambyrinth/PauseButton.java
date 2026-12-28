@@ -197,9 +197,13 @@ final class PauseButton extends Button {
     }
 
     static void drawSlots(GraphicsContext g, WeaponState weapons, int firstX, int y) {
+        drawSlots(g, weapons, weapons.equipped(), firstX, y);
+    }
+
+    static void drawSlots(GraphicsContext g, WeaponState weapons, WeaponState.Profile gun, int firstX, int y) {
         int x = firstX;
         for (WeaponMod.Slot slot : WeaponMod.Slot.values()) {
-            WeaponMod mod = weapons.installed(slot);
+            WeaponMod mod = weapons.installed(gun, slot);
             g.setFill(INK);
             g.fillRect(x - 2, y - 4, 4, 8);
             g.fillRect(x - 4, y - 2, 8, 4);

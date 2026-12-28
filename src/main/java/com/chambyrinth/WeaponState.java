@@ -143,7 +143,7 @@ final class WeaponState {
         return null;
     }
     private boolean canInstall(Profile target,WeaponMod mod) {
-        return target!=null && mod.supports(target) && installed(target,mod.slot)!=mod
+        return mod!=null && unlocked(target) && mod.supports(target) && installed(target,mod.slot)!=mod
                 && (reserveCount(mod)>0 || !owns(mod));
     }
     boolean installCompatible(WeaponMod mod) {
@@ -173,9 +173,21 @@ final class WeaponState {
         return count;
     }
     boolean hasResonance(WeaponMod.Theme theme) { return resonanceCount(theme)==RESONANCE_PARTS; }
-    boolean install(WeaponMod mod) {
-        if(!canInstall(equipped,mod)) return false;
-        Loadout gun=carried.get(equipped);
+    Profile acquireAndEquipEmptySlot(WeaponMod mod) {
+        if (!acquire(mod)) return null;
+        if (installed(equipped, mod.slot) == null && install(equipped, mod)) return equipped;
+        for (var target : WEAPONS) {
+            if (target != equipped && unlocked(target) && installed(target, mod.slot) == null
+                    && install(target, mod)) return target;
+        }
+        return null;
+    }
+
+    boolean install(WeaponMod mod) { return install(equipped, mod); }
+
+    boolean install(Profile target, WeaponMod mod) {
+        if (!canInstall(target, mod)) return false;
+        Loadout gun = carried.get(target);
         collectedMods.add(mod);
         WeaponMod replaced=gun.mods.put(mod.slot,mod);
         if(replaced!=null) store(replaced);
@@ -187,8 +199,11 @@ final class WeaponState {
         if(mod==WeaponMod.HIVE_SCHEDULER) { gun.schedulerShots=0; gun.practiceSchedulerShots=0; }
         return true;
     }
-    boolean uninstall(WeaponMod.Slot slot) {
-        WeaponMod removed = carried.get(equipped).mods.remove(slot);
+    boolean uninstall(WeaponMod.Slot slot) { return uninstall(equipped, slot); }
+
+    boolean uninstall(Profile target, WeaponMod.Slot slot) {
+        if (!unlocked(target)) return false;
+        WeaponMod removed = carried.get(target).mods.remove(slot);
         if (removed==null) return false;
         store(removed);
         return true;

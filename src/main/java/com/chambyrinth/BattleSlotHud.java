@@ -3,7 +3,6 @@ package com.chambyrinth;
 import javafx.geometry.VPos;
 import javafx.scene.Group;
 import javafx.scene.canvas.Canvas;
-import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
@@ -11,18 +10,12 @@ import javafx.scene.text.TextAlignment;
 
 /** Single payline. Spinning symbols are decorative, the stopped faces come from the actual roll. */
 final class BattleSlotHud extends Group {
-    private static final Color BORDER_INK = Color.web("#050a14"), PANEL_BASE = Color.web("#0b1422",.94),
-            PANEL_TOP = Color.web("#111f33",.96), TROUGH = Color.web("#070e1b"), STEEL = Color.web("#3c5873"),
-            SHEEN = Color.web("#8eabc8"), BRASS = Color.web("#d6a03e"), GOLD = Color.web("#ffd27c"),
-            GOLD_HI = Color.web("#fff4c2"), WHITE = Color.web("#f4f7e9"), MINT = Color.web("#70e3dc"),
-            MINT_HI = Color.web("#c2fff9");
-    private final Canvas gauge = new Canvas(196,46);
+    private static final Color STEEL = Color.web("#3c5873"), GOLD = Color.web("#ffd27c"),
+            WHITE = Color.web("#f4f7e9");
     private final Canvas reels = new Canvas(340,190);
     private final Rectangle shade;
     private final Font small, medium, heading;
-    private int lastCharge = -1, stopped;
-    private String lastStatus;
-    private boolean lastReady;
+    private int stopped;
 
     BattleSlotHud(String font, double width, double height) {
         setManaged(false);
@@ -31,76 +24,22 @@ final class BattleSlotHud extends Group {
         medium = Font.font(font,16);
         heading = Font.font(font,22);
         shade = new Rectangle(width,height,Color.web("#030917",.57));
-        gauge.relocate(16,158);
         reels.relocate((width-reels.getWidth())/2,(height-reels.getHeight())/2);
-        gauge.setId("battle-slot-meter");
         reels.setId("battle-slot-reels");
-        getChildren().addAll(gauge,shade,reels);
-        for (var canvas : new Canvas[]{gauge,reels}) {
-            var g = canvas.getGraphicsContext2D();
-            g.setTextBaseline(VPos.CENTER);
-            g.setImageSmoothing(false);
-        }
+        getChildren().addAll(shade, reels);
+        var g = reels.getGraphicsContext2D();
+        g.setTextBaseline(VPos.CENTER);
+        g.setImageSmoothing(false);
+        shade.setVisible(false);
+        reels.setVisible(false);
     }
 
-    void render(BattleSlot slot, boolean inBattle) {
+    void render(BattleSlot slot) {
         boolean rolling = slot.spinning();
         shade.setVisible(rolling);
         reels.setVisible(rolling);
-        gauge.setVisible(!rolling);
-        if (rolling) {
-            drawReels(slot);
-            return;
-        }
-        stopped=0;
-        boolean ready = slot.full() && inBattle;
-        String status = ready ? "[R] 摇奖" : slot.charge()+" / 100";
-        for (var prize:BattleSlot.SYMBOLS) {
-            if (slot.active(prize)) {
-                status = prize.title+"  "+(int)Math.ceil(slot.remaining(prize))+" 秒"+(ready?"  [R]":"");
-                break;
-            }
-        }
-        if (slot.showingResult()) status = slot.roll().prize().title+"  "+(slot.roll().prize()==BattleSlot.Result.MIXED?"保底":"三连");
-        if (lastCharge==slot.charge() && lastReady==ready && status.equals(lastStatus)) return;
-        lastStatus=status;
-        lastReady=ready;
-        lastCharge=slot.charge();
-        var g = gauge.getGraphicsContext2D();
-        g.clearRect(0,0,196,46);
-        g.setFill(BORDER_INK);
-        g.fillRect(0,0,196,46);
-        g.setFill(slot.full()?BRASS:STEEL);
-        g.fillRect(2,2,192,42);
-        g.setFill(PANEL_BASE);
-        g.fillRect(4,4,188,38);
-        g.setFill(PANEL_TOP);
-        g.fillRect(4,4,188,20);
-        g.setFill(slot.full()?GOLD:SHEEN);
-        g.fillRect(4,2,188,2);
-        g.setFill(slot.full()?GOLD:MINT);
-        g.setFont(small);
-        g.setTextAlign(TextAlignment.LEFT);
-        g.fillText("转机槽",10,16);
-        g.setTextAlign(TextAlignment.RIGHT);
-        g.setFill(ready || slot.showingResult() ? GOLD : WHITE);
-        g.fillText(status,186,16,126);
-        for(int i=0;i<10;i++) {
-            int sx = 9+18*i;
-            g.setFill(TROUGH);
-            g.fillRect(sx-1,29,18,10);
-            g.setFill(STEEL);
-            g.fillRect(sx,30,16,8);
-            int filled = Math.clamp(lastCharge-i*10,0,10);
-            if (filled > 0) {
-                int w = (int) Math.round(filled*1.6);
-                g.setFill(slot.full()?GOLD:MINT);
-                g.fillRect(sx,30,w,8);
-                g.setFill(slot.full()?GOLD_HI:MINT_HI);
-                g.fillRect(sx,30,w,2);
-            }
-        }
-        gauge.setAccessibleText("转机槽 "+lastCharge+" / 100 "+status);
+        if (rolling) drawReels(slot);
+        else stopped = 0;
     }
 
     private void drawReels(BattleSlot slot) {

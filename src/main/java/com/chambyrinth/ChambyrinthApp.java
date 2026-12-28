@@ -640,7 +640,7 @@ public final class ChambyrinthApp extends GameApplication {
         weapons.combos.cancelAutomatic();
         updateShieldView();
         updateLoadoutHud(0);
-        if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,true);
+        if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
     }
 
     private void resolveBattleSlot(BattleSlot.Result result) {
@@ -661,7 +661,7 @@ public final class ChambyrinthApp extends GameApplication {
         noticeTime=3;
         updateShieldView();
         updateCombatHud(0);
-        if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
+        if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
     }
 
     @Override
@@ -706,12 +706,12 @@ public final class ChambyrinthApp extends GameApplication {
         if (weapons.slot.spinning()) {
             var result=weapons.slot.spin(realFrameElapsed);
             if (result!=null) resolveBattleSlot(result);
-            if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
+            if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
             return;
         }
         double dt = hitStop.advance(realFrameElapsed);
         if (dt <= 1e-9) {
-            if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
+            if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
             return;
         }
         weapons.slot.advance(dt);
@@ -921,7 +921,7 @@ public final class ChambyrinthApp extends GameApplication {
         fireAutomatic();
         if (triggerHeld && bossIntroduction==null) fireWeapon();
         updateSwitchPrompt();
-        if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
+        if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
         updateShieldView();
         updateCombatHud(dt);
         dashTrail.setVisible(dash.active());
@@ -1056,7 +1056,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void updateLoadoutHud(double dt) {
         if (combatLoadout == null) return;
         combatLoadout.update(dt, weapons, reflect, dash, economy, vitals,
-                dash.frozen() || iceFreeze.active(), workshop, settingsStore.visuals());
+                dash.frozen() || iceFreeze.active(), workshop, settingsStore.visuals(), inBattle() && training == null);
     }
     private void updateSwitchPrompt() {
         if (switchPrompt == null) return;
@@ -1634,7 +1634,7 @@ public final class ChambyrinthApp extends GameApplication {
                 if (result.perfect()) perfectParryCount++;
                 if (result.perfect() && !reflect.mirror() && training==null) {
                     weapons.slot.perfectParry();
-                    if (battleSlotHud!=null) battleSlotHud.render(weapons.slot,inBattle());
+                    if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
                 }
                 if (training!=null) training.reflected(result);
                 if (result.perfect()) {
@@ -1724,7 +1724,7 @@ public final class ChambyrinthApp extends GameApplication {
                 weapons.restore(energy);
                 updateLoadoutHud(0);
             }
-            public void cleared(Point2D p) {
+            public void cleared(int roomId, Point2D p) {
                 GameSound.CHEST.play();
                 if (training!=null) {
                     shots.clearPellets();
@@ -1746,9 +1746,9 @@ public final class ChambyrinthApp extends GameApplication {
                     }
                     activeBounty=null;
                 }
-                economy.prepareChest(stageNumber,currentRoomId,gameMap.room(currentRoomId).kind()==RoomKind.ELITE?
+                economy.prepareChest(stageNumber,roomId,gameMap.room(roomId).kind()==RoomKind.ELITE?
                         RunEconomy.ChestKind.ELITE:RunEconomy.ChestKind.NORMAL);
-                placeRewardChest(p,"清房宝箱","战斗奖励");
+                placeRewardChest(roomId, p,"清房宝箱","战斗奖励");
             }
             public void enemyHit(boolean sniper,boolean critical,boolean majorImpact) {
                 if (majorImpact) hitStop.request(HitStop.Impact.ELITE_DEFEAT_OR_ROOM_CLEAR);
@@ -2822,8 +2822,8 @@ public final class ChambyrinthApp extends GameApplication {
             for (var f:interactables) if (f.id().equals("能力选择")) f.sprite().setOpacity(.5);
         },this::closeInteraction,pixelFontFamily));
     }
-    private void placeRewardChest(Point2D preferred,String title,String description) {
-        RoomNode room = gameMap.room(currentRoomId);
+    private void placeRewardChest(int roomId, Point2D preferred,String title,String description) {
+        RoomNode room = gameMap.room(roomId);
         ArenaGrid arena = new ArenaGrid(room,solidBounds);
         Point2D site = arena.rewardSite(preferred,new Point2D(playerX,playerY));
         String chestId = room.kind()==RoomKind.EXIT && bossDefeated ? "首领宝箱" : "宝箱";
@@ -2858,9 +2858,10 @@ public final class ChambyrinthApp extends GameApplication {
             var defeated=mimic;
             var at=defeated.feet();
             int coins=defeated.rewardCoins();
-            mimic=null;battleDoors.open();economy.enemyDefeated();shots.enemyDefeated(at,false);
+            mimic=null;economy.enemyDefeated();shots.enemyDefeated(at,false);
             if (training==null) weapons.slot.kill(vitals.health(),vitals.shield(),false);
-            combatWorld.reward(coins,0);combatWorld.cleared(at);
+            combatWorld.reward(coins,0);combatWorld.cleared(room.id(), at);
+            battleDoors.open();
         });
     }
 
@@ -3106,9 +3107,10 @@ public final class ChambyrinthApp extends GameApplication {
             weapons.slot.kill(vitals.health(),vitals.shield(),false);
             shots.enemyDefeated(center,false);
             shots.clearPellets();
-            bossDefeated=true;battleDoors.open();economy.clearBattle();clearedRooms++;
+            bossDefeated=true;economy.clearBattle();clearedRooms++;
             uiLayer.getChildren().remove(bossHud);
-            placeRewardChest(center.add(48,32),"首领宝箱","草坪战利品");
+            placeRewardChest(room.id(), center.add(48,32),"首领宝箱","草坪战利品");
+            battleDoors.open();
             if (loop == CampaignLoop.SECOND) {
                 addFixture("传送门",center.getX(),center.getY(),"草坪出口",
                         stageNumber == 3 ? "领取奖励后继续" : "领取奖励并结束探险",Color.AQUAMARINE);
@@ -3224,7 +3226,7 @@ public final class ChambyrinthApp extends GameApplication {
         switch (type) {
             case ALTAR -> {
                 var offers = event.altarOffers(weapons);
-                panel.line("献祭最大生命 -1  ·  任选 1 件顶级改件入库", 14, "#FF7B92");
+                panel.line("最大生命 -1  ·  顶级改件优先装入空槽，否则放入背包", 14, "#FF7B92");
                 if (vitals.maxHealth() <= 1) {
                     panel.line("最大生命仅剩 1 点，无法献祭", 14, "#A9B7C6");
                 } else if (offers.isEmpty()) {
@@ -3265,9 +3267,15 @@ public final class ChambyrinthApp extends GameApplication {
         if (!event.claimAltar(weapons, vitals, mod)) { closeInteraction(); return; }
         GameSound.EVENT_ALTAR.play();
         closeInteraction();
-        noticeText.setText("旧炉祭坛  ·  "+mod.name+" 已入库  ·  最大生命 -1\n"+economy.partDetails(mod));
-        noticeTime=5;
-        updateCombatHud(0);
+        noticeText.setText(altarNotice(mod, event.altarTarget()));
+        noticeTime = 5;
+        refreshLoadout();
+    }
+
+    static String altarNotice(WeaponMod mod, WeaponState.Profile target) {
+        String destination = target == null ? "已放入背包" : "已自动装配至 " + target.displayName;
+        String headline = "旧炉祭坛  ·  " + mod.name + " " + destination + "  ·  最大生命 -1";
+        return target == null ? headline + "\n非战斗时可在暂停页「已安装配件」替换" : headline;
     }
 
     private void startEventTrial(EventRoom event) {
@@ -3466,7 +3474,8 @@ public final class ChambyrinthApp extends GameApplication {
         setMode(RunMode.LOADOUT);
         var back = submenuButton("返回暂停菜单", Tier.STANDARD, 194, 40, Decoration.ESC, this::showPause);
         var codex = submenuButton("图鉴", Tier.DEV, 194, 40, Decoration.NONE, this::showCodex);
-        showPauseSubmenu(new LoadoutPanel(weapons, pixelFontFamily, back, art.weaponIcon(weapons.equipped()), codex));
+        showPauseSubmenu(new LoadoutPanel(weapons, pixelFontFamily, back, codex,
+                !inBattle(), this::refreshLoadout, art::weaponIcon));
     }
 
     private void showCodex() {
@@ -3533,14 +3542,14 @@ public final class ChambyrinthApp extends GameApplication {
             if (incoming == null && !weapons.unlocked(gun)) {
                 choices.add(overlayButton("获取" + gun.displayName, Tier.STANDARD, Decoration.NONE, () -> {
                     if (weapons.unlock(gun)) {
-                        refreshTestLoadout();
+                        refreshLoadout();
                         showDeveloperOptions();
                     } else showWeaponPicker(gun);
                 }));
             } else if (incoming != null && weapons.unlocked(gun)) {
                 choices.add(overlayButton("换下" + gun.displayName, Tier.STANDARD, Decoration.NONE, () -> {
                     weapons.replaceForTesting(gun, incoming);
-                    refreshTestLoadout();
+                    refreshLoadout();
                     showDeveloperOptions();
                 }));
             }
@@ -3556,7 +3565,7 @@ public final class ChambyrinthApp extends GameApplication {
         setMode(RunMode.MOD_TEST);
         var back = submenuButton("返回开发者选项", Tier.STANDARD, 182, 40, Decoration.NONE, this::showDeveloperOptions);
         var resume = submenuButton("继续游戏", Tier.PRIMARY, 166, 40, Decoration.ESC, this::resume);
-        showPauseSubmenu(new ModTestPanel(weapons, pixelFontFamily, this::refreshTestLoadout, back, resume, art.hand));
+        showPauseSubmenu(new ModTestPanel(weapons, pixelFontFamily, this::refreshLoadout, back, resume, art.hand));
     }
 
     private PauseButton submenuButton(String text, Tier tier, int width, int height,
@@ -3573,7 +3582,7 @@ public final class ChambyrinthApp extends GameApplication {
         GameUi.navigation(menuOverlay);
     }
 
-    private void refreshTestLoadout() {
+    private void refreshLoadout() {
         vitals.clampShield();
         refreshStats();
         for (var fixture : interactables) {

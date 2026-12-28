@@ -28,6 +28,8 @@ class BattleDoorsTest {
     private static final class World implements GrassBattle.World {
         final List<Placement> layers = new ArrayList<>();
         int clears, expired, finished, tickets;
+        BattleDoors gates;
+        GrassBattle battle;
         boolean trialWon;
         final EventRoom trialEvent = new EventRoom(EventRoom.Type.TRIAL, 13);
 
@@ -44,10 +46,16 @@ class BattleDoorsTest {
         public void absorbed(Point2D at) { blocks.add(at); }
         public void hazard(FloorHazard.Type type) {}
         public void reward(int coins, int energy) {}
-        public void cleared(Point2D chest) { clears++; }
+        public void cleared(int roomId, Point2D chest) {
+            assertEquals(0, roomId);
+            assertFalse(battle.locked());
+            if (gates != null) assertFalse(gates.bars.isEmpty(), "place the reward before reopening doors");
+            clears++;
+        }
         public void trialExpired() { expired++; }
         public void trialFinished(int roomId, boolean success) {
             assertEquals(0, roomId);
+            assertFalse(battle.locked());
             finished++;
             trialWon = success;
             tickets += trialEvent.finishTrial(success);
@@ -100,7 +108,9 @@ class BattleDoorsTest {
         var world = new World();
         var solids = new ArrayList<SolidBounds>();
         var doors = new BattleDoors(solids,world,new WritableImage(48,160));
+        world.gates = doors;
         var battle = new GrassBattle(map,solids,new ShotField(solids),world,5,doors);
+        world.battle = battle;
         battle.enter(room.id(),Point2D.ZERO);
         for (int wave = 0; wave < sizes.length; wave++) {
             assertFalse(doors.bars.isEmpty());
@@ -111,7 +121,7 @@ class BattleDoorsTest {
             }
             assertEquals(sizes[wave],battle.enemyFeet().size());
             battle.damageNearby(room.id(),Point2D.ZERO,500,999);
-            battle.update(.01,Point2D.ZERO,room.id());
+            battle.update(.01,Point2D.ZERO,1); // player reported at the neighboring doorway
         }
         assertTrue(doors.bars.isEmpty());
         assertFalse(battle.locked());
@@ -190,6 +200,7 @@ class BattleDoorsTest {
         var solids = new ArrayList<SolidBounds>();
         var doors = new BattleDoors(solids, world, new WritableImage(48, 160));
         var battle = new GrassBattle(map, solids, new ShotField(solids), world, 3, doors);
+        world.battle = battle;
         var player = Point2D.ZERO;
         battle.enter(0, player);
         battle.update(1, player, 0);

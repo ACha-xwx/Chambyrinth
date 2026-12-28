@@ -10,13 +10,16 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ListView;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Font;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -257,6 +260,110 @@ class UiSoundConsistencyTest {
                 mouse(start, MouseEvent.MOUSE_ENTERED);
             } finally {
                 start.fire();
+            }
+        });
+    }
+
+    @Test void loadoutEditsOnlyTheViewedWeaponAndLocksAllEditsInCombat() throws Exception {
+        onFx(() -> {
+            var guns = new WeaponState();
+            var shotgun = WeaponState.Profile.SHOTGUN;
+            assertTrue(guns.unlock(shotgun));
+            assertTrue(guns.acquire(WeaponMod.POWER));
+            assertTrue(guns.acquire(WeaponMod.POWER));
+            assertTrue(guns.acquire(WeaponMod.LIGHT));
+            int[] changes = {0};
+            for (boolean editable : new boolean[]{true, false}) {
+                var panel = new LoadoutPanel(guns, FONT, button(), null, editable,
+                        () -> changes[0]++, gun -> new WritableImage(32, 32));
+                new Scene(panel);
+                panel.applyCss();
+                panel.layout();
+                assertTicks(0);
+                assertTrue(panel.lookup("#loadout-TRAJECTORY").isDisabled());
+                assertFalse(panel.lookup("#loadout-ACTION").isDisabled());
+                var install = (Button) panel.lookup("#loadout-install-POWER");
+                assertEquals("安装", install.getText());
+                assertEquals(!editable, install.isDisabled());
+                if (!editable) install.fire();
+                key(panel, KeyCode.RIGHT);
+                assertTicks(1);
+                assertEquals(shotgun.displayName, ((javafx.scene.control.Label) panel.lookup("#loadout-weapon")).getText());
+                panel.applyCss();
+                if (editable) {
+                    ((Button) panel.lookup("#loadout-install-POWER")).fire();
+                    assertSame(WeaponMod.POWER, guns.installed(shotgun, WeaponMod.Slot.ACTION));
+                    assertEquals(1, guns.reserveCount(WeaponMod.POWER));
+                    panel.applyCss();
+                    var replace = (Button) panel.lookup("#loadout-install-LIGHT");
+                    assertEquals("替换", replace.getText());
+                    replace.fire();
+                    assertEquals(2, guns.reserveCount(WeaponMod.POWER));
+                    ((Button) panel.lookup("#loadout-remove")).fire();
+                    assertNull(guns.installed(shotgun, WeaponMod.Slot.ACTION));
+                    panel.applyCss();
+                    ((Button) panel.lookup("#loadout-install-LIGHT")).fire();
+                } else {
+                    for (var id : java.util.List.of("#loadout-remove", "#loadout-install-POWER")) {
+                        var action = (Button) panel.lookup(id);
+                        assertTrue(action.isDisabled());
+                        action.fire();
+                    }
+                    assertTrue(panel.lookupAll(".label").stream().anyMatch(node ->
+                            ((javafx.scene.control.Label) node).getText().contains("战斗中无法调整配件")));
+                }
+                assertEquals(4, changes[0]);
+                assertSame(WeaponMod.LIGHT, guns.installed(shotgun, WeaponMod.Slot.ACTION));
+                assertSame(WeaponState.Profile.PISTOL, guns.equipped());
+                assertNull(guns.installed(WeaponMod.Slot.ACTION));
+                ((Button) panel.lookup("#loadout-prev")).fire();
+                assertTicks(1);
+                assertEquals(guns.equipped().displayName, ((javafx.scene.control.Label) panel.lookup("#loadout-weapon")).getText());
+            }
+        });
+    }
+
+    @Test void largeBackpackUsesPixelActionsAndKeepsEveryRowReachableDuringCombat() throws Exception {
+        onFx(() -> {
+            var font = Font.loadFont(getClass().getResourceAsStream(
+                    "/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf"), 13);
+            assertNotNull(font);
+            var guns = new WeaponState();
+            assertTrue(guns.unlock(WeaponState.Profile.SHOTGUN));
+            assertTrue(guns.install(WeaponMod.POWER));
+            for (var mod : List.of(WeaponMod.LIGHT, WeaponMod.CONSTANT, WeaponMod.INTERLOCK, WeaponMod.MOBILE,
+                    WeaponMod.SHIELD_RESONANCE, WeaponMod.ECONOMY, WeaponMod.LOW_ENERGY, WeaponMod.ELECTROMAGNETIC))
+                assertTrue(guns.acquire(mod));
+            for (boolean editable : List.of(false, true)) {
+                var panel = new LoadoutPanel(guns, font.getFamily(), button(), null, editable,
+                        () -> fail("inspection must not edit"), gun -> new WritableImage(32, 32));
+                new Scene(panel);
+                panel.applyCss();
+                panel.layout();
+                var scroll = (ScrollPane) panel.lookup(".codex-detail-scroll");
+                assertFalse(scroll.isFocusTraversable());
+                assertEquals(Priority.ALWAYS, VBox.getVgrow(scroll));
+                var stock = (VBox) scroll.getContent();
+                assertEquals(8, stock.getChildren().size());
+                double height = scroll.getViewportBounds().getHeight();
+                assertTrue(height >= stock.getChildren().getFirst().getLayoutBounds().getHeight());
+                assertTrue(stock.getHeight() > height);
+                assertTrue(scroll.getBoundsInParent().getMaxY() <= scroll.getParent().getLayoutBounds().getHeight());
+                var actions = panel.lookupAll(".game-action");
+                assertEquals(11, actions.size());
+                for (var node : actions) {
+                    var action = (Button) node;
+                    assertEquals(font.getFamily(), action.getFont().getFamily());
+                    assertEquals(13, action.getFont().getSize());
+                    boolean switchGun = List.of("loadout-prev", "loadout-next").contains(action.getId());
+                    assertEquals(!editable && !switchGun, action.isDisabled());
+                }
+                scroll.setVvalue(1);
+                panel.layout();
+                var last = stock.getChildren().getLast();
+                var bounds = scroll.sceneToLocal(last.localToScene(last.getLayoutBounds()));
+                assertTrue(bounds.getMinY() >= 0 && bounds.getMaxY() <= scroll.getHeight() + 1, bounds.toString());
+                assertTicks(0);
             }
         });
     }

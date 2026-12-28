@@ -69,7 +69,7 @@ class MillEncounterTest {
         public ReflectShield reflector() { return shield; }
         public void hazard(FloorHazard.Type type) { }
         public void reward(int coins,int energy) { }
-        public void cleared(Point2D at) { wins++; }
+        public void cleared(int roomId, Point2D at) { wins++; }
     }
     private static void onFx(Runnable action) throws Exception {
         var task = new FutureTask<>(action,null);
@@ -81,7 +81,7 @@ class MillEncounterTest {
         onFx(() -> {
             var world = new World();
             var shots = new ShotField(List.of());
-            var fight = new MillBattle(Point2D.ZERO,shots,world,() -> world.cleared(Point2D.ZERO));
+            var fight = new MillBattle(Point2D.ZERO,shots,world,() -> world.cleared(0, Point2D.ZERO));
             Node hud = fight.hud("System");
             fight.update(9,BANK);
             fight.completeRoom(BANK);

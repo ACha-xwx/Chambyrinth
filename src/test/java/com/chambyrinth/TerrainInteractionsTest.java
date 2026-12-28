@@ -2,6 +2,7 @@ package com.chambyrinth;
 
 import com.almasb.fxgl.entity.Entity;
 import com.chambyrinth.map.DoorSide;
+import com.chambyrinth.map.MeadowLayout;
 import com.chambyrinth.map.RoomKind;
 import com.chambyrinth.map.RoomNode;
 import com.chambyrinth.map.RoomShape;
@@ -9,6 +10,7 @@ import com.chambyrinth.map.RoomTemplate;
 import javafx.application.Platform;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
+import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -42,23 +44,31 @@ class TerrainInteractionsTest {
     private static final class World implements GrassBattle.World {
         final List<Node> blades = new ArrayList<>();
         final List<GameSound> sounds = new ArrayList<>();
-        int seedsFired, damageTaken;
+        int seedsFired, damageTaken, exposures;
+        ImageView acid;
+        Entity pool;
+        boolean removed;
 
         public Entity place(Node visual, Point2D at, int depth) {
             var entity = new Entity();
             entity.setPosition(at);
             entity.getViewComponent().addChild(visual);
+            if (depth == 4 && visual instanceof ImageView image
+                    && image.getImage() == PixelFxLayer.strip("nature/crate-acid-pool").image()) {
+                acid = image;
+                pool = entity;
+            }
             if (depth == 6) blades.add(visual);
             if (depth == 39000) seedsFired++;
             return entity;
         }
-        public void remove(Entity entity) {}
+        public void remove(Entity entity) { if (entity == pool) removed = true; }
         public void sound(GameSound cue) { sounds.add(cue); }
         public void hurt(int damage) { damageTaken += damage; }
         public ReflectShield reflector() { return new ReflectShield(); }
-        public void hazard(FloorHazard.Type type) {}
+        public void hazard(FloorHazard.Type type) { if (type == FloorHazard.Type.SPORE) exposures++; }
         public void reward(int coins, int energy) {}
-        public void cleared(Point2D chest) {}
+        public void cleared(int roomId, Point2D chest) {}
     }
 
     private static final class Arena {
@@ -272,5 +282,138 @@ class TerrainInteractionsTest {
             assertEquals(0,moved.distance(24,-32),1e-8);
             assertFalse(push.active());
         }
+    }
+
+    @Test void poisonCrateTicksAgainstBothFactionsUntilDryAtSixSeconds() throws Exception {
+        onFx(() -> {
+            var arena = new Arena(MeadowStudyLayout.CRATE_LANES);
+            var at = new Point2D(-104, -64);
+            var player = at.add(-38, 0);
+            arena.shootRight(ShotSpec.plain(WeaponState.Profile.PISTOL), player);
+            arena.battle.startTrainingFight(0, EnemyKind.AXEMAN, List.of(at.add(-15, 0)), player, 4);
+            arena.study.update(.01, player, arena.battle, 0);
+            assertNotNull(arena.world.acid);
+            assertEquals(1, arena.world.exposures);
+            assertEquals(1, arena.battle.enemyFeet().size());
+            arena.study.update(.64, player, arena.battle, 0);
+            assertEquals(1, arena.world.exposures);
+            arena.study.update(.01, player, arena.battle, 0);
+            assertTrue(arena.battle.enemyFeet().isEmpty());
+            for (int i = 0; i < 8; i++) arena.study.update(.65, player, arena.battle, 0);
+            assertEquals(10, arena.world.exposures);
+            var frames = PixelFxLayer.strip(FloorHazard.POISON_EFFECT).frames();
+            arena.study.update(.13, player, arena.battle, 0);
+            assertNotEquals(frames[frames.length - 1], arena.world.acid.getViewport());
+            arena.study.update(.01, player, arena.battle, 0);
+            assertEquals(frames[frames.length - 1], arena.world.acid.getViewport());
+            arena.study.update(1, player, arena.battle, 0);
+            assertEquals(10, arena.world.exposures);
+        });
+    }
+
+    @Test void violetBudLeavesPlayerOnlyAcidInAnOrdinaryRoom() throws Exception {
+        onFx(() -> {
+            var world = new World();
+            var walls = new ArrayList<>(List.of(new SolidBounds(-20, -5, 2, 10)));
+            var room = new RoomNode(7, RoomKind.COMBAT, 0, 0, new RoomTemplate("plain", RoomShape.RECTANGLE,
+                    24, 18, List.of(), new RoomTemplate.Point(0, 0), List.of()), Map.of(DoorSide.NORTH, 8));
+            var battle = new GrassBattle(room, walls, new ShotField(walls), world,
+                    new BattleDoors(walls, world, new WritableImage(48, 160)));
+            var player = new Point2D(38, 0);
+            battle.startTrainingFight(7, EnemyKind.VIOLET_BUD, List.of(Point2D.ZERO, new Point2D(12, 0)), player, 1);
+            battle.damageNearby(7, Point2D.ZERO, 1, 1);
+            var strip = PixelFxLayer.strip("nature/crate-acid-pool");
+            assertNotNull(world.acid);
+            assertEquals(new Point2D(-strip.originX(), -strip.originY()), world.pool.getPosition());
+            battle.update(0, player, 7);
+            assertEquals(0, world.exposures);
+            battle.update(.01, player, 7);
+            assertEquals(1, world.exposures);
+            assertEquals(1, battle.enemyFeet().size(), "even a one-HP adjacent enemy survives");
+            battle.update(.65, new Point2D(-38, 0), 7);
+            battle.update(.65, new Point2D(38.1, 0), 7);
+            assertEquals(1, world.exposures);
+            battle.update(1.69, player, 7);
+            assertEquals(strip.frames()[(strip.frames().length - 1) / 2], world.acid.getViewport());
+            battle.update(2.99, player, 7);
+            assertEquals(3, world.exposures);
+            assertFalse(world.removed);
+            battle.update(.01, player, 7);
+            assertTrue(world.removed);
+            battle.update(1, player, 7);
+            assertEquals(3, world.exposures);
+        });
+    }
+
+    @Test void everyDoorMaskHasWallFreeRewardsWithAllSceneryAndIntactProps() throws Exception {
+        onFx(() -> {
+            assertEquals(16, MeadowStudyLayout.values().length);
+            for (var layout : MeadowStudyLayout.values()) {
+                var template = new RoomTemplate(layout.id, RoomShape.RECTANGLE, layout.width, layout.height,
+                        layout.scenery, new RoomTemplate.Point(0, 0), List.of());
+                var arena = new Arena(layout);
+                for (var obstacle : layout.scenery) {
+                    var bounds = MeadowLayout.collisionBounds(obstacle, 16);
+                    arena.walls.add(new SolidBounds(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+                }
+                int x = layout.width * 8, y = layout.height * 8;
+                var players = List.of(Point2D.ZERO, new Point2D(x, 0), new Point2D(-x, 0),
+                        new Point2D(0, y), new Point2D(0, -y), new Point2D(x-8, y-8),
+                        new Point2D(8-x, y-8), new Point2D(x-8, 8-y), new Point2D(8-x, 8-y));
+                for (int mask = 0; mask < 16; mask++) {
+                    var doors = new java.util.EnumMap<DoorSide, Integer>(DoorSide.class);
+                    for (var side : DoorSide.values())
+                        if ((mask & (1 << side.ordinal())) != 0) doors.put(side, side.ordinal() + 1);
+                    var node = new RoomNode(0, RoomKind.COMBAT, 0, 0, template, doors);
+                    var grid = new ArenaGrid(node, arena.walls);
+                    for (var player : players) {
+                        var site = grid.rewardSite(Point2D.ZERO, player);
+                        var box = ArenaGrid.chestFootprint(site.getX(), site.getY());
+                        assertTrue(grid.walkable(site), layout.id);
+                        assertTrue(arena.walls.stream().noneMatch(box::overlaps), layout.id);
+                    }
+                }
+            }
+        });
+    }
+
+    @Test void compactPocketsRelaxInOrderAndExhaustedGridsStillReturnASite() {
+        var grid = new ArenaGrid(room(MeadowStudyLayout.FLOUR_YARD), List.of());
+        var player = new Point2D(-8, -8);
+        int origin = grid.width * (grid.height / 2 - 1) + grid.width / 2 - 1;
+        assertEquals(player, grid.point(origin));
+        // Restrict the available cells to isolate each distance threshold.
+        grid.cells.clear();
+        grid.cells.addAll(List.of(origin, origin + 1, origin + 2, origin + 3));
+        assertEquals(grid.point(origin + 3), grid.rewardSite(player, player));
+        grid.cells.removeLast();
+        assertEquals(grid.point(origin + 2), grid.rewardSite(player, player));
+        grid.cells.removeLast();
+        grid.cells.add(origin + grid.width + 1);
+        assertEquals(grid.point(origin + grid.width + 1), grid.rewardSite(player, player));
+        grid.cells.removeLast();
+        assertEquals(grid.point(origin + 1), grid.rewardSite(player, player));
+        grid.cells.clear();
+        assertEquals(player, grid.rewardSite(player, player));
+        assertEquals(Point2D.ZERO, grid.rewardSite(null, player));
+    }
+
+    @Test void forcedClearRemovesSporesButNaturalClearLeavesTheLastPoolUntilExpiry() throws Exception {
+        onFx(() -> {
+            for (boolean forced : List.of(true, false)) {
+                var arena = new Arena(MeadowStudyLayout.DEPOT);
+                var player = new Point2D(0, 20);
+                arena.battle.startTrainingFight(0, EnemyKind.VIOLET_BUD, List.of(Point2D.ZERO), player, 1);
+                arena.battle.damageNearby(0, Point2D.ZERO, 1, 1);
+                assertNotNull(arena.world.pool);
+                if (forced) arena.battle.completeRoom(player);
+                arena.battle.update(.1, player, 0);
+                assertFalse(arena.battle.locked());
+                assertEquals(forced, arena.world.removed);
+                assertEquals(forced ? 0 : 1, arena.world.exposures);
+                arena.battle.update(5.9, player, 0);
+                assertTrue(arena.world.removed);
+            }
+        });
     }
 }

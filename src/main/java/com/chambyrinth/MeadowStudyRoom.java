@@ -24,11 +24,9 @@ final class MeadowStudyRoom {
     static final double FLOUR_RADIUS = 49;
     static final double BLADE_RADIUS = 38;
     static final int BLAST_RADIUS = 5 * RoomLandscape.TILE;
-    private static final int POISON_RADIUS = 38;
     private static final int POISON_DAMAGE = 2;
     static final int FLOUR_SECONDS = 5;
-    private static final double POISON_SECONDS = 3.2;
-    private static final String POISON_EFFECT = FloorHazard.POISON_EFFECT;
+    static final double POISON_SECONDS = 6.0;
 
     private record Broken(Kind kind,Point2D at) {}
     private static final class Rotor {
@@ -60,17 +58,6 @@ final class MeadowStudyRoom {
     private final Point2D origin;
     private final int roomId;
     private final RoomTemplate.MeadowPlacement placement;
-    private static final class AcidPool {
-        final Point2D at;
-        final ImageView view;
-        double remaining = POISON_SECONDS;
-        double untilTick;
-
-        AcidPool(Point2D at, ImageView view) {
-            this.at = at;
-            this.view = view;
-        }
-    }
     private static final class Dust {
         final Entity view;
         final Point2D at;
@@ -195,7 +182,7 @@ final class MeadowStudyRoom {
                     }
                     case FLOUR -> spillFlour(prop.at(),battle);
                     case FIRE -> explode(prop.at(),player,battle);
-                    case POISON -> startPoison(prop.at());
+                    case POISON -> acidPools.add(new AcidPool(prop.at(), world));
                     default -> throw new IllegalStateException("Unexpected broken prop");
                 }
             }
@@ -220,20 +207,12 @@ final class MeadowStudyRoom {
         }
         for (var it = acidPools.iterator(); it.hasNext();) {
             var pool = it.next();
-            pool.remaining=Math.max(0,pool.remaining-dt);
-            pool.untilTick-=dt;
-            if (pool.untilTick<=0) {
-                battle.damageNearby(roomId,pool.at,POISON_RADIUS,POISON_DAMAGE);
-                if (player.distance(pool.at)<=POISON_RADIUS && visible(pool.at,player))
-                    world.hazard(FloorHazard.Type.SPORE);
-                pool.untilTick=.65;
+            if (pool.advance(dt)) {
+                battle.damageNearby(roomId, pool.at, AcidPool.RADIUS, POISON_DAMAGE);
+                if (pool.reaches(player, this::visible)) world.hazard(FloorHazard.Type.SPORE);
             }
-            var frames = PixelFxLayer.strip(POISON_EFFECT).frames();
-            int dryFrame = frames.length - 1;
-            int frame = (int)((1-pool.remaining/POISON_SECONDS)*dryFrame);
-            pool.view.setViewport(frames[frame]);
             // Keep the last frame on the floor until the current room is unloaded.
-            if (pool.remaining==0) it.remove();
+            if (pool.expired()) it.remove();
         }
     }
 
@@ -279,11 +258,5 @@ final class MeadowStudyRoom {
         shots.effects.play("fire/crate-burst",at.getX(),at.getY(),BLAST_RADIUS*2,.9);
         battle.damageNearby(roomId,at,BLAST_RADIUS,6);
         if (player.distance(at)<=BLAST_RADIUS && visible(at,player)) world.hurt(2);
-    }
-    private void startPoison(Point2D at) {
-        var strip = PixelFxLayer.strip(POISON_EFFECT);
-        var view = PixelFxLayer.sprite(POISON_EFFECT);
-        world.place(view,at.subtract(strip.originX(),strip.originY()),4);
-        acidPools.add(new AcidPool(at,view));
     }
 }

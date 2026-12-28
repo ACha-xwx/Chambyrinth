@@ -62,7 +62,7 @@ class SlimeBattleTest {
         public ReflectShield reflector() { return new ReflectShield(); }
         public void hazard(FloorHazard.Type type) { }
         public void reward(int coins,int energy) { }
-        public void cleared(Point2D chest) { }
+        public void cleared(int roomId, Point2D chest) { }
     }
 
     @Test void bossWaitsVisibleAndHarmlessUntilTheSameBodiesAreActivated() throws Exception {
