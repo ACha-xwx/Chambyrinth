@@ -12,17 +12,20 @@ import javafx.scene.transform.Rotate;
 /** Positions are in the original 64px character frame. Each row begins with its idle pose. */
 final class HeldWeapon extends Group {
     private static final int[][] PALM_X = {
-        {36,36,36,36,34,36,36,36,34},
-        {29,27,28,28,27,29,28,28,27},
-        {34,36,35,34,35,36,35,34,35},
-        {36,37,36,36,35,36,36,36,35}
+        {37, 37, 37, 37, 38, 38, 38, 37, 37},
+        {30, 33, 32, 30, 27, 26, 28, 30, 33},
+        {33, 30, 31, 33, 36, 37, 35, 33, 30},
+        {37, 38, 38, 37, 37, 37, 37, 37, 38}
     };
     private static final int[][] PALM_Y = {
-        {37,34,37,32,36,35,37,32,36},
-        {38,37,39,38,33,37,39,38,33},
-        {37,37,38,37,34,37,38,37,34},
-        {38,34,37,36,37,34,37,36,37}
+        {38, 39, 39, 38, 36, 37, 38, 38, 38},
+        {38, 37, 39, 38, 36, 37, 39, 38, 36},
+        {38, 37, 39, 38, 36, 37, 39, 38, 36},
+        {38, 37, 38, 38, 38, 39, 39, 38, 36}
     };
+
+    static int palmX(int row, int column) { return PALM_X[row][column]; }
+    static int palmY(int row, int column) { return PALM_Y[row][column]; }
     private final ImageView sprite = new ImageView();
     private double muzzleX, muzzleY, narrowKick;
     private final ImageView flash = new ImageView();
