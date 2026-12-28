@@ -10,6 +10,7 @@ import javafx.scene.image.Image;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
+import javafx.scene.text.TextAlignment;
 
 import java.util.Locale;
 
@@ -305,9 +306,8 @@ final class CombatLoadoutHud extends Group {
         int percentage = Math.min(99, (int) (progress * 100 + 1e-9));
         String state = frozen ? "冰冻锁定" : ready ? "冲刺 就绪"
                 : String.format(Locale.ROOT, "冲刺 %02d%%", percentage);
-        rect(100, 154, 68, 24, INK);
-        rect(98, 156, 72, 20, INK);
-        words(ready && !frozen ? "空格冲刺" : state, 102, 160, frozen ? ICE : WHITE);
+        plaque(98, 154, 72, 24, frozen ? ICE : ready ? CYAN : STEEL);
+        centeredWords(ready && !frozen ? "空格冲刺" : state, 134, 160, 62, frozen ? ICE : WHITE);
         return state;
     }
 
@@ -435,6 +435,15 @@ final class CombatLoadoutHud extends Group {
         brush.fillText(text, x + 2, y + 2);
         brush.setFill(color);
         brush.fillText(text, x, y);
+    }
+
+    private void centeredWords(String text, double centerX, double y, double maxWidth, Color color) {
+        brush.setTextAlign(TextAlignment.CENTER);
+        brush.setFill(INK);
+        brush.fillText(text, centerX + 2, y + 2, maxWidth);
+        brush.setFill(color);
+        brush.fillText(text, centerX, y, maxWidth);
+        brush.setTextAlign(TextAlignment.LEFT);
     }
 
     private void rect(int x, int y, int width, int height, Color color) {
