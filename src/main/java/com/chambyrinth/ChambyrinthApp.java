@@ -68,7 +68,8 @@ import static com.almasb.fxgl.dsl.FXGL.*;
 public final class ChambyrinthApp extends GameApplication {
     private static final int TILE = 16;
     private static final double WORLD_ZOOM = 2.0;
-    private static final double PLAYER_FRAME_SIZE = 96;
+    private static final double PLAYER_FRAME_SIZE = 64;
+    private static final double WEAPON_SCALE = 1.2;
     private static final int PLAYER_FOOT_WIDTH = 14, PLAYER_FOOT_HEIGHT = 8;
     private static final int PLAYER_FOOT_TOP = -2;
     static final double PLAYER_SPEED = 11 * TILE;
@@ -122,10 +123,6 @@ public final class ChambyrinthApp extends GameApplication {
     private Image idleSheet;
     private Image runSheet,hurtSheet,deathSheet;
     private double injuryTime,deathTime,poseClock;
-    // The back row contains one straight pose followed by three right-glance poses.
-    private static final int[] UP_IDLE_GLANCE = {0, 0, 1, 2, 3, 2, 1, 0};
-    private int upIdleLead;
-    private double upIdleStarted;
     private Entity player;
     private HeldWeapon equippedGun;
     private final CameraRecoil shootingCamera = new CameraRecoil();
@@ -472,7 +469,7 @@ public final class ChambyrinthApp extends GameApplication {
         vitals.clampShield();
         if (profile != WeaponState.Profile.SNIPER) scoped = false;
         updateDepthOfField();
-        equippedGun.equip(art.weapon(profile), profile, PLAYER_FRAME_SIZE / 64 * 0.8);
+        equippedGun.equip(art.weapon(profile), profile, WEAPON_SCALE);
         if (move != null && move.automaticRounds() > 0) fireAutomatic();
         updateLoadoutHud(0);
         if (mode == RunMode.PLAYING) updateSwitchPrompt();
@@ -1032,23 +1029,9 @@ public final class ChambyrinthApp extends GameApplication {
         if (Math.hypot(dx, dy) > 1e-8)
             facingRow = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
         int column = moving ? frame : (int)(poseClock*6)%12;
-        int mirror = 1;
-        if (!moving && facingRow == 3) {
-            // Start towards the cursor. A fixed cursor still lets the head glance both ways.
-            int lead = Math.abs(dx) < 2 && upIdleLead != 0 ? upIdleLead : dx < 0 ? -1 : 1;
-            if (lead != upIdleLead) {
-                upIdleLead = lead;
-                upIdleStarted = poseClock;
-            }
-            int step = (int)((poseClock - upIdleStarted)*6) % (2 * UP_IDLE_GLANCE.length);
-            column = UP_IDLE_GLANCE[step % UP_IDLE_GLANCE.length];
-            mirror = step < UP_IDLE_GLANCE.length ? lead : -lead;
-        } else {
-            upIdleLead = 0;
-        }
         playerSprite.setImage(moving ? runSheet : idleSheet);
         playerSprite.setViewport(new javafx.geometry.Rectangle2D(column * 64, facingRow * 64, 64, 64));
-        playerSprite.setScaleX(mirror);
+        playerSprite.setScaleX(1);
         equippedGun.pose(facingRow, moving ? frame + 1 : 0, scale, target);
         equippedGun.setViewOrder(facingRow == 3 ? 1 : -1);
     }
@@ -2071,7 +2054,6 @@ public final class ChambyrinthApp extends GameApplication {
     private final javafx.scene.effect.ColorAdjust vineBindTint=new javafx.scene.effect.ColorAdjust(.28,.45,-.12,.05);
 
     private void attachPlayer() {
-        upIdleLead = 0;
         resetWalkMotion();
         dash = new DashState();
         iceFreeze.clear();

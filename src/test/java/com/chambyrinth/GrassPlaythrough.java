@@ -156,28 +156,19 @@ public class GrassPlaythrough {
             verifyWeaponGrantExpires();
             return;
         }
-        mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,player().getX()+48,player().getY()-32);
+        mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,player().getX()+32,player().getY()-32);
         var sprite=(javafx.scene.image.ImageView)field(app,"playerSprite");
-        var tilts = new java.util.HashSet<Double>();
+        var seenColumns = new java.util.HashSet<Integer>();
         for(int i=0;i<180;i++) {
             tick(1);
             var frame=sprite.getViewport();
-            check(frame.getMinY()==192 && frame.getMinX()<4*64,"upward idle selected a blank frame");
-            if (frame.getMinX() == 3*64 && tilts.add(sprite.getScaleX())) {
-                snapshot(sprite.getScaleX()<0 ? "upward-fixed-aim-left" : "upward-fixed-aim-right");
-            }
+            int col = (int)(frame.getMinX() / 64);
+            check(frame.getMinY()==192 && col >= 0 && col < 12,"upward idle selected an invalid frame: " + col);
+            check(sprite.getScaleX()==1,"upward idle should not mirror asymmetric back sprite");
+            seenColumns.add(col);
         }
-        check(tilts.equals(java.util.Set.of(-1.0, 1.0)), "stationary upward aim did not show both head tilts");
-        mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,player().getX()+44,player().getY()+31);
-        tick(43);
-        check(sprite.getViewport().getMinY()==192 && sprite.getScaleX()==-1,
-                "upward idle looking left should mirror the right-facing head tilt");
-        snapshot("upward-idle-left");
-        mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,player().getX()+52,player().getY()+31);
-        tick(43);
-        check(sprite.getViewport().getMinY()==192 && sprite.getScaleX()==1,
-                "upward idle looking right should keep the native head tilt");
-        snapshot("upward-idle-right");
+        check(seenColumns.size() == 12, "upward idle should cycle through all 12 frames, saw " + seenColumns.size());
+        snapshot("upward-idle");
         move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         if (Boolean.getBoolean("play.range")) {
             verifyPracticeFeedback();
