@@ -216,6 +216,10 @@ final class PixelArt {
         return rail;
     }
 
+    ImageView paper(MillStory.Paper paper) {
+        return crop(load("story/" + paper.name().toLowerCase(java.util.Locale.ROOT) + ".png"),0,0,32,28,32,28);
+    }
+
     ImageView fixture(String id) {
         return switch (id) {
             case "改枪老虎机" -> crop(forge, 8, 14, 46, 78, 46, 78);
@@ -236,6 +240,7 @@ final class PixelArt {
             case "pantry" -> crop(furniture, 6, 85, 51, 55, 61, 66);
             case "stairs" -> crop(furniture, 2, 9, 43, 59, 43, 59);
             case "crates" -> crop(furniture, 53, 49, 26, 24, 32, 30);
+            case "miller", "boatwoman" -> crop(load("story/" + id + ".png"),0,0,32,40,32,40);
             case "harvest-mark", "rotor-note" -> {
                 Image mark = load("room-study/"+id+".png");
                 int width = (int)mark.getWidth(), height = (int)mark.getHeight();
