@@ -3,13 +3,17 @@ package com.chambyrinth;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Font;
 import java.util.ArrayList;
 
 /** Player-facing discovery catalog. The developer variant exposes text overrides. */
@@ -19,7 +23,7 @@ final class CodexPanel extends PauseSubmenu {
     private final RunEconomy economy;
     private final boolean editor;
     private final ListView<Entry> entries = new ListView<>();
-    private final VBox details = new VBox(10);
+    private final VBox details = new VBox(12);
     private Entry selected;
     private TextArea editorText;
 
@@ -28,39 +32,51 @@ final class CodexPanel extends PauseSubmenu {
 
     CodexPanel(WeaponState weapons, RunEconomy economy, String font, Button back, boolean editor, Button save) {
         super(920, 608, 100, editor ? "图鉴文案" : "图鉴", font);
+        GameUi.theme(this);
         this.weapons=weapons; this.economy=economy; this.editor=editor;
         setId(editor ? "pause-sub-codex-editor" : "pause-sub-codex");
-        section(editor ? "编辑条目" : "已发现内容", 42, 60, 300, editor ? "#58E6FF" : GOLD);
-        section("条目说明", 366, 60, 512, GOLD);
+        var items = entries();
+        long unlocked = items.stream().filter(Entry::unlocked).count();
+        section((editor ? "编辑条目" : "图鉴") + " · " + unlocked + "/" + items.size(), 42, 58, 300, editor ? "#58E6FF" : GOLD);
+        section("条目说明", 366, 58, 512, GOLD);
+        recess(366, 86, 512, 434);
         entries.setId("codex-entries");
-        entries.setItems(FXCollections.observableArrayList(entries()));
+        entries.getStyleClass().add("codex-list");
+        entries.setItems(FXCollections.observableArrayList(items));
         entries.setFixedCellSize(38);
         entries.setCellFactory(view -> new ListCell<>() {
             @Override protected void updateItem(Entry entry, boolean empty) {
                 super.updateItem(entry, empty);
-                if(empty || entry==null) { setText(null); return; }
+                getStyleClass().remove("codex-locked");
+                if(empty || entry==null) {
+                    setText(null);
+                    setAccessibleText(null);
+                    return;
+                }
                 boolean reveal = entry.unlocked || editor;
+                if(!entry.unlocked) getStyleClass().add("codex-locked");
                 setText((reveal ? entry.name : "????") + "  ·  " + entry.category);
-                setFont(javafx.scene.text.Font.font(font,15));
-                setTextFill(javafx.scene.paint.Color.web(entry.unlocked ? PAPER : MUTED));
+                setFont(Font.font(font,15));
                 setAccessibleText(reveal ? entry.name : "未发现条目");
             }
         });
         entries.getSelectionModel().selectedItemProperty().addListener((obs,old,next)->show(next));
         entries.getSelectionModel().selectFirst();
-        var listScroll=new ScrollPane(entries);
-        listScroll.setFitToWidth(true); listScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        listScroll.setStyle("-fx-background: #07111C; -fx-background-color: #07111C;");
-        place(listScroll,42,88,300,466);
-        details.setPadding(new Insets(18,20,18,20)); details.setAlignment(Pos.TOP_LEFT);
+        place(entries, 42, 86, 300, 434);
+        details.setPadding(new Insets(18,20,18,20));
+        details.setAlignment(Pos.TOP_LEFT);
         var detailScroll=new ScrollPane(details);
-        detailScroll.setId("codex-details"); detailScroll.setFitToWidth(true);
+        detailScroll.setId("codex-details");
+        detailScroll.getStyleClass().add("codex-detail-scroll");
+        detailScroll.setFitToWidth(true);
         detailScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        detailScroll.setStyle("-fx-background: #07111C; -fx-background-color: #07111C;");
-        place(detailScroll,366,88,512,466);
-        if(save!=null) place(save,470,566,194,40);
-        place(back,684,566,194,40);
-        guide("↑ ↓ 选择条目",42,566,300);
+        detailScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        detailScroll.setFocusTraversable(false);
+        place(detailScroll, 372, 92, 500, 422);
+        rule(42, 528, 836);
+        if(save!=null) place(save, 470, 540, 194, 40);
+        place(back, 684, 540, 194, 40);
+        guide("↑ ↓ 选择条目", 42, 550, 300);
         // Let the list and the multiline editor handle their own arrow keys.
     }
 
@@ -81,23 +97,43 @@ final class CodexPanel extends PauseSubmenu {
         details.getChildren().clear();
         if(entry==null) return;
         if(!entry.unlocked && !editor) {
-            details.getChildren().addAll(label("尚未发现",24,MUTED),
-                    label("在探险中遇到该配件、能力或枪械后解锁。",16,PAPER));
+            var head = new HBox(14, partBadge(null, 60),
+                    new VBox(6, label("未发现", 23, MUTED),
+                            label(entry.category + "  ·  待解锁", 14, MUTED)));
+            head.setAlignment(Pos.CENTER_LEFT);
+            details.getChildren().add(head);
             return;
         }
-        boolean reveal = entry.unlocked || editor;
-        var head=new HBox(14, entry.mod==null ? partBadge(null,58) : partBadge(entry.mod,58),
-                new VBox(6,label(reveal ? entry.name : "????",23,"#FFF8E0"),
-                        label(entry.category + "  ·  " + meta(entry),14,entry.mod==null?GOLD:entry.mod.theme.color)));
-        head.setAlignment(Pos.CENTER_LEFT); details.getChildren().add(head);
+        Node badge = entry.mod != null ? partBadge(entry.mod, 60)
+                : entry.passive != null ? EconomyPanel.passiveBadge(entry.passive, 60)
+                : EconomyPanel.weaponBadge(entry.weapon, 60);
+        String accent = entry.mod != null ? entry.mod.theme.color
+                : entry.passive != null ? EconomyPanel.passiveColor(entry.passive)
+                : GOLD;
+        var head = new HBox(14, badge,
+                new VBox(6, label(entry.name, 23, "#FFF8E0"),
+                        label(entry.category + "  ·  " + meta(entry), 14, accent)));
+        head.setAlignment(Pos.CENTER_LEFT);
+        var divider = new Canvas(448, 2);
+        divider.getGraphicsContext2D().setImageSmoothing(false);
+        PauseFramePainter.drawRule(divider.getGraphicsContext2D(), 0, 0, 448);
+        details.getChildren().addAll(head, divider);
         if(editor) {
             editorText=new TextArea(entry.description);
-            editorText.setId("codex-description-editor"); editorText.setWrapText(true);
-            editorText.setPrefRowCount(10); editorText.setFont(javafx.scene.text.Font.font(font,16));
+            editorText.setId("codex-description-editor");
+            editorText.getStyleClass().add("codex-editor");
+            editorText.setWrapText(true);
+            editorText.setPrefRowCount(9);
+            editorText.setPrefHeight(236);
+            editorText.setMaxWidth(448);
+            editorText.setFont(Font.font(font,16));
             details.getChildren().add(editorText);
         } else {
             var effect=label(entry.description,17,PAPER);
-            effect.setWrapText(true); effect.setLineSpacing(4); effect.setMaxWidth(450);
+            effect.setWrapText(true);
+            effect.setLineSpacing(4);
+            effect.setMaxWidth(448);
+            effect.setMinHeight(Label.USE_PREF_SIZE);
             details.getChildren().add(effect);
         }
         details.getChildren().add(label(entry.unlocked ? "已解锁" : "开发者预览",14,entry.unlocked?"#B0F8E0":GOLD));

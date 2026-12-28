@@ -12,6 +12,7 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelReader;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -21,6 +22,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
 import java.util.ArrayList;
@@ -109,6 +111,61 @@ final class EconomyPanel {
         image.setFitHeight(size);
         image.setSmooth(false);
         return image;
+    }
+
+    static String passiveColor(RunEconomy.Passive passive) {
+        return switch (passive.icon) {
+            case 7, 8, 13, 15 -> CYAN;
+            case 11, 14 -> "#FF5A7A";
+            default -> "#F69E50";
+        };
+    }
+
+    static Canvas passiveBadge(RunEconomy.Passive passive, int size) {
+        var badge = WorkshopFramePainter.partBadge(Color.web(passiveColor(passive)), size);
+        int scale = Math.max(1, (size - 12) / 24);
+        int draw = 24 * scale;
+        int offset = (size - draw) / 2;
+        var g = badge.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        g.drawImage(STOCK, passive.icon * 24, 0, 24, 24, offset, offset, draw, draw);
+        return badge;
+    }
+
+    static Canvas weaponBadge(WeaponState.Profile weapon, int size) {
+        if (weapon == null) return WorkshopFramePainter.partBadge(null, size);
+        var badge = WorkshopFramePainter.partBadge(Color.web(GOLD), size);
+        Image sprite = PixelArt.weaponSprite(weapon);
+        int[] crop = opaqueBounds(sprite);
+        int sx = crop[0], sy = crop[1], sw = crop[2], sh = crop[3];
+        var g = badge.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        double max = size - 12;
+        double scale = Math.min(max / sw, max / sh);
+        if (scale >= 2) scale = Math.floor(scale);
+        else if (scale > 1 && sw >= 24) scale = 1;
+        int w = (int) Math.round(sw * scale);
+        int h = (int) Math.round(sh * scale);
+        g.drawImage(sprite, sx, sy, sw, sh, (size - w) / 2, (size - h) / 2, w, h);
+        return badge;
+    }
+
+    private static int[] opaqueBounds(Image image) {
+        int iw = (int) Math.round(image.getWidth()), ih = (int) Math.round(image.getHeight());
+        PixelReader reader = image.getPixelReader();
+        if (reader == null || iw <= 0 || ih <= 0) return new int[]{0, 0, Math.max(1, iw), Math.max(1, ih)};
+        int minX = iw, minY = ih, maxX = -1, maxY = -1;
+        for (int y = 0; y < ih; y++) {
+            for (int x = 0; x < iw; x++) {
+                if ((reader.getArgb(x, y) >>> 24) > 0) {
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        return maxX < minX ? new int[]{0, 0, iw, ih} : new int[]{minX, minY, maxX - minX + 1, maxY - minY + 1};
     }
 
     private static Node badge(ImageView image, int size, String accent) {
@@ -330,24 +387,48 @@ final class EconomyPanel {
             choose.setAccessibleText("领取 " + passive.title);
             choose.setAccessibleHelp(passive.effect + "，本层只能领取一项");
             var name = centered(page.label(passive.title, 20, PAPER));
-            var accent = Color.web(switch (passive.icon) {
-                case 7, 8, 13, 15 -> CYAN;
-                case 11, 14 -> "#FF5A7A";
-                default -> "#F69E50";
-            });
+            var accent = Color.web(passiveColor(passive));
             card(page, x, 110, 206, 266, name, choose, false, accent);
-            var badge = WorkshopFramePainter.partBadge(accent, 80);
-            badge.getGraphicsContext2D().drawImage(STOCK, passive.icon * 24, 0, 24, 24, 10, 10, 60, 60);
-            page.place(badge, x + 62, 128, 80, 80);
+            page.place(passiveBadge(passive, 80), x + 62, 128, 80, 80);
             page.place(name, x + 10, 210, 186, 28);
-            var effect = centered(copy(page, passive.effect.replace("，", "\n"), 14, "#C6DCEF"));
+            var effect = centered(copy(page, formatPassiveEffect(passive.effect, Font.font(font, 14)), 14, "#C6DCEF"));
             effect.setAlignment(Pos.TOP_CENTER);
             effect.setLineSpacing(4);
-            page.place(effect, x + 14, 256, 178, 68);
+            page.place(effect, x + 6, 256, 194, 68);
             page.place(choose, x + 16, 326, 174, 36);
             x += 224;
         }
         display(page, "← → 选择    Enter 领取");
+    }
+
+    static String formatPassiveEffect(String effect, Font font) {
+        var measure = new Text();
+        measure.setFont(font);
+        var out = new StringBuilder();
+        for (String line : effect.replace("，", "\n").replace("（", "\n（").split("\n")) {
+            if (line.isEmpty()) continue;
+            if (!out.isEmpty()) out.append('\n');
+            measure.setText(line);
+            if (measure.getLayoutBounds().getWidth() <= 190) {
+                out.append(line);
+                continue;
+            }
+            int split = semanticSplit(line);
+            if (split > 0 && split < line.length()) {
+                out.append(line, 0, split).append('\n').append(line.substring(split).stripLeading());
+            } else {
+                out.append(line);
+            }
+        }
+        return out.toString();
+    }
+
+    private static int semanticSplit(String line) {
+        for (String cue : new String[]{"等于", "时", "药水"}) {
+            int idx = line.indexOf(cue);
+            if (idx > 0 && idx + cue.length() < line.length()) return idx + cue.length();
+        }
+        return -1;
     }
 
     private static void card(PauseSubmenu page, int x, int y, int width, int height, Label name,
@@ -400,18 +481,18 @@ final class EconomyPanel {
         // Show every drop once. Weapons have their own row with the switch key.
         var receipts = chest.receipts.stream()
                 .filter(text -> chest.weapon == null || !text.equals("获得武器 · " + chest.weapon.displayName)).toList();
-        int bottleHeight = chest.waiting == Potion.POWER || run.carried() == Potion.POWER ? 106 : 88;
-        int potionBlock = chest.waiting != null ? bottleHeight + 60 : chest.lastTaken != null ? 98 : 0;
-        int partBlock = chest.part != null ? 174 : chest.receivedPart != null ? 84 : 0;
+        int bottleHeight = chest.waiting == Potion.POWER || run.carried() == Potion.POWER ? 102 : 84;
+        int potionBlock = chest.waiting != null ? bottleHeight + 52 : chest.lastTaken != null ? 94 : 0;
+        int partBlock = chest.part != null ? 152 : chest.receivedPart != null ? 84 : 0;
         boolean replacing = chest.weapon != null && !chest.weaponTaken;
-        int weaponBlock = chest.weapon == null ? 0 : replacing ? 112 : 60;
+        int weaponBlock = chest.weapon == null ? 0 : replacing ? 92 : 60;
         int rewards = potionBlock + partBlock + weaponBlock;
-        int topInset = receipts.isEmpty() ? 58 : 110;
+        int topInset = receipts.isEmpty() ? 58 : 86;
         int height = Math.max(216, topInset + rewards + 76);
         var page = new PauseSubmenu(CHEST_WIDTH, height, 110, title, font);
         if (!receipts.isEmpty()) {
             var summary = centered(page.label(String.join("     ", receipts), rewards == 0 ? 20 : 16, GOLD));
-            page.place(summary, LEFT, 54, 552, rewards == 0 ? 76 : 46);
+            page.place(summary, LEFT, rewards == 0 ? 54 : 52, 552, rewards == 0 ? 76 : 26);
         }
 
         int y = topInset;
@@ -419,9 +500,9 @@ final class EconomyPanel {
             int top = y;
             potionCard(page, LEFT, top, 268, bottleHeight, "箱内药水", chest.waiting, true);
             potionCard(page, 328, top, 268, bottleHeight, "随身药槽", run.carried(), false);
-            int actionY = top + bottleHeight + 10;
+            int actionY = top + bottleHeight + 8;
             String take = run.carried() == null ? "收入药槽" : "换入药槽并留下旧药";
-            var exchange = button(take, Tier.PRIMARY, 356, 38, () -> {
+            var exchange = button(take, Tier.PRIMARY, 356, 36, () -> {
                 if (run.exchangeBottle(chest)) {
                     feedback = "已换入 " + chest.lastTaken.title;
                     changed.run();
@@ -430,39 +511,39 @@ final class EconomyPanel {
             });
             exchange.setAccessibleHelp("换入" + chest.waiting.title
                     + (run.carried() == null ? "" : "，" + run.slotText() + "留在箱内"));
-            page.place(exchange, LEFT, actionY, 356, 38);
-            page.place(button("留在箱内", Tier.STANDARD, 184, 38, close), 412, actionY, 184, 38);
+            page.place(exchange, LEFT, actionY, 356, 36);
+            page.place(button("留在箱内", Tier.STANDARD, 184, 36, close), 412, actionY, 184, 36);
         } else if (chest.lastTaken != null) {
-            potionCard(page, LEFT, y, 552, 88, "已领取", chest.lastTaken, true);
+            potionCard(page, LEFT, y, 552, 84, "已领取", chest.lastTaken, true);
         }
         y += potionBlock;
         if (chest.part != null) {
             int top = y;
             var mod = chest.part;
-            PauseFramePainter.drawRecessedBox(page.g, LEFT, top, 552, 164, STEEL);
-            page.place(PauseSubmenu.partBadge(mod, 48), 60, top + 16, 48, 48);
+            PauseFramePainter.drawRecessedBox(page.g, LEFT, top, 552, 142, STEEL);
+            page.place(PauseSubmenu.partBadge(mod, 48), 60, top + 18, 48, 48);
             String message = modReceipt(mod);
-            page.place(copy(page, message, 15, GOLD), 120, top + 6, 458, 36);
+            page.place(copy(page, message, 15, GOLD), 120, top + 6, 458, 22);
             String details=run.partDetails(mod);
-            page.place(copy(page, details, 14, PAPER), 120, top + 42, 458, 64);
-            var install = button(run.storeOnly(mod) ? "收入库存" : "确认安装", Tier.PRIMARY, 254, 38, () -> resolve(chest, true));
+            page.place(copy(page, details, 14, PAPER), 120, top + 28, 458, 64);
+            var install = button(run.storeOnly(mod) ? "收入库存" : "确认安装", Tier.PRIMARY, 254, 36, () -> resolve(chest, true));
             install.setAccessibleHelp(message + "。" + details);
-            page.place(install, 60, top + 112, 254, 38);
-            var discard = button("永久放弃改件", Tier.DANGER, 254, 38, () -> resolve(chest, false));
+            page.place(install, 60, top + 94, 254, 36);
+            var discard = button("永久放弃改件", Tier.DANGER, 254, 36, () -> resolve(chest, false));
             discard.setAccessibleText("永久放弃 " + mod.name);
             discard.setAccessibleHelp(details);
-            page.place(discard, 326, top + 112, 254, 38);
+            page.place(discard, 326, top + 94, 254, 36);
         } else if (chest.receivedPart != null) {
             page.place(copy(page,run.partDetails(chest.receivedPart),14,PAPER),LEFT+14,y,524,74);
         }
         y += partBlock;
         if (replacing) {
-            PauseFramePainter.drawRecessedBox(page.g, LEFT, y, 552, 102, BRASS);
+            PauseFramePainter.drawRecessedBox(page.g, LEFT, y, 552, 84, BRASS);
             String prompt = "发现"+chest.weapon.displayName+"，已携带两把枪。换下的枪本局不再掉落，配件退回库存。";
-            page.place(copy(page,prompt,14,GOLD),60,y+4,520,44);
+            page.place(copy(page,prompt,14,GOLD),60,y+8,520,24);
             int x = 60;
             for (var old : run.carriedWeapons()) {
-                var replace=button("换下"+old.displayName,Tier.STANDARD,164,38,()->{
+                var replace=button("换下"+old.displayName,Tier.STANDARD,164,36,()->{
                     if(run.replaceWeapon(chest,old)) {
                         feedback="已换下"+old.displayName+"，原配件已收回";
                         changed.run();
@@ -470,20 +551,23 @@ final class EconomyPanel {
                     }
                 });
                 replace.setAccessibleHelp(prompt);
-                page.place(replace,x,y+50,164,38);
+                page.place(replace,x,y+36,164,36);
                 x+=176;
             }
-            page.place(button("放弃新枪",Tier.DANGER,164,38,()->{
+            page.place(button("放弃新枪",Tier.DANGER,164,36,()->{
                 if (run.declineWeapon(chest)) {
                     changed.run();
                     chestView(chest);
                 }
-            }),412,y+50,164,38);
+            }),412,y+36,164,36);
         } else if (chest.weapon != null) {
-            PauseFramePainter.drawRecessedBox(page.g, LEFT, y, 552, 50, BRASS);
-            page.place(page.label("获得武器", 14, GOLD), 62, y, 72, 50);
-            page.place(page.label(chest.weapon.displayName, 18, PAPER), 142, y, 146, 50);
-            page.place(page.label(run.carriedWeapons().contains(chest.weapon) ? "[Q] 切换武器" : "已换下", 14, MUTED), 472, y, 106, 50);
+            PauseFramePainter.drawRecessedBox(page.g, LEFT, y, 552, 52, BRASS);
+            page.place(weaponBadge(chest.weapon, 40), 60, y + 6, 40, 40);
+            page.place(page.label("获得武器", 14, GOLD), 112, y, 72, 52);
+            page.place(page.label(chest.weapon.displayName, 18, PAPER), 192, y, 180, 52);
+            var hint = page.label(run.carriedWeapons().contains(chest.weapon) ? "[Q] 切换武器" : "已换下", 14, MUTED);
+            hint.setAlignment(Pos.CENTER_RIGHT);
+            page.place(hint, 472, y, 106, 52);
         }
         display(page, "");
     }
@@ -497,12 +581,12 @@ final class EconomyPanel {
     private static void potionCard(PauseSubmenu page, int x, int y, int width, int height,
                                    String title, Potion potion, boolean highlighted) {
         PauseFramePainter.drawRecessedBox(page.g, x, y, width, height, highlighted ? BRASS : STEEL);
-        page.place(page.label(title, 12, highlighted ? GOLD : MUTED), x + 74, y + 10, width - 88, 16);
-        page.place(page.label(potion == null ? "空" : potion.title, 18, PAPER), x + 74, y + 26, width - 88, 22);
+        page.place(page.label(title, 12, highlighted ? GOLD : MUTED), x + 74, y + 6, width - 88, 16);
+        page.place(page.label(potion == null ? "空" : potion.title, 18, PAPER), x + 74, y + 22, width - 88, 22);
         if (potion != null) {
             page.place(potionBadge(potion), x + 12, y + ((height - 52) / 2 & ~1), 52, 52);
             String effect = potion.rooms == 0 ? potion.effect : potion.effect + " · " + potion.rooms + " 房";
-            page.place(copy(page, effect, 12, MUTED), x + 74, y + 48, width - 88, height - 56);
+            page.place(copy(page, effect, 12, MUTED), x + 74, y + 45, width - 88, height - 51);
         }
     }
 }
