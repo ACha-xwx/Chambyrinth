@@ -222,6 +222,7 @@ final class WeaponState {
         energyQuarters += restoredQuarters;
         return (double)restoredQuarters / QUARTERS_PER_ENERGY;
     }
+    void refill() { energyQuarters = capacity() * QUARTERS_PER_ENERGY; }
     boolean hasEnergy() { return energyQuarters > 0; }
     // Retain sub-quarter costs between frames and between short shield taps.
     double shieldEnergy() { return Math.max(0, remainingEnergy() - shieldDebt); }

@@ -21,6 +21,44 @@ class RunEconomyTest {
     private final AtomicInteger tickets=new AtomicInteger();
     private final RunEconomy economy=new RunEconomy(134L,vitals,guns,tickets::addAndGet);
 
+    @Test void secondLoopRegeneratesShopAndChestRollsForReusedFloorNumbers() {
+        record ChestRoll(int coins,int tickets,RunEconomy.Potion waiting,
+                         WeaponState.Profile weapon,WeaponMod part) {}
+        var firstWeapons=new WeaponState();
+        var firstRun=new RunEconomy(134L,new PlayerVitals(firstWeapons),firstWeapons,ignored -> {});
+        var firstLoopCompatibility=new WeaponState();
+        var compatibilityRun=new RunEconomy(134L,new PlayerVitals(firstLoopCompatibility),firstLoopCompatibility,ignored -> {});
+        firstRun.enterFreshFloor(1);
+        compatibilityRun.enterFreshFloor(1,1);
+        var firstShops=new ArrayList<List<RunEconomy.Offer>>();
+        var firstChests=new ArrayList<ChestRoll>();
+        var compatibilityShops=new ArrayList<List<RunEconomy.Offer>>();
+        var compatibilityChests=new ArrayList<ChestRoll>();
+        for(int id=0;id<24;id++) {
+            firstShops.add(firstRun.shop(1,id).goods);
+            var firstChest=firstRun.prepareChest(1,id,RunEconomy.ChestKind.NORMAL);
+            firstChests.add(new ChestRoll(firstChest.coins,firstChest.tickets,firstChest.waiting,
+                    firstChest.weapon,firstChest.part));
+            compatibilityShops.add(compatibilityRun.shop(1,id).goods);
+            var compatibilityChest=compatibilityRun.prepareChest(1,id,RunEconomy.ChestKind.NORMAL);
+            compatibilityChests.add(new ChestRoll(compatibilityChest.coins,compatibilityChest.tickets,
+                    compatibilityChest.waiting,compatibilityChest.weapon,compatibilityChest.part));
+        }
+        assertEquals(firstShops,compatibilityShops);
+        assertEquals(firstChests,compatibilityChests);
+
+        firstRun.enterFreshFloor(1,2);
+        var secondShops=new ArrayList<List<RunEconomy.Offer>>();
+        var secondChests=new ArrayList<ChestRoll>();
+        for(int id=0;id<24;id++) {
+            secondShops.add(firstRun.shop(1,id).goods);
+            var chest=firstRun.prepareChest(1,id,RunEconomy.ChestKind.NORMAL);
+            secondChests.add(new ChestRoll(chest.coins,chest.tickets,chest.waiting,chest.weapon,chest.part));
+        }
+        assertNotEquals(firstShops,secondShops);
+        assertNotEquals(firstChests,secondChests);
+    }
+
     @Test void duplicateRewardPreviewsTheGunThatWillActuallyReceiveIt() {
         assertTrue(guns.unlock(WeaponState.Profile.SHOTGUN));
         assertTrue(guns.receive(WeaponMod.POWER));

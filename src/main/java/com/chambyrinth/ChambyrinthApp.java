@@ -1000,6 +1000,10 @@ public final class ChambyrinthApp extends GameApplication {
         if(lastStandReady && !vitals.lastStandAvailable() && vitals.health()>0) announceLastStand();
     }
 
+    private void damageEnemy(int damage) {
+        damagePlayer(loop.scaleEnemyDamage(damage));
+    }
+
     private void announceLastStand() {
         noticeText.setText("不屈发动 · 免死 2 秒");
         noticeTime=1.5;
@@ -1430,7 +1434,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void startLevel(long seed) {
         music.beginGrass(mode, settingsStore.musicGainProperty());
-        economy.enterFreshFloor(stageNumber);
+        economy.enterFreshFloor(stageNumber,loop.number());
         weapons.enterStage(stageNumber);
         boolean preview = ROOM_STUDY && loop.isOpening(stageNumber);
         gameMap = preview ? MeadowStudyLayout.apply(MeadowStudyLayout.baseMap(seed,stageNumber))
@@ -1555,7 +1559,7 @@ public final class ChambyrinthApp extends GameApplication {
             public void freeze(double duration) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || vitals.recentlyHit() || dash.frozen()) return;
                 dash.freeze(duration);
-                damagePlayer(1);
+                damageEnemy(1);
                 shots.effects.play("ice/frost-nova",playerX,playerY-10,40,.48);
             }
             public void freezePlayerFromSeed() {
@@ -1569,7 +1573,7 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void poisonPlayer(double duration,double damageMultiplier) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || economy.poisonImmune()) return;
-                vitals.applyPoison((int)Math.round(duration),damageMultiplier);
+                vitals.applyPoison((int)Math.round(duration),damageMultiplier*loop.enemyDamageMultiplier());
             }
             public void bindPlayer(double duration) {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || !vineBinding.bind(duration)) return;
@@ -1588,7 +1592,7 @@ public final class ChambyrinthApp extends GameApplication {
             public ReflectShield reflector() { return reflect; }
             public void hurt(int damage) {
                 if (dash.immuneToDirectHit()) return;
-                if (training==null) { damagePlayer(damage); return; }
+                if (training==null) { damageEnemy(damage); return; }
                 training.hit(reflect);
                 injuryTime=.24;
                 weapons.restore(weapons.capacity());
@@ -1596,7 +1600,7 @@ public final class ChambyrinthApp extends GameApplication {
             public void bossZoneDamage(SlimeEncounter.ZoneElement element) {
                 if(dash.immuneToDirectHit() || element==SlimeEncounter.ZoneElement.POISON && economy.poisonImmune()
                         || element==SlimeEncounter.ZoneElement.FIRE && economy.fireImmune()) return;
-                damagePlayer(1);
+                damageEnemy(1);
             }
             public void reward(int coins,int energy) {
                 vitals.addCoins(coins);
@@ -2569,6 +2573,8 @@ public final class ChambyrinthApp extends GameApplication {
     private void startSecondLoop() {
         if (!loop.canRepeat(stageNumber, bossDefeated)) return;
         tickets++;
+        vitals.recoverForSecondLoop();
+        weapons.refill();
         loop = CampaignLoop.SECOND;
         stageNumber = 1;
         startCampaignStage();
@@ -2588,7 +2594,7 @@ public final class ChambyrinthApp extends GameApplication {
     private void result(boolean won) {
         (won ? GameSound.VICTORY : GameSound.DEFEAT).play();
         setMode(RunMode.DEFEAT);
-        var summary = new OverlayPanel(won ? "\u8349\u576a\u901a\u5173" : "\u672c\u5c40\u7ed3\u675f", pixelFontFamily);
+        var summary = new OverlayPanel(loop.settlementTitle(won), pixelFontFamily);
         lastReportText = buildRunReport(won);
         if (dailyRun) summary.line(DailyChallenge.label(dailyDate) + "  \u00b7  \u79cd\u5b50 " + runSeed, 16, "#FFE080");
         summary.line("\u7528\u65f6 " + formatDuration(runElapsed) + "  \u00b7  \u5f39\u53cd " + parryCount
@@ -2610,8 +2616,10 @@ public final class ChambyrinthApp extends GameApplication {
 
     private String buildRunReport(boolean won) {
         StringBuilder report = new StringBuilder("Chambyrinth \u672c\u5730\u6218\u62a5\n");
-        if (dailyRun) report.append("\u65e5\u671f\uff1a").append(dailyDate).append("\n\u6a21\u5f0f\uff1a\u6bcf\u65e5\u6311\u6218\n");
-        else report.append("\u6a21\u5f0f\uff1a\u666e\u901a\n");
+        if (dailyRun) report.append("\u65e5\u671f\uff1a").append(dailyDate).append('\n');
+        report.append("\u6a21\u5f0f\uff1a").append(dailyRun ? "\u6bcf\u65e5\u6311\u6218" : "\u666e\u901a");
+        if (loop == CampaignLoop.SECOND) report.append(" \u00b7 \u4e8c\u5468\u76ee");
+        report.append('\n');
         report.append("\u79cd\u5b50\uff1a").append(runSeed).append("\n")
                 .append("关卡：").append(loop.label(stageNumber)).append("\n")
                 .append("\u7ed3\u679c\uff1a").append(won ? "\u901a\u5173" : "\u5931\u8d25").append("\n")

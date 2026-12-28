@@ -115,6 +115,7 @@ final class RunEconomy {
     private String doseReadout="";
     private List<HudDose> hudDoses=List.of();
     private boolean fighting, clearedOnFloor;
+    private int loopNumber=1;
 
     RunEconomy(long seed,PlayerVitals vitals,WeaponState weapons,IntConsumer addTickets) {
         this.seed=seed; this.vitals=vitals; this.weapons=weapons; this.tickets=addTickets;
@@ -144,7 +145,9 @@ final class RunEconomy {
         };
     }
     private Random stream(RoomKey key, long salt) {
-        return new Random(seed ^ ((long)key.stage * 0x9e3779b97f4a7c15L) ^ ((long)key.id * 0xbf58476d1ce4e5b9L) ^ salt);
+        long loopSalt = (long)(loopNumber - 1) * 0x94d049bb133111ebL;
+        return new Random(seed ^ loopSalt ^ ((long)key.stage * 0x9e3779b97f4a7c15L)
+                ^ ((long)key.id * 0xbf58476d1ce4e5b9L) ^ salt);
     }
     private List<Potion> temporaries(Random r) {
         var types = new ArrayList<>(List.of(Potion.POWER,Potion.SAVING,Potion.STRIDE,Potion.DASH,Potion.ARMOR));
@@ -386,6 +389,10 @@ final class RunEconomy {
         vitals.setRegenDelay(active(Potion.ARMOR)?shieldRechargeDelay(2):shieldRechargeDelay(5));
     }
     void enterFreshFloor(int stage) {
+        enterFreshFloor(stage,1);
+    }
+    void enterFreshFloor(int stage,int loopNumber) {
+        this.loopNumber=Math.max(1,loopNumber);
         fighting = false;
         clearedOnFloor = false;
         refreshDoses();

@@ -514,6 +514,8 @@ public final class UiDesignPlaythrough {
             finishTransfer();
             check(state("mode") == RunMode.DEFEAT && (int)state("tickets") == tickets+1
                     && state("lastReportText").toString().contains("关卡：1-5"), "settle first loop");
+            check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
+                    .anyMatch(label -> "草坪通关".equals(label.getText())), "first-loop settlement title");
             esc();
             actionMatching("每日挑战"::equals).fire();
             finishTransfer();
@@ -528,8 +530,35 @@ public final class UiDesignPlaythrough {
             var economy = (RunEconomy)state("economy");
             weapons.unlock(WeaponState.Profile.SHOTGUN);
             weapons.install(WeaponMod.FIRE_BURST);
+            weapons.install(WeaponMod.LONG_BARREL);
+            weapons.install(WeaponMod.HIVE_CELL);
+            weapons.increaseCapacity();
+            check(weapons.spendEnergy(180), "seed a partly spent energy reserve");
             economy.putInBelt(RunEconomy.Potion.ARMOR);
             economy.choose(3, economy.passives(3).getFirst());
+            economy.enterFreshFloor(5);
+            economy.beginBattle();
+            economy.putInBelt(RunEconomy.Potion.POWER);
+            economy.drink();
+            economy.clearBattle();
+            economy.putInBelt(RunEconomy.Potion.ARMOR);
+            var vitals = (PlayerVitals)state("vitals");
+            vitals.setMaxHealth(9);
+            vitals.setMaxShield(8);
+            vitals.setHealth(3);
+            vitals.setShield(1);
+            vitals.setCoins(37);
+            check(vitals.hit(1), "seed a temporary hit invulnerability");
+            check(vitals.applyPoison(), "seed an uncleared poison status");
+            check(((IceFreezeState)state("iceFreeze")).freeze()
+                    && ((PlayerBindingState)state("vineBinding")).bind(5),
+                    "seed temporary freeze and binding");
+            int maxHealth = vitals.maxHealth();
+            int maxShield = vitals.shieldCapacity();
+            int maxEnergy = weapons.capacity();
+            int carriedTickets = (int)state("tickets");
+            var passiveNames = economy.passiveNames();
+            var reserve = weapons.reserveMods();
             var repeat = actionMatching("再转一轮"::equals);
             repeat.fire();
             repeat.fire();
@@ -537,12 +566,22 @@ public final class UiDesignPlaythrough {
             check(state("loop") == CampaignLoop.SECOND && (int)state("stageNumber") == 1
                     && state("mode") == RunMode.PLAYING && state("boss") == null && !(boolean)state("bossDefeated"),
                     "enter 2-1 directly with a clean arena");
-            check((int)state("tickets") == tickets+1 && (long)state("runSeed") == seed && (boolean)state("dailyRun"),
-                    "one exit reward and original daily identity");
+            check((int)state("tickets") == tickets+1 && (long)state("runSeed") == seed && (boolean)state("dailyRun")
+                    && state("dailyDate") != null, "one exit reward and original daily identity");
             check(weapons == state("weapons") && economy == state("economy")
                     && weapons.unlocked(WeaponState.Profile.SHOTGUN) && weapons.owns(WeaponMod.FIRE_BURST)
-                    && economy.carried() == RunEconomy.Potion.ARMOR && economy.passiveNames().size() == 1,
-                    "loop preserves the current loadout");
+                    && weapons.owns(WeaponMod.LONG_BARREL) && weapons.reserveMods().equals(reserve)
+                    && weapons.installed(WeaponMod.Slot.ACTION) == WeaponMod.HIVE_CELL
+                    && economy.carried() == RunEconomy.Potion.ARMOR && economy.passiveNames().equals(passiveNames)
+                    && economy.hudDoses().equals(List.of(new RunEconomy.HudDose(RunEconomy.Potion.POWER, 1, false)))
+                    && vitals.coins() == 37 && carriedTickets == tickets,
+                    "loop preserves equipment, upgrades, currency, carried potions and active doses");
+            check(vitals.health() == maxHealth && vitals.shield() == maxShield && weapons.energy() == maxEnergy
+                    && vitals.poison() < 0 && !vitals.recentlyHit()
+                    && !((IceFreezeState)state("iceFreeze")).active()
+                    && !((PlayerBindingState)state("vineBinding")).active()
+                    && !((DashState)state("dash")).frozen(),
+                    "loop refills resources and clears temporary status and movement lock");
         });
         capture("loop-2-1", false);
         for (int stage = 1; stage <= 5; stage++) {
@@ -573,11 +612,23 @@ public final class UiDesignPlaythrough {
                     .noneMatch(b -> "再转一轮".equals(b.getText())), "no third loop");
             actionMatching("凯旋回家"::equals).fire();
             finishTransfer();
-            check(state("lastReportText").toString().contains("关卡：2-5"), "settle second loop");
+            check(state("lastReportText").toString().contains("关卡：2-5")
+                    && state("lastReportText").toString().contains("模式：每日挑战 · 二周目"),
+                    "second-loop settlement reports its numbered stage and mode");
+            check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
+                    .anyMatch(label -> "二周目通关".equals(label.getText())), "second-loop settlement title");
             actionMatching("重试"::equals).fire();
             finishTransfer();
             check(state("loop") == CampaignLoop.FIRST && (int)state("stageNumber") == 1
                     && ((RunEconomy)state("economy")).passiveNames().isEmpty(), "retry starts a fresh first loop");
+            var weapons = (WeaponState)state("weapons");
+            var economy = (RunEconomy)state("economy");
+            var vitals = (PlayerVitals)state("vitals");
+            check(weapons.unlockedWeapons().equals(java.util.Set.of(WeaponState.Profile.PISTOL))
+                    && weapons.energy() == weapons.capacity() && economy.carried() == null
+                    && economy.hudDoses().isEmpty() && vitals.coins() == 0
+                    && vitals.health() == vitals.maxHealth() && vitals.shield() == vitals.shieldCapacity(),
+                    "fresh game does not inherit second-loop inventory");
         });
     }
 

@@ -43,6 +43,15 @@ final class PlayerVitals {
         if (Double.isFinite(seconds) && seconds >= 0) regenDelay = seconds;
     }
 
+    void recoverForSecondLoop() {
+        setHealth(maxHealth);
+        setShield(shieldCapacity());
+        clearPoison();
+        invulnerable = 0;
+        rechargeDelayLeft = regenDelay;
+        rechargeProgress = 0;
+    }
+
     int shieldCapacity() {
         int bonus = weapons == null ? 0 : weapons.shieldBonus();
         return Math.clamp((long) maxShield + bonus, 0, Integer.MAX_VALUE);
