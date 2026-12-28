@@ -47,6 +47,8 @@ import static com.chambyrinth.GrassPlaythrough.*;
 /** Headed checks against the production scene. Checkpoints position the player at fixtures
  * and seed room/economy states. Input, rewards, installations and screen transitions are live. */
 public final class UiDesignPlaythrough {
+    private record LoopChestRoll(int coins, int tickets, RunEconomy.Potion waiting,
+                                 WeaponState.Profile weapon, WeaponMod part) {}
     private static final int WIDTH = Integer.getInteger("ui.width",1280);
     private static final int HEIGHT = WIDTH*9/16;
     private static final boolean COMBAT_HUD = Boolean.getBoolean("ui.combatHud");
@@ -489,14 +491,54 @@ public final class UiDesignPlaythrough {
         use("传送门");
     }
 
+    private static void reachFirstLoopBoss() throws Exception {
+        for (int floor = 1; floor < CampaignLoop.LAST_STAGE; floor++) {
+            final int currentFloor = floor;
+            step(() -> {
+                check((int)state("stageNumber") == currentFloor
+                        && state("loop") == CampaignLoop.FIRST,
+                        "first-loop route reached the wrong floor before 1-" + currentFloor);
+                enter(RoomKind.EXIT);
+                use("传送门");
+                actionMatching("确认传送"::equals).fire();
+                finishTransfer();
+                if (currentFloor == 2 || currentFloor == 4) {
+                    check((boolean)state("workshop"), "first-loop workshop after 1-" + currentFloor);
+                    use("workshopExit");
+                    if (state("mode") == RunMode.INTERACTION) actionMatching("直接离开"::equals).fire();
+                    finishTransfer();
+                }
+            });
+        }
+        step(() -> {
+            check((int)state("stageNumber") == CampaignLoop.LAST_STAGE
+                    && state("activeFloor").toString().startsWith("1-5 "), "first-loop route reaches 1-5");
+            openBossExit();
+        });
+    }
+
+    private static List<List<RunEconomy.Offer>> loopShopRolls(RunEconomy economy) {
+        var rolls = new ArrayList<List<RunEconomy.Offer>>();
+        for (int id = 0; id < 24; id++) rolls.add(economy.shop(1, id).goods);
+        return List.copyOf(rolls);
+    }
+
+    private static List<LoopChestRoll> loopChestRolls(RunEconomy economy) {
+        var rolls = new ArrayList<LoopChestRoll>();
+        for (int id = 0; id < 24; id++) {
+            var chest = economy.prepareChest(1, id, RunEconomy.ChestKind.NORMAL);
+            rolls.add(new LoopChestRoll(chest.coins, chest.tickets, chest.waiting, chest.weapon, chest.part));
+        }
+        return List.copyOf(rolls);
+    }
+
     private static void verifyLoopPortal() throws Exception {
         step(() -> {
             actionMatching("开始游戏"::equals).fire();
             finishTransfer();
-            set("stageNumber", 5);
             call("startCampaignStage", new Class<?>[0]);
-            openBossExit();
         });
+        reachFirstLoopBoss();
         capture("loop-choice", true);
         step(() -> {
             int tickets = (int)state("tickets");
@@ -520,10 +562,9 @@ public final class UiDesignPlaythrough {
             esc();
             actionMatching("每日挑战"::equals).fire();
             finishTransfer();
-            set("stageNumber", 5);
             call("startCampaignStage", new Class<?>[0]);
-            openBossExit();
         });
+        reachFirstLoopBoss();
         step(() -> {
             long seed = (long)state("runSeed");
             int tickets = (int)state("tickets");
@@ -560,6 +601,8 @@ public final class UiDesignPlaythrough {
             int carriedTickets = (int)state("tickets");
             var passiveNames = economy.passiveNames();
             var reserve = weapons.reserveMods();
+            var firstLoopShops = loopShopRolls(economy);
+            var firstLoopChests = loopChestRolls(economy);
             var repeat = actionMatching("再转一轮"::equals);
             repeat.fire();
             repeat.fire();
@@ -583,6 +626,8 @@ public final class UiDesignPlaythrough {
                     && !((PlayerBindingState)state("vineBinding")).active()
                     && !((DashState)state("dash")).frozen(),
                     "loop refills resources and clears temporary status and movement lock");
+            check(!firstLoopShops.equals(loopShopRolls(economy)), "second loop rerolls shop inventory");
+            check(!firstLoopChests.equals(loopChestRolls(economy)), "second loop rerolls chest inventory");
         });
         capture("loop-2-1", false);
         for (int stage = 1; stage <= 5; stage++) {
