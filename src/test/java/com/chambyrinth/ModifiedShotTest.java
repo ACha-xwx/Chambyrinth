@@ -191,7 +191,7 @@ class ModifiedShotTest {
         var sniper = WeaponState.Profile.SNIPER;
         var gun = new HeldWeapon();
         gun.equip(new PixelArt().weapon(sniper), sniper, 1);
-        var grip = new Point2D(36.5, 37.5);
+        var grip = new Point2D(HeldWeapon.palmX(0, 0) + 0.5, HeldWeapon.palmY(0, 0) + 0.5);
         var atlas = PixelFxLayer.strip("projectiles/bullet-tracer");
         for (int facing : List.of(-1, 1)) {
             gun.pose(0, 0, 1, grip.add(facing * 100, 0));
