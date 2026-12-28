@@ -12,16 +12,16 @@ import javafx.scene.transform.Rotate;
 /** Positions are in the original 64px character frame. Each row begins with its idle pose. */
 final class HeldWeapon extends Group {
     private static final int[][] PALM_X = {
-        {37, 37, 37, 37, 38, 38, 38, 37, 37},
-        {30, 33, 32, 30, 27, 26, 28, 30, 33},
-        {33, 30, 31, 33, 36, 37, 35, 33, 30},
-        {37, 38, 38, 37, 37, 37, 37, 37, 38}
+        {37, 37, 38, 38, 38, 38, 38, 38, 38},
+        {30, 32, 31, 30, 27, 27, 29, 30, 33},
+        {33, 31, 32, 33, 36, 36, 34, 33, 30},
+        {37, 38, 38, 38, 38, 38, 38, 38, 38}
     };
     private static final int[][] PALM_Y = {
-        {38, 39, 39, 38, 36, 37, 38, 38, 38},
-        {38, 37, 39, 38, 36, 37, 39, 38, 36},
-        {38, 37, 39, 38, 36, 37, 39, 38, 36},
-        {38, 37, 38, 38, 38, 39, 39, 38, 36}
+        {38, 38, 40, 36, 35, 38, 40, 38, 36},
+        {38, 38, 40, 38, 36, 38, 40, 38, 36},
+        {38, 38, 40, 38, 36, 38, 40, 38, 36},
+        {38, 38, 40, 38, 37, 38, 40, 36, 35}
     };
 
     static int palmX(int row, int column) { return PALM_X[row][column]; }
