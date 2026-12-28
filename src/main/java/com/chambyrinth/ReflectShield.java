@@ -22,22 +22,39 @@ final class ReflectShield {
     }
 
     static final double PARRY_WINDOW = .15, PERFECT_WINDOW = .07;
-    static final double WALK_MULTIPLIER = .4;
-    static final int ENERGY_PER_SECOND = 8, PARRY_ENERGY = 5, PERFECT_ENERGY = 20;
+    static final double WALK_MULTIPLIER = .68;
+    static final double MAX_CHARGE = 100, RAISE_COST = 18, HOLD_DRAIN_PER_SECOND = 45, BLOCK_COST = 12;
+    static final double RELEASE_COOLDOWN = .25, REGEN_DELAY = 2.2, REGEN_PER_SECOND = 25, BREAK_COOLDOWN = 7;
+    static final double PERFECT_CHARGE = 20, PARRY_CHARGE = 10;
+    static final int PARRY_ENERGY = 5, PERFECT_ENERGY = 20;
     static final int ROOM_PARRY_ENERGY_LIMIT = 60;
     static final double RADIUS = 26, THICKNESS = 4, INNER_RADIUS = RADIUS - THICKNESS;
     private static final double CONTACT_EPSILON = 1e-9;
     private final WeaponState weapons;
     private final Map<RunEconomy.RoomKey, Double> roomParryEnergy = new HashMap<>();
     private RunEconomy.RoomKey room = new RunEconomy.RoomKey(0, -1);
-    private boolean raised;
+    private final Runnable onBreak, onReady;
+    private boolean raised, parried;
+    private double charge = MAX_CHARGE, paidRaiseCost, releaseCooldown, regenDelay, breakCooldown;
     private int parryStreak, perfectStreak;
     private double heldTime;
     Point2D direction = new Point2D(1,0);
     double halfAngle = 60;
 
     ReflectShield() { this(new WeaponState()); }
-    ReflectShield(WeaponState weapons) { this.weapons = weapons; }
+    ReflectShield(WeaponState weapons) { this(weapons, () -> {}, () -> {}); }
+    ReflectShield(WeaponState weapons, Runnable onBreak, Runnable onReady) {
+        this.weapons = weapons;
+        this.onBreak = onBreak;
+        this.onReady = onReady;
+    }
+
+    void reset() {
+        raised = parried = false;
+        charge = MAX_CHARGE;
+        heldTime = paidRaiseCost = releaseCooldown = regenDelay = breakCooldown = 0;
+        breakStreak();
+    }
 
     static double returnedDamage(double incoming) { return incoming; }
 
@@ -56,9 +73,13 @@ final class ReflectShield {
     }
 
     boolean start(Point2D aim, boolean dashing) {
-        if (raised || mirror() || dashing || !weapons.hasEnergy()
+        if (raised || mirror() || dashing || broken() || releaseCooldown > 0 || charge <= 0
                 || aim == null || !Double.isFinite(aim.magnitude())) return false;
         aimAt(aim);
+        paidRaiseCost = Math.min(charge, RAISE_COST);
+        charge -= paidRaiseCost;
+        parried = false;
+        regenDelay = REGEN_DELAY;
         heldTime = 0;
         raised = true;
         return true;
@@ -69,50 +90,93 @@ final class ReflectShield {
     }
 
     boolean mirror() { return weapons.slot.active(BattleSlot.Result.MIRROR); }
-    boolean raised() { return raised && !mirror() && weapons.hasEnergy(); }
+    boolean raised() { return raised && !mirror(); }
     Point2D returnDirection(Point2D incoming) {
         return mirror() ? incoming.normalize().multiply(-1) : direction;
     }
-    boolean parryWindowExpired() { return raised() && heldTime > PARRY_WINDOW; }
-    double holdRemaining() { return weapons.shieldEnergy() / ENERGY_PER_SECOND; }
-    double energyFraction() { return weapons.shieldEnergy() / weapons.capacity(); }
+    boolean parryWindowExpired() { return raised() && heldTime > PARRY_WINDOW + CONTACT_EPSILON; }
+    double chargeFraction() { return charge / MAX_CHARGE; }
+    double holdRemaining() { return charge / HOLD_DRAIN_PER_SECOND; }
+    boolean broken() { return breakCooldown > 0; }
+    double breakRemaining() { return breakCooldown; }
+    double meterFraction() { return broken() ? 1 - breakCooldown / BREAK_COOLDOWN : chargeFraction(); }
+    boolean recovering() { return !raised && !broken() && charge < MAX_CHARGE && regenDelay == 0; }
+    boolean releasing() { return releaseCooldown > 0; }
 
     void release() {
+        if (!raised) return;
+        if (charge <= CONTACT_EPSILON) {
+            breakShield();
+            return;
+        }
         raised = false;
+        releaseCooldown = parried ? 0 : RELEASE_COOLDOWN;
+        regenDelay = REGEN_DELAY;
     }
 
-    void lowerIfDepleted() {
-        if (!weapons.hasEnergy()) raised = false;
+    private void breakShield() {
+        raised = false;
+        charge = releaseCooldown = regenDelay = 0;
+        breakCooldown = BREAK_COOLDOWN;
+        breakStreak();
+        onBreak.run();
     }
 
     void advance(double dt) {
         if (!Double.isFinite(dt) || dt <= 0) return;
-        lowerIfDepleted();
-        if (!raised || mirror()) return;
-        heldTime += dt;
-        weapons.drainShield(dt * ENERGY_PER_SECOND);
-        lowerIfDepleted();
+        if (broken()) {
+            breakCooldown = Math.max(0, breakCooldown - dt);
+            if (breakCooldown <= CONTACT_EPSILON) {
+                breakCooldown = 0;
+                charge = MAX_CHARGE;
+                onReady.run();
+            }
+        } else if (raised) {
+            if (mirror()) return;
+            heldTime += dt;
+            charge = Math.max(0, charge - dt * HOLD_DRAIN_PER_SECOND);
+            // Every raise keeps the full parry window even if the hold drain empties it.
+            if (charge <= CONTACT_EPSILON && parryWindowExpired()) breakShield();
+        } else {
+            releaseCooldown = releaseCooldown <= dt + CONTACT_EPSILON ? 0 : releaseCooldown - dt;
+            double regenTime = Math.max(0, dt - regenDelay);
+            regenDelay = Math.max(0, regenDelay - dt);
+            charge = Math.min(MAX_CHARGE, charge + regenTime * REGEN_PER_SECOND);
+        }
+    }
+
+    private void rewardParry(double bonus) {
+        if (!parried) charge += paidRaiseCost;
+        parried = true;
+        charge = Math.min(MAX_CHARGE, charge + bonus);
     }
 
     ContactResult intercept(double timeToContact, boolean canAbsorb) {
         if (!Double.isFinite(timeToContact) || timeToContact < 0) return ContactResult.MISS;
         double age = heldTime + timeToContact;
-        if (!mirror() && (!raised() || timeToContact >= holdRemaining() - CONTACT_EPSILON)) {
+        boolean inParryWindow = age <= PARRY_WINDOW + CONTACT_EPSILON;
+        boolean expires = !inParryWindow && timeToContact >= holdRemaining() - CONTACT_EPSILON;
+        if (!mirror() && (!raised || expires)) {
             breakStreak();
             return ContactResult.MISS;
         }
-        if (mirror() || age < PERFECT_WINDOW - 1e-9) {
+        if (mirror() || age < PERFECT_WINDOW - CONTACT_EPSILON) {
+            if (!mirror()) rewardParry(PERFECT_CHARGE);
             parryStreak++;
             return new ContactResult(Interception.PERFECT, weapons.restore(PERFECT_ENERGY), ++perfectStreak);
         }
-        if (age < PARRY_WINDOW - 1e-9) {
+        if (inParryWindow) {
+            rewardParry(PARRY_CHARGE);
             double restored = weapons.restore(Math.min(PARRY_ENERGY, normalParryEnergyRemaining()));
             if (restored > 0) roomParryEnergy.merge(room, restored, Double::sum);
             perfectStreak = 0;
             return new ContactResult(Interception.PARRIED, restored, ++parryStreak);
         }
         breakStreak();
-        return canAbsorb ? ContactResult.ABSORBED : ContactResult.MISS;
+        if (!canAbsorb) return ContactResult.MISS;
+        charge -= BLOCK_COST;
+        if (charge <= CONTACT_EPSILON) breakShield();
+        return ContactResult.ABSORBED;
     }
 
     /** First entry into the shield band along an inward-moving projectile's displacement. */

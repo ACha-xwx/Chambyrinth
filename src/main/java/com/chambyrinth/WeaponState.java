@@ -56,7 +56,6 @@ final class WeaponState {
     private Profile equipped = Profile.PISTOL;
     private int energyQuarters = CAPACITY * QUARTERS_PER_ENERGY, baseCapacity = CAPACITY;
     private double lock, overheat;
-    private double shieldDebt;
     private ShootingTalents talents = new ShootingTalents(Set.of());
     final SwitchCombo combos = new SwitchCombo();
     final BattleSlot slot;
@@ -227,18 +226,8 @@ final class WeaponState {
     }
     void refill() {
         energyQuarters = capacity() * QUARTERS_PER_ENERGY;
-        shieldDebt = 0;
     }
     boolean hasEnergy() { return energyQuarters > 0; }
-    // Retain sub-quarter costs between frames and between short shield taps.
-    double shieldEnergy() { return Math.max(0, remainingEnergy() - shieldDebt); }
-    void drainShield(double cost) {
-        if (!(cost > 0)) return;
-        shieldDebt += cost;
-        int paid = Math.min(energyQuarters, (int)Math.floor(shieldDebt * QUARTERS_PER_ENERGY + 1e-9));
-        energyQuarters -= paid;
-        shieldDebt = hasEnergy() ? Math.max(0, shieldDebt - (double)paid / QUARTERS_PER_ENERGY) : 0;
-    }
     boolean spendEnergy(int amount) {
         if (amount <= 0) return false;
         long cost = (long) amount * QUARTERS_PER_ENERGY;

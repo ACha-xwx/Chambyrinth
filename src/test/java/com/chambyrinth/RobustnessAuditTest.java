@@ -310,11 +310,12 @@ class RobustnessAuditTest {
         shield.aimAt(null);
         assertEquals(new Point2D(1, 0), shield.direction);
         shield.release();
+        shield.advance(.25);
         assertTrue(shield.start(Point2D.ZERO, false));
         shield.advance(Double.NaN);
         shield.advance(Double.POSITIVE_INFINITY);
         assertEquals(ReflectShield.Interception.MISS, shield.intercept(Double.NaN, true).type());
-        assertEquals(30, shield.holdRemaining());
+        assertEquals(64./45, shield.holdRemaining());
         assertTrue(shield.raised());
         assertTrue(Double.isFinite(shield.holdRemaining()));
     }

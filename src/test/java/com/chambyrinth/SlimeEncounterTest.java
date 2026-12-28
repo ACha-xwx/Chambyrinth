@@ -15,6 +15,8 @@ class SlimeEncounterTest {
         public void energy() { energy++; }
         public void slamLanded(Point2D at) { slamLandings++; }
         public void zoneDamage(SlimeEncounter.ZoneElement element) { zoneHits.add(element); }
+        final java.util.List<Point2D> blocks = new java.util.ArrayList<>();
+        public void absorbed(Point2D at) { blocks.add(at); }
         public void reflected(Point2D at, ReflectShield.ContactResult result) { deflections.add(at); }
         final WeaponState weapons=new WeaponState();
         final ReflectShield shield=new ReflectShield(weapons);
@@ -460,7 +462,7 @@ class SlimeEncounterTest {
         assertTrue(e.bolts.stream().anyMatch(b->b.marked));
     }
 
-    @Test void shieldHasNoWindupAndStaysUpForThirtySecondsAtFullEnergy() {
+    @Test void shieldHasNoWindupAndLastsUntilIndependentChargeRunsOut() {
         var shield=new ReflectShield();
         assertFalse(shield.start(new Point2D(1,0),true));
         assertTrue(shield.start(new Point2D(1,0),false));
@@ -472,7 +474,7 @@ class SlimeEncounterTest {
                 new Point2D(40*Math.cos(Math.toRadians(61)),40*Math.sin(Math.toRadians(61))),
                 new Point2D(-20*Math.cos(Math.toRadians(61)),-20*Math.sin(Math.toRadians(61)))));
         assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(-32,0),new Point2D(22,0)));
-        shield.advance(30-.001);
+        shield.advance(82./45-.001);
         assertEquals(.4,shield.contact(new Point2D(30,0),new Point2D(-10,0)),1e-8);
         shield.advance(.002);
         assertEquals(Double.POSITIVE_INFINITY,shield.contact(new Point2D(30,0),new Point2D(-10,0)));
@@ -502,15 +504,15 @@ class SlimeEncounterTest {
         assertTrue(shield.start(new Point2D(1,0),false));
         shield.advance(.06);
         assertEquals(ReflectShield.Interception.PERFECT,shield.intercept(.009,true).type());
-        assertEquals(219.75,weapons.remainingEnergy());
+        assertEquals(220,weapons.remainingEnergy());
         assertEquals(ReflectShield.Interception.PARRIED,shield.intercept(.01,true).type());
-        assertEquals(224.75,weapons.remainingEnergy());
+        assertEquals(225,weapons.remainingEnergy());
         shield.advance(.08);
         assertEquals(ReflectShield.Interception.PARRIED,shield.intercept(.009,true).type());
-        assertEquals(229,weapons.remainingEnergy());
-        assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(.01,true).type());
-        assertEquals(229,weapons.remainingEnergy());
-        assertEquals(ReflectShield.Interception.MISS,shield.intercept(.01,false).type());
+        assertEquals(230,weapons.remainingEnergy());
+        assertEquals(ReflectShield.Interception.ABSORBED,shield.intercept(.011,true).type());
+        assertEquals(230,weapons.remainingEnergy());
+        assertEquals(ReflectShield.Interception.MISS,shield.intercept(.011,false).type());
     }
 
     @Test void roomLimitCapsOrdinaryParryEnergyWithoutStoppingReflectionsOrPerfectParries() {
@@ -528,14 +530,14 @@ class SlimeEncounterTest {
         assertEquals(13, recorder.deflections.size());
         assertTrue(boss.bolts.stream().allMatch(bolt -> bolt.friendly));
         assertEquals(0, recorder.hurt);
-        assertEquals(99.25, recorder.weapons.remainingEnergy());
+        assertEquals(100, recorder.weapons.remainingEnergy());
         assertEquals(0, shield.normalParryEnergyRemaining());
 
         shield.release();
         assertTrue(shield.start(new Point2D(1,0), false));
         for (int parry=0;parry<4;parry++)
             assertEquals(20, shield.intercept(0, true).energyRestored());
-        assertEquals(179.25, recorder.weapons.remainingEnergy());
+        assertEquals(180, recorder.weapons.remainingEnergy());
         assertEquals(0, shield.normalParryEnergyRemaining());
         shield.advance(.10);
         shield.enterRoom(1, 5);
@@ -586,7 +588,7 @@ class SlimeEncounterTest {
         assertEquals(1, shield.intercept(.10, true).combo());
     }
 
-    @Test void heldShieldAbsorbsMultipleBossBoltsAtNoExtraCost() {
+    @Test void heldShieldReportsMultipleBossBlocksAndSpendsOnlyCharge() {
         var boss=new SlimeEncounter(654184);
         var recorder=new Recorder();
         assertTrue(recorder.weapons.spendEnergy(recorder.weapons.capacity() - 5));
@@ -596,13 +598,16 @@ class SlimeEncounterTest {
         boss.bolts.add(new SlimeEncounter.Bolt(chest.add(30,0),new Point2D(-600,0),false,2,true));
         boss.bolts.add(new SlimeEncounter.Bolt(chest.add(32,0),new Point2D(-600,0),false,2));
         boss.update(.05,PLAYER,recorder);
-        assertEquals(2.75,recorder.weapons.remainingEnergy());
+        assertEquals(5,recorder.weapons.remainingEnergy());
+        assertEquals(.445, recorder.shield.chargeFraction(), 1e-9);
+        assertEquals(2, recorder.blocks.size());
+        for (var at : recorder.blocks) assertEquals(26, at.distance(chest), 1e-8);
         assertEquals(0,recorder.hurt);
-        recorder.shield.advance(.325);
+        recorder.shield.advance(1);
         assertFalse(recorder.shield.raised());
         boss.bolts.add(new SlimeEncounter.Bolt(chest.add(32,0),new Point2D(-600,0),false,2));
         boss.update(.05,PLAYER,recorder);
-        assertEquals(0,recorder.weapons.energy());
+        assertEquals(5,recorder.weapons.energy());
         assertEquals(2,recorder.hurt);
         assertTrue(recorder.deflections.isEmpty());
         assertTrue(boss.bolts.isEmpty());
