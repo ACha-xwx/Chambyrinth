@@ -37,6 +37,11 @@ final class CombatFeedbackHud {
         if (crit != null) crit.update(ui, dt);
     }
 
+    void setVisible(boolean visible) {
+        if (combo != null) combo.node.setVisible(visible);
+        if (crit != null) crit.node.setVisible(visible);
+    }
+
     private static final class Banner {
         private static final Font PIXEL;
         static {
@@ -71,8 +76,8 @@ final class CombatFeedbackHud {
             node.setId(combo ? "combat-combo" : "combat-crit");
             node.setManaged(false);
             node.setMouseTransparent(true);
-            node.setLayoutX(combo ? 10 : 38);
-            node.setLayoutY(combo ? 132 : 236);
+            node.setLayoutX(combo ? 248 : 276);
+            node.setLayoutY(combo ? 116 : 212);
         }
 
         private static Text lettering(int size, String accent) {
@@ -88,6 +93,7 @@ final class CombatFeedbackHud {
         }
 
         void hit(Pane ui) {
+            node.setVisible(true);
             boolean visible = node.getParent() == ui;
             if (!visible || idle >= DISPLAY_HOLD) {
                 count = 0;

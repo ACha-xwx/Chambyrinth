@@ -40,6 +40,7 @@
     -fx-background-color: #201d13;
     -fx-border-color: #d6a03e;
     -fx-text-fill: #ffe080;
+    -fx-padding: 1 7 1 6;
 }
 .workshop-panel .workshop-pill:winning-beat {
     -fx-background-color: #14313a;
@@ -242,6 +243,7 @@
     -fx-border-radius: 4;
     -fx-padding: 0 16;
 }
+.workshop-panel .game-action.workshop-help { -fx-padding: 0 10; }
 .workshop-panel .workshop-loadout {
     -fx-background-color: #101e2a;
     -fx-border-color: #365280;

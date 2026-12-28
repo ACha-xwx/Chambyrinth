@@ -9,16 +9,24 @@ import javafx.geometry.Point2D;
 import javafx.geometry.VPos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.Image;
 import javafx.scene.paint.Color;
+import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.LinearGradient;
+import javafx.scene.paint.Stop;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
 /** The room radar and arcade wallet share the combat HUD's hard-edged pixel palette. */
 final class CombatNavigationHud {
     static final int MAP_WIDTH = 224, MAP_HEIGHT = 154;
-    static final int WALLET_WIDTH = 200, WALLET_HEIGHT = 40;
+    static final int WALLET_WIDTH = 224, WALLET_HEIGHT = 38;
     static final Color ROUTE = Color.web("#557B98");
     private static final int RADAR_LEFT = 34, RADAR_RIGHT = 2, RADAR_BOTTOM = 4;
+    private static final int BADGE_WIDTH = 108, BADGE_HEIGHT = 38, BADGE_GAP = 8;
+    private static final int COIN_SRC_X = 56 + 16, COIN_SRC_Y = 19, COIN_SRC_SIZE = 24;
+    private static final double WALLET_PULSE_SECONDS = .35;
+    private static final int WALLET_PULSE_STEPS = 12;
     private static final Color INK = Color.web("#050A14");
     private static final Color RAIL = Color.web("#355271");
     private static final Color METAL = Color.web("#92ABC6");
@@ -38,13 +46,28 @@ final class CombatNavigationHud {
     private static final Color FOG = Color.web("#273B55");
     private static final Color FOG_EDGE = Color.web("#516D8D");
     private static final Color LOCKED = Color.web("#FF8E9F");
-    private static final Point2D COIN_ANCHOR = new Point2D(20, 20);
+    private static final Color WALLET_PLATE = Color.web("#0B1220");
+    private static final Color WALLET_LINER = Color.web("#131A2C");
+    private static final Color WALLET_RIM = Color.web("#3A4668");
+    private static final Color WALLET_SHEEN = Color.web("#6D7FA8");
+    private static final Color WALLET_SHADOW = Color.web("#050A14", .86);
+    private static final Color GOLD_TOP = Color.web("#FFFCE4");
+    private static final Color GOLD_LOW = Color.web("#E89B2E");
+    private static final Color TICKET_TOP = Color.web("#F4FCFF");
+    private static final Color TICKET_MID = Color.web("#7EEBFF");
+    private static final Color TICKET_LOW = Color.web("#3AAFD6");
+    private static final Color TICKET_PULSE = Color.web("#58E6FF");
+    private static final Point2D COIN_ANCHOR = new Point2D(20, 18);
+    private static final int TICKET_CENTER_X = BADGE_WIDTH + BADGE_GAP + 20;
+    private static Image coinSprite;
 
     private final Canvas map = canvas(MAP_WIDTH, MAP_HEIGHT, "hud-navigation");
     private final Canvas wallet = canvas(WALLET_WIDTH, WALLET_HEIGHT, "hud-wallet");
     private final Font caption, coinsFont, mapTitle;
     private final Text measure = new Text();
     private int shownCoins = -1, shownTickets = -1;
+    private double coinPulse, ticketPulse;
+    private int drawnCoinPulse = -1, drawnTicketPulse = -1;
     private RadarState shownRadar;
 
     private record RadarState(String floor, GameMap map, ExplorationState exploration,
@@ -53,7 +76,7 @@ final class CombatNavigationHud {
 
     CombatNavigationHud(String fontName) {
         caption = new Font(fontName, 12);
-        coinsFont = new Font(fontName, 14);
+        coinsFont = new Font(fontName, 16);
         mapTitle = new Font(fontName, 18);
     }
 
@@ -101,20 +124,85 @@ final class CombatNavigationHud {
         }
     }
 
+    void pulseCoins() {
+        coinPulse = WALLET_PULSE_SECONDS;
+    }
+
+    void pulseTickets() {
+        ticketPulse = WALLET_PULSE_SECONDS;
+    }
+
+    void tickWallet(double dt) {
+        tickWallet(dt, 1);
+    }
+
+    void tickWallet(double dt, double flash) {
+        if ((coinPulse <= 0 && ticketPulse <= 0) || !(dt > 0) || !Double.isFinite(dt)) return;
+        coinPulse = Math.max(0, coinPulse - dt);
+        ticketPulse = Math.max(0, ticketPulse - dt);
+        if (shownCoins >= 0) drawWallet(shownCoins, shownTickets, flash);
+    }
+
+    private static int pulseStep(double remaining, double flash) {
+        double intensity = Double.isFinite(flash) ? Math.clamp(flash, 0, 1) : 1;
+        if (remaining <= 0 || intensity <= 0) return 0;
+        return Math.clamp((int) Math.ceil(remaining / WALLET_PULSE_SECONDS * intensity * WALLET_PULSE_STEPS),
+                0, WALLET_PULSE_STEPS);
+    }
+
     void drawWallet(int coins, int tickets) {
-        if (coins == shownCoins && tickets == shownTickets) return;
+        drawWallet(coins, tickets, 1);
+    }
+
+    void drawWallet(int coins, int tickets, double flash) {
+        int coinStep = pulseStep(coinPulse, flash), ticketStep = pulseStep(ticketPulse, flash);
+        if (coins == shownCoins && tickets == shownTickets
+                && coinStep == drawnCoinPulse && ticketStep == drawnTicketPulse) return;
         shownCoins = coins;
         shownTickets = tickets;
+        drawnCoinPulse = coinStep;
+        drawnTicketPulse = ticketStep;
         var g = wallet.getGraphicsContext2D();
         g.clearRect(0, 0, WALLET_WIDTH, WALLET_HEIGHT);
+        double cp = coinStep / (double) WALLET_PULSE_STEPS;
+        double tp = ticketStep / (double) WALLET_PULSE_STEPS;
+        walletBadge(g, 0, 0, BADGE_WIDTH, BADGE_HEIGHT, cp, GOLD_SHINE);
         coin(g, (int) COIN_ANCHOR.getX(), (int) COIN_ANCHOR.getY());
-        String amount = Integer.toString(coins);
-        String zeros = "0".repeat(Math.max(0, 5 - amount.length()));
-        text(g, zeros, 34, 12, coinsFont, DIM, 92);
-        text(g, amount, 34 + textWidth(zeros, coinsFont), 12, coinsFont, GOLD_WHITE, 94);
-        ticket(g, 136, 20);
-        String coupons = tickets < 10 ? "×0" + tickets : "×" + tickets;
-        text(g, coupons, 148, 11, caption, PALE, 48);
+        counterText(g, "×" + coins, 34, 10, 66, GOLD_TOP, GOLD_SHINE, GOLD_LOW);
+        int rightX = BADGE_WIDTH + BADGE_GAP;
+        walletBadge(g, rightX, 0, BADGE_WIDTH, BADGE_HEIGHT, tp, TICKET_PULSE);
+        ticket(g, TICKET_CENTER_X, (int) COIN_ANCHOR.getY());
+        counterText(g, "×" + tickets, rightX + 36, 10, 62, TICKET_TOP, TICKET_MID, TICKET_LOW);
+    }
+
+    private static void walletBadge(GraphicsContext g, int x, int y, int w, int h, double pulse, Color pulseColor) {
+        int bw = w - 2, bh = h - 2;
+        cutTile(g, x + 2, y + 2, bw, bh, 4, WALLET_SHADOW);
+        cutTile(g, x, y, bw, bh, 4, INK);
+        cutTile(g, x + 2, y + 2, bw - 4, bh - 4, 2, WALLET_RIM.interpolate(pulseColor, pulse));
+        cutTile(g, x + 4, y + 4, bw - 8, bh - 8, 2, WALLET_PLATE.interpolate(pulseColor, .18 * pulse));
+        rect(g, x + 6, y + 6, bw - 12, 14, WALLET_LINER.interpolate(pulseColor, .24 * pulse));
+        rect(g, x + 6, y + 2, bw - 12, 2, WALLET_SHEEN.interpolate(Color.WHITE, pulse));
+        Color rivet = pulse > 0 ? pulseColor : WALLET_SHEEN;
+        rect(g, x + 4, y + 4, 2, 2, rivet);
+        rect(g, x + bw - 6, y + 4, 2, 2, rivet);
+        if (pulse > 0) rect(g, x + 6, y + bh - 4, bw - 12, 2, pulseColor.deriveColor(0, 1, 1, .85 * pulse));
+    }
+
+    private void counterText(GraphicsContext g, String value, int x, int y, int maxWidth,
+                             Color top, Color mid, Color low) {
+        g.setFont(coinsFont);
+        g.setFill(INK);
+        g.fillText(value, x - 2, y, maxWidth);
+        g.fillText(value, x + 2, y, maxWidth);
+        g.fillText(value, x, y - 2, maxWidth);
+        g.fillText(value, x, y + 2, maxWidth);
+        g.fillText(value, x + 2, y + 2, maxWidth);
+        g.setFill(new LinearGradient(0, y, 0, y + 16, false, CycleMethod.NO_CYCLE,
+                new Stop(0, top), new Stop(.31, top),
+                new Stop(.32, mid), new Stop(.68, mid),
+                new Stop(.69, low), new Stop(1, low)));
+        g.fillText(value, x, y, maxWidth);
     }
 
     private void drawRoutes(GraphicsContext g, GameMap map, ExplorationState exploration, int currentRoom,
@@ -316,24 +404,20 @@ final class CombatNavigationHud {
         };
     }
 
+    private static Image coinSprite() {
+        if (coinSprite == null) coinSprite = PixelFxLayer.strip("pickups/coin-spin").image();
+        return coinSprite;
+    }
+
     static void coin(GraphicsContext g, int x, int y) {
-        cutTile(g, x - 10, y - 10, 20, 20, 6, INK);
-        cutTile(g, x - 8, y - 8, 16, 16, 4, Color.web("#AD712D"));
-        cutTile(g, x - 6, y - 8, 12, 14, 4, GOLD);
-        rect(g, x - 4, y - 6, 2, 4, GOLD_WHITE);
-        rect(g, x - 2, y - 4, 2, 8, Color.web("#9B6125"));
-        rect(g, x, y - 4, 2, 8, GOLD_WHITE);
-        rect(g, x + 4, y + 2, 2, 4, Color.web("#D68B34"));
+        g.setImageSmoothing(false);
+        g.drawImage(coinSprite(), COIN_SRC_X, COIN_SRC_Y, COIN_SRC_SIZE, COIN_SRC_SIZE,
+                x - COIN_SRC_SIZE / 2, y - COIN_SRC_SIZE / 2, COIN_SRC_SIZE, COIN_SRC_SIZE);
     }
 
     private static void ticket(GraphicsContext g, int x, int y) {
-        rect(g, x - 10, y - 8, 20, 16, INK);
-        rect(g, x - 8, y - 6, 16, 12, Color.web("#4387AF"));
-        rect(g, x - 6, y - 4, 12, 8, CYAN);
-        rect(g, x - 8, y - 2, 2, 4, INK);
-        rect(g, x + 6, y - 2, 2, 4, INK);
-        rect(g, x - 2, y - 2, 4, 4, Color.web("#0A3454"));
-        rect(g, x - 6, y - 4, 4, 2, PALE);
+        g.setImageSmoothing(false);
+        g.drawImage(EconomyPanel.ticketSprite(), x - 12, y - 12, 24, 24);
     }
 
     /** The corners use two-pixel stairs even when a room cell is smaller than a frame corner. */

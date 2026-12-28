@@ -271,8 +271,8 @@ public final class ChambyrinthApp extends GameApplication {
         GameUi.theme(uiLayer);
         depthOfField = new TiltShiftDepthOfField(getGameScene(), settingsStore.visuals());
         fpsLabel = label("FPS --", 12, "#DAFDFF", true);
-        fpsLabel.setTranslateX(24);
-        fpsLabel.setTranslateY(154);
+        fpsLabel.setTranslateX(16);
+        fpsLabel.setTranslateY(236);
         GameUi.panel(fpsLabel);
         fpsLabel.setPadding(new Insets(4, 12, 4, 12));
         fpsLabel.setMouseTransparent(true);
@@ -2575,15 +2575,24 @@ public final class ChambyrinthApp extends GameApplication {
         combatVitals.render(dt, vitals, Math.max(dash.freezeRemaining(), iceFreeze.remaining()), economy);
         combatModHint.update(dt, weapons);
         updateLoadoutHud(dt);
+        double flash = settingsStore.visuals().get(VisualOptions.Channel.FLASH);
         if (lastCoins != vitals.coins() || lastTickets != tickets) {
             var wallet = combatNavigation.wallet();
-            if (lastCoins >= 0 && vitals.coins() > lastCoins && shots != null && wallet.getScene() != null) {
-                var center = uiLayer.sceneToLocal(wallet.localToScene(combatNavigation.coinAnchor()));
-                shots.effects.collectCoins(center.getX(), center.getY(), settingsStore.visuals().get(VisualOptions.Channel.PARTICLES));
+            if (lastCoins >= 0 && vitals.coins() > lastCoins) {
+                combatNavigation.pulseCoins();
+                if (shots != null && wallet.getScene() != null) {
+                    var center = uiLayer.sceneToLocal(wallet.localToScene(combatNavigation.coinAnchor()));
+                    shots.effects.collectCoins(center.getX(), center.getY(), settingsStore.visuals().get(VisualOptions.Channel.PARTICLES));
+                }
             }
-            combatNavigation.drawWallet(vitals.coins(), tickets);
+            if (lastTickets >= 0 && tickets > lastTickets) {
+                combatNavigation.pulseTickets();
+            }
+            combatNavigation.drawWallet(vitals.coins(), tickets, flash);
             lastCoins = vitals.coins();
             lastTickets = tickets;
+        } else {
+            combatNavigation.tickWallet(dt, flash);
         }
         drawRoomMap();
     }
@@ -2604,6 +2613,7 @@ public final class ChambyrinthApp extends GameApplication {
         mapExpanded = !mapExpanded;
         setMode(mapExpanded ? RunMode.MAP : RunMode.PLAYING);
         combatHud.expandMap(mapExpanded);
+        if (shots != null) shots.feedback.setVisible(!mapExpanded);
         drawRoomMap();
     }
 

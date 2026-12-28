@@ -3,6 +3,7 @@ package com.chambyrinth;
 import com.chambyrinth.map.*;
 import com.almasb.fxgl.entity.Entity;
 import javafx.geometry.Point2D;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.image.Image;
@@ -51,10 +52,12 @@ final class GrassBattle {
     private static final class Drop {
         Point2D at;
         final Entity entity;
+        final ImageView coinView;
         final int coins, energy;
+        double spinAge;
         boolean attracted;
-        Drop(Point2D at, Entity entity, int coins, int energy) {
-            this.at=at;this.entity=entity;this.coins=coins;this.energy=energy;
+        Drop(Point2D at, Entity entity, ImageView coinView, int coins, int energy) {
+            this.at=at;this.entity=entity;this.coinView=coinView;this.coins=coins;this.energy=energy;
         }
     }
 
@@ -420,13 +423,44 @@ final class GrassBattle {
         });
         shots.healthFraction(a.mob, () -> a.mob.hp / a.mob.kind.hp(a.mob.elite));
     }
+    private static final int COIN_CROP_X = 16, COIN_CROP_Y = 19, COIN_CROP_SIZE = 24;
+    private static final double COIN_DRAW_SIZE = 18;
+    private static Rectangle2D[] coinSpinFrames;
+
+    private static Rectangle2D[] coinSpinFrames() {
+        if (coinSpinFrames != null) return coinSpinFrames;
+        var strip = PixelFxLayer.strip("pickups/coin-spin");
+        var frames = new Rectangle2D[strip.frames().length];
+        for (int i = 0; i < frames.length; i++) {
+            var f = strip.frames()[i];
+            frames[i] = new Rectangle2D(f.getMinX() + COIN_CROP_X, f.getMinY() + COIN_CROP_Y,
+                    COIN_CROP_SIZE, COIN_CROP_SIZE);
+        }
+        return coinSpinFrames = frames;
+    }
+
     private void drop(Point2D p,int gold,int energy) {
         Group g=new Group();
         boolean combined=gold>0 && energy>0;
-        if(gold>0) shots.coinDrop(p);
-        if(gold>0) g.getChildren().add(pickupIcon("/art/mod-icons/Icon69_1.png",combined?-16:-8));
-        if(energy>0) g.getChildren().add(pickupIcon("/art/mod-icons/Icon8_1.png",combined?0:-8));
-        drops.add(new Drop(p,world.place(g,p,depth(p)),gold,energy));
+        ImageView coinView = null;
+        if(gold>0) {
+            shots.coinDrop(p);
+            coinView = coinDropIcon(combined ? -17 : -9);
+            g.getChildren().add(coinView);
+        }
+        if(energy>0) g.getChildren().add(pickupIcon("/art/mod-icons/Icon8_1.png",combined?1:-8));
+        drops.add(new Drop(p,world.place(g,p,depth(p)),coinView,gold,energy));
+    }
+    private static ImageView coinDropIcon(double x) {
+        var strip = PixelFxLayer.strip("pickups/coin-spin");
+        var icon = new ImageView(strip.image());
+        icon.setViewport(coinSpinFrames()[1]);
+        icon.setFitWidth(COIN_DRAW_SIZE);
+        icon.setFitHeight(COIN_DRAW_SIZE);
+        icon.setSmooth(false);
+        icon.setX(x);
+        icon.setY(-17);
+        return icon;
     }
     private static ImageView pickupIcon(String path,double x) {
         var icon=new ImageView(new Image(GrassBattle.class.getResource(path).toExternalForm()));
@@ -574,7 +608,15 @@ final class GrassBattle {
             var step=PickupMagnet.advance(d.at,p,dt,d.attracted);
             d.at=step.position();d.attracted=step.attracted();
             d.entity.setPosition(d.at);d.entity.setZIndex(depth(d.at));
-            if(!step.collected()) return false;
+            if(!step.collected()) {
+                if(d.coinView!=null && dt>0) {
+                    var strip=PixelFxLayer.strip("pickups/coin-spin");
+                    var frames=coinSpinFrames();
+                    d.spinAge+=dt;
+                    d.coinView.setViewport(frames[Math.floorMod(1+(int)(d.spinAge*strip.fps()),frames.length)]);
+                }
+                return false;
+            }
             if(d.coins>0) shots.effects.play("pickups/coin-spin",d.at.getX(),d.at.getY()-8,32,1.65);
             if(d.energy>0) shots.effects.play("pickups/collect-burst",d.at.getX(),d.at.getY()-8,40,.78);
             world.sound(d.coins > 0 ? GameSound.PICKUP : GameSound.PICKUP_ENERGY);

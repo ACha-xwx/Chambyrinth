@@ -11,8 +11,11 @@ import javafx.scene.text.TextAlignment;
 
 /** Single payline. Spinning symbols are decorative, the stopped faces come from the actual roll. */
 final class BattleSlotHud extends Group {
-    private static final Color INK = Color.web("#070e1b",.94), STEEL = Color.web("#3c5873"),
-            GOLD = Color.web("#ffd27c"), WHITE = Color.web("#f4f7e9"), MINT = Color.web("#70e3dc");
+    private static final Color BORDER_INK = Color.web("#050a14"), PANEL_BASE = Color.web("#0b1422",.94),
+            PANEL_TOP = Color.web("#111f33",.96), TROUGH = Color.web("#070e1b"), STEEL = Color.web("#3c5873"),
+            SHEEN = Color.web("#8eabc8"), BRASS = Color.web("#d6a03e"), GOLD = Color.web("#ffd27c"),
+            GOLD_HI = Color.web("#fff4c2"), WHITE = Color.web("#f4f7e9"), MINT = Color.web("#70e3dc"),
+            MINT_HI = Color.web("#c2fff9");
     private final Canvas gauge = new Canvas(196,46);
     private final Canvas reels = new Canvas(340,190);
     private final Rectangle shade;
@@ -28,7 +31,7 @@ final class BattleSlotHud extends Group {
         medium = Font.font(font,16);
         heading = Font.font(font,22);
         shade = new Rectangle(width,height,Color.web("#030917",.57));
-        gauge.relocate(width-214,height-110);
+        gauge.relocate(16,158);
         reels.relocate((width-reels.getWidth())/2,(height-reels.getHeight())/2);
         gauge.setId("battle-slot-meter");
         reels.setId("battle-slot-reels");
@@ -65,10 +68,16 @@ final class BattleSlotHud extends Group {
         lastCharge=slot.charge();
         var g = gauge.getGraphicsContext2D();
         g.clearRect(0,0,196,46);
-        g.setFill(INK);
+        g.setFill(BORDER_INK);
         g.fillRect(0,0,196,46);
-        g.setFill(slot.full()?GOLD:STEEL);
-        g.fillRect(0,0,196,2);
+        g.setFill(slot.full()?BRASS:STEEL);
+        g.fillRect(2,2,192,42);
+        g.setFill(PANEL_BASE);
+        g.fillRect(4,4,188,38);
+        g.setFill(PANEL_TOP);
+        g.fillRect(4,4,188,20);
+        g.setFill(slot.full()?GOLD:SHEEN);
+        g.fillRect(4,2,188,2);
         g.setFill(slot.full()?GOLD:MINT);
         g.setFont(small);
         g.setTextAlign(TextAlignment.LEFT);
@@ -77,11 +86,19 @@ final class BattleSlotHud extends Group {
         g.setFill(ready || slot.showingResult() ? GOLD : WHITE);
         g.fillText(status,186,16,126);
         for(int i=0;i<10;i++) {
+            int sx = 9+18*i;
+            g.setFill(TROUGH);
+            g.fillRect(sx-1,29,18,10);
             g.setFill(STEEL);
-            g.fillRect(9+18*i,30,16,8);
+            g.fillRect(sx,30,16,8);
             int filled = Math.clamp(lastCharge-i*10,0,10);
-            g.setFill(slot.full()?GOLD:MINT);
-            g.fillRect(9+18*i,30,filled*1.6,8);
+            if (filled > 0) {
+                int w = (int) Math.round(filled*1.6);
+                g.setFill(slot.full()?GOLD:MINT);
+                g.fillRect(sx,30,w,8);
+                g.setFill(slot.full()?GOLD_HI:MINT_HI);
+                g.fillRect(sx,30,w,2);
+            }
         }
         gauge.setAccessibleText("转机槽 "+lastCharge+" / 100 "+status);
     }
