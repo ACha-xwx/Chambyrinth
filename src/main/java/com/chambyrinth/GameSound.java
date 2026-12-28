@@ -16,6 +16,7 @@ enum GameSound {
     INTERACT("menu-interact", 650, SettingsStore.SoundCategory.UI), DASH("dash", 200),
     MENU("menu-tick", 85, SettingsStore.SoundCategory.UI),
     TELEPORT("teleport", 550), PLAYER_HURT("player-hurt", 240),
+    SHIELD_BLOCK("reflect-block", 70), SHIELD_BREAK("shield-break", 250), SHIELD_READY("shield-ready", 250),
     SHIELD("reflect-raise", 240), REFLECT("reflect-hit", 110), PERFECT_PARRY("reflect-perfect", 100),
     SNIPER("shotgun-blast", 180),
     WARNING("wave-warning", 350),

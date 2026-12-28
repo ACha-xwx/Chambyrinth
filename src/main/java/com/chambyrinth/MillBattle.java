@@ -147,7 +147,7 @@ final class MillBattle extends BossBattle {
                         world.reflected(center.add(from).add(delta.multiply(hit)), result);
                         shots.damageOwner(model, result.perfect() ? 24 : 12);
                         if (finished()) return;
-                    } else world.absorbed();
+                    } else world.absorbed(center.add(from).add(delta.multiply(hit)));
                     continue;
                 }
             }

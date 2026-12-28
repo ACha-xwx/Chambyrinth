@@ -24,6 +24,40 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TrainingHudTest {
+    @Test void completingBlockClearsTheOldRaiseAndRestoresCharge() throws Exception {
+        onFx(hud -> {
+            var room = Area.SHIELD.room;
+            var solids = new java.util.ArrayList<SolidBounds>();
+            var shield = new ReflectShield();
+            var lesson = new WorkshopTraining[1];
+            var world = new GrassBattle.World() {
+                public void absorbed(Point2D at) { lesson[0].absorbed(); }
+                public ReflectShield reflector() { return shield; }
+                public void hurt(int damage) {}
+                public void hazard(FloorHazard.Type type) {}
+                public void reward(int coins, int energy) {}
+                public void cleared(Point2D at) {}
+                public void remove(com.almasb.fxgl.entity.Entity entity) {}
+                public com.almasb.fxgl.entity.Entity place(javafx.scene.Node visual, Point2D at, int depth) {
+                    return new com.almasb.fxgl.entity.Entity();
+                }
+            };
+            var doors = new BattleDoors(solids, world, new javafx.scene.image.WritableImage(48, 160));
+            var battle = new GrassBattle(room, solids, new ShotField(solids), world, doors);
+            var training = new WorkshopTraining(Area.SHIELD, new javafx.scene.image.ImageView(), battle);
+            var feet = WorkshopTraining.PAD;
+            assertTrue(shield.start(new Point2D(1,0), false));
+            shield.advance(.3);
+            training.update(1, feet, false, shield);
+            lesson[0] = training;
+            for (int i=0; i<120 && training.step==Step.BLOCK; i++) training.update(.016, feet, false, shield);
+            assertEquals(Step.PARRY, training.step);
+            assertFalse(shield.raised());
+            assertEquals(1, shield.chargeFraction());
+            assertTrue(shield.start(Point2D.ZERO, false));
+        });
+    }
+
     @Test void enteringWithShieldUpArmsBlockButStillRequiresFreshParry() throws Exception {
         onFx(hud -> {
             var shield = new ReflectShield();
@@ -92,7 +126,7 @@ class TrainingHudTest {
                     assertEquals(training.hint(feet), hud.hint.getText());
                     var texts = plate.lookupAll(".label").stream().map(Label.class::cast).map(Label::getText).toList();
                     assertTrue(texts.contains(area.title) && texts.contains((area.ordinal() + 1) + " / 5"));
-                    assertEquals(step == Step.DASH || step == Step.MELEE || step == Step.BLOCK,
+                    assertEquals(step == Step.DASH || step == Step.MELEE || step == Step.BLOCK || step == Step.PARRY,
                             hud.meterPanel.isVisible(), step.name());
                     if (step == Step.PASSAGE || step == Step.EXIT || step == Step.MELEE_READY)
                         assertEquals(Color.web("#69ED98"), hud.hint.getTextFill());
@@ -151,7 +185,8 @@ class TrainingHudTest {
             assertEquals("完美弹反成功", hud.hint.getText());
             assertEquals(Color.web("#69ED98"), hud.hint.getTextFill());
             assertEquals(initial, plate.getBoundsInParent());
-            assertFalse(hud.feedback.isVisible() || capsule.isVisible() || hud.meterPanel.isVisible());
+            assertFalse(hud.feedback.isVisible() || capsule.isVisible());
+            assertTrue(hud.meterPanel.isVisible());
         });
     }
 
@@ -188,17 +223,17 @@ class TrainingHudTest {
         });
     }
 
-    @Test void shieldOnlyWarnsBelowThirtyFivePercentAndHidesForParry() throws Exception {
+    @Test void shieldWarnsBelowQuarterAndShowsCooldownDuringParry() throws Exception {
         onFx(hud -> {
             var training = new WorkshopTraining(Area.SHIELD, null, null);
             var dash = new DashState();
             var shield = new ReflectShield();
-            String instruction = "举盾每秒耗能 8 · 松盾开火";
+            String instruction = "独立盾条 · 耗尽冷却 7 秒";
             hud.update(training, WorkshopTraining.PAD, dash, shield);
             checkMeter(hud, instruction, "就绪");
             assertEquals(Color.web("#F4FCFF"), pixels(hud.meterPanel).getColor(308, 36));
             assertTrue(shield.start(Point2D.ZERO, false));
-            shield.advance(19.5);
+            shield.advance(1.26);
             hud.update(training, WorkshopTraining.PAD, dash, shield);
             checkMeter(hud, instruction, "举盾中");
             assertEquals(Color.web("#58E6FF"), pixels(hud.meterPanel).getColor(80, 36));
@@ -206,18 +241,20 @@ class TrainingHudTest {
             hud.update(training, WorkshopTraining.PAD, dash, shield);
             checkMeter(hud, instruction, "低能量");
             assertEquals(Color.web("#FF869C"), pixels(hud.meterPanel).getColor(80, 36));
-            shield.advance(10.49);
+            shield.advance(.56);
             hud.update(training, WorkshopTraining.PAD, dash, shield);
-            checkMeter(hud, instruction, "耗尽");
+            checkMeter(hud, "护盾破损 · 冷却中", "冷却中");
             var track = pixels(hud.meterPanel);
             assertEquals(Color.web("#FF869C"), track.getColor(58, 36));
             assertEquals(Color.web("#08111B"), track.getColor(80, 36));
-            shield.release();
-            hud.update(training, WorkshopTraining.PAD, dash, shield);
-            checkMeter(hud, instruction, "耗尽");
+            shield.advance(3.5);
             training.step = Step.PARRY;
             hud.update(training, WorkshopTraining.PAD, dash, shield);
-            assertFalse(hud.meterPanel.isVisible());
+            checkMeter(hud, "护盾破损 · 冷却中", "冷却中");
+            assertEquals(Color.web("#FF869C"), pixels(hud.meterPanel).getColor(80, 36));
+            shield.advance(3.5);
+            hud.update(training, WorkshopTraining.PAD, dash, shield);
+            checkMeter(hud, instruction, "就绪");
         });
     }
 
