@@ -449,6 +449,26 @@ public class GrassPlaythrough {
         button("选择武器"); button("获取霰弹枪"); button("换下手枪");
         check(guns.equipped()==WeaponState.Profile.SHOTGUN && guns.unlockedWeapons().size()==2,"replace active gun");
         button("返回暂停菜单"); button("继续游戏"); tick(20);
+        var slot = guns.slot;
+        for (int i = 0; i < 5; i++) slot.kill(1, 0, false);
+        check(slot.start(), "battle slot ready");
+        for (int phase = 0; phase < 2; phase++) {
+            if (phase == 1) slot.spin(BattleSlot.SPIN_SECONDS);
+            press(KeyCode.Q);
+            check(guns.equipped() == WeaponState.Profile.SHOTGUN, "no quick switch while reels or result freeze combat");
+            press(KeyCode.DIGIT4);
+            check(guns.equipped() == WeaponState.Profile.SHOTGUN, "no manual switch during battle slot");
+            press(KeyCode.SPACE);
+            check(!((DashState)field(app,"dash")).active(), "no dash during battle slot");
+            getInput().mockButtonPress(javafx.scene.input.MouseButton.PRIMARY);
+            check(!(boolean)field(app,"triggerHeld") && guns.remainingEnergy() == 240, "no firing during battle slot");
+            getInput().mockButtonRelease(javafx.scene.input.MouseButton.PRIMARY);
+            getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
+            check(!shield.raised(), "no shield during battle slot");
+            getInput().mockButtonRelease(javafx.scene.input.MouseButton.SECONDARY);
+        }
+        slot.spin(BattleSlot.RESULT_HOLD_SECONDS);
+        slot.advance(10);
         getInput().mockButtonPress(javafx.scene.input.MouseButton.SECONDARY);
         getInput().mockButtonPress(javafx.scene.input.MouseButton.PRIMARY);
         tick(90);

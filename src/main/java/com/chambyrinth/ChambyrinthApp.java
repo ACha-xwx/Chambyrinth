@@ -291,7 +291,7 @@ public final class ChambyrinthApp extends GameApplication {
         }, KeyCode.SPACE);
         getInput().addAction(new UserAction("开火") {
             @Override protected void onActionBegin() {
-                if (mode == RunMode.PLAYING && player != null && bossIntroduction==null
+                if (combatInputEnabled() && player != null
                         && (training==null || training.step!=WorkshopTraining.Step.RANGED)) {
                     triggerHeld = true;
                     fireWeapon();
@@ -301,15 +301,14 @@ public final class ChambyrinthApp extends GameApplication {
         }, javafx.scene.input.MouseButton.PRIMARY);
         getInput().addAction(new UserAction("右键防御/开镜") {
             @Override protected void onActionBegin() {
+                if (!combatInputEnabled() || player == null) return;
                 secondaryScope = weapons.equipped() == WeaponState.Profile.SNIPER;
                 if (secondaryScope) {
-                    if (mode == RunMode.PLAYING && player != null && bossIntroduction == null
-                            && !vineBinding.active()) scoped = true;
+                    if (!vineBinding.active()) scoped = true;
                     updateDepthOfField();
                     return;
                 }
-                if(mode==RunMode.PLAYING && player!=null && bossIntroduction==null
-                        && !vineBinding.active()
+                if(!vineBinding.active()
                         && reflect.start(aimPoint().subtract(playerX,playerY-10),dash.active())) {
                     shots.cancelBurst();
                     weapons.combos.cancelAutomatic();
@@ -440,10 +439,14 @@ public final class ChambyrinthApp extends GameApplication {
         });
     }
 
+    private boolean combatInputEnabled() {
+        return mode == RunMode.PLAYING && bossIntroduction == null && !weapons.slot.spinning();
+    }
+
     private void bindPlayAction(String name, KeyCode key, Runnable action) {
         getInput().addAction(new UserAction(name) {
             @Override protected void onActionBegin() {
-                if (mode == RunMode.PLAYING && bossIntroduction==null) action.run();
+                if (combatInputEnabled()) action.run();
             }
         }, key);
     }
@@ -574,7 +577,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void bindMovement(String name, KeyCode key, Runnable start, Runnable stop, Runnable tap) {
         getInput().addAction(new UserAction(name) {
-            @Override protected void onActionBegin() { start.run(); tap.run(); }
+            @Override protected void onActionBegin() { start.run(); if (!weapons.slot.spinning()) tap.run(); }
             @Override protected void onAction() { start.run(); }
             @Override protected void onActionEnd() { stop.run(); }
         }, key);
@@ -590,7 +593,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startDash() {
-        if (mode != RunMode.PLAYING || player == null) return;
+        if (mode != RunMode.PLAYING || player == null || weapons.slot.spinning()) return;
         if (bossIntroduction != null) {
             bossIntroduction.finish();
             return;
@@ -2377,6 +2380,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void tryInteract() {
+        if (weapons.slot.spinning()) return;
         if (training!=null && training.readyForFight() && mode==RunMode.PLAYING
                 && floorTransfer==null) {
             showTrainingFightBriefing();

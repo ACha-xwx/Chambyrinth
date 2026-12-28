@@ -272,7 +272,7 @@ final class WorkshopTraining {
         }
         if (perfect) return;
         if (!armed) {
-            if (!atPad(feet) || shield.raised()) return;
+            if (!atPad(feet) || (step == Step.PARRY && shield.raised())) return;
             armed=true;
             GameSound.WARNING.play();
         }

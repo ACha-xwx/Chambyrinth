@@ -24,6 +24,20 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TrainingHudTest {
+    @Test void enteringWithShieldUpArmsBlockButStillRequiresFreshParry() throws Exception {
+        onFx(hud -> {
+            var shield = new ReflectShield();
+            assertTrue(shield.start(new Point2D(1, 0), false));
+            for (var step : List.of(Step.BLOCK, Step.PARRY)) {
+                var launcher = new javafx.scene.image.ImageView();
+                var training = new WorkshopTraining(Area.SHIELD, launcher, null);
+                training.step = step;
+                training.update(.02, WorkshopTraining.PAD, false, shield);
+                assertEquals(step == Step.BLOCK ? -4 : 0, launcher.getTranslateY());
+            }
+        });
+    }
+
     @BeforeAll static void startToolkit() {
         try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyStarted) { }
     }
