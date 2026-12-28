@@ -192,6 +192,7 @@ final class SlimeEncounter {
         void energy();
         default void poisonPlayer(double duration) {}
         default void zoneDamage(ZoneElement element) { if(element!=ZoneElement.ICE) hurt(1); }
+        default void absorbed(Point2D at) {}
         default void reflected(Point2D at, ReflectShield.ContactResult result) {}
         default void slamLanded(Point2D at) {}
         default void freezePlayer(double duration) {}
@@ -823,6 +824,7 @@ final class SlimeEncounter {
                 if(contact<=1 && contact<=body) {
                     var result = shield.intercept(dt*contact,true);
                     if (result.type() == ReflectShield.Interception.ABSORBED) {
+                        events.absorbed(from.add(step.multiply(contact)));
                         it.remove();
                         continue;
                     }

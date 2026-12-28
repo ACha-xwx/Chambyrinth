@@ -156,8 +156,8 @@ public class WorkshopTrainingPlaythrough {
         marker=(Label)state("trainingMarker");
         var meter=(javafx.scene.layout.VBox)state("trainingMeterPanel");
         String parryText=hint.getText();
-        check(parryText.contains("金框") && !meter.isVisible() && !marker.isVisible(),
-                "the timing cue is the only instruction during parry practice");
+        check(parryText.contains("金框") && meter.isVisible() && !marker.isVisible() && shield.chargeFraction()==1 && !shield.raised(),
+                "parry practice begins with full independent charge");
         getInput().mockButtonPress(MouseButton.SECONDARY);tick(65);
         check(shield.raised() && hint.getText().equals(parryText) && feedback.getText().equals("松开右键"),
                 "release the held shield before another parry attempt");

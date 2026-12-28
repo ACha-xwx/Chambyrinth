@@ -38,7 +38,10 @@ class BattleDoorsTest {
         }
         public void remove(Entity entity) { layers.removeIf(layer -> layer.entity() == entity); }
         public void hurt(int damage) {}
-        public ReflectShield reflector() { return new ReflectShield(); }
+        final ReflectShield shield = new ReflectShield();
+        final List<Point2D> blocks = new ArrayList<>();
+        public ReflectShield reflector() { return shield; }
+        public void absorbed(Point2D at) { blocks.add(at); }
         public void hazard(FloorHazard.Type type) {}
         public void reward(int coins, int energy) {}
         public void cleared(Point2D chest) { clears++; }
@@ -49,6 +52,32 @@ class BattleDoorsTest {
             trialWon = success;
             tickets += trialEvent.finishTrial(success);
         }
+    }
+
+    @Test void seedAndThrownAxeReportShieldContactInWorldCoordinates() throws Exception {
+        try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) {}
+        var check = new FutureTask<Void>(() -> {
+            var room = WorkshopTraining.Area.SHIELD.room;
+            var world = new World();
+            var solids = new ArrayList<SolidBounds>();
+            var doors = new BattleDoors(solids, world, new WritableImage(48, 160));
+            var battle = new GrassBattle(room, solids, new ShotField(solids), world, doors);
+            Point2D feet = new Point2D(-40, 10);
+            Point2D chest = feet.add(0, -10);
+            assertTrue(world.shield.start(new Point2D(1, 0), false));
+            world.shield.advance(.2);
+            battle.launchTrainingSeed(chest.add(32, 0), 200);
+            assertFalse(battle.updateTrainingSeeds(room.id(), .05, feet));
+            assertEquals(1, world.blocks.size());
+            battle.startTrainingFight(room.id(), EnemyKind.AXEMAN, List.of(feet.add(90, 0)), feet, 20);
+            for (int i=0; i<360 && world.blocks.size()==1; i++) battle.update(1./60, feet, room.id());
+            assertEquals(2, world.blocks.size());
+            for (var at : world.blocks) assertEquals(26, at.distance(chest), 1e-8);
+            assertEquals(.49, world.shield.chargeFraction(), 1e-8);
+            return null;
+        });
+        Platform.runLater(check);
+        check.get(10, TimeUnit.SECONDS);
     }
 
     @Test void lastFloorDoorsStayShutUntilTheLastPlannedWave() throws Exception {
