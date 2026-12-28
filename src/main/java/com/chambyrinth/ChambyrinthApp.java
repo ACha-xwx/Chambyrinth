@@ -1194,7 +1194,7 @@ public final class ChambyrinthApp extends GameApplication {
         addFurnishing("chair-right", -189, 91);
         addFurnishing("weapon-rack", 109, 77);
         addResident(31, -50, new Rectangle2D(-68, -68, 110, 42));
-        addFixture("改枪老虎机", -144, -64, "家用工作台", "前往工坊安装配件", Color.web("#d9a75c"));
+        addFixture("home-note", -144, -64, "老麦的字条", "阿禾一早就得去磨坊送谷子。你来趟村口的工坊，我跟你师父在那儿等你。\n——老麦", Color.web("#d9a75c"));
         addFixture("homeExit", 216, 0, "前往工坊", "离开角色之家并进入安全工坊。", Color.web("#7dd3ad"));
         playerSprite.setOpacity(1);
         playerX = 0;
@@ -1202,7 +1202,7 @@ public final class ChambyrinthApp extends GameApplication {
         attachPlayer();
         showHud();
         if (!settingsStore.trainingSeen())
-            showTutorialHint("WASD 移动    右侧传送门 [E]");
+            showTutorialHint("老麦在工坊等你     WASD 移动    右侧传送门 [E]");
         setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         drawRoomMap();
@@ -2074,6 +2074,9 @@ public final class ChambyrinthApp extends GameApplication {
         } else if (id.equals("商店")) {
             addSolidShape(x - 22, top + 51, 44, 9, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 60));
+        } else if (id.equals("home-note")) {
+            addSolidShape(x-20,y-18,40,22,Color.TRANSPARENT);
+            entity.setZIndex(depth(y));
         } else if (id.equals("改枪老虎机") || id.equals("主题机")) {
             // The forge's brick plinth occupies the bottom 22 px of its sprite.
             addSolidShape(x - 20, top + 54, 40, 22, Color.TRANSPARENT);
@@ -2447,7 +2450,6 @@ public final class ChambyrinthApp extends GameApplication {
                 GameSound.INTERACT.play();
                 boolean practice=training!=null && training.area==WorkshopTraining.Area.MACHINE;
                 if (practice && training.step==WorkshopTraining.Step.MACHINE && machine.prizes().isEmpty()) tickets=1;
-                if(!workshop && !practice && closest.id().equals("改枪老虎机")) {showInteraction(closest.title(),closest.description());break;}
                 var slot=workshop || practice ? machine : themeMachines.get(currentRoomId);
                 panel(WorkshopPanel.create(slot,weapons,()->tickets,()->tickets--,()->{
                     refreshStats();
@@ -2463,6 +2465,7 @@ public final class ChambyrinthApp extends GameApplication {
             case "能力选择" -> showPassives();
             case "event-altar", "event-trial", "event-forge" -> openEventRoom(EventRoom.Type.fromFixtureId(closest.id()));
             case "拟态箱" -> startMimic(closest);
+            case "home-note" -> showInteraction(closest.title(),closest.description(),"#FFE6A8","收好");
             case "试射靶", "rotor-note" -> showInteraction(closest.title(), closest.description());
             case "harvest-mark" -> {
                 GameSound.INTERACT.play();
@@ -2825,13 +2828,17 @@ public final class ChambyrinthApp extends GameApplication {
         }
     }
 
-    private void showInteraction(String title, String body) { showInteraction(title, body, "#E2EEF8", "关闭"); }
+    private void showInteraction(String title, String body) { showInteraction(title, body, "#E2EEF8", "关闭", 14); }
 
     private void showInteraction(String title, String body, String accent, String closeText) {
+        showInteraction(title, body, accent, closeText, 18);
+    }
+
+    private void showInteraction(String title, String body, String accent, String closeText, int size) {
         setMode(RunMode.INTERACTION);
         var panel = new OverlayPanel(title, pixelFontFamily);
         interactionTitle = panel.heading;
-        interactionBody = panel.line(body, 14, accent);
+        interactionBody = panel.line(body, size, accent);
         interactionClose = pauseButton(closeText, Tier.PRIMARY, 216, 42, Decoration.ESC, this::closeInteraction);
         showOverlay(panel, List.of(interactionClose));
     }

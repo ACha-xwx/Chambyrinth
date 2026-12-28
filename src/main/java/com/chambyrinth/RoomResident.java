@@ -84,23 +84,29 @@ final class RoomResident {
     }
 
     private void render() {
-        boolean smith = walkingArea == null;
-        Image sheet = switch (action) {
-            case WORK -> art.masterWork;
-            case WALK -> art.residentWalk;
-            case IDLE -> smith ? art.masterIdle : art.residentIdle;
-        };
-        int height = smith ? 80 : 64;
-        int columns = (int) sheet.getWidth() / 64;
-        int frame = (int) (elapsed / 0.15);
-        int row = smith ? (action == Action.WORK ? Math.min(frame, 32) / columns : 0) : direction;
-        int column = (action == Action.WORK ? Math.min(frame, 32) : frame) % columns;
-        view.setImage(sheet);
-        view.setViewport(new Rectangle2D(column * 64, row * height, 64, height));
-        view.setFitWidth(smith ? 80 : 96);
-        view.setFitHeight(smith ? 100 : 96);
         view.setSmooth(false);
-        entity.setPosition(Math.round(x - view.getFitWidth() / 2), Math.round(y - (smith ? 84 : 66)));
+        if (walkingArea != null) {
+            // Same portrait as the prologue, with a two-beat walk and a fixed foot anchor.
+            boolean walking = action == Action.WALK;
+            int bob = walking ? (int)(elapsed / .14) % 2 : 0;
+            view.setImage(art.aHe);
+            view.setFitWidth(32);
+            view.setFitHeight(40);
+            if (direction == 1 || direction == 2) view.setScaleX(direction == 1 ? -1 : 1);
+            view.setTranslateY(-bob);
+            entity.setPosition(Math.round(x - 16), Math.round(y - 36));
+        } else {
+            Image sheet = action == Action.WORK ? art.masterWork : art.masterIdle;
+            int columns = (int) sheet.getWidth() / 64;
+            int frame = (int) (elapsed / .15);
+            if (action == Action.WORK) frame = Math.min(frame, 32);
+            int row = action == Action.WORK ? frame / columns : 0;
+            view.setImage(sheet);
+            view.setViewport(new Rectangle2D(frame % columns * 64, row * 80, 64, 80));
+            view.setFitWidth(80);
+            view.setFitHeight(100);
+            entity.setPosition(Math.round(x - 40), Math.round(y - 84));
+        }
         entity.setZIndex(20000 + (int) Math.round(y));
     }
 }
