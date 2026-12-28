@@ -28,6 +28,7 @@ import javafx.scene.text.TextAlignment;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 
 /** Rebuild the framed page when a purchase or exchange changes its contents. */
 final class EconomyPanel {
@@ -35,7 +36,12 @@ final class EconomyPanel {
     private static final String PAPER = "#E2EEF8", MUTED = "#ADC5DA", GOLD = "#FFE080", CYAN = "#58E6FF";
     private static final Color BRASS = Color.web("#D6A03E"), STEEL = Color.web("#365280");
     private static final int LEFT = 44, SHOP_WIDTH = 740, CHEST_WIDTH = 640;
-    private static final Image STOCK = new Image(EconomyPanel.class.getResource("/art/economy/stock.png").toExternalForm());
+    private static final Image STOCK = new Image(Objects.requireNonNull(
+            EconomyPanel.class.getResource("/art/economy/stock.png"), "stock.png").toExternalForm());
+    private static final Image TICKET_ICON = new Image(Objects.requireNonNull(
+            EconomyPanel.class.getResource("/art/economy/ticket-icon.png"), "ticket-icon.png").toExternalForm());
+
+    static Image ticketSprite() { return TICKET_ICON; }
 
     private final String font;
     private final Runnable changed, close;
@@ -111,6 +117,16 @@ final class EconomyPanel {
         image.setFitHeight(size);
         image.setSmooth(false);
         return image;
+    }
+
+    private static Canvas ticketBadge(int size) {
+        var badge = WorkshopFramePainter.partBadge(Color.web(CYAN), size);
+        int draw = 48;
+        int offset = (size - draw) / 2;
+        var g = badge.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        g.drawImage(TICKET_ICON, 0, 0, 24, 24, offset, offset, draw, draw);
+        return badge;
     }
 
     static String passiveColor(RunEconomy.Passive passive) {
@@ -331,7 +347,7 @@ final class EconomyPanel {
         var name = page.label(potion != null ? potion.title : item.title(), 18, disabled ? "#829EB8" : PAPER);
         card(page, x, y, 318, height, name, buy, selected, null);
         Node art = potion != null ? potionBadge(potion) : mod != null ? PauseSubmenu.partBadge(mod, 52)
-                : badge(icon(16, 48), 52, CYAN);
+                : ticketBadge(52);
         if (disabled) art.setOpacity(.52);
         page.place(art, x + 14, y + 14, 52, 52);
         page.place(name, x + 78, y + 12, 226, 26);

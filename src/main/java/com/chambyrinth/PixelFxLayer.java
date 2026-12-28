@@ -102,10 +102,16 @@ final class PixelFxLayer {
         if (!(particles > 0)) return;
         var strip=strip("ui/coin-collect");
         if(active.stream().anyMatch(b->b.strip==strip)) return;
-        // The native 176x116 frame lands at (122,25). Mirror the flight above the bottom wallet.
+        // The native 176x116 frame arcs upward and lands at (122,25). Flip horizontally
+        // and scale to fit inside the viewport when targeting the top-left wallet.
+        double scale = Math.min(112.0 / 176.0, Math.min(walletX / 54.0, walletY / 25.0));
+        if (!(scale > 0)) return;
         var nodes = ui == null ? layer.getChildren() : ui.getChildren();
-        var view = playOn(nodes, "ui/coin-collect", walletX + 88 - 122, walletY - 58 + 25, 176, 2.45, 0);
-        view.setScaleY(-1);
+        var view = playOn(nodes, "ui/coin-collect", walletX, walletY, 176, 2.45, 0);
+        view.setScaleX(-scale);
+        view.setScaleY(scale);
+        view.setTranslateX(walletX - 88 + 34 * scale);
+        view.setTranslateY(walletY - 58 + 33 * scale);
         view.setOpacity(Math.min(1, particles));
     }
     private void remove(Burst b) {

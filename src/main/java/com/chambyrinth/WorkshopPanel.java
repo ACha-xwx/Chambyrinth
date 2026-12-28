@@ -4,6 +4,7 @@ import javafx.beans.value.ChangeListener;
 import javafx.event.EventHandler;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.canvas.Canvas;
@@ -12,6 +13,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.effect.BlendMode;
+import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -90,6 +92,13 @@ final class WorkshopPanel {
         badge.setMouseTransparent(true);
         ticketCount=label("",13,PAPER);
         ticketCount.getStyleClass().addAll("workshop-pill","workshop-tickets");
+        var ticketGraphic=new ImageView(EconomyPanel.ticketSprite());
+        ticketGraphic.setViewport(new Rectangle2D(2,4,20,16));
+        ticketGraphic.setFitWidth(20);
+        ticketGraphic.setFitHeight(16);
+        ticketGraphic.setSmooth(false);
+        ticketCount.setGraphic(ticketGraphic);
+        ticketCount.setGraphicTextGap(5);
         help=button("奖池说明",this::showRules,false);
         help.setId("workshop-help");
         help.getStyleClass().add("workshop-help");
@@ -102,7 +111,7 @@ final class WorkshopPanel {
         fixedHeight(switchGun,26);
         var origin=label(machine.theme==null ? "转机  ·  六系晶芯" : "印记显形  ·  "+machine.theme.name+"老虎机",
                 16,machine.theme==null ? BRASS : machine.theme.color);
-        var header=new HBox(10,switchGun,origin,gap(),ticketCount,help);
+        var header=new HBox(6,switchGun,origin,gap(),ticketCount,help);
         header.setAlignment(Pos.CENTER_RIGHT);
         fixedHeight(header,26);
 
