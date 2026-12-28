@@ -107,7 +107,7 @@ final class StageBuilder {
         app.uiLayer.getChildren().clear();
         prepareFloor();
         app.workshop = true;
-        if (!returning && app.saves.restoring == null) app.machine=new SlotMachine(null,app.loop.isOpening(app.stageNumber),app.loop.seed(app.runSeed)+37L*app.stageNumber);
+        if (!returning && app.saves.restoring == null) app.machine=SlotMachine.workshopStrategy(app.loop.isOpening(app.stageNumber),app.loop.seed(app.runSeed)+37L*app.stageNumber);
         if(app.economy.passivePending(app.stageNumber)) {
             addFixture("能力选择",24,91,"能力老虎机","三选一，本局生效，不消耗改枪券。",Color.GOLD);
         }

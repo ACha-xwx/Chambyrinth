@@ -98,10 +98,11 @@ final class RunPersistence {
     }
 
     private void watch(SlotMachine machine) {
+        if (machine.strategy != null) machine.strategy.bind(app.vitals, amount -> app.tickets += amount);
         machine.onSpin = () -> {
             if (machine.isJackpot()) {
                 jackpotHit = true;
-                profile.jackpotCount++;
+                profile.recordJackpot();
             }
             checkpoint();
         };

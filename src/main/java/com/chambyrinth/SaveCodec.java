@@ -76,8 +76,15 @@ final class SaveCodec {
         var args = new Object[components.length];
         for (int i=0; i<components.length; i++) {
             var field = components[i];
-            if (!fields.containsKey(field.getName())) throw new IllegalArgumentException("Missing " + field.getName());
             types[i] = field.getType();
+            if (target == WorkshopStrategy.State.class && field.getName().equals("freeNudgesLeft")
+                    && !fields.containsKey(field.getName()) && fields.get("freeNudgeLeft") instanceof Boolean free) {
+                args[i] = free ? 1 : 0;
+                continue;
+            }
+            // Version 1 machines predating the workshop upgrade have no strategy state.
+            if (!fields.containsKey(field.getName()) && !(target == SlotMachine.State.class && field.getName().equals("strategy")))
+                throw new IllegalArgumentException("Missing " + field.getName());
             args[i] = read(fields.get(field.getName()), field.getGenericType());
         }
         try {

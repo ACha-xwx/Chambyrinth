@@ -5,6 +5,8 @@ import java.util.*;
 /** An individual machine persists through reopened menus and room revisits. */
 final class SlotMachine {
     static final int[][] LINES={{0,1,2},{3,4,5},{6,7,8},{0,3,6},{1,4,7},{2,5,8},{0,4,8},{2,4,6}};
+    static final int WILD = 6;
+    WorkshopStrategy strategy;
     final WeaponMod.Theme theme;
     private final long seed;
     private final BoardRandom random;
@@ -46,6 +48,12 @@ final class SlotMachine {
         random = new BoardRandom(seed);
         Arrays.fill(cells,-1);
     }
+    static SlotMachine workshopStrategy(boolean starter, long seed) {
+        var machine = new SlotMachine(null, starter, seed);
+        machine.strategy = new WorkshopStrategy(machine, machine.cells, machine.pending, machine.random, starter, seed);
+        return machine;
+    }
+
     static SlotMachine training(long seed) {
         var machine=new SlotMachine(null,false,seed);
         machine.training=true;
@@ -68,11 +76,17 @@ final class SlotMachine {
     }
     int cell(int i) { return cells[i]; }
     List<Integer> winningLines() { return winningLines; }
-    boolean isJackpot() { return winningLines.size() == LINES.length; }
+    boolean isJackpot() { return isJackpot(cells); }
 
     static boolean isJackpot(int[] cells) {
-        if (cells.length != 9 || cells[0] < 0) return false;
-        for (int i = 1; i < cells.length; i++) if (cells[i] != cells[0]) return false;
+        if (cells.length != 9) return false;
+        int theme = WILD;
+        for (int cell : cells) {
+            if (cell < 0 || cell > WILD) return false;
+            if (cell == WILD) continue;
+            if (theme != WILD && cell != theme) return false;
+            theme = cell;
+        }
         return true;
     }
     List<Prize> prizes() { return List.copyOf(pending); }
@@ -97,11 +111,30 @@ final class SlotMachine {
         List<Integer> matches=new ArrayList<>();
         for(int i=0;i<LINES.length;i++) {
             int[] l=LINES[i];
-            if(cells[l[0]]>=0 && cells[l[0]]==cells[l[1]] && cells[l[1]]==cells[l[2]]) matches.add(i);
+            if (matchingSymbol(cells, l) >= 0) matches.add(i);
         }
         return List.copyOf(matches);
     }
+    static int matchingSymbol(int[] board, int... line) {
+        int symbol = WILD;
+        for (int index : line) {
+            int cell = board[index];
+            if (cell < 0 || cell != WILD && symbol != WILD && cell != symbol) return -1;
+            if (cell != WILD) symbol = cell;
+        }
+        return symbol;
+    }
+
+    void resolveStrategyBoard(boolean newSpin, WeaponState weapons) {
+        var previous = newSpin ? List.<Integer>of() : winningLines;
+        if (newSpin) spins++;
+        winningLines = lines(cells);
+        everWon |= !winningLines.isEmpty();
+        strategy.award(weapons, previous);
+    }
+
     boolean spin(WeaponState weapons,int tickets,Runnable spend) {
+        if (strategy != null) return strategy.spin(weapons, tickets, spend);
         if(!hasAvailablePart(weapons)) return false;
         if(freeMachine()) {
             if(exhausted()) return false;
@@ -169,16 +202,23 @@ final class SlotMachine {
     private WeaponMod.Theme lineTheme(int line) {
         return symbolTheme(cells[LINES[line][0]]);
     }
-    boolean discard(Prize prize) { return pending.remove(prize); }
+    boolean discard(Prize prize) {
+        if (!pending.remove(prize)) return false;
+        if (strategy != null) strategy.claimed(prize);
+        return true;
+    }
     boolean install(Prize prize,WeaponState weapons) {
         if(!pending.contains(prize) || !weapons.receive(prize.mod())) return false;
-        return pending.remove(prize);
+        return discard(prize);
     }
 
     record State(WeaponMod.Theme theme, boolean starter, long seed, long cursor, int freeSpinLimit,
-                 int spins, boolean everWon, List<Integer> cells, List<Integer> winningLines, List<Prize> pending) {
+                 int spins, boolean everWon, List<Integer> cells, List<Integer> winningLines, List<Prize> pending,
+                 WorkshopStrategy.State strategy) {
         State {
-            int symbols = theme == null ? WeaponMod.Theme.values().length : 4;
+            if (strategy != null && (theme != null || freeSpinLimit != 0 || spins == 0 && strategy.lockedCells() != 0))
+                throw new IllegalArgumentException("Invalid strategy machine");
+            int symbols = strategy != null ? WILD + 1 : theme == null ? WeaponMod.Theme.values().length : 4;
             if (cells.size() != 9 || spins < 0 || winningLines.stream().anyMatch(i -> i < 0 || i >= LINES.length)
                     || cells.stream().anyMatch(i -> i < (spins == 0 ? -1 : 0) || i >= symbols)
                     || pending.stream().anyMatch(p -> p.mod == null || p.line < 0 || p.line >= LINES.length))
@@ -188,11 +228,16 @@ final class SlotMachine {
 
     State save() {
         return new State(theme, starter, seed, random.cursor, freeSpinLimit, spins, everWon,
-                Arrays.stream(cells).boxed().toList(), List.copyOf(winningLines), prizes());
+                Arrays.stream(cells).boxed().toList(), List.copyOf(winningLines), prizes(),
+                strategy == null ? null : strategy.save());
     }
 
     static SlotMachine restore(State s) {
         var machine = new SlotMachine(s.theme, s.starter, s.seed, s.freeSpinLimit);
+        if (s.strategy != null) {
+            machine.strategy = new WorkshopStrategy(machine, machine.cells, machine.pending, machine.random, s.starter, s.seed);
+            machine.strategy.restore(s.strategy);
+        }
         machine.random.cursor = s.cursor;
         machine.spins = s.spins;
         machine.everWon = s.everWon;

@@ -149,6 +149,11 @@ final class WeaponState {
         collectedMods.add(mod);
         reserve.merge(mod,1,Integer::sum);
     }
+    boolean consumeReserve(WeaponMod mod) {
+        if (reserveCount(mod) == 0) return false;
+        take(mod);
+        return true;
+    }
     private void take(WeaponMod mod) { reserve.computeIfPresent(mod,(key,n)->n==1 ? null : n-1); }
     Profile compatibleProfile(WeaponMod mod) {
         // Prefer the current gun, then another carried gun with a free copy of this model.

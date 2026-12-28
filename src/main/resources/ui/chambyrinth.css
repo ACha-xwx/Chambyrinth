@@ -218,6 +218,11 @@
     -fx-border-radius: 10;
     -fx-padding: 2 9;
 }
+.workshop-panel .game-action.workshop-overclock {
+    -fx-padding: 2 6;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
 .workshop-panel .game-action.workshop-spin {
     -fx-background-color: #244c3e;
     -fx-text-fill: #eef2e8;

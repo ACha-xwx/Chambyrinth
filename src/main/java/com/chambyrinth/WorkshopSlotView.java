@@ -99,6 +99,7 @@ final class WorkshopSlotView extends Canvas {
     private long lastPulse;
     private boolean running, spinning, visualDemo, jackpot;
     private boolean canSpin, hovering, pressing, dragged;
+    private int displayedHeat, displayedRebates;
     private int tickets, locked, aimMask, suspense, dropY;
     private double pressX, pressY, dragLever, leverStart, rebound, reboundStart;
     private double spinAge, limit, rightArrival, celebration = -1;
@@ -161,6 +162,10 @@ final class WorkshopSlotView extends Canvas {
 
     void refresh(int tickets, boolean canSpin) {
         this.tickets = tickets;
+        if (!spinning && machine.strategy != null) {
+            displayedHeat = machine.strategy.heat();
+            displayedRebates = machine.strategy.rebatesLeft();
+        }
         this.canSpin = canSpin;
         if (!spinning && !visualDemo) readMachine(showing);
         draw();
@@ -227,19 +232,17 @@ final class WorkshopSlotView extends Canvas {
             int[] row = SlotMachine.LINES[line];
             int a = row[0], b = row[1];
             if (a % 3 == 2) a = row[2];
-            if (cells[a] >= 0 && cells[a] == cells[b]) mask |= 1 << line;
+            if (SlotMachine.matchingSymbol(cells, a, b) >= 0) mask |= 1 << line;
         }
         return mask;
     }
 
     static boolean fullBoardSuspense(int[] cells) {
-        int first = cells[0];
-        if (first < 0) return false;
-        for (int row = 0; row < 3; row++) {
-            if (cells[row * 3] != first || cells[row * 3 + 1] != first) return false;
-        }
-        return true;
+        return SlotMachine.matchingSymbol(cells, 0, 1, 3, 4, 6, 7) >= 0;
     }
+
+    int displayedHeat() { return displayedHeat; }
+    int displayedRebates() { return displayedRebates; }
 
     boolean isSpinning() { return spinning; }
 
@@ -370,7 +373,7 @@ final class WorkshopSlotView extends Canvas {
     private void mouseMoved(MouseEvent event) {
         boolean book = !spinning && book(event.getX(), event.getY());
         hovering = leverArea(event.getX(), event.getY()) && canSpin && !spinning;
-        updateCursor(book);
+        updateCursor(book || strategyTarget(event.getX(), event.getY()) >= 0);
         if (book && !rules.isShowing()) showRules(event);
         if (!book) rules.hide();
         draw();
@@ -389,11 +392,50 @@ final class WorkshopSlotView extends Canvas {
         return "奖池  " + machine.pool() + "\n横、竖或斜向连成三个相同符号，每条线出一件配件。"
                 + "\n已转 " + machine.spins() + " 次，可抽 " + poolSize + " 种配件，可重复获得"
                 + "\n每把枪独立配装，卸下的配件可装到另一把枪。"
+                + (machine.strategy == null ? "" : "\n点击格子锁定，最多三格。下转扣 3 / 7 / 12 金，随后解锁。"
+                    + "\n先拨后锁：每转可上下循环一列，新增连线即时发奖。"
+                    + "\n炉温满后下转出现百搭晶芯。过载花两券，保底两线，顶级权重翻倍。"
+                    + "\n九宫同系改发三槽套装并返两券。每件奖品可花 4 金重摇一次。")
                 + (machine.guaranteed() ? "\n下一转保底三连" : "")
                 + (machine.freeMachine() ? "\n免费剩余 " + machine.freeSpinsLeft() + " 次" : "");
     }
 
     private int poolSize;
+    private java.util.function.IntConsumer lockAction;
+    private java.util.function.BiConsumer<Integer, Integer> nudgeAction;
+
+    void strategyActions(java.util.function.IntConsumer lock, java.util.function.BiConsumer<Integer,Integer> nudge) {
+        lockAction = lock;
+        nudgeAction = nudge;
+    }
+
+    private int strategyTarget(double x, double y) {
+        if (machine.strategy == null || spinning || visualDemo || machine.spins() == 0) return -1;
+        for (int col = 0; col < 3; col++) {
+            double dx = x - WINDOW_X - col * STEP;
+            if (dx < 0 || dx >= COL) continue;
+            if (y >= 460 && y < 500) return 9 + 2 * col + (dx < 40 ? 0 : 1);
+            for (int row = 0; row < 3; row++) {
+                int cell = row * 3 + col;
+                if (Math.abs(y - cellCenterY(cell)) < 40) return cell;
+            }
+        }
+        return -1;
+    }
+
+    void showNudge(List<Integer> newLines) {
+        clearCelebration();
+        readMachine(showing);
+        winning = newLines;
+        jackpot = machine.isJackpot();
+        if (!winning.isEmpty()) {
+            effects.begin(winning, jackpot);
+            celebration = 0;
+            runTimer();
+        }
+        draw();
+    }
+
 
     void setPoolSize(int count) { poolSize = count; }
 
@@ -405,6 +447,13 @@ final class WorkshopSlotView extends Canvas {
         }
         if (book(event.getX(), event.getY())) {
             if (!rules.isShowing()) showRules(event);
+            event.consume();
+            return;
+        }
+        int target = strategyTarget(event.getX(), event.getY());
+        if (target >= 0 && lockAction != null) {
+            if (target < 9) lockAction.accept(target);
+            else nudgeAction.accept((target - 9) / 2, (target - 9) % 2 == 0 ? -1 : 1);
             event.consume();
             return;
         }
@@ -473,6 +522,7 @@ final class WorkshopSlotView extends Canvas {
         effects.drawBehind(brush, celebration, jackpot, warning);
         brush.save();
         brush.scale(SCALE, SCALE);
+        cabinet.overclock = machine.strategy != null && machine.strategy.overclock();
         cabinet.draw(brush, jackpotShake + electricShake, dropY, wheelAngle, lever, hovering,
                 machine.theme == null ? null : accent,
                 celebrated ? 3 : locked, warning, celebrated ? celebration : spinAge,
@@ -491,6 +541,8 @@ final class WorkshopSlotView extends Canvas {
                 machine.theme == null ? null : accent, intensity(VisualOptions.Channel.LIGHT));
         effects.drawFront(brush, celebration, jackpot, warning == 6, wheelAngle, wheelSpeed, accent);
         brush.restore();
+        if (machine.strategy != null) WorkshopBrass.draw(brush, machine, rules.getFont().getFamily(),
+                spinning || visualDemo, displayedHeat, displayedRebates);
         drawOverlay();
     }
 
@@ -532,7 +584,8 @@ final class WorkshopSlotView extends Canvas {
                     brush.fillRect(x + 14 * SCALE, y + SCALE, SCALE, 17 * SCALE);
                     brush.setGlobalAlpha(1);
                 }
-                brush.drawImage(icons[symbol], x + 2 * SCALE, y + 2 * SCALE - lift, ICON, ICON);
+                if (symbol == SlotMachine.WILD) WorkshopBrass.wild(brush, x + 8, y + 8 - lift);
+                else brush.drawImage(icons[symbol], x + 2 * SCALE, y + 2 * SCALE - lift, ICON, ICON);
             }
             if (!iconsOnly) {
                 for (int i = 0; i < LIP_SHADOWS.length; i++) {
@@ -555,7 +608,7 @@ final class WorkshopSlotView extends Canvas {
         }
     }
 
-    private Color accentForSymbol(int symbol) { return machine.theme == null ? SYMBOL_COLORS[symbol] : accent; }
+    private Color accentForSymbol(int symbol) { return symbol == SlotMachine.WILD ? Color.GOLD : machine.theme == null ? SYMBOL_COLORS[symbol] : accent; }
 
     private double reelOffset(int col) {
         double t = spinAge - LAUNCH[col];
@@ -746,6 +799,7 @@ final class WorkshopSlotView extends Canvas {
         private static final Color[] BALL = {RUB0, RUB1, RUB2, RUB3, RUB4};
         private static final int[] BALL_EDGE = {5, 3, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 3, 5};
 
+        private boolean overclock;
         private final javafx.scene.text.Font type;
         private final int[][] wheelPixels = new int[32][];
 
@@ -1036,7 +1090,7 @@ final class WorkshopSlotView extends Canvas {
                 px(g, 49, 39, 9, 3, hot ? GLD3 : RIV2);
                 if (jackpot) px(g, 49 + Math.floorMod(beat, 8), 39, 2, 2, Color.WHITE);
             } else {
-                text(g, free ? "免×" + freeLeft : "1券", free ? 45.5 : 48,
+                text(g, free ? "免×" + freeLeft : overclock ? "2券" : "1券", free ? 45.5 : 48,
                         43.5, guaranteed ? GLD2 : WHT2, free ? 16 : 11);
             }
 

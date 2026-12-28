@@ -55,6 +55,9 @@ final class WorkshopPanel {
     private final ChangeListener<Window> windowChanged=(property,previous,window)->observeWindow(previous,window);
     private final ChangeListener<Node> rewardFocus=(property,previous,focused)->revealFocusedReward(focused,false);
     private final Button prizesTab, inventoryTab;
+    private Button forgeTab, bet;
+    private boolean forgeOpen;
+    private final java.util.List<WeaponMod> materials = new java.util.ArrayList<>();
     private boolean inventoryOpen, pendingSettlement, jackpotBadge;
     private final Label status,ticketCount,badge,resonanceLabel,receipt;
     private final Button weaponLabel;
@@ -111,7 +114,12 @@ final class WorkshopPanel {
         fixedHeight(switchGun,26);
         var origin=label(machine.theme==null ? "转机  ·  六系晶芯" : "印记显形  ·  "+machine.theme.name+"老虎机",
                 16,machine.theme==null ? BRASS : machine.theme.color);
-        var header=new HBox(6,switchGun,origin,gap(),ticketCount,help);
+        var header = machine.strategy == null ? new HBox(6, switchGun, origin, gap(), ticketCount, help)
+                : new HBox(6, gap(), switchGun, origin, ticketCount, help);
+        if (machine.strategy != null) {
+            origin.visibleProperty().bind(switchGun.visibleProperty().not());
+            origin.managedProperty().bind(origin.visibleProperty());
+        }
         header.setAlignment(Pos.CENTER_RIGHT);
         fixedHeight(header,26);
 
@@ -156,6 +164,21 @@ final class WorkshopPanel {
         prizesTab.getStyleClass().add("workshop-tab");
         inventoryTab.getStyleClass().add("workshop-tab");
         var tabs=new HBox(8,prizesTab,inventoryTab,gap(),status);
+        if (machine.strategy != null) {
+            forgeTab = button("熔炉锻造", () -> {
+                forgeOpen = true;
+                inventoryOpen = false;
+                refresh();
+                rewardScroll.setVvalue(0);
+            }, false);
+            forgeTab.setId("workshop-forge");
+            forgeTab.getStyleClass().add("workshop-tab");
+            tabs.getChildren().add(2, forgeTab);
+            for (var tab : java.util.List.of(prizesTab, inventoryTab, forgeTab)) {
+                tab.setFont(Font.font(font, 14));
+            }
+            slotView.strategyActions(this::lockCell, this::nudge);
+        }
         tabs.setAlignment(Pos.BOTTOM_LEFT);
         fixedHeight(tabs,34);
         tabs.setViewOrder(-1);
@@ -222,6 +245,19 @@ final class WorkshopPanel {
         var beamOverlay=overlay(PANEL_WIDTH,PANEL_HEIGHT);
         beamOverlay.setBlendMode(BlendMode.ADD);
         var stage=new StackPane(frameBg,body,overlay,beamOverlay);
+        if (machine.strategy != null) {
+            bet = button("过载×2", () -> {
+                if (machine.strategy.toggleOverclock(tickets.getAsInt())) strategyChanged("");
+                else receipt.setText("当前锁格无法同时满足染池与双线，请先解锁");
+            }, false);
+            bet.setId("workshop-overclock");
+            bet.setManaged(false);
+            bet.setFont(Font.font(font, 15));
+            bet.getStyleClass().add("workshop-overclock");
+            bet.setAccessibleHelp("消耗两张券，保底两线，顶级权重翻倍");
+            bet.resizeRelocate(472, 586, 106, 44);
+            stage.getChildren().add(bet);
+        }
         stage.setPrefSize(PANEL_WIDTH,PANEL_HEIGHT);
         stage.setMinSize(PANEL_WIDTH,PANEL_HEIGHT);
         stage.setMaxSize(PANEL_WIDTH,PANEL_HEIGHT);
@@ -398,17 +434,98 @@ final class WorkshopPanel {
         button.setOnAction(e -> fn.run());
         return button;
     }
+    private void strategyChanged(String message) {
+        receipt.setText(message);
+        receipt.setTooltip(null);
+        changed.run();
+        refresh();
+    }
+
+    private void lockCell(int cell) {
+        var s = machine.strategy;
+        if (!s.toggleLock(cell)) {
+            receipt.setText("最多锁三格，请为染池留出一条连线");
+            return;
+        }
+        strategyChanged("下转锁格费用  " + s.lockCost() + "G" + (s.coins() < s.lockCost() ? "  ·  金币不足" : ""));
+    }
+
+    private void nudge(int col, int direction) {
+        var before = machine.winningLines();
+        if (!machine.strategy.nudge(col, direction, weapons)) {
+            receipt.setText("每转仅可拨轮一次，请先解锁并检查金币");
+            return;
+        }
+        var fresh = machine.winningLines().stream().filter(line -> !before.contains(line)).toList();
+        selectInventory(false);
+        machine.onSpin.run();
+        strategyChanged("拨轮完成  ·  新增 " + fresh.size() + " 条连线");
+        slotView.showNudge(fresh);
+    }
+
+    private void renderForge() {
+        choices.getChildren().addAll(
+                label("同源染池   同系两件，下一转保底该系连线", 15, BRASS),
+                label("异源提纯   异系两件，下一转升一档。双优秀以上保顶级", 14, PAPER),
+                label("废铁重铸   任意三件，立即获得一张改枪券", 14, PAPER));
+        var s = machine.strategy;
+        if (!s.setup().isEmpty()) choices.getChildren().add(label("下转  " + s.setup(), 15, BRASS));
+        var selected = label(materials.isEmpty() ? "点击下方库存选择材料，可重复选择同款" :
+                String.join("  +  ", materials.stream().map(m -> m.name).toList()), 14, PAPER);
+        selected.setWrapText(true);
+        var clear = button("清空", () -> { materials.clear(); renderList(); focusReward(); }, false);
+        clear.setDisable(materials.isEmpty());
+        String recipe = materials.size() < 2 ? "选择材料" : materials.size() == 3 ? "废铁重铸"
+                : materials.getFirst().theme == materials.getLast().theme ? "同源染池" : "异源提纯";
+        var melt = button(recipe, () -> {
+            if (s.forge(weapons, materials)) {
+                materials.clear();
+                strategyChanged(recipe + "  ·  " + (recipe.equals("废铁重铸") ? "改枪券 +1" : s.setup()));
+                rewardScroll.setVvalue(0);
+                focusReward();
+            } else receipt.setText("请检查库存、已有炉效和锁格位置");
+        }, true);
+        melt.setId("forge-melt");
+        melt.setDisable(materials.size() < 2);
+        choices.getChildren().addAll(selected, new HBox(8, melt, clear));
+        if (weapons.reserveSize() == 0) choices.getChildren().add(label("暂无库存，可从我的配件卸下改件", 14, MUTED));
+        for (var mod : WeaponMod.values()) {
+            int available = weapons.reserveCount(mod);
+            if (available == 0) continue;
+            int left = available - java.util.Collections.frequency(materials, mod);
+            var add = button(mod.theme.name + "  ·  " + mod.name + "  ·  " + mod.quality.label + "    ×" + left, () -> {
+                materials.add(mod);
+                renderList();
+                focusReward();
+            }, false);
+            add.setId("forge-" + mod.name());
+            add.setDisable(left <= 0 || materials.size() >= 3);
+            add.setMaxWidth(Double.MAX_VALUE);
+            choices.getChildren().add(add);
+        }
+    }
+
     private void spin() {
         if(pendingSettlement || slotView.isSpinning() || spin.isDisabled()) return;
         int[] before=new int[9];
         for(int i=0;i<before.length;i++) before[i]=machine.cell(i);
-        if(!machine.spin(weapons,tickets.getAsInt(),spend)) return;
+        int available = tickets.getAsInt();
+        int cost = machine.strategy != null && machine.strategy.overclock() ? 2 : 1;
+        if(!machine.spin(weapons,available,spend)) return;
+        // Model settlement is immediate for checkpoints. Show only the stake until reveal.
+        int displayed = machine.strategy == null ? tickets.getAsInt() : available - cost;
         machine.onSpin.run();
         pendingSettlement=true;
         jackpotBadge=false;
         spin.setText(machine.spinLabel());
         refreshBadge();
         inventoryOpen=false;
+        forgeOpen=false;
+        materials.clear();
+        if (bet != null) {
+            bet.setDisable(true);
+            forgeTab.setDisable(true);
+        }
         rewardScroll.setVvalue(0);
         receipt.setText("");
         receipt.setTooltip(null);
@@ -423,9 +540,9 @@ final class WorkshopPanel {
         status.setVisible(true);
         status.setText("摇奖中");
         drawFrame();
-        refreshWallet();
+        refreshWallet(displayed);
         slotView.startSpin(before,this::settleSpin);
-        slotView.refresh(tickets.getAsInt(),false);
+        slotView.refresh(displayed,false);
         slotView.requestFocus();
     }
 
@@ -448,7 +565,14 @@ final class WorkshopPanel {
     }
 
     private void refresh() {
-        refreshWallet();
+        refreshWallet(tickets.getAsInt());
+        if (bet != null) {
+            forgeTab.setDisable(false);
+            if (tickets.getAsInt() < 2 && machine.strategy.overclock()) machine.strategy.toggleOverclock(tickets.getAsInt());
+            bet.setDisable(tickets.getAsInt() < 2);
+            bet.setText(machine.strategy.overclock() ? "已加注 2券" : "过载×2");
+            GameUi.button(bet, machine.strategy.overclock());
+        }
         refreshSpinControls();
         help.setDisable(false);
         String rules=slotView.rulesText();
@@ -468,16 +592,17 @@ final class WorkshopPanel {
         spin.setText(machine.spinLabel());
         int stock=machine.poolSize(weapons);
         boolean canSpin=!pendingSettlement && !slotView.isSpinning() && !machine.exhausted()
-                && (machine.freeMachine() || tickets.getAsInt()>0) && stock>0;
+                && (machine.freeMachine() || tickets.getAsInt()>0) && stock>0
+                && (machine.strategy == null || machine.strategy.canSpin(tickets.getAsInt()));
         spin.setDisable(!canSpin);
         slotView.setAccessibleHelp(spin.getText());
         slotView.setPoolSize(stock);
         slotView.refresh(tickets.getAsInt(),canSpin);
     }
-    private void refreshWallet() {
+    private void refreshWallet(int displayed) {
         ticketCount.setVisible(!machine.freeMachine());
         ticketCount.setManaged(!machine.freeMachine());
-        ticketCount.setText("改枪券  "+tickets.getAsInt());
+        ticketCount.setText("改枪券  "+displayed);
     }
 
     private void showRules() {
@@ -499,12 +624,13 @@ final class WorkshopPanel {
     private void refreshBadge() {
         boolean guaranteed=machine.guaranteed();
         var theme=machine.theme;
-        boolean active=guaranteed || theme!=null;
+        String setup = machine.strategy == null ? "" : machine.strategy.setup();
+        boolean active=guaranteed || theme!=null || !setup.isEmpty();
         badge.setVisible(active);
         badge.setManaged(active);
         if(active) {
-            String accent=guaranteed?BRASS:theme.color;
-            badge.setText(guaranteed?"下一转保底三连":theme.name+"专属");
+            String accent=theme == null ? BRASS : theme.color;
+            badge.setText(!setup.isEmpty() ? setup : guaranteed?"下一转保底三连":theme.name+"专属");
             badge.setTextFill(Color.web(accent));
             badge.setStyle("-fx-border-color: "+accent+";");
         }
@@ -558,6 +684,8 @@ final class WorkshopPanel {
     }
 
     private void selectInventory(boolean open) {
+        forgeOpen = false;
+        materials.clear();
         inventoryOpen=open;
         updateTabs();
         renderList();
@@ -565,9 +693,13 @@ final class WorkshopPanel {
         GameUi.reveal(choices);
     }
     private void updateTabs() {
-        GameUi.button(prizesTab,!inventoryOpen);
+        if (forgeTab != null) {
+            GameUi.button(forgeTab, forgeOpen);
+            fixedHeight(forgeTab, forgeOpen ? 34 : 31);
+        }
+        GameUi.button(prizesTab,!inventoryOpen && !forgeOpen);
         GameUi.button(inventoryTab,inventoryOpen);
-        fixedHeight(prizesTab,inventoryOpen?31:34);
+        fixedHeight(prizesTab,inventoryOpen || forgeOpen ?31:34);
         fixedHeight(inventoryTab,inventoryOpen?34:31);
         int count=machine.prizes().size();
         prizesTab.setText(count==0?"中奖配件":"中奖配件  "+count);
@@ -575,6 +707,10 @@ final class WorkshopPanel {
     private void renderList() {
         choices.getChildren().clear();
         renderStatus();
+        if (forgeOpen) {
+            renderForge();
+            return;
+        }
         if(inventoryOpen) {
             for(var slot:WeaponMod.Slot.values()) {
                 var mod=weapons.installed(slot);
@@ -610,7 +746,7 @@ final class WorkshopPanel {
 
     private void renderStatus() {
         boolean jackpot=jackpotBadge || machine.isJackpot();
-        String text=pendingSettlement?"摇奖中":inventoryOpen || machine.spins()==0?"":
+        String text=pendingSettlement?"摇奖中":forgeOpen || inventoryOpen || machine.spins()==0?"":
                 jackpot?"九宫全同 · 八线":machine.winningLines().isEmpty()?"未连线":
                         "本转 "+machine.winningLines().size()+" 条三连";
         status.setText(text);
@@ -659,6 +795,23 @@ final class WorkshopPanel {
         if(previous!=null && !store) position.setTooltip(new Tooltip(previous.name+"\n"+previous.detailsFor(required)+"\n替换后收入「我的配件」。"));
         position.setWrapText(true);
         var actions=new HBox(8,position,gap(),pick,skip);
+        if (machine.strategy != null) {
+            var reroll = button("重摇 4G", () -> {
+                if (machine.strategy.reroll(prize, weapons)) {
+                    strategyChanged("已重摇  ·  消耗 4 金");
+                    focusReward();
+                }
+            }, false);
+            reroll.getStyleClass().add("workshop-card-secondary");
+            reroll.setAccessibleText("重摇 " + mod.name + " 4 金");
+            reroll.setDisable(!machine.strategy.canReroll(prize, weapons));
+            actions.getChildren().add(3, reroll);
+            position.setText(store ? "收入库存" : required.displayName + " · " + mod.slot.name + "槽");
+            for (var control : java.util.List.of(reroll, pick, skip)) {
+                control.setFont(Font.font(font, 14));
+                control.setMinWidth(Region.USE_PREF_SIZE);
+            }
+        }
         actions.setAlignment(Pos.CENTER_LEFT);
         fixedHeight(actions,30);
         String origin="第 "+prize.spin()+" 转 · "+prize.lineName()+" · "+mod.theme.name;
@@ -768,7 +921,10 @@ final class WorkshopPanel {
         return profile.displayName;
     }
     private void focusReward() {
-        if(inventoryOpen ? !weapons.reserveMods().isEmpty() : !machine.prizes().isEmpty())
+        if (forgeOpen) {
+            if (weapons.reserveSize() > 0) GameUi.focusFirst(choices);
+            else forgeTab.requestFocus();
+        } else if(inventoryOpen ? !weapons.reserveMods().isEmpty() : !machine.prizes().isEmpty())
             GameUi.focusFirst(choices);
         else if(!spin.isDisabled()) spin.requestFocus();
         else closeButton.requestFocus();

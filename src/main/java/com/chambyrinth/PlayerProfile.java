@@ -119,6 +119,8 @@ final class PlayerProfile {
         if (totalChestsOpened >= 10) keepsakes.add(Keepsake.SLEEPING_CHEST);
     }
 
+    void recordJackpot() { jackpotCount++; }
+
     void bossCleared(CampaignLoop loop, int stage) {
         if (stage == 3) {
             keepsakes.add(Keepsake.MINI_WINDMILL);
