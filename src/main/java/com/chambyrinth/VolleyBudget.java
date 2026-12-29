@@ -23,7 +23,7 @@ final class VolleyBudget {
     private boolean sniperRefunded;
     private int pendingMainRounds;
     private boolean mainHit, criticalHit;
-    boolean arcReady, scoped;
+    boolean arcReady, scoped, comboImpactShown;
     VolleyBudget(ShotSpec spec,double basis) { this(spec,basis,false); }
     VolleyBudget(ShotSpec spec,double basis,boolean practice) {
         this(spec,basis,practice,false);

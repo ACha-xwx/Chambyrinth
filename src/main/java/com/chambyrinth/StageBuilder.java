@@ -417,6 +417,8 @@ final class StageBuilder {
         app.chestEffects = new PixelFxLayer(app.shots.layer);
         app.shots.setOneHitKill(app.developer.oneHitKill);
         app.shots.visuals(app.settingsStore.visuals(), app.shootingCamera::kick);
+        addWorldNode(app.shots.cueLayer, null, 0, 0, false).setZIndex(13000);
+        addWorldNode(app.shots.bodyCueLayer, null, 0, 0, false).setZIndex(35000);
         addWorldNode(app.shots.layer, null, 0, 0, false).setZIndex(40000);
         getGameScene().getViewport().setZoom(1.0);
         getGameScene().getViewport().setBounds(-10000, -10000, 20000, 20000);
@@ -496,6 +498,7 @@ final class StageBuilder {
         app.battle = null;
         app.workshop = false;
         app.triggerHeld = false;
+        if (app.shots != null) app.shots.clearCues();
         app.shots = null;
         app.chestEffects = null;
         app.overlays.chestPanelDelay = 0;

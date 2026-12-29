@@ -15,10 +15,9 @@ class PrewarmTest {
         PixelFxLayer.prewarmNext(0);
         assertEquals(before, PixelFxLayer.cachedStripCount());
         PixelFxLayer.prewarmNext(1);
-        assertEquals(Math.min(33, before + 1), PixelFxLayer.cachedStripCount());
+        assertEquals(Math.min(PixelFxLayer.totalStripCount(), before + 1), PixelFxLayer.cachedStripCount());
         PixelFxLayer.prewarmAll();
-        assertEquals(33, PixelFxLayer.totalStripCount());
-        assertEquals(33, PixelFxLayer.cachedStripCount());
+        assertEquals(PixelFxLayer.totalStripCount(), PixelFxLayer.cachedStripCount());
         assertFalse(PixelFxLayer.prewarmNext(1));
         assertSame(tracer, PixelFxLayer.strip("projectiles/bullet-tracer"));
     }

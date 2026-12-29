@@ -420,6 +420,18 @@ final class OverlayCoordinator {
         if (EconomyPanel.SHOP_ID.equals(content.getId())) GameUi.focusFirst(app.modalOverlay);
         else if (!WorkshopPanel.ID.equals(content.getId())) GameUi.navigation(app.modalOverlay);
     }
+    private void claimCue(String id) {
+        if (app.shots == null) return;
+        var player = new javafx.geometry.Point2D(app.playerX,app.playerY);
+        app.interactables.stream().filter(f -> id.equals(f.id()))
+                .min(java.util.Comparator.comparingDouble(f -> player.distance(f.x(),f.y())))
+                .ifPresent(f -> {
+                    if ("event-altar".equals(id))
+                        app.shots.bodyCues.play("explosions/implosion",f.x(),f.y()-12,84,.48,0,.78);
+                    else app.shots.bodyCues.playAtOrigin("holy/blessing",f.x(),f.y(),72.0/80,1.1,.68,false);
+                });
+    }
+
     void showPassives() {
         panel(EconomyPanel.passives(app.economy,app.stageNumber,app.loop.label(app.stageNumber),()->{
             refreshStats();
@@ -427,6 +439,7 @@ final class OverlayCoordinator {
                 app.uiLayer.getChildren().remove(app.tutorialCue);
                 app.tutorialCue=null;
             }
+            claimCue("能力选择");
             for (var f:app.interactables) if (f.id().equals("能力选择")) f.sprite().setOpacity(.5);
         },this::closeInteraction,ChambyrinthApp.pixelFontFamily));
     }
@@ -624,6 +637,7 @@ final class OverlayCoordinator {
     private void claimAltar(EventRoom event,WeaponMod mod) {
         if (!event.claimAltar(app.weapons, app.vitals, mod)) { closeInteraction(); return; }
         GameSound.EVENT_ALTAR.play();
+        claimCue("event-altar");
         closeInteraction();
         app.noticeText.setText(ChambyrinthApp.altarNotice(mod, event.altarTarget()));
         app.noticeTime = 5;
@@ -733,6 +747,7 @@ final class OverlayCoordinator {
             return;
         }
         GameSound.EVENT_FORGE.play();
+        claimCue("event-forge");
         closeInteraction();
         app.noticeText.setText("改件熔炉  ·  "+offer.result().name+" 已入库\n"+app.economy.partDetails(offer.result()));
         app.noticeTime=5;

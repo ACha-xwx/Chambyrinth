@@ -50,6 +50,7 @@ final class PixelFxLayer {
         final Strip strip;
         final double lifetime;
         double age;
+        boolean looping;
         Burst(ImageView view,Strip strip,double lifetime) {
             this.view=view;this.strip=strip;this.lifetime=lifetime;
         }
@@ -60,6 +61,13 @@ final class PixelFxLayer {
         double age;
         RingBurst(Circle view,double lifetime) { this.view=view;this.lifetime=lifetime; }
     }
+    private VisualOptions visuals;
+    void visuals(VisualOptions options) { visuals = options; }
+
+    private double flash() {
+        return visuals == null ? 1 : visuals.get(VisualOptions.Channel.FLASH);
+    }
+
     private final Group layer;
     private final Pane ui;
     private final ArrayList<Burst> active=new ArrayList<>();
@@ -94,13 +102,83 @@ final class PixelFxLayer {
         play(id,x,y,size,seconds,0);
     }
     void play(String id,double x,double y,double size,double seconds,double degrees) {
-        playOn(layer.getChildren(),id,x,y,size,seconds,degrees);
+        play(id,x,y,size,seconds,degrees,1);
     }
+    void play(String id,double x,double y,double size,double seconds,double degrees,double opacity) {
+        var view = playOn(layer.getChildren(),id,x,y,size,seconds,degrees);
+        if (view != null) tint(id,view,opacity);
+    }
+
+    private void tint(String id,ImageView view,double opacity) {
+        double alpha = Math.clamp(opacity,0,1);
+        if (visuals == null) {
+            view.setOpacity(alpha);
+            return;
+        }
+        var intensity = switch (id) {
+            case "ui/confetti", "water/ripples", "holy/blessing", "impacts/heavy-landing" ->
+                    visuals.particlesProperty().multiply(alpha);
+            case "holy/divine-shield", "nature/root-snare", "status/stunned", "fire/fire-ring" ->
+                    visuals.flashProperty().multiply(.65).add(.35).multiply(alpha);
+            default -> visuals.flashProperty().multiply(alpha);
+        };
+        view.opacityProperty().bind(intensity);
+    }
+
+    void playAtOrigin(String id,double x,double y,double scale,double seconds,double opacity,boolean flipX) {
+        atOrigin(id,x,y,scale,seconds,opacity,flipX);
+    }
+
+    private Burst atOrigin(String id,double x,double y,double scale,double seconds,double opacity,boolean flipX) {
+        var strip = strip(id);
+        double width = strip.frames[0].getWidth();
+        var view = playOn(layer.getChildren(),id,x,y,width*scale,seconds,0);
+        if (view == null) return null;
+        tint(id,view,opacity);
+        view.setScaleX(flipX ? -1 : 1);
+        view.setTranslateX(x - (flipX ? width-strip.originX : strip.originX)*scale);
+        view.setTranslateY(y - strip.originY*scale);
+        return active.getLast();
+    }
+
+    void anchored(String id,javafx.geometry.Point2D at,double width,double seconds,double opacity) {
+        playAtOrigin(id,at.getX(),at.getY(),width/strip(id).frames[0].getWidth(),seconds,opacity,false);
+    }
+
+    // One instance per state on this floor. Movement never restarts its animation.
+    void follow(String id,boolean enabled,double x,double y,double width,double opacity) {
+        if (enabled && (!Double.isFinite(width) || width <= 0)) return;
+        var strip = enabled ? strip(id) : strips.get(id);
+        if (strip == null) return;
+        for (int i=0; i<active.size(); i++) {
+            var b = active.get(i);
+            if (!b.looping || b.strip != strip) continue;
+            if (!enabled) remove(active.remove(i));
+            else {
+                double scale = width / strip.frames[0].getWidth();
+                b.view.setTranslateX(x-strip.originX*scale);
+                b.view.setTranslateY(y-strip.originY*scale);
+            }
+            return;
+        }
+        if (enabled) {
+            var burst = atOrigin(id,x,y,width/strip.frames[0].getWidth(),strip.frames.length/strip.fps,opacity,false);
+            if (burst != null) burst.looping = true;
+        }
+    }
+
+    void playHud(String id,double x,double y,double size,double seconds,double opacity) {
+        var view = playOn(ui==null?layer.getChildren():ui.getChildren(),id,x,y,size,seconds,0);
+        if (view != null) tint(id,view,opacity);
+    }
+
     void playHud(String id,double x,double y,double size,double seconds) {
-        playOn(ui==null?layer.getChildren():ui.getChildren(),id,x,y,size,seconds,0);
+        playHud(id,x,y,size,seconds,1);
     }
     void playRing(double x,double y,double radius,double seconds) {
+        makeRoom();
         var ring=new Circle(radius);
+        ring.setOpacity(flash());
         ring.setFill(Color.color(.12,.64,1,.16));
         ring.setStroke(Color.color(.42,.88,1,.96));
         ring.setStrokeWidth(4);
@@ -132,13 +210,25 @@ final class PixelFxLayer {
         view.setTranslateY(walletY - 58 + 33 * scale);
         view.setOpacity(Math.min(1, particles));
     }
+    private void makeRoom() {
+        if (active.size()+rings.size()<48) return;
+        for (int i=0; i<active.size(); i++) {
+            if (!active.get(i).looping) {
+                remove(active.remove(i));
+                return;
+            }
+        }
+        if (!rings.isEmpty()) layer.getChildren().remove(rings.removeFirst().view);
+        else remove(active.removeFirst());
+    }
     private void remove(Burst b) {
+        b.view.opacityProperty().unbind();
         if(ui!=null && b.view.getParent()==ui) ui.getChildren().remove(b.view);
         else layer.getChildren().remove(b.view);
     }
     private ImageView playOn(javafx.collections.ObservableList<javafx.scene.Node> nodes,String id,double x,double y,double size,double seconds,double degrees) {
         if(seconds<=0 || size<=0) return null;
-        if(active.size()>=48) remove(active.removeFirst());
+        makeRoom();
         var view=sprite(id);
         view.setFitWidth(size);view.setPreserveRatio(true);
         view.setRotate(degrees);
@@ -149,9 +239,17 @@ final class PixelFxLayer {
         active.add(new Burst(view,strips.get(id),seconds));
         return view;
     }
+    void clear() {
+        active.forEach(this::remove);
+        active.clear();
+        rings.forEach(r -> layer.getChildren().remove(r.view));
+        rings.clear();
+    }
+
     void update(double dt) {
         active.removeIf(b->{
             b.age+=dt;
+            if (b.looping) b.age %= b.lifetime;
             if(b.age>=b.lifetime) {remove(b);return true;}
             int index=(int)(b.strip.frames.length*b.age/b.lifetime);
             b.view.setViewport(b.strip.frames[index]);return false;
@@ -162,7 +260,7 @@ final class PixelFxLayer {
             double scale=.90+.20*progress;
             ring.view.setScaleX(scale);
             ring.view.setScaleY(scale);
-            ring.view.setOpacity(1-progress);
+            ring.view.setOpacity((1-progress)*flash());
             if(progress<1) return false;
             layer.getChildren().remove(ring.view);
             return true;

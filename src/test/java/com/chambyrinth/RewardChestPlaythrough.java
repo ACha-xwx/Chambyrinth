@@ -44,7 +44,9 @@ public class RewardChestPlaythrough {
     private static GameMap map() throws Exception {return (GameMap)state("gameMap");}
     private static Point2D center(RoomNode r){return new Point2D(16*r.centerX(),16*r.centerY());}
     private static void enter(RoomNode room,Point2D at) throws Exception {
-        set("currentRoomId",map().adjacency().get(room.id()).getFirst());
+        int previous = map().adjacency().get(room.id()).getFirst();
+        set("currentRoomId",previous);
+        ((ChambyrinthApp)app).exploration.enter(previous);
         teleport(at);call("checkRoomTransition",new Class<?>[0]);
         check((int)state("currentRoomId")==room.id(),"room-entry checkpoint");
     }
@@ -201,7 +203,15 @@ public class RewardChestPlaythrough {
         var otherFixtures=new ArrayList<Point2D>();
         for(var other:fixtures()) if(other != f) otherFixtures.add(position(other));
         var route=walkRoute(start,site,all,otherFixtures);
-        for(var key:route){var old=feet();move(key,1);check(feet().distance(old)>3.99,"WASD blocked at "+old);}
+        // WalkMotion accelerates from rest and after turns. Follow the planned
+        // four-pixel waypoints without assuming four pixels per input tick.
+        Point2D waypoint = start;
+        for (var key : route) {
+            waypoint = waypoint.add(DELTA.get(key));
+            var direction = DELTA.get(key).normalize();
+            for (int i=0; i<12 && waypoint.subtract(feet()).dotProduct(direction)>1.99; i++) move(key,1);
+            check(feet().distance(waypoint)<3,"WASD blocked before "+waypoint);
+        }
         snapshot("drop-"+label+"-walk");
         int opens=(int)state("chestsTaken");
         var economy=(RunEconomy)state("economy");
@@ -293,7 +303,7 @@ public class RewardChestPlaythrough {
             check(plants>=1 && plants<=2,"elite plant mix");
             check(battle.locked() && !doors.bars.isEmpty(),"elite room unexpectedly open");
             killTargets();
-            tick(1);
+            tick(1 + (int)Math.ceil(((ChambyrinthApp)app).hitStop.remaining()*60));
             if(wave<waves) {
                 tick(65);
                 check(!((List<?>)field(battle,"marks")).isEmpty(),"missing reinforcement warnings");
@@ -502,15 +512,25 @@ public class RewardChestPlaythrough {
         System.out.println("POTION PASS: compare both sprites, exchange, reopen, swap back, drink, auto-collect with receipt sprite");
     }
 
+    private static void prepareMimic() throws Exception {
+        // Consume the guaranteed weapon before the next floor layout is chosen.
+        var economy = (RunEconomy) state("economy");
+        economy.chest(1,-1,RunEconomy.ChestKind.NORMAL);
+        for (long seed=1; seed<=30 && !scenarioReady(); seed++)
+            call("startLevel",new Class<?>[]{long.class},seed);
+        check(scenarioReady(),"missing mimic after the guaranteed chest");
+    }
+
+    private static boolean hasStars(ShotField shots) {
+        return shots.bodyCueLayer.getChildren().stream().anyMatch(node ->
+                node instanceof javafx.scene.image.ImageView image
+                        && image.getImage()==PixelFxLayer.strip("status/stunned").image());
+    }
+
     private static void verifyMimicReveal() throws Exception {
         app=FXGL.getAppCast();button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
-        RunEconomy economy=(RunEconomy)state("economy");
-        var guaranteed=RunEconomy.class.getDeclaredField("guaranteedWeaponChestsRemaining");
-        guaranteed.setAccessible(true);
-        guaranteed.setInt(economy,0);
-        call("startLevel",new Class<?>[]{long.class},1L);
-        check(scenarioReady(),"deterministic chest seed should generate a mimic after weapon guarantees are consumed");
+        prepareMimic();
         var dormant=fixture("id","拟态箱");
         var chest=map().rooms().stream().filter(r->r.kind()==RoomKind.CHEST).findFirst().orElseThrow();
         enter(chest,position(dormant).add(0,30));
@@ -526,6 +546,7 @@ public class RewardChestPlaythrough {
         tick(20);
         var mimic=(MimicFight)state("mimic");
         check(mimic!=null && mimic.stunned(),"preemptive shot did not stun the mimic");
+        check(hasStars(shots),"missing stars during reveal stun");
         check(mimic.rewardCoins()==16,"preemptive mimic did not double its coin drop");
         check(mimic.healthFill.getWidth()<24,"opening shot did not damage the revealed mimic");
         double before=mimic.healthFill.getWidth();
@@ -536,6 +557,7 @@ public class RewardChestPlaythrough {
         check(mimic.stunned(),"mimic stun ended before 1.5 seconds");
         tick(30);
         check(!mimic.stunned(),"mimic stun lasted beyond 1.5 seconds");
+        check(!hasStars(shots),"stars persisted after reveal stun");
         System.out.println("MIMIC REVEAL PASS tell, early-shot stun, exposed damage, doubled reward");
     }
 
@@ -548,8 +570,7 @@ public class RewardChestPlaythrough {
         if (Boolean.getBoolean("play.mimicReveal")) { verifyMimicReveal(); return; }
         app=FXGL.getAppCast();button("开始游戏");finishTransfer();move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
-        long s=1;
-        while(!scenarioReady() && s<30)call("startLevel",new Class<?>[]{long.class},s++);
+        prepareMimic();
         var dormant=fixture("id","拟态箱");
         var mimicSite=position(dormant);
         var chest=map().rooms().stream().filter(r->r.kind()==RoomKind.CHEST).findFirst().orElseThrow();

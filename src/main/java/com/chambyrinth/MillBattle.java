@@ -98,7 +98,8 @@ final class MillBattle extends BossBattle {
                 if (!model.stop(index)) return;
                 disarm();
                 world.sound(GameSound.REEL_LATCH);
-                shots.effects.play("impacts/parry", at.getX(), at.getY(), 50, .32);
+                shots.bodyCues.anchored("impacts/parry",at,50,.32,.85);
+                shots.bodyCues.anchored("pickups/collect-burst",at,48,.36,.82);
             });
         }
         if (model.dualBrake) {
@@ -127,6 +128,8 @@ final class MillBattle extends BossBattle {
     @Override void dispose() {
         if (disposed) return;
         disposed = true;
+        shots.cues.follow("water/ripples",false,0,0,110,.55);
+        shots.bodyCues.follow("status/stunned",false,0,0,48,.90);
         disarm();
         for (var bag : bags) if (bag != null) shots.forgetPlate(bag);
         shots.untrack(model);
@@ -152,15 +155,25 @@ final class MillBattle extends BossBattle {
         if (model.step == before) model.advance(dt, local);
         if (model.step != before) switch (model.step) {
             case MARK -> { if (brakes.isEmpty()) armMark(); }
-            case SURGE_WARN, SHOCK_WARN -> world.sound(GameSound.WARNING);
-            case SURGE -> world.sound(GameSound.BOSS_SWEEP);
-            case SHOCKWAVE -> world.sound(GameSound.BOSS_PULSE);
+            case SURGE_WARN -> world.sound(GameSound.WARNING);
+            case SURGE -> {
+                world.sound(GameSound.BOSS_SWEEP);
+                shots.cues.anchored("water/splash",center.add(model.aim.multiply(model.crest())),110,.55,.85);
+            }
+            case SHOCK_WARN -> {
+                world.sound(GameSound.WARNING);
+                shots.cues.anchored("water/splash",center.add(model.aim.multiply(196)),110,.55,.85);
+            }
+            case SHOCKWAVE -> {
+                world.sound(GameSound.BOSS_PULSE);
+                shots.cues.anchored("impacts/heavy-landing",center,144,.55,.85);
+            }
             case IMPACT -> {
                 disarm();
                 world.slamImpact();
                 world.sound(GameSound.BOSS_PULSE);
                 for (var p : model.marks)
-                    shots.effects.play("impacts/hit-spark", center.getX()+p.getX(), center.getY()+p.getY(), 90, .32);
+                    shots.cues.anchored("impacts/heavy-landing",center.add(p),120,.55,.85);
                 if (model.marks.stream().anyMatch(p -> p.distance(local) <= RADIUS)) world.hurt(2);
             }
             default -> { }
@@ -176,6 +189,9 @@ final class MillBattle extends BossBattle {
             victory.run();
             return;
         }
+        shots.bodyCues.follow("status/stunned",model.step == Step.STALLED,center.getX(),center.getY()-36,48,.90);
+        var crest = center.add(model.aim.multiply(model.crest()));
+        shots.cues.follow("water/ripples",model.step == Step.SURGE,crest.getX(),crest.getY(),110,.55);
         if (model.step != Step.STALLED) {
             current += dt * (model.enraged() ? -42 : 32);
             angle -= dt * (model.enraged() ? 2.4 : 1.3);

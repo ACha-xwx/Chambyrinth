@@ -330,6 +330,8 @@ public final class ChambyrinthApp extends GameApplication {
         if (quickSwitch) move = weapons.switchTo(profile);
         else weapons.select(profile);
         if (move != null && sandbox != null) sandbox.lastMove = move.label();
+        if (move != null && move.sustained() && shots != null)
+            SwitchComboFx.play(shots.bodyCues,move,new Point2D(playerX,playerY),0);
         if (move != null) GameSound.SWITCH_COMBO.play();
         else if (changed) GameSound.SWITCH.play();
         vitals.clampShield();
@@ -434,6 +436,7 @@ public final class ChambyrinthApp extends GameApplication {
     void startBattleSlot() {
         if (!allowsBattleSlot() || !weapons.slot.start()) return;
         GameSound.BATTLE_SLOT_START.play();
+        shots.slotCues.play("arcane/time-stop",playerX,playerY-12,96,.75,0,.75);
         triggerHeld=false;
         reflect.release();
         shots.cancelBurst();
@@ -445,12 +448,24 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void resolveBattleSlot(BattleSlot.Result result) {
         (result==BattleSlot.Result.MIXED ? GameSound.ABILITY : GameSound.BATTLE_SLOT_WIN).play();
-        switch(result) {
-            case ARC -> noticeText.setText("三电弧 · 8 秒免费开火，命中连锁闪电");
-            case MIRROR -> noticeText.setText("三镜面 · 6 秒全向完美弹反");
+        var feet = new Point2D(playerX,playerY);
+        switch (result) {
+            case ARC -> {
+                shots.slotCues.anchored("lightning/thunderclap",feet,136,.48,.80);
+                noticeText.setText("三电弧 · 8 秒免费开火，命中连锁闪电");
+            }
+            case MIRROR -> {
+                updatePlayerCues();
+                noticeText.setText("三镜面 · 6 秒全向完美弹反");
+            }
             case FIRE -> noticeText.setText("三燃点 · 8 秒疾行火轨与冲刺爆破");
-            case HIVE -> noticeText.setText("三蜂巢 · 8 秒每四枪召唤追踪蜂");
+            case HIVE -> {
+                shots.slotCues.play("explosions/plasma-explosion",playerX,playerY-10,96,.48,0,.80);
+                noticeText.setText("三蜂巢 · 8 秒每四枪召唤追踪蜂");
+            }
             case MIXED -> {
+                shots.slotCues.anchored("lightning/thunderclap",feet,152,.48,.75);
+                shots.slotCues.playRing(playerX,playerY-10,72,.48);
                 if (battle!=null) battle.clearHostileShots();
                 if (boss!=null) boss.clearHostileShots();
                 vitals.setShield(vitals.shieldCapacity());
@@ -487,7 +502,7 @@ public final class ChambyrinthApp extends GameApplication {
         }
         if (mode != RunMode.PLAYING || player == null) return;
         if (weapons.slot.spinning()) {
-            var result=weapons.slot.spin(realFrameElapsed);
+            var result=shots.advanceSlot(realFrameElapsed);
             if (result!=null) resolveBattleSlot(result);
             if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
             return;
@@ -621,6 +636,7 @@ public final class ChambyrinthApp extends GameApplication {
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
         shots.setOneHitKill(developer.oneHitKill);
         updateDormantMimic(dt);
+        updatePlayerCues();
         if(bossIntroduction==null) {
             SolidBounds door=closedDoor();
             shots.setResonances(economy.resonances());
@@ -778,6 +794,11 @@ public final class ChambyrinthApp extends GameApplication {
         if (mode == RunMode.PLAYING && floorTransfer == null) GameSound.SHIELD_READY.play();
         updateLoadoutHud(0);
         syncTrainingHud();
+    }
+
+    private void updatePlayerCues() {
+        shots.slotCues.follow("holy/divine-shield",weapons.slot.active(BattleSlot.Result.MIRROR),playerX,playerY,62,.62);
+        shots.bodyCues.follow("nature/root-snare",vineBinding.active(),playerX,playerY,68,.88);
     }
 
     void updateShieldView() {
@@ -1137,7 +1158,7 @@ public final class ChambyrinthApp extends GameApplication {
                 GameSound.PLAYER_BIND.play();
                 noticeText.setText("藤蔓缠绕  无法行动");
                 noticeTime=duration;
-                shots.effects.play("nature/earth-spike",playerX,playerY-5,40,.42);
+                updatePlayerCues();
             }
             public double particleStrength() { return settingsStore.visuals().get(VisualOptions.Channel.PARTICLES); }
             public boolean bladeHit(Point2D push) {

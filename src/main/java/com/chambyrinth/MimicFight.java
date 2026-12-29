@@ -63,6 +63,7 @@ final class MimicFight {
     void update(double dt,Point2D player) {
         reveal.advance(dt);
         if(hp<=0) {completeRoom();return;}
+        shots.bodyCues.follow("status/stunned",reveal.stunned(),feet.getX(),feet.getY()-8,44,.90);
         if(reveal.stunned()) {
             jumping=false;
             teeth.setVisible(false);
@@ -88,6 +89,7 @@ final class MimicFight {
     }
 
     void completeRoom() {
+        shots.bodyCues.follow("status/stunned",false,0,0,44,.90);
         shots.untrack(hitOwner);
         world.remove(entity);
         victory.run();

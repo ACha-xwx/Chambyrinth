@@ -792,6 +792,7 @@ final class GrassBattle {
         thunderStrikes.removeIf(strike->{
             if(!strike.advance(dt)) return false;
             world.sound(GameSound.THUNDER_STRIKE);
+            shots.bodyCues.anchored("lightning/lightning-strike",strike.target,96,.45,.88);
             if(strike.hits(p)) world.hurt(1, "THUNDER_WIZARD");
             return true;
         });
@@ -973,7 +974,7 @@ final class GrassBattle {
             double y=mob.feet.getY()-10+Math.sin(angle)*radius;
             shots.effects.play("lightning/zap-hit",x,y,54,.36);
         }
-        shots.effects.play("lightning/zap-hit",mob.feet.getX(),mob.feet.getY()-10,52,.36);
+        shots.bodyCues.anchored("lightning/lightning-strike",mob.feet,96,.45,.88);
         if(mob.feet.distance(player)<=radius) world.hurt(mob.attackDamage(), source(mob));
     }
 

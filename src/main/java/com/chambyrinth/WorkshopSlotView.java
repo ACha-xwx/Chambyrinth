@@ -275,6 +275,7 @@ final class WorkshopSlotView extends Canvas {
         readMachine(showing);
         dropY = 0;
         rebound = 0;
+        draw();
     }
 
     private void clearCelebration() {
@@ -543,7 +544,34 @@ final class WorkshopSlotView extends Canvas {
         brush.restore();
         if (machine.strategy != null) WorkshopBrass.draw(brush, machine, rules.getFont().getFamily(),
                 spinning || visualDemo, displayedHeat, displayedRebates);
+        if (celebrated) drawPrizeCues(brush);
         drawOverlay();
+    }
+
+    // Sample the settlement clock directly so closing the panel leaves no running nodes.
+    void drawPrizeCues(GraphicsContext brush) {
+        if (jackpot) {
+            drawCue(brush,"ui/confetti",WOOD_CENTER_X,84,220,1.3,.85);
+        } else if (winning.size() >= 3) {
+            drawCue(brush,"pickups/collect-burst",48,150,82,.42,.80);
+            drawCue(brush,"pickups/collect-burst",388,150,82,.42,.80);
+        } else if (winning.size() == 2) {
+            drawCue(brush,"impacts/parry",WOOD_CENTER_X,84,84,.32,.75);
+        }
+    }
+
+    private void drawCue(GraphicsContext brush,String id,double x,double y,double width,double duration,double opacity) {
+        double alpha = opacity * intensity(VisualOptions.Channel.PARTICLES);
+        if (celebration < 0 || celebration >= duration || alpha <= 0) return;
+        var strip = PixelFxLayer.strip(id);
+        int index = (int)(celebration / duration * strip.frames().length);
+        var frame = strip.frames()[Math.clamp(index,0,strip.frames().length-1)];
+        double height = width * frame.getHeight() / frame.getWidth();
+        brush.save();
+        brush.setGlobalAlpha(alpha);
+        brush.drawImage(strip.image(),frame.getMinX(),frame.getMinY(),frame.getWidth(),frame.getHeight(),
+                x-width/2,y-height/2,width,height);
+        brush.restore();
     }
 
     private void drawReels(boolean iconsOnly) {

@@ -41,6 +41,24 @@ final class ShotField {
     private static final double TRACKING_RADIUS=2*TILE;
     final Group layer=new Group();
     final PixelFxLayer effects;
+    // Render below actors, hostile shots, and damage numbers.
+    final Group cueLayer = new Group();
+    final PixelFxLayer cues = new PixelFxLayer(cueLayer);
+    // Only these floor effects advance while the reels or result hold freeze combat.
+    final PixelFxLayer slotCues = new PixelFxLayer(cueLayer);
+    final Group bodyCueLayer = new Group();
+    final PixelFxLayer bodyCues = new PixelFxLayer(bodyCueLayer);
+
+    BattleSlot.Result advanceSlot(double dt) {
+        slotCues.update(dt);
+        return battleSlot.spin(dt);
+    }
+
+    void clearCues() {
+        cues.clear();
+        slotCues.clear();
+        bodyCues.clear();
+    }
     final CombatFeedbackHud feedback;
     private final RandomGenerator rolls;
     private VisualOptions visuals;
@@ -67,6 +85,9 @@ final class ShotField {
     private final Random decor=new Random(3086);
     void visuals(VisualOptions options,BiConsumer<Double, Double> shake) {
         this.visuals=options;
+        cues.visuals(options);
+        bodyCues.visuals(options);
+        slotCues.visuals(options);
         this.shake=shake;
     }
     void onSniperHit(java.util.function.DoubleConsumer refund) {
@@ -130,11 +151,8 @@ final class ShotField {
 
     void fireBurst(Point2D point, double radius, int damage, SolidBounds door) {
         if (point == null) return;
-        Circle burst = new Circle(radius, Color.web("#ff784b", .22));
         GameSound.FIRE_BURST.play();
-        burst.setCenterX(point.getX()); burst.setCenterY(point.getY());
-        layer.getChildren().add(burst);
-        addFlash(new Flash(burst, 12));
+        fireRing(point,radius,.55);
         for (Target target : List.copyOf(targets)) {
             Point2D center = target.center();
             if (target.enemy && center.distance(point) <= radius && visible(point, center, door))
@@ -360,6 +378,7 @@ final class ShotField {
         int bounces, penetrations;
         boolean delayedSplit;
         Target pursuit;
+        SwitchCombo.Move impactMove;
         Pellet(VolleyBudget volley,boolean practice,boolean critical,double damage,ImageView sprite,
                Point2D origin,Point2D direction,int pelletIndex,Projectile kind,double range,boolean homing,
                double flightTime) {
@@ -519,6 +538,10 @@ final class ShotField {
         }
         Contact barrel=trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),spec.profile());
         Point2D start=barrel.fraction<=1?feet.interpolate(muzzle,barrel.fraction):muzzle;
+        if (move != null) switch (move.skill()) {
+            case FOCUS, MARK, STEADY, PIERCE -> SwitchComboFx.play(bodyCues,move,start,angle);
+            default -> { }
+        }
         for (int i = 0; i < rolledDamage.length; i++) {
             boolean critical = rolledDamage[i] > spec.profile().damage;
             double weaponDamage = rolledDamage[i] * spec.power() * spec.bulletPower()
@@ -559,6 +582,8 @@ final class ShotField {
             launch(pellet,barrel,door);
         }
     }
+    private SwitchCombo.Move lastPursuit;
+
     // Free switch attacks never spend ammo or produce new combo windows or talent stacks.
     boolean fireAutomatic(SwitchCombo.Move move, boolean practice, Point2D feet, Point2D muzzle,
                           double angle, SolidBounds door) {
@@ -589,11 +614,23 @@ final class ShotField {
         var pellet = createPellet(volley,practice,false,damage,-1,start,angle,Projectile.MAIN,
                 spec.flightDistance(),false);
         if (pursuit) pellet.pursuit = lock;
+        switch (skill) {
+            case EXECUTE -> pellet.impactMove = move;
+            case BURST, COUNTER -> SwitchComboFx.play(bodyCues,move,start,angle);
+            case PURSUIT -> {
+                if (lock != null && move != lastPursuit) {
+                    SwitchComboFx.play(bodyCues,move,lock.center(),angle);
+                    lastPursuit = move;
+                }
+            }
+            default -> { }
+        }
         launch(pellet,barrel,door);
         return true;
     }
 
     private void shockwave(SwitchCombo.Move move, boolean practice, Point2D feet, double angle, SolidBounds door) {
+        SwitchComboFx.play(cues,move,feet,angle);
         boolean ring = move.skill() == SwitchCombo.Skill.RING;
         boolean parry = move.skill() == SwitchCombo.Skill.WAVE;
         double radius = (ring ? 64 : parry ? 112 : 96) * (move.perfect() ? 1 : .75);
@@ -789,6 +826,9 @@ final class ShotField {
         }
         feedback.update(dt);
         effects.update(dt);
+        cues.update(dt);
+        bodyCues.update(dt);
+        slotCues.update(dt);
         numbers.update(dt);
         flashes.removeIf(f->{
             f.age+=dt;
@@ -933,6 +973,15 @@ final class ShotField {
             double characterDamage = p.volley.claimCharacterDamage(target.owner, p.pelletIndex, p.critical);
             double actual=deal(p.volley,target,damage,p.direction,p.critical || resonanceCritical,characterDamage);
             if (actual <= 0) return false;
+            var impact = p.impactMove;
+            if (p.pelletIndex >= 0 && !p.volley.comboImpactShown
+                    && (spec.uses(SwitchCombo.Skill.FINISHER) || spec.uses(SwitchCombo.Skill.RIPOSTE)))
+                impact = spec.move();
+            if (impact != null) {
+                SwitchComboFx.play(bodyCues,impact,p.point,Math.atan2(p.direction.getY(),p.direction.getX()));
+                p.volley.comboImpactShown = true;
+                p.impactMove = null;
+            }
             if (p.pelletIndex >= 0) {
                 p.volley.recordMainHit(target.owner, p.critical || resonanceCritical);
                 if (target.enemy && p.volley.arcReady) {
@@ -1090,7 +1139,7 @@ final class ShotField {
         // Keep prize damage independent of the main shot's budget and sniper refund.
         var visited = new HashSet<Target>();
         visited.add(original);
-        effects.play("lightning/zap-hit",from.getX(),from.getY(),20,.24);
+        bodyCues.anchored("lightning/zap-hit",from,20,.24,.8);
         for (double ratio : new double[]{.5,.25}) {
             Target next = nearbyEnemies(from,3*TILE,door).stream()
                     .filter(t -> !visited.contains(t)).findFirst().orElse(null);
@@ -1099,7 +1148,7 @@ final class ShotField {
             Point2D to = next.center();
             next.apply(damage*ratio,to.subtract(from).normalize(),false,null,DamageSource.WEAPON);
             arc(from,to);
-            effects.play("lightning/zap-hit",to.getX(),to.getY(),20,.24);
+            bodyCues.anchored("lightning/zap-hit",to,20,.24,.8);
             from = to;
         }
     }
@@ -1109,6 +1158,9 @@ final class ShotField {
         ShotSpec spec=ShotSpec.plain(Profile.PISTOL);
         VolleyBudget volley=budget(spec,spec.baseDamage(),false);
         for (Target target:nearbyEnemies(at,2*TILE,null).stream().limit(2).toList()) {
+            var bounds = target.box.get();
+            bodyCues.anchored("lightning/lightning-strike",
+                    new Point2D(bounds.x()+bounds.width()/2,bounds.y()+bounds.height()),96,.45,.88);
             discharge(volley,at,target,.25);
         }
     }
@@ -1132,31 +1184,19 @@ final class ShotField {
         ShotSpec spec=ShotSpec.plain(Profile.PISTOL);
         VolleyBudget volley=budget(spec,spec.baseDamage(),false);
         for(Target target:nearbyEnemies(at,2*TILE,null)) deal(volley,target,spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
-        resonanceRing(at,WeaponMod.Theme.FIRE);
+        fireRing(at,2*TILE,.50);
     }
 
     private void resonanceBlast(Point2D at,VolleyBudget volley,SolidBounds door) {
         GameSound.EXPLOSION.play();
         for(Target target:nearbyEnemies(at,2*TILE,door))
             deal(volley,target,volley.spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
-        resonanceRing(at,WeaponMod.Theme.HIVE);
+        bodyCues.anchored("explosions/plasma-explosion",at,76,.42,.80);
     }
 
-    private void resonanceRing(Point2D at,WeaponMod.Theme theme) {
-        boolean fire = theme == WeaponMod.Theme.FIRE;
-        var ring = new Polygon();
-        ring.setFill(Color.TRANSPARENT);
-        ring.setStroke(Color.web(fire ? "#ff8a60" : "#b9e777"));
-        ring.setStrokeWidth(2);
-        int points = fire ? 24 : 6;
-        for (int i=0;i<points;i++) {
-            double angle = 2*Math.PI*i/points;
-            int radius = fire && i%2 == 1 ? 26 : 32;
-            ring.getPoints().addAll(Math.rint(radius*Math.cos(angle)),Math.rint(radius*Math.sin(angle)));
-        }
-        place(ring,at);
-        layer.getChildren().add(ring);
-        addFlash(new Flash(ring,5));
+    private void fireRing(Point2D at,double radius,double seconds) {
+        // The exported front reaches 92 source pixels from its floor pivot.
+        cues.playAtOrigin("fire/fire-ring",at.getX(),at.getY(),radius/92,seconds,.82,false);
     }
 
     void dashResonance(Point2D from,Point2D to,SolidBounds door) {
@@ -1175,6 +1215,7 @@ final class ShotField {
         }
         if(hit && dashResonanceCooldown<=0) {
             GameSound.MAGNET_PULSE.play();
+            cues.anchored("explosions/implosion",from.midpoint(to),96,.45,.78);
             resonanceEnergy.accept(.5);
             dashResonanceCooldown=.30;
         }
