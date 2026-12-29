@@ -71,10 +71,11 @@ class PauseSubmenu extends Pane {
         PauseFramePainter.drawRule(g, x, y, width);
     }
 
-    final void guide(String text, int x, int y, int width) {
+    final Label guide(String text, int x, int y, int width) {
         var keys = label(text, 14, "#ADC5DA");
         place(keys, x, y, width, 20);
         GameUi.keyboardHint(this, keys);
+        return keys;
     }
 
     final void focusArrows() {
