@@ -328,6 +328,7 @@ public final class ChambyrinthApp extends GameApplication {
             updateShieldView();
         }
         SwitchCombo.Move move = null;
+        chamberPress = null;
         if (quickSwitch) move = weapons.switchTo(profile);
         else weapons.select(profile);
         if (move != null && sandbox != null) sandbox.lastMove = move.label();
@@ -438,6 +439,8 @@ public final class ChambyrinthApp extends GameApplication {
         if (!reflect.raised() && dash.start(x, y,economy.dashDistanceMultiplier() * sniperDistance * arenaDash,
                 economy.dashCooldownMultiplier() * sniperCooldown)) {
             GameSound.DASH.play();
+            shots.dashAction(weapons.active(WeaponMod.Slot.ACTION), weapons.equipped(), inPractice(),
+                    new Point2D(playerX,playerY), new Point2D(x,y).normalize(), idleSheet);
             if (training!=null) training.dashStarted(new Point2D(playerX,playerY));
         }
     }
@@ -652,6 +655,7 @@ public final class ChambyrinthApp extends GameApplication {
             shots.setResonances(economy.resonances());
             shots.updateMagneticField(dt,new Point2D(playerX,playerY),door,
                     weapons.active(WeaponMod.Slot.IMPACT)==WeaponMod.MAGNET_LOCK);
+            shots.playerPose(new Point2D(playerX,playerY),router.aimPoint(),weapons.equipped());
             shots.update(dt,door);
             if (hitStop.active()) {
                 updateSwitchPrompt();
@@ -830,9 +834,11 @@ public final class ChambyrinthApp extends GameApplication {
             boolean wide = move.skill().to == WeaponState.Profile.SHOTGUN;
             var spec = weapons.automaticShot(workshop, vitals.shield()==vitals.shieldCapacity(),
                     dash.active() || walkMotion.velocity().magnitude() > 1e-9, economy.power());
+            shots.playerPose(new Point2D(playerX,playerY),router.aimPoint(),weapons.equipped());
             var volley = shots.automaticVolley(move,spec,inPractice(),automaticEffects);
             if (shots.fireAutomatic(move, volley, new Point2D(playerX, playerY), muzzle,
                     equippedGun.angleRadians(), closedDoor())) {
+                weapons.automaticFired(spec);
                 (wide ? GameSound.SHOTGUN : move.skill().to == WeaponState.Profile.SMG
                         ? GameSound.SMG : GameSound.BURST_PISTOL).play();
                 shots.emitMuzzleResidue(wide, muzzle, equippedGun.angleRadians());
@@ -840,6 +846,15 @@ public final class ChambyrinthApp extends GameApplication {
             }
         }
         if (weapons.combos.active() == null) automaticEffects = null;
+    }
+
+    private WeaponState.Profile chamberPress;
+
+    void pressTrigger() {
+        chamberPress = !reflect.raised() && !iceFreeze.active() && !vineBinding.active()
+                && weapons.active(WeaponMod.Slot.ACTION) == WeaponMod.LAST_CHAMBER
+                && !weapons.canAfford(economy.saving()) ? weapons.equipped() : null;
+        fireWeapon();
     }
 
     void fireWeapon() {
@@ -851,9 +866,12 @@ public final class ChambyrinthApp extends GameApplication {
         Point2D launchVelocity = dash.frozen() ? Point2D.ZERO
                 : dash.active() ? playerVelocity : walkMotion.slingReady() ? walkMotion.velocity() : Point2D.ZERO;
         boolean moving = dash.active() || launchVelocity.magnitude() > 1e-9;
+        shots.playerPose(new Point2D(playerX,playerY),router.aimPoint(),weapons.equipped());
         var shot = weapons.shoot(workshop,vitals.shield()==vitals.shieldCapacity(),
-                moving,economy.power(),economy.saving(),weapons.slot.active(BattleSlot.Result.ARC));
+                moving,economy.power(),economy.saving(),weapons.slot.active(BattleSlot.Result.ARC),
+                chamberPress == weapons.equipped() ? vitals : null);
         if (shot == null) return;
+        chamberPress = null;
         shots.setResonances(economy.resonances());
         shots.setMirrorResonance(economy.resonance(WeaponMod.Theme.MIRROR)
                 && vitals.shield()==vitals.shieldCapacity());
@@ -870,10 +888,7 @@ public final class ChambyrinthApp extends GameApplication {
         // Aim also updates on the press, including clicks between two render frames.
         updatePose(moving);
         Point2D muzzle = equippedGun.muzzleInFrame().add(player.getX(), player.getY());
-        Point2D toCursor = router.aimPoint().subtract(muzzle);
-        double angle = equippedGun.angleRadians();
-        if (toCursor.dotProduct(Math.cos(angle), Math.sin(angle)) > 0)
-            angle = Math.atan2(toCursor.getY(), toCursor.getX());
+        double angle = equippedGun.shotAngle(muzzle,router.aimPoint());
         shots.fire(shot, practice, new Point2D(playerX, playerY), muzzle, angle, closedDoor(), scoped);
         if (shot.profile() == WeaponState.Profile.SNIPER) {
             shots.emitSniperMuzzleFlash(muzzle, equippedGun.angleRadians());
@@ -1108,6 +1123,7 @@ public final class ChambyrinthApp extends GameApplication {
                 }
             }
             public void reflected(Point2D at, ReflectShield.ContactResult result) {
+                weapons.storeParry(result.perfect());
                 if (sandbox != null) sandbox.parried(result);
                 weapons.combos.parry(weapons.nextUnlockedWeapon(),
                         result.attacker() == null && sandbox != null ? sandbox.launcherTarget() : result.attacker(),

@@ -24,6 +24,30 @@ final class VolleyBudget {
     private int pendingMainRounds;
     private boolean mainHit, criticalHit;
     boolean arcReady, scoped, comboImpactShown;
+    private VolleyBudget original;
+    private IdentityHashMap<Object,Boolean> marked, pulled;
+
+    VolleyBudget echo(boolean echoPractice) {
+        var copy = new VolleyBudget(spec.echo(),basis*.4,echoPractice,mirrorRefraction,Point2D.ZERO,overflowRetention);
+        copy.original = this;
+        copy.automatic = automatic;
+        return copy;
+    }
+
+    boolean isEcho() { return original != null; }
+
+    boolean markOnce(Object owner) {
+        if (original != null) return original.markOnce(owner);
+        if (automatic != null) return claimImpact();
+        if (marked == null) marked = new IdentityHashMap<>();
+        return marked.put(owner,true) == null;
+    }
+
+    boolean pullOnce(Object owner) {
+        if (original != null) return original.pullOnce(owner);
+        if (pulled == null) pulled = new IdentityHashMap<>();
+        return pulled.put(owner,true) == null;
+    }
     Point2D shooter;
     private int comboTargets;
 
@@ -35,6 +59,7 @@ final class VolleyBudget {
 
     // All pellets and later branches from one trigger pull share this pause.
     boolean claimHitStop() {
+        if (original != null) return original.claimHitStop();
         if (automatic != null) {
             if (automatic.hitStop) return false;
             automatic.hitStop = true;
@@ -88,8 +113,9 @@ final class VolleyBudget {
         this.launchVelocity=launchVelocity==null?Point2D.ZERO:launchVelocity;
         pendingMainRounds = spec.profile().pellets * spec.branches() * spec.burstCount();
     }
+    void suppressRefund() { sniperRefunded = true; }
     boolean claimSniperRefund() {
-        if (sniperRefunded) return false;
+        if (isEcho() || sniperRefunded) return false;
         sniperRefunded = true;
         return true;
     }
@@ -102,7 +128,7 @@ final class VolleyBudget {
     }
 
     private boolean uncapped() {
-        return spec.trajectory() == WeaponMod.SUPER_PIERCE || spec.uses(SwitchCombo.Skill.PIERCE);
+        return spec.trajectory() == WeaponMod.RETURN_PRISM || spec.trajectory() == WeaponMod.SUPER_PIERCE || spec.uses(SwitchCombo.Skill.PIERCE);
     }
 
     double projectedTotal(double requested) {
@@ -146,7 +172,7 @@ final class VolleyBudget {
     }
     // Split and burst branches share one character hit per original pellet and target.
     double claimCharacterDamage(Object target, int pelletIndex, boolean critical) {
-        if (pelletIndex < 0) return 0;
+        if (pelletIndex < 0 || isEcho()) return 0;
         TargetDamage hits = received.computeIfAbsent(target, key -> new TargetDamage());
         int mask = 1 << pelletIndex;
         if ((hits.characterPellets & mask) != 0) return 0;

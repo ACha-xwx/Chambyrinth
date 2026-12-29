@@ -61,6 +61,16 @@ final class PlayerVitals {
     boolean shieldRecharging() { return health > 0 && shield < shieldCapacity() && rechargeDelayLeft <= 0; }
     double shieldRechargeFraction() { return shieldRecharging() ? rechargeProgress : 0; }
 
+    boolean fuelChamber() {
+        if (health == 0) return false;
+        if (shield() > 0) shield--;
+        else if (health > 1) health--;
+        else return false;
+        rechargeDelayLeft = regenDelay;
+        rechargeProgress = 0;
+        return true;
+    }
+
     boolean hit(int amount) {
         if (amount <= 0 || invulnerable > 0 || health == 0) return false;
         clampShield();

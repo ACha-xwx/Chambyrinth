@@ -21,7 +21,7 @@ enum WeaponMod {
     RICOCHET(Theme.MIRROR, Slot.TRAJECTORY, Quality.RARE, "折返镜", "每枚主弹首次撞实墙或命中怪物时反弹，反弹后伤害 ×0.70", Weapon.PISTOL_AND_SHOTGUN),
     HEAVY(Theme.MIRROR, Slot.TRAJECTORY, Quality.COMMON, "重弹套筒", "子弹碰撞直径 +35%，弹速 +15%", Weapon.PISTOL_AND_SHOTGUN),
     DOUBLE_BOUNCE(Theme.MIRROR, Slot.TRAJECTORY, Quality.RARE, "复返镜组", "每枚主弹撞实墙或命中怪物时最多反弹两次，每次反弹后伤害 ×0.50", Weapon.PISTOL_AND_SHOTGUN),
-    MIRROR_BULLET(Theme.MIRROR, Slot.TRAJECTORY, Quality.RARE, "镜像弹", "主弹首次撞墙时，从开火点发出一枚 35% 伤害镜像弹", Weapon.PISTOL_AND_SHOTGUN),
+    MIRROR_BULLET(Theme.MIRROR, Slot.TRAJECTORY, Quality.RARE, "镜像弹", "主弹首次撞墙，从墙面射向6格内最近可见敌人，造成原弹60%武器伤害", Weapon.PISTOL_AND_SHOTGUN),
     LEAD_CORE(Theme.MIRROR, Slot.TRAJECTORY, Quality.COMMON, "铅芯重弹", "子弹碰撞直径 +20%，击退 +30%，速度 −10%", Weapon.PISTOL_AND_SHOTGUN),
     PRECISION(Theme.MIRROR, Slot.IMPACT, Quality.COMMON, "精准镜组", "手枪弹丸碰撞直径 +50%，在基础射程 20% 内伤害 −40%；首次命中超过基础射程 60% 的目标时追加 30% 基值", Weapon.PISTOL),
     WALL_CATALYST(Theme.MIRROR, Slot.IMPACT, Quality.COMMON, "裂墙触媒", "反弹弹首次命中后分成两枚可反弹子弹，各继承当前伤害的一半和适用的配件效果", Weapon.PISTOL_AND_SHOTGUN),
@@ -39,14 +39,14 @@ enum WeaponMod {
     SEEK(Theme.ARC, Slot.TRAJECTORY, Quality.COMMON, "牵引弹", "出膛时向弹丸周围 2 格内最近的可见目标偏转最多 20°，弹速 −30%", Weapon.PISTOL_AND_SHOTGUN),
     SUPER_PIERCE(Theme.ARC, Slot.TRAJECTORY, Quality.TOP, "超导穿芯", "子弹可穿透所有敌人，每个敌人只受一次伤害", Weapon.PISTOL_AND_SHOTGUN),
     FOLLOWER(Theme.ARC, Slot.TRAJECTORY, Quality.RARE, "从属弹", "主弹出膛 0.4 秒后沿相同路径跟随一枚 30% 伤害弹", Weapon.PISTOL_AND_SHOTGUN),
-    ION_TRAIL(Theme.ARC, Slot.TRAJECTORY, Quality.COMMON, "电离尾迹", "主弹路径留下 0.5 秒电离轨迹，每弹每目标造成 10% 基值", Weapon.PISTOL_AND_SHOTGUN),
+    ION_TRAIL(Theme.ARC, Slot.TRAJECTORY, Quality.RARE, "电离尾迹", "弹道留电0.8秒，接触造成15%基值伤害，同一敌人每0.3秒至多一次", Weapon.PISTOL_AND_SHOTGUN),
     VOLTAGE_SPLIT(Theme.ARC, Slot.TRAJECTORY, Quality.COMMON, "分压弹头", "主弹伤害 −10%，碰撞直径 +30%", Weapon.PISTOL_AND_SHOTGUN),
     COIL(Theme.ARC, Slot.IMPACT, Quality.RARE, "电弧线圈", "首击传导到 3 格内最近的无遮挡目标，追加 25% 基值", Weapon.PISTOL_AND_SHOTGUN),
     THIRD(Theme.ARC, Slot.IMPACT, Quality.COMMON, "三拍点火", "每第三次耗能射击的首个命中追加 25% 基值", Weapon.PISTOL_AND_SHOTGUN),
     ARC_BURST(Theme.ARC, Slot.IMPACT, Quality.TOP, "过载放电", "首击向 3 格内最多 2 名无遮挡敌人各传导 50% 基值，每名再向另一名敌人传导 20% 基值", Weapon.PISTOL_AND_SHOTGUN),
     DOUBLE_CHAIN(Theme.ARC, Slot.IMPACT, Quality.RARE, "双链电容", "首击连锁两次，分别追加 15%、10% 基值", Weapon.PISTOL_AND_SHOTGUN),
     SHOCK_MARK(Theme.ARC, Slot.IMPACT, Quality.COMMON, "感电标记", "首次命中使目标感电 2 秒，期间开火伤害 +10%", Weapon.PISTOL_AND_SHOTGUN),
-    ECONOMY(Theme.ARC, Slot.ACTION, Quality.RARE, "节能阀", "每 3 次耗能射击恢复 2 点能量", Weapon.PISTOL_AND_SHOTGUN),
+    ECONOMY(Theme.ARC, Slot.ACTION, Quality.RARE, "节能阀", "每 3 次耗能射击恢复 1 点能量", Weapon.PISTOL_AND_SHOTGUN),
     LOW_ENERGY(Theme.ARC, Slot.ACTION, Quality.COMMON, "低能稳压器", "开火前能量低于 60 时伤害 +100%", Weapon.PISTOL_AND_SHOTGUN),
     VOLTAGE_FEEDBACK(Theme.ARC, Slot.ACTION, Quality.COMMON, "电压反馈", "本次开火命中后返还其耗能的 10%", Weapon.PISTOL_AND_SHOTGUN),
     CAPACITOR(Theme.ARC, Slot.ACTION, Quality.COMMON, "增容电池", "能量上限 +25", Weapon.PISTOL_AND_SHOTGUN),
@@ -101,10 +101,19 @@ enum WeaponMod {
     HIVE_ENERGY(Theme.HIVE, Slot.ACTION, Quality.COMMON, "蜂群能量学", "每枚环绕蜂使开火能耗 −5%，最多 −15%", Weapon.PISTOL_AND_SHOTGUN),
     HIVE_COMMAND(Theme.HIVE, Slot.ACTION, Quality.FLAWED, "蜂王指令", "环绕蜂数量 +1，环绕蜂伤害 −30%", Weapon.PISTOL_AND_SHOTGUN),
     HIVE_CELL(Theme.HIVE, Slot.ACTION, Quality.COMMON, "巢穴供能", "护盾上限 +1", Weapon.PISTOL_AND_SHOTGUN),
-    SWARM_CHARGE(Theme.HIVE, Slot.ACTION, Quality.RARE, "群体冲锋", "冲刺时环绕蜂沿冲刺方向射出，1.5 秒后返回", Weapon.PISTOL_AND_SHOTGUN),
+    SWARM_CHARGE(Theme.HIVE, Slot.ACTION, Quality.TOP, "群体冲锋", "冲刺放出5只蜂，飞行6格或碰墙折返，去回每只各造成25%基值伤害", Weapon.PISTOL_AND_SHOTGUN),
 
     SHORT_BURST(Theme.PRISM, Slot.ACTION, Quality.RARE, "短连发枪机", "手枪每次扣扳机连射三发，只扣一次耗能，每发造成 45% 武器基值伤害", Weapon.PISTOL),
-    DELAYED_SPLIT(Theme.PRISM, Slot.TRAJECTORY, Quality.RARE, "延迟分裂芯", "子弹飞行 4 格后分裂成两发，平分当前伤害并继承剩余射程与适用效果", Weapon.PISTOL_AND_SHOTGUN);
+    DELAYED_SPLIT(Theme.PRISM, Slot.TRAJECTORY, Quality.RARE, "延迟分裂芯", "子弹飞行 4 格后分裂成两发，平分当前伤害并继承剩余射程与适用效果", Weapon.PISTOL_AND_SHOTGUN),
+    RETURN_PRISM(Theme.PRISM, Slot.TRAJECTORY, Quality.RARE, "回旋棱镜", "去程80%，穿透最多3名敌人。撞墙、射程耗尽或命中第3人后飞回，回程60%，每程每敌限一次", Weapon.PISTOL_AND_SHOTGUN),
+    AFTERIMAGE(Theme.PRISM, Slot.ACTION, Quality.TOP, "残像枪机", "冲刺起点留下1个全息残像，持续2秒。同步换枪、射击和连携，造成40%武器伤害", Weapon.PISTOL_AND_SHOTGUN),
+    REVERSAL(Theme.MIRROR, Slot.ACTION, Quality.TOP, "逆转枪机", "弹反储存1枚追踪弹，完美弹反存3枚，最多6枚，本枪下次开火全放出，每枚40%基值", Weapon.PISTOL_AND_SHOTGUN),
+    POLARITY(Theme.ARC, Slot.IMPACT, Quality.TOP, "正负极", "先后命中两敌，连线2秒，沿线每0.5秒电击15%基值，最多3条。连击首领可接地", Weapon.PISTOL_AND_SHOTGUN),
+    GRAVITY_ROUND(Theme.MAGNET, Slot.TRAJECTORY, Quality.RARE, "引力弹头", "将弹道两侧1.5格内的普通敌人向弹道拉近最多0.5格，每枪每敌限一次", Weapon.PISTOL_AND_SHOTGUN),
+    COLLAPSE_CORE(Theme.MAGNET, Slot.IMPACT, Quality.TOP, "坍缩磁核", "命中吸引3格内普通敌人，1秒后爆炸造成50%基值伤害，冷却3秒", Weapon.PISTOL_AND_SHOTGUN),
+    DELAYED_IGNITION(Theme.FIRE, Slot.IMPACT, Quality.RARE, "延时爆燃", "埋药后1.5秒或敌人死亡时引爆，半径2格。伤害为40%基值，每枪再加20%，最多强化3次", Weapon.PISTOL_AND_SHOTGUN),
+    LAST_CHAMBER(Theme.FIRE, Slot.ACTION, Quality.TOP, "绝境燃室", "缺能重按消耗1盾，无盾耗1血，保留1血。本枪3秒免费、伤害+50%，1秒后灼烧20%基值", Weapon.PISTOL_AND_SHOTGUN),
+    PARASITE(Theme.HIVE, Slot.IMPACT, Quality.RARE, "寄生蜂卵", "命中植入1枚蜂卵，最多3枚，死亡时孵化追踪蜂，每只30%基值，首领满3枚立即孵化", Weapon.PISTOL_AND_SHOTGUN);
 
     static final Slot IMPACT = Slot.IMPACT;
 
@@ -192,7 +201,10 @@ enum WeaponMod {
                     LONG_BARREL, RAIL, MAGNET_NOZZLE, CONSTANT, SHIELD_RESONANCE,
                     FULL_CHARGE, ALTERNATOR, HEAT_LOCK, HIVE_CELL, MAGNET_STORM, RESONANCE, MAGNET_LOCK,
                     ELECTROMAGNETIC, TRACER, OVERHEAT_STRIKE, FOCUS_HEAT, AIR_FUEL, HOMING_BEE,
-                    DENSE_FORMATION, QUEEN_MARK, PREDATORY, HIVE_SCHEDULER, HIGH_FREQUENCY -> true;
+                    DENSE_FORMATION, QUEEN_MARK, PREDATORY, HIVE_SCHEDULER, HIGH_FREQUENCY,
+                    RETURN_PRISM, AFTERIMAGE, MIRROR_BULLET, REVERSAL,
+                    ION_TRAIL, POLARITY, GRAVITY_ROUND, COLLAPSE_CORE,
+                    DELAYED_IGNITION, LAST_CHAMBER, PARASITE, SWARM_CHARGE -> true;
             default -> false;
         };
     }

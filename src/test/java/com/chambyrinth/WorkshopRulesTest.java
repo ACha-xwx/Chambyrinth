@@ -47,7 +47,7 @@ class WorkshopRulesTest {
         assertEquals(Arrays.asList(Theme.values()),java.util.stream.IntStream.range(0,Theme.values().length)
                 .mapToObj(machine::symbolTheme).toList());
         var available=Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).toList();
-        assertEquals(49,available.size());
+        assertEquals(61,available.size());
         assertTrue(available.containsAll(List.of(DELAYED_SPLIT, SHORT_BURST)));
         assertTrue(available.containsAll(List.of(MAGNET_STORM,RESONANCE,MAGNET_LOCK,ELECTROMAGNETIC,
                 TRACER,OVERHEAT_STRIKE,FOCUS_HEAT,AIR_FUEL,HOMING_BEE,DENSE_FORMATION,QUEEN_MARK,

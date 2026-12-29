@@ -143,6 +143,12 @@ final class CombatLoadoutHud extends Group {
         boolean emergency = !workshop && !weapons.canAfford(economy.saving());
         String amount = DamageNumbers.format(energy) + "/" + weapons.capacity();
         String cost = workshop ? "试射免费" : emergency ? "应急弹" : "耗能 " + weapons.shotCostText(economy.saving()) + "/发";
+        if (weapons.storedRounds() > 0) cost = "逆转 " + weapons.storedRounds() + "/6";
+        if (weapons.chamberTime() > 0) cost = "燃室 " + DamageNumbers.format(Math.ceil(weapons.chamberTime()*10)/10) + "秒";
+        else if (emergency && weapons.active(WeaponMod.Slot.ACTION) == WeaponMod.LAST_CHAMBER) {
+            if (vitals.shield() > 0) cost = "重按耗1盾";
+            else if (vitals.health() > 1) cost = "重按耗1血";
+        }
         double flash = options.get(VisualOptions.Channel.FLASH);
         drawEnergy(energy / weapons.capacity(), weapons.capacity() > WeaponState.CAPACITY, emergency, amount, cost, flash);
 

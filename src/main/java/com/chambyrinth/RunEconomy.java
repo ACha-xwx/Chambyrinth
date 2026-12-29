@@ -332,14 +332,16 @@ final class RunEconomy {
         var goods = new ArrayList<>(List.of(new Offer(Potion.LIFE_SMALL,null,shopPrice(6,stage)),
                 new Offer(Potion.ENERGY_SMALL,null,shopPrice(4,stage)),
                 new Offer(types.get(0),null,shopPrice(6,stage)), new Offer(types.get(1),null,shopPrice(6,stage))));
-        for (var slot : List.of(WeaponMod.Slot.TRAJECTORY, WeaponMod.Slot.IMPACT)) {
+        var slots = new ArrayList<>(Arrays.asList(WeaponMod.Slot.values()));
+        Collections.shuffle(slots, rng);
+        for (var slot : slots.subList(0, 2)) {
             var pool = Arrays.stream(WeaponMod.values()).filter(mod -> mod.slot == slot && mod.availableInDemo()
                     && weapons.compatibleProfile(mod) != null).toList();
             var fresh = pool.stream().filter(mod -> previous.stream().noneMatch(o -> o.mod() == mod)).toList();
             if (!fresh.isEmpty()) pool = fresh;
             if (pool.isEmpty()) goods.add(new Offer(null,null,shopPrice(6,stage)));
             else goods.add(new Offer(null,pool.get(rng.nextInt(pool.size())),
-                    shopPrice(slot == WeaponMod.Slot.TRAJECTORY ? 10 : 8, stage)));
+                    shopPrice(slot == WeaponMod.Slot.IMPACT ? 8 : 10, stage)));
         }
         return goods;
     }

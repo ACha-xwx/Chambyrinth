@@ -47,6 +47,17 @@ final class WeaponState {
     static final int CARRY_LIMIT = 2;
     private static final class Loadout {
         final EnumMap<WeaponMod.Slot,WeaponMod> mods = new EnumMap<>(WeaponMod.Slot.class);
+        int storedRounds;
+        double chamberTime;
+        void resetAction() {
+            storedRounds = 0;
+            chamberTime = 0;
+        }
+        int releaseRounds() {
+            int count = storedRounds;
+            storedRounds = 0;
+            return count;
+        }
         int paidShots, practiceShots, alternatingShots, alternatingPracticeShots;
         int economyShots, homingShots, practiceHomingShots, schedulerShots, practiceSchedulerShots;
     }
@@ -218,6 +229,7 @@ final class WeaponState {
         WeaponMod replaced=gun.mods.put(mod.slot,mod);
         if (gun.mods.size() == RESONANCE_PARTS && gun.mods.values().stream().allMatch(m -> m.theme == mod.theme))
             onResonance.accept(mod.theme);
+        if (mod.slot==WeaponMod.Slot.ACTION) gun.resetAction();
         if(replaced!=null) store(replaced);
         take(mod);
         if(mod==WeaponMod.THIRD) { gun.paidShots=0; gun.practiceShots=0; }
@@ -233,6 +245,7 @@ final class WeaponState {
         if (!unlocked(target)) return false;
         WeaponMod removed = carried.get(target).mods.remove(slot);
         if (removed==null) return false;
+        if (slot==WeaponMod.Slot.ACTION) carried.get(target).resetAction();
         store(removed);
         return true;
     }
@@ -309,6 +322,7 @@ final class WeaponState {
         if (!Double.isFinite(dt) || dt <= 0) return;
         if (!continuousFire) combos.stopSpray();
         combos.advance(dt);
+        for (var gun : carried.values()) gun.chamberTime = Math.max(0,gun.chamberTime-dt);
         double fixedTime = Math.min(overheat, dt);
         overheat -= fixedTime;
         double progress = talents.advance(dt, continuousFire, fixedTime);
@@ -316,7 +330,16 @@ final class WeaponState {
         lock = continuousFire && (equipped == Profile.SMG || equipped == Profile.SNIPER) && lock > 0
                 ? lock - progress : Math.max(0, lock - progress);
     }
+    void storeParry(boolean perfect) {
+        if (active(WeaponMod.Slot.ACTION) != WeaponMod.REVERSAL) return;
+        Loadout gun = carried.get(equipped);
+        gun.storedRounds = Math.min(6,gun.storedRounds + (perfect ? 3 : 1));
+    }
+    int storedRounds() { return carried.get(equipped).storedRounds; }
+    double chamberTime() { return carried.get(equipped).chamberTime; }
+
     private int costQuarters(boolean savingPotion) {
+        if (chamberTime() > 1e-9) return 0;
         if (slot.active(BattleSlot.Result.ARC)) return 0;
         if (combos.active() != null && combos.active().skill() == SwitchCombo.Skill.FREE) return 0;
         return savingPotion ? equipped.costQuarters / 2 : equipped.costQuarters;
@@ -338,10 +361,19 @@ final class WeaponState {
     }
     ShotSpec shoot(boolean practice,boolean fullShield,boolean moving,boolean powerPotion,boolean savingPotion,
                    boolean freeFire) {
+        return shoot(practice,fullShield,moving,powerPotion,savingPotion,freeFire,null);
+    }
+    ShotSpec shoot(boolean practice,boolean fullShield,boolean moving,boolean powerPotion,boolean savingPotion,
+                   boolean freeFire, PlayerVitals fuelOnPress) {
         if(lock>1e-9 || combos.active() != null && combos.active().automaticRounds() > 0) return null;
         if (practicing != null && practice != practicing) resetShootingStreaks();
         practicing = practice;
         int cost=freeFire ? 0 : costQuarters(savingPotion);
+        if (!practice && energyQuarters < cost && fuelOnPress != null
+                && active(WeaponMod.Slot.ACTION) == WeaponMod.LAST_CHAMBER && fuelOnPress.fuelChamber()) {
+            carried.get(equipped).chamberTime = 3;
+            cost = 0;
+        }
         if(!practice && energyQuarters<cost) {
             combos.stopSpray();
             lock=Profile.EMERGENCY.interval/talents.baseRate();
@@ -349,6 +381,11 @@ final class WeaponState {
                     talents.fire(Profile.EMERGENCY, 1),null);
         }
         return buildShot(practice,fullShield,moving,powerPotion,cost,false);
+    }
+
+    // Execute can lose its target before it fires. Only spend the reserve after launch.
+    void automaticFired(ShotSpec spec) {
+        if (spec.storedRounds() > 0) carried.get(spec.profile()).releaseRounds();
     }
 
     // One attachment snapshot per automatic round. It is free and has no talent or combo round.
@@ -383,6 +420,8 @@ final class WeaponState {
         };
         double rawPower = 1 + bonus + (powerPotion ? .5 : 0);
         double power = bonus == -1 ? 0 : VolleyBudget.softCap(rawPower, 1.35, overflowRetention);
+        boolean burning = gun.chamberTime > 1e-9;
+        if (burning) power *= 1.5;
         double directPower = bonus == 1 ? Math.max(1.0, 1.60 / power) : 1;
         WeaponMod trajectory=active(WeaponMod.Slot.TRAJECTORY);
         double speedMultiplier=switch(trajectory) {
@@ -399,7 +438,7 @@ final class WeaponState {
             overheat = action == WeaponMod.HEAT_LOCK ? .30 : 0;
             if (!practice) {
                 energyQuarters-=cost;
-                if(cost>0 && action==WeaponMod.ECONOMY && ++gun.economyShots%3==0) restore(2);
+                if(cost>0 && action==WeaponMod.ECONOMY && ++gun.economyShots%3==0) restore(1);
             }
             round = combos.fire(equipped, nextUnlockedWeapon(), remainingEnergy() < 60);
             double switchRate = round.move() == null ? 1 : round.move().rate();
@@ -418,22 +457,25 @@ final class WeaponState {
         boolean scheduledBee=projectile && action==WeaponMod.HIVE_SCHEDULER
                 && (practice ? ++gun.practiceSchedulerShots : ++gun.schedulerShots)%4==0;
         return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
-                directPower,action,automatic ? ShootingTalents.Shot.NONE : talents.fire(equipped, rate),round);
+                directPower,action,automatic ? ShootingTalents.Shot.NONE : talents.fire(equipped, rate),round,
+                automatic ? gun.storedRounds : gun.releaseRounds(),burning);
     }
 
     java.util.function.Consumer<WeaponMod.Theme> onResonance = theme -> {};
 
     record Gun(Map<WeaponMod.Slot,WeaponMod> mods, int paidShots, int practiceShots, int alternatingShots,
                int alternatingPracticeShots, int economyShots, int homingShots, int practiceHomingShots,
-               int schedulerShots, int practiceSchedulerShots) {
+               int schedulerShots, int practiceSchedulerShots, int storedRounds, double chamberTime) {
         Gun(Loadout g) {
             this(Map.copyOf(g.mods), g.paidShots, g.practiceShots, g.alternatingShots, g.alternatingPracticeShots,
-                    g.economyShots, g.homingShots, g.practiceHomingShots, g.schedulerShots, g.practiceSchedulerShots);
+                    g.economyShots, g.homingShots, g.practiceHomingShots, g.schedulerShots, g.practiceSchedulerShots, g.storedRounds, g.chamberTime);
         }
 
         Loadout loadout() {
             var g = new Loadout();
             g.mods.putAll(mods);
+            g.storedRounds = Math.clamp(storedRounds,0,6);
+            g.chamberTime = Math.clamp(chamberTime,0,3);
             g.paidShots = paidShots;
             g.practiceShots = practiceShots;
             g.alternatingShots = alternatingShots;

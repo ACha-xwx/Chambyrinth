@@ -380,14 +380,21 @@ class RunEconomyTest {
     }
 
     @Test void shopStartsAtBasePricesAndAddsTwoPerFloor() {
-        for(int stage=1;stage<=5;stage++) {
-            var shelf=economy.shop(stage,45);
+        var pairs = new java.util.HashSet<java.util.Set<WeaponMod.Slot>>();
+        for(int stage=1;stage<=5;stage++) for (int room=1;room<=20;room++) {
+            var shelf=economy.shop(stage,room);
             int extra=2*(stage-1);
-            assertEquals(List.of(6+extra,4+extra,6+extra,6+extra,10+extra,8+extra),
-                    shelf.goods.stream().map(RunEconomy.Offer::price).toList());
-            assertEquals(WeaponMod.Slot.TRAJECTORY,shelf.goods.get(4).mod().slot);
-            assertEquals(WeaponMod.Slot.IMPACT,shelf.goods.get(5).mod().slot);
+            assertEquals(6,shelf.goods.size());
+            assertEquals(List.of(6+extra,4+extra,6+extra,6+extra),
+                    shelf.goods.stream().limit(4).map(RunEconomy.Offer::price).toList());
+            var first = shelf.goods.get(4).mod().slot;
+            var second = shelf.goods.get(5).mod().slot;
+            assertNotEquals(first,second);
+            pairs.add(java.util.Set.of(first,second));
+            for (var offer : shelf.goods.subList(4,6))
+                assertEquals((offer.mod().slot == WeaponMod.Slot.IMPACT ? 8 : 10)+extra,offer.price());
         }
+        assertEquals(3,pairs.size());
     }
 
     @Test void firstClearCoversEitherMainPartOrBothBasicPotionsEvenWithNoPickup() {
@@ -411,7 +418,7 @@ class RunEconomyTest {
                         assertFalse(run.purchase(shop,4,false));
                         assertEquals(credit,run.shopCredit(shop));
                         assertTrue(run.purchase(shop,4,true));
-                        assertSame(shop.goods.get(4).mod(),weapons.installed(WeaponMod.Slot.TRAJECTORY));
+                        assertSame(shop.goods.get(4).mod(),weapons.installed(shop.goods.get(4).mod().slot));
                         assertEquals(balance-Math.max(0,shop.goods.get(4).price()-credit),player.coins());
                         assertFalse(run.purchase(shop,4,true));
                     } else {

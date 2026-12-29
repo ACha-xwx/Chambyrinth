@@ -161,6 +161,10 @@ public class GrassPlaythrough {
             return;
         }
         app=FXGL.getAppCast();snapshot("title-campaign");button("开始游戏");finishTransfer();
+        if (Boolean.getBoolean("play.attachments")) {
+            verifyAttachments();
+            return;
+        }
         if (Boolean.getBoolean("play.switch")) {
             verifySwitchControls();
             return;
@@ -191,6 +195,10 @@ public class GrassPlaythrough {
         check(seenColumns.size() == 12, "upward idle should cycle through all 12 frames, saw " + seenColumns.size());
         snapshot("upward-idle");
         move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
+        if (Boolean.getBoolean("play.echoRange")) {
+            verifyEchoAtRange();
+            return;
+        }
         if (Boolean.getBoolean("play.range")) {
             verifyPracticeFeedback();
             return;
@@ -383,6 +391,28 @@ public class GrassPlaythrough {
         return cameraKick;
     }
 
+    private static void verifyEchoAtRange() throws Exception {
+        check(app.workshop && app.weapons.install(WeaponMod.AFTERIMAGE),"install projector in workshop");
+        var target=app.stages.practiceTarget;
+        teleport(new Point2D(32,0));
+        tick(8);
+        check(!ShotField.RANGE.contains(app.playerX,app.playerY),"projector starts outside the range");
+        mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,32,-110);
+        press(KeyCode.SPACE);
+        tick(32);
+        check(ShotField.RANGE.contains(app.playerX,app.playerY),"dash into practice");
+        hold(73,-115);
+        tick(4);
+        release(73,-115);
+        snapshot("echo-range-flight");
+        tick(25);
+        double damage = target.getDouble("practiceDamage");
+        // Both shots share the critical roll. Only the player adds character damage.
+        check(Math.abs(damage-6.6)<1e-6 || Math.abs(damage-13.2)<1e-6,
+                "expected player and echo to hit the practice target, got "+damage);
+        System.out.println("ECHO RANGE PASS damage="+damage);
+    }
+
     private static void verifyPracticeFeedback() throws Exception {
         check(field(app,"indoorDoor")==null,"workshop target entrance still has an automatic door");
         move(KeyCode.D,61);
@@ -461,6 +491,43 @@ public class GrassPlaythrough {
                 +" enemies="+battle.enemyFeet().size());
         System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health()+" ticks="+ticks);
     }
+    private static void verifyAttachments() {
+        var guns = app.weapons;
+        check(guns.install(WeaponMod.AFTERIMAGE),"install projector");
+        guns.unlock(WeaponState.Profile.SHOTGUN);
+        check(guns.install(WeaponState.Profile.SHOTGUN,WeaponMod.ION_TRAIL),"install trail");
+        double x=app.playerX+160, y=app.playerY-10;
+        mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,x,y);
+        press(KeyCode.SPACE);
+        tick(27);
+        press(KeyCode.Q);
+        tick(15);
+        hold(x,y);
+        tick(7);
+        release(x,y);
+        check(app.shots.layer.getChildren().stream().anyMatch(DashEcho.class::isInstance),"projection after switch");
+        check(guns.remainingEnergy()==238,"only the shotgun consumes energy");
+        snapshot("attachment-echo");
+        tick(80);
+        check(app.shots.layer.getChildren().stream().noneMatch(DashEcho.class::isInstance),"projection expired");
+        check(guns.install(WeaponMod.LAST_CHAMBER),"install chamber");
+        guns.spendEnergy(236);
+        int initial=app.vitals.shield();
+        hold(x,y);
+        tick(80);
+        check(guns.remainingEnergy()==0 && app.vitals.shield()==initial && guns.chamberTime()==0,
+                "holding through depletion does not spend shield");
+        release(x,y);
+        hold(x,y);
+        tick(15);
+        check(app.vitals.shield()==initial-1 && guns.chamberTime()>0,"next press spends exactly one shield");
+        snapshot("attachment-chamber");
+        tick(210);
+        release(x,y);
+        check(app.vitals.shield()==initial-1 && guns.chamberTime()==0,"holding after expiration cannot recharge");
+        System.out.println("ATTACHMENT CONTROLS PASS");
+    }
+
     private static void verifySwitchControls() throws Exception {
         var guns=(WeaponState)field(app,"weapons");
         var shield=(ReflectShield)field(app,"reflect");
