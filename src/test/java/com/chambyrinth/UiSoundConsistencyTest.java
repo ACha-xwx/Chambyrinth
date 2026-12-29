@@ -392,6 +392,65 @@ class UiSoundConsistencyTest {
             assertEquals(2, buttons.size());
             for (var button : buttons) assertEquals(44, button.getHeight());
             assertEquals(buttons.getFirst().getLayoutY(), buttons.getLast().getLayoutY());
+            assertNotNull(panel.lookup("#records-kpi-row"));
+            assertNotNull(panel.lookup("#records-combat-grid"));
+            var keepsakes = (javafx.scene.layout.HBox) panel.lookup("#records-keepsake-strip");
+            assertNotNull(keepsakes);
+            assertEquals(HomeKeepsakes.ALL.size(), keepsakes.getChildren().size());
+            assertNotNull(panel.lookup("#records-codex-grid"));
+            assertTicks(0);
+        });
+    }
+
+    @Test void homeWeaponRackAndKeepsakeMemoryRenderCrisplyWithoutTruncation() throws Exception {
+        onFx(() -> {
+            var app = new ChambyrinthApp();
+            app.art = new PixelArt();
+            app.weapons = new WeaponState();
+            app.vitals = new PlayerVitals(app.weapons);
+            app.economy = new RunEconomy(42, app.vitals, app.weapons, ignored -> {});
+            var profile = app.saves.profile;
+            profile.weapons.add(WeaponState.Profile.PISTOL);
+            profile.weapons.add(WeaponState.Profile.SHOTGUN);
+
+            var rack = app.overlays.weaponRackPanel();
+            rack.finish();
+            var rackRoot = new javafx.scene.layout.StackPane(rack);
+            new Scene(rackRoot, 1280, 720);
+            rackRoot.resize(1280, 720);
+            rackRoot.applyCss();
+            rackRoot.layout();
+            assertTrue(rack.getHeight() > 0 && rack.getHeight() <= 720, "rack height=" + rack.getHeight());
+            for (var gun : WeaponState.WEAPONS) assertNotNull(rack.lookup("#weapon-rack-" + gun.name()));
+            assertNotNull(rack.lookup("#weapon-rack-status"));
+            for (var node : rack.lookupAll("*")) {
+                if (node instanceof javafx.scene.control.Labeled label && label.isVisible())
+                    assertFalse(label.isTextTruncated(), label.getText());
+            }
+
+            var display = HomeKeepsakes.ALL.getFirst();
+            var memory = app.overlays.memoryPanel(display);
+            memory.finish();
+            var memRoot = new javafx.scene.layout.StackPane(memory);
+            new Scene(memRoot, 1280, 720);
+            memRoot.resize(1280, 720);
+            memRoot.applyCss();
+            memRoot.layout();
+            assertTrue(memory.getHeight() > 0 && memory.getHeight() <= 720, "memory height=" + memory.getHeight());
+            var pedestal = (javafx.scene.canvas.Canvas) memory.lookup("#memory-keepsake-pedestal");
+            assertNotNull(pedestal);
+            assertNotNull(memory.lookup("#memory-condition-plaque"));
+            var snap = pedestal.snapshot(null, null).getPixelReader();
+            int painted = 0;
+            for (int y = 16; y < 60; y++) for (int x = 16; x < 72; x++) {
+                var c = snap.getColor(x, y);
+                if (c.getBrightness() > 0.25) painted++;
+            }
+            assertTrue(painted > 40, "expected keepsake art painted on pedestal, painted=" + painted);
+            for (var node : memory.lookupAll("*")) {
+                if (node instanceof javafx.scene.control.Labeled label && label.isVisible())
+                    assertFalse(label.isTextTruncated(), label.getText());
+            }
             assertTicks(0);
         });
     }

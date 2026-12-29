@@ -279,4 +279,44 @@ class KeybindAndAccessibilityTest {
             assertEquals(6,shapes.size());
         });
     }
+
+    @Test void keybindPanelUsesCrispPixelCaptureFrameAndSupportsTwoColumnArrowNavigation() throws Exception {
+        onFx(() -> {
+            var router = new InputRouter(null, false);
+            var store = new SettingsStore(prefs);
+            var capture = new AtomicBoolean();
+            var panel = new KeybindPanel(pixelFont(), router, store, capture::set, () -> {}, () -> {});
+            var root = new StackPane(panel);
+            var scene = new Scene(root, 1280, 720);
+            GameUi.theme(root);
+            assertFits(root);
+
+            var dash = (Button) panel.lookup("#keybind-DASH");
+            var moveW = (Button) panel.lookup("#keybind-MOVE_W");
+            var captureFrame = panel.lookup("#keybind-capture-frame");
+            assertNotNull(captureFrame);
+            assertFalse(captureFrame.isVisible());
+
+            dash.requestFocus();
+            press(dash, KeyCode.RIGHT);
+            assertSame(moveW, scene.getFocusOwner());
+            press(moveW, KeyCode.LEFT);
+            assertSame(dash, scene.getFocusOwner());
+
+            dash.fire();
+            assertTrue(capture.get());
+            assertNull(dash.getEffect());
+            assertTrue(captureFrame.isVisible());
+            assertEquals(dash.getLayoutX() - 4, captureFrame.getLayoutX(), .01);
+            assertEquals(dash.getLayoutY() - 4, captureFrame.getLayoutY(), .01);
+
+            // While capturing, LEFT is bound to the action instead of navigating columns.
+            press(dash, KeyCode.LEFT);
+            assertFalse(capture.get());
+            assertFalse(captureFrame.isVisible());
+            assertEquals(KeyCode.LEFT, router.keyOf(DASH));
+            assertSame(dash, scene.getFocusOwner());
+            assertFits(root);
+        });
+    }
 }
