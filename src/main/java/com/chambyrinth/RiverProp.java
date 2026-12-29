@@ -44,7 +44,7 @@ enum RiverProp {
             case BLADE -> BLADE;
             case SPIKE -> SPIKE;
             case STONE, ICE -> STONE;
-            case WALL, TEMPLE_WALL, BLUE_WALL, BLUE_WALL_SIDE, WEATHERED_WALL -> WALL;
+            case WALL, TEMPLE_WALL, BLUE_WALL, BLUE_WALL_SIDE, WEATHERED_WALL, WEATHERED_WALL_LONG, WEATHERED_WALL_SIDE -> WALL;
         });
         return items;
     }

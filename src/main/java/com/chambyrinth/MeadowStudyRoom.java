@@ -124,8 +124,9 @@ final class MeadowStudyRoom {
         double back=footprint.stream().mapToDouble(SolidBounds::y).min().orElseThrow();
         double front=footprint.stream().mapToDouble(b -> b.y()+b.height()).max().orElseThrow();
         double base = switch (prop.kind()) {
-            case TEMPLE_WALL, BLUE_WALL, WEATHERED_WALL -> 10;
+            case TEMPLE_WALL, BLUE_WALL, WEATHERED_WALL, WEATHERED_WALL_LONG -> 10;
             case BLUE_WALL_SIDE -> 26;
+            case WEATHERED_WALL_SIDE -> 31;
             case CRATE, FIRE, POISON -> 8;
             default -> h / 2;
         };
@@ -165,9 +166,11 @@ final class MeadowStudyRoom {
             case FLOUR -> List.of(footprint(at,-8,-3,14,11));
             case WALL -> List.of(footprint(at,-40,-4,80,15));
             case WEATHERED_WALL -> List.of(footprint(at,-42,-8,84,10));
+            case WEATHERED_WALL_LONG -> List.of(footprint(at,-83,-8,166,13));
             case TEMPLE_WALL -> List.of(footprint(at,-41,-8,82,12));
             case BLUE_WALL -> List.of(footprint(at,-50,-8,98,13));
             case BLUE_WALL_SIDE -> List.of(footprint(at,-11,-24,22,46));
+            case WEATHERED_WALL_SIDE -> List.of(footprint(at,-11,-32,22,62));
             case CRATE, FIRE, POISON -> List.of(footprint(at,1-width/2,-6,width-2,12));
             default -> throw new IllegalArgumentException("No solid prop footprint for " + kind);
         };
