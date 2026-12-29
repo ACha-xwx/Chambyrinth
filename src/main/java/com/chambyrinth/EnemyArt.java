@@ -31,8 +31,10 @@ final class EnemyArt {
 
     ImageView createSprite(GrassEnemy mob) {
         // Plant4 and Plant5 fill about 60 rows, matching Orc5's 38 rows at 1.5x.
-        double scale = mob.vineElite || mob.supportElite ? (38 * 1.5 / 60) : (mob.elite ? 1.5 : 1);
-        int feetRow = mob.vineElite || mob.supportElite ? 62 : 44;
+        double scale = mob.vineElite || mob.supportElite ? (38 * 1.5 / 60)
+                : mob.isScavenger() ? mob.scavengerScale()
+                : (mob.elite ? 1.5 : 1);
+        int feetRow = mob.vineElite || mob.supportElite ? 62 : mob.isScavenger() ? 41 : 44;
         var view = new ImageView();
         view.setSmooth(false);
         view.setFitWidth(64 * scale);
@@ -91,6 +93,10 @@ final class EnemyArt {
     }
 
     void draw(ImageView view, GrassEnemy mob) {
+        if (mob.isScavenger()) {
+            drawScavenger(view, mob);
+            return;
+        }
         if (mob.vineElite) {
             drawVine(view,mob);
             return;
@@ -133,6 +139,47 @@ final class EnemyArt {
         }
         frame(view,mob,action,column);
     }
+
+    private void drawScavenger(ImageView view, GrassEnemy mob) {
+        view.setRotate(0);
+        double scale = mob.scavengerScale();
+        view.setFitWidth(64 * scale);
+        view.setFitHeight(64 * scale);
+        view.setX(-32 * scale);
+        view.setY(-41 * scale);
+
+        boolean stuffed = mob.isScavengerStuffed();
+        String suffix = stuffed ? "_stuffed" : "";
+        String action;
+        int column;
+        if (mob.action == GrassEnemy.Action.BURROW) {
+            action = "burrow" + suffix;
+            double p = mob.scavengerBurrowProgress();
+            // Shake frantically with dirt telegraph for the first 70%, then plunge underground.
+            if (p < .70) column = ((int) (mob.time * 14)) % 4;
+            else column = Math.min(7, 4 + (int) ((p - .70) / .30 * 4));
+        } else if (mob.action == GrassEnemy.Action.EAT) {
+            action = "eat";
+            column = Math.min(7, (int) (mob.time / GrassEnemy.SCAVENGER_EAT_SECONDS * 8));
+        } else if (mob.isScavengerHurtAnim()) {
+            action = "hurt";
+            column = Math.min(4, (int) (mob.scavengerHurtProgress() * 5));
+        } else if (mob.action == GrassEnemy.Action.RUN) {
+            action = "run" + suffix;
+            column = (int) (mob.time * 14) % 8;
+        } else if (mob.action == GrassEnemy.Action.WALK) {
+            action = "walk" + suffix;
+            column = (int) (mob.time * 11) % 8;
+        } else {
+            action = "idle" + suffix;
+            column = (int) (mob.time * 8) % 6;
+        }
+        String path = "/art/enemies/Slime4/With_shadow/slime4_" + action + "_with_shadow.png";
+        Image sheet = sheets.computeIfAbsent(path, this::loadSheet);
+        view.setImage(sheet);
+        column = Math.min(column, (int) sheet.getWidth() / 64 - 1);
+        view.setViewport(new Rectangle2D(64 * column, 64 * mob.row(), 64, 64));
+    }
     void hitFlash(ImageView view,double strength) {
         double amount=Math.clamp(strength,0,1);
         var flash=hitFlashes.computeIfAbsent(view,key->new javafx.scene.effect.ColorAdjust());
@@ -145,6 +192,20 @@ final class EnemyArt {
         if (view.getEffect()==flash) view.setEffect(null);
     }
     boolean death(ImageView view,GrassEnemy mob,double age) {
+        if (mob.isScavenger()) {
+            String path = "/art/enemies/Slime4/With_shadow/slime4_death_with_shadow.png";
+            Image sheet = sheets.computeIfAbsent(path, this::loadSheet);
+            view.setImage(sheet);
+            view.setRotate(0);
+            int last = (int) sheet.getWidth() / 64 - 1;
+            int col = Math.min(last, (int) (age * 14));
+            view.setViewport(new Rectangle2D(64 * col, 64 * mob.row(), 64, 64));
+            if ((int) (age * 14) < last) return false;
+            view.setEffect(CORPSE_TINT);
+            view.setOpacity(.78);
+            view.setCache(true);
+            return true;
+        }
         if(mob.vineElite) {
             double progress=Math.clamp(age/.58,0,1);
             buriedVineFrame(view,mob,progress);

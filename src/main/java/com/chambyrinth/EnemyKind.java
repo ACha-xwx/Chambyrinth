@@ -6,7 +6,8 @@ enum EnemyKind {
     VIOLET_BUD("Plant3", 38, 184, .72, 1.65, 105),
     SCOUT("orc1", 138, 34, .20, .37, 0),
     AXEMAN("orc2", 111, 41, .30, .51, 0),
-    GUARD("orc3", 124, 37, .25, .44, 0);
+    GUARD("orc3", 124, 37, .25, .44, 0),
+    SCAVENGER("slime4", 125, 0, 0, 0, 0);
 
     final String sheet;
     final double speed, reach, windup, recovery, turnRate;
@@ -20,8 +21,8 @@ enum EnemyKind {
     }
     boolean ranged() { return turnRate > 0; }
     boolean hasRangedAttack() { return ranged() || this == AXEMAN; }
-    double attackRange() { return this == AXEMAN ? RED_BUD.reach : reach; }
-    double meleeAttackRange() { return (ranged() ? AXEMAN.reach : reach) + 5; }
+    double attackRange() { return this == AXEMAN ? RED_BUD.reach : this == SCAVENGER ? 0 : reach; }
+    double meleeAttackRange() { return this == SCAVENGER ? 0 : (ranged() ? AXEMAN.reach : reach) + 5; }
     double attackWindup(boolean rangedAttack) {
         if (rangedAttack) return this == AXEMAN ? RED_BUD.windup : windup;
         return switch (this) {
@@ -36,6 +37,6 @@ enum EnemyKind {
         return switch (this) { case RED_BUD -> 2; case BLUE_BUD -> 3; case VIOLET_BUD -> 4;
             default -> 0; };
     }
-    int hp(boolean elite) { return elite ? 24 : 12; }
-    int damage(boolean elite) { return elite ? 2 : 1; }
+    int hp(boolean elite) { return this == SCAVENGER ? 6 : elite ? 24 : 12; }
+    int damage(boolean elite) { return this == SCAVENGER ? 0 : elite ? 2 : 1; }
 }

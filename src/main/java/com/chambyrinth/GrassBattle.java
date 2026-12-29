@@ -52,7 +52,8 @@ final class GrassBattle {
     }
     record TrialProgress(int kills, int total, double remaining) { }
     private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, ImageView buffMarker,
-                         Rectangle cue, Rectangle health, VineWhip whip, Node mirrorRing) {}
+                         Rectangle cue, Rectangle health, VineWhip whip, Node mirrorRing,
+                         Circle burrowRing) {}
     private record Missile(SeedBolt bolt, Entity entity, ImageView sprite, GrassEnemy owner) {}
     private record AxeMissile(AxeFlight flight, GrassEnemy owner, Entity entity, ThrownAxeSprite sprite) {}
     private static final class Drop {
@@ -272,11 +273,11 @@ final class GrassBattle {
         var r=new Rectangle(x,y,w,h);r.setFill(Color.web(color));return r;
     }
     private void spawnWave(Room r,Point2D player) {
-        GrassEnemy.EliteType[] eliteTypes=eliteTypes(r);
         var layout = r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
         boolean preview = layout!=null && r.grid.room.template().meadow()==null;
         List<EnemyKind> kinds=preview ? GrassRoster.studyOpening(r.sites.size(),r.spawn)
-                : GrassRoster.wave(r.stage,r.sites.size(),r.eliteRoom,r.spawn);
+                : GrassRoster.wave(r.stage,r.sites.size(),r.eliteRoom,r.wave,r.spawn);
+        GrassEnemy.EliteType[] eliteTypes=eliteTypes(r,kinds);
         if (layout!=null) r.sites = layout.opening(r.grid,kinds,r.sites,r.spawn,preview);
         for (int i=0;i<r.sites.size();i++) {
             var affix = GrassEnemy.Affix.roll(loop, eliteTypes[i], r.spawn);
@@ -289,18 +290,31 @@ final class GrassBattle {
     private void placeEnemy(Room r, GrassEnemy m, Point2D player) {
         var sprite=art.createSprite(m);
         var buffMarker=art.createSupportMarker(m,sprite);
-        var group=new Group(sprite,buffMarker);
+        Circle burrowRing = m.isScavenger() ? new Circle(14, Color.web("#FFD85928")) : null;
+        if (burrowRing != null) {
+            burrowRing.setStroke(Color.web("#FFD859"));
+            burrowRing.setStrokeWidth(1.5);
+            burrowRing.setMouseTransparent(true);
+            burrowRing.setVisible(false);
+        }
+        var group=new Group();
+        if (burrowRing != null) group.getChildren().add(burrowRing);
+        group.getChildren().addAll(sprite,buffMarker);
         var whip=m.vineElite ? new VineWhip() : null;
         if(whip!=null) group.getChildren().add(whip);
-        var cue=rect(-5,m.elite?-78:-37,10,2,"#ffac66");cue.setVisible(false);
-        var hp=rect(-8,m.elite?-84:-33,16,2,m.elite?"#ffd067":"#a9d28d");hp.setVisible(m.elite);
+        var cue=rect(m.isScavenger()?-8:-5,m.isScavenger()?-33:(m.elite?-78:-37),
+                m.isScavenger()?16:10,2,m.isScavenger()?"#ffd859":"#ffac66");
+        cue.setVisible(false);
+        var hp=rect(-8,m.isScavenger()?-29:(m.elite?-84:-33),16,2,
+                m.isScavenger()?"#74e888":(m.elite?"#ffd067":"#a9d28d"));
+        hp.setVisible(m.elite);
         Node mirrorRing = m.affix == GrassEnemy.Affix.MIRROR ? EnemyArt.mirrorRing() : null;
         if (mirrorRing != null) group.getChildren().add(mirrorRing);
         if (m.affix != GrassEnemy.Affix.NONE)
             group.getChildren().add(EnemyArt.affixBadge(m.affix, buffMarker.getY()));
         group.getChildren().addAll(hp,cue);
         Entity e=world.place(group,m.feet,depth(m.feet));
-        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip,mirrorRing);
+        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip,mirrorRing,burrowRing);
         r.actors.add(a);
         if(player!=null) {
             m.arrival=EMERGENCE_SECONDS;
@@ -309,12 +323,13 @@ final class GrassBattle {
         }
     }
 
-    private GrassEnemy.EliteType[] eliteTypes(Room room) {
+    private GrassEnemy.EliteType[] eliteTypes(Room room, List<EnemyKind> kinds) {
         var types=GrassEnemy.EliteType.values();
         var selected=new GrassEnemy.EliteType[room.sites.size()];
         if(room.eliteRoom) {
             for(int i=0;i<selected.length;i++)
-                selected[i]=types[1+room.spawn.nextInt(types.length-1)];
+                selected[i]=kinds.get(i)==EnemyKind.SCAVENGER ? GrassEnemy.EliteType.NONE
+                        : types[1+room.spawn.nextInt(types.length-1)];
             return selected;
         }
 
@@ -323,7 +338,7 @@ final class GrassBattle {
             int start=room.spawn.nextInt(selected.length);
             for(int offset=0;offset<selected.length;offset++) {
                 int index=(start+offset)%selected.length;
-                if(selected[index]==null) {
+                if(selected[index]==null && kinds.get(index)!=EnemyKind.SCAVENGER) {
                     selected[index]=types[typeIndex];
                     break;
                 }
@@ -337,12 +352,12 @@ final class GrassBattle {
     static void refreshSupportBuffs(List<GrassEnemy> enemies) {
         List<GrassEnemy> supports=enemies.stream().filter(GrassEnemy::isSupportElite).toList();
         for(GrassEnemy enemy:enemies) {
-            boolean buffed=!enemy.isSupportElite() && supports.stream()
+            boolean buffed=!enemy.isSupportElite() && !enemy.isScavenger() && supports.stream()
                     .anyMatch(support->support.feet.distance(enemy.feet)<=SUPPORT_AURA_RANGE);
             enemy.setSupportBuffed(buffed);
         }
         for(GrassEnemy support:supports) {
-            boolean hasAlly=enemies.stream().anyMatch(enemy->!enemy.isSupportElite()
+            boolean hasAlly=enemies.stream().anyMatch(enemy->!enemy.isSupportElite() && !enemy.isScavenger()
                     && support.feet.distance(enemy.feet)<=SUPPORT_AURA_RANGE);
             support.setSupportingAllies(hasAlly);
         }
@@ -351,7 +366,7 @@ final class GrassBattle {
     private static Point2D supportAllyCenter(List<GrassEnemy> enemies) {
         double x=0,y=0;
         int count=0;
-        for(GrassEnemy enemy:enemies) if(!enemy.isSupportElite()) {
+        for(GrassEnemy enemy:enemies) if(!enemy.isSupportElite() && !enemy.isScavenger()) {
             x+=enemy.feet.getX();
             y+=enemy.feet.getY();
             count++;
@@ -417,17 +432,21 @@ final class GrassBattle {
                 }, (damage,direction,critical,volley)->{
             double lost=Math.min(a.mob.hp,damage);
             a.mob.pushFromHit(direction,critical);
-            if (damage > 0) world.sound(a.mob.kind.ranged() ? GameSound.PLANT_HURT : GameSound.ORC_HURT);
+            if (damage > 0) world.sound(a.mob.isScavenger() ? GameSound.BOSS_PULSE
+                    : (a.mob.kind.ranged() ? GameSound.PLANT_HURT : GameSound.ORC_HURT));
             a.mob.hp=Math.max(0,a.mob.hp-damage);
             if (lost > 0) {
                 a.mob.hitFlash=GrassEnemy.HIT_FLASH_SECONDS;
+                a.mob.triggerScavengerHurt();
                 art.hitFlash(a.sprite,world.flashStrength());
             }
             a.health.setVisible(true);
             a.health.setWidth(16.0*a.mob.hp/a.mob.maxHp());
             boolean roomCleared=false;
             if (a.mob.hp==0 && a.mob.claimDefeatSettlement()) {
-                world.sound(a.mob.kind.ranged() ? GameSound.PLANT_DEATH : GameSound.ORC_DEATH);
+                world.sound(a.mob.isScavenger()
+                        ? (a.mob.isScavengerStuffed() ? GameSound.SLOT_JACKPOT : GameSound.CHEST)
+                        : (a.mob.kind.ranged() ? GameSound.PLANT_DEATH : GameSound.ORC_DEATH));
                 boolean trapKill=shots.damageSource(a.mob)==ShotField.DamageSource.TRAP;
                 boolean burning=shots.burning(a.mob);
                 shots.untrack(a.mob);
@@ -441,20 +460,28 @@ final class GrassBattle {
                 if(!a.mob.isSupportElite() && a.mob.kind.leavesPoisonTrap()) {
                     spores.add(new SporePool(r, new AcidPool(a.mob.feet, world)));
                 }
-                int gold=coins(a.mob.elite,r.loot.nextDouble(),trapKill), en=energy(r.loot.nextDouble());
-                if (a.mob.affix == GrassEnemy.Affix.EXPLOSIVE) warnBlast(a.mob.feet);
-                if (a.mob.affix == GrassEnemy.Affix.FRENZIED) {
-                    gold += 4;
-                    en += 12;
-                    shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY(), 48, .65);
+                if (a.mob.isScavenger()) {
+                    int totalCoins = a.mob.scavengerRewardCoins() + (trapKill ? 2 : 0);
+                    int totalEnergy = a.mob.scavengerRewardEnergy();
+                    shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY() - 8, 56, .65);
+                    if (trapKill) shots.trapKillReward(a.mob.feet);
+                    dropScavengerPinata(r, a.mob.feet, totalCoins, totalEnergy);
+                } else {
+                    int gold=coins(a.mob.elite,r.loot.nextDouble(),trapKill), en=energy(r.loot.nextDouble());
+                    if (a.mob.affix == GrassEnemy.Affix.EXPLOSIVE) warnBlast(a.mob.feet);
+                    if (a.mob.affix == GrassEnemy.Affix.FRENZIED) {
+                        gold += 4;
+                        en += 12;
+                        shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY(), 48, .65);
+                    }
+                    if(trapKill) shots.trapKillReward(a.mob.feet);
+                    if(gold>0 || en>0) drop(a.mob.feet,gold,en);
                 }
-                if(trapKill) shots.trapKillReward(a.mob.feet);
-                if(gold>0 || en>0) drop(a.mob.feet,gold,en);
             }
             if (lost > 0) {
                 boolean sniper=volley!=null && !volley.practice
                         && volley.spec.profile()==WeaponState.Profile.SNIPER;
-                boolean majorImpact=a.mob.hp==0 && (a.mob.elite || roomCleared);
+                boolean majorImpact=a.mob.hp==0 && (a.mob.elite || a.mob.isScavengerStuffed() || roomCleared);
                 world.enemyHit(sniper,critical,majorImpact);
             }
             return lost;
@@ -530,6 +557,51 @@ final class GrassBattle {
         if (active) clouds.add(center); else clouds.remove(center);
     }
     void dropEnergy(Point2D point) { drop(point, 0, 12); }
+    void dropLoot(Point2D point, int coins, int energy) { if (coins > 0 || energy > 0) drop(point, coins, energy); }
+
+    private void dropScavengerPinata(Room r, Point2D origin, int totalCoins, int totalEnergy) {
+        // Burst loot outward in 3-5 clean piles around the pop site so it feels like smashing a pinata.
+        int coinPiles = totalCoins <= 0 ? 0 : totalCoins >= 6 ? 3 : 2;
+        int energyPiles = totalEnergy <= 0 ? 0 : totalEnergy >= 12 ? 2 : 1;
+        int totalPiles = Math.max(1, coinPiles + energyPiles);
+        int coinsLeft = totalCoins, energyLeft = totalEnergy;
+        int pileIndex = 0;
+        for (int i = 0; i < coinPiles; i++) {
+            int share = i == coinPiles - 1 ? coinsLeft : Math.max(1, coinsLeft / (coinPiles - i));
+            coinsLeft -= share;
+            drop(scatterPoint(r, origin, pileIndex++, totalPiles), share, 0);
+        }
+        for (int i = 0; i < energyPiles; i++) {
+            int share = i == energyPiles - 1 ? energyLeft : Math.max(1, energyLeft / (energyPiles - i));
+            energyLeft -= share;
+            drop(scatterPoint(r, origin, pileIndex++, totalPiles), 0, share);
+        }
+    }
+
+    private Point2D scatterPoint(Room r, Point2D origin, int index, int total) {
+        double angle = (Math.PI * 2 * index / Math.max(1, total)) + .35;
+        Point2D dir = new Point2D(Math.cos(angle), Math.sin(angle));
+        for (double dist : new double[]{20, 13, 7}) {
+            Point2D candidate = origin.add(dir.multiply(dist));
+            if (r.grid.walkable(candidate) && r.grid.sight(origin, candidate)) return candidate;
+        }
+        return origin;
+    }
+
+    private Drop nearestScavengerDrop(Room r, Point2D from) {
+        Drop best = null;
+        double bestDist = Double.POSITIVE_INFINITY;
+        for (Drop d : drops) {
+            if (d.attracted || (d.coins <= 0 && d.energy <= 0)) continue;
+            if (!r.grid.walkable(d.at)) continue;
+            double dist = d.at.distance(from);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = d;
+            }
+        }
+        return best;
+    }
 
     boolean startEventTrial(int id,Point2D player) {
         Room room=rooms.get(id);
@@ -808,6 +880,56 @@ final class GrassBattle {
                 Point2D delta=mob.feet.subtract(other.mob.feet);
                 if(delta.magnitude()<19) push=push.add(delta.normalize().multiply(1-delta.magnitude()/19));
                 occupied.add(other.mob.collisionbox());
+            }
+            if (mob.isScavenger()) {
+                Drop targetDrop = nearestScavengerDrop(r, mob.feet);
+                boolean aloneInWave = r.actors.stream()
+                        .noneMatch(other -> other != a && other.mob.hp > 0 && !other.mob.isScavenger());
+                boolean wasBurrowing = mob.action == GrassEnemy.Action.BURROW;
+                boolean escaped = mob.updateScavenger(dt, r.grid, p,
+                        targetDrop == null ? null : targetDrop.at, aloneInWave, push, occupied);
+                if (!wasBurrowing && mob.action == GrassEnemy.Action.BURROW) {
+                    world.sound(GameSound.WARNING);
+                    shots.effects.play("impacts/wood-crate-break", mob.feet.getX(), mob.feet.getY() - 4, 24, .25);
+                }
+                if (escaped) {
+                    world.sound(GameSound.FLOUR_PUFF);
+                    shots.effects.play("impacts/wood-crate-break", mob.feet.getX(), mob.feet.getY() - 4, 30, .28);
+                    shots.untrack(mob);
+                    world.remove(a.entity);
+                    r.actors.remove(a);
+                    continue;
+                }
+                if (mob.canScavengerEat() && targetDrop != null && drops.contains(targetDrop)
+                        && !targetDrop.attracted && targetDrop.at.distance(mob.feet) <= GrassEnemy.SCAVENGER_PICKUP_RANGE) {
+                    drops.remove(targetDrop);
+                    world.remove(targetDrop.entity);
+                    mob.consumeLoot(targetDrop.coins, targetDrop.energy);
+                    world.sound(GameSound.BOSS_PULSE);
+                    shots.effects.play("pickups/collect-burst", targetDrop.at.getX(), targetDrop.at.getY() - 6, 26, .35);
+                }
+                art.draw(a.sprite, mob);
+                a.buffMarker.setVisible(false);
+                updateEmergence(a);
+                boolean burrowing = mob.action == GrassEnemy.Action.BURROW;
+                a.cue.setVisible(burrowing);
+                if (burrowing) {
+                    double rem = Math.max(0, 1.0 - mob.scavengerBurrowProgress());
+                    a.cue.setWidth(Math.max(2, 16 * rem));
+                }
+                if (a.burrowRing != null) {
+                    a.burrowRing.setVisible(burrowing);
+                    if (burrowing) {
+                        double pulse = .65 + .35 * Math.abs(Math.sin(mob.time * 18));
+                        a.burrowRing.setOpacity(pulse);
+                        double s = 1.05 - .30 * mob.scavengerBurrowProgress();
+                        a.burrowRing.setScaleX(s);
+                        a.burrowRing.setScaleY(s * .55);
+                    }
+                }
+                a.entity.setPosition(mob.feet);
+                a.entity.setZIndex(depth(mob.feet));
+                continue;
             }
             boolean strike=mob.isSupportElite()
                     ? mob.updateSupport(dt,r.grid,allyCenter,push,occupied)

@@ -22,6 +22,7 @@ final class MillStory {
             case BLUE_BUD -> new Entry("蓝芽", "它连吐三颗冰种，往侧面躲。");
             case GUARD -> new Entry("重刀卫", "它有时连砍两刀，别急着上前。");
             case VIOLET_BUD -> new Entry("紫芽", "它连吐四颗种子，死后留下毒液。");
+            case SCAVENGER -> new Entry("拾荒史莱姆", "专偷地上金币和能量豆，越吃越鼓越闪金光，吃饱会钻地逃跑，趁早打爆可双倍吐出。");
         };
     }
 

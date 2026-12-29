@@ -16,9 +16,12 @@ final class GrassRoster {
             new Pool(List.of(SCOUT, AXEMAN, GUARD), List.of(RED_BUD, BLUE_BUD)),
             new Pool(List.of(SCOUT, AXEMAN, GUARD), List.of(RED_BUD, BLUE_BUD, VIOLET_BUD)));
 
+    static final double SCAVENGER_WAVE_CHANCE = .45;
+
     static List<EnemyKind> available(int stage) {
         Pool pool = STAGES.get(stage - 1);
         var kinds = new ArrayList<>(pool.frontline);
+        if (stage >= 2) kinds.add(SCAVENGER);
         kinds.addAll(pool.ranged);
         return List.copyOf(kinds);
     }
@@ -30,6 +33,10 @@ final class GrassRoster {
     }
 
     static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, Random random) {
+        return wave(stage, count, eliteRoom, 1, random);
+    }
+
+    static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, int waveNumber, Random random) {
         Pool pool = STAGES.get(stage - 1);
         // Scale the number of plants with the size of this wave.
         int minRanged = count <= 6 ? 1 : count <= 9 ? 2 : 3;
@@ -41,8 +48,30 @@ final class GrassRoster {
             diversify(kinds.subList(0, ranged), pool.ranged, random);
             diversify(kinds.subList(ranged, count), pool.frontline, random);
         }
+        // Scavenger slimes start in 1-2 from wave 2 onward so combat drops can already be in play.
+        if (!eliteRoom && stage >= 2 && waveNumber >= 2 && count >= 6
+                && random.nextDouble() < SCAVENGER_WAVE_CHANCE) {
+            replaceDuplicateFrontliner(kinds, ranged, SCAVENGER, random);
+        }
         Collections.shuffle(kinds, random);
         return kinds;
+    }
+
+    private static void replaceDuplicateFrontliner(List<EnemyKind> kinds, int ranged, EnemyKind special, Random random) {
+        var duplicates = new ArrayList<Integer>();
+        for (int i = ranged; i < kinds.size(); i++) {
+            EnemyKind candidate = kinds.get(i);
+            if (candidate != special && kinds.subList(ranged, kinds.size()).stream()
+                    .filter(kind -> kind == candidate).count() > 1) {
+                duplicates.add(i);
+            }
+        }
+        if (duplicates.isEmpty()) {
+            for (int i = ranged; i < kinds.size(); i++) if (kinds.get(i) != special) duplicates.add(i);
+        }
+        if (!duplicates.isEmpty()) {
+            kinds.set(duplicates.get(random.nextInt(duplicates.size())), special);
+        }
     }
 
     // Keep a varied roll intact. Replace just one duplicate in an all-identical group.
