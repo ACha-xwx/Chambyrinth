@@ -39,6 +39,7 @@ final class FloorTransfer {
 
     record Region(String eyebrow, Color accent, Color glint, Color title, int chambers) {
         private static final Pattern MEADOW = Pattern.compile("草坪 ([12])-([1-9][0-9]*)");
+        private static final Pattern RIVER = Pattern.compile("运粮河 ([12])-([1-9][0-9]*)");
 
         static Region of(String destination) {
             var meadow = MEADOW.matcher(destination);
@@ -47,10 +48,20 @@ final class FloorTransfer {
                 int count = stage.length() > 1 ? BLADES : Math.min(BLADES, Integer.parseInt(stage));
                 return new Region("MEADOW  ·  STAGE " + meadow.group(1) + "-" + stage, EMERALD, MINT, SUN, (1 << count) - 1);
             }
+            var river = RIVER.matcher(destination);
+            if (river.matches()) {
+                String loop = river.group(1), stage = river.group(2);
+                int count = stage.length() > 1 ? BLADES : Math.min(BLADES, Integer.parseInt(stage));
+                boolean loop2 = "2".equals(loop);
+                return new Region("CANAL  ·  STAGE " + loop + "-" + stage,
+                        loop2 ? GOLD : EMERALD, loop2 ? SUN : MINT, loop2 ? SILVER : SUN, (1 << count) - 1);
+            }
             return switch (destination) {
-                case "独立改枪层" -> new Region("WORKSHOP  ·  工坊", CYAN, ICE, SILVER, 1);
+                case "独立改枪层", "安全工坊" -> new Region("WORKSHOP  ·  工坊", CYAN, ICE, SILVER, 1);
                 case "角色之家" -> new Region("SAFEHOUSE  ·  起点", CYAN, ICE, SILVER, 1);
                 case "配枪坪" -> new Region("TRAINING  ·  试炼", CYAN, ICE, SUN, 0b001001);
+                case "进阶战术演武场", "双枪快切派生靶", "节奏弹反与空盾救援", "狙击开镜远靶", "满充绝境转机演练" ->
+                        new Region("SANDBOX  ·  演武", GOLD, SUN, SILVER, 0b010101);
                 case "草坪结算" -> new Region("EXPEDITION  ·  结算", SUN, SILVER, SUN, 0b111111);
                 default -> new Region("CHAMBYRINTH", CYAN, ICE, SUN, 1);
             };
@@ -60,6 +71,7 @@ final class FloorTransfer {
     final Canvas view;
     private final Region region;
     private final String title;
+    private final Font titleFont;
     private final Art art;
     private final Point2D center, from;
     private Point2D to;
@@ -77,13 +89,26 @@ final class FloorTransfer {
         to = center;
         this.arrive = arrive;
         region = Region.of(destination);
-        // Fusion Pixel has half-width spaces. Keep a full cell between the name and stage.
-        var spaced = new StringBuilder();
+        int units = 0;
         for (int i = 0; i < destination.length(); i++) {
-            if (i > 0 && destination.charAt(i) != ' ') spaced.append(' ');
-            spaced.append(destination.charAt(i));
+            units += destination.charAt(i) > 0x7F ? 2 : 1;
         }
-        title = spaced.toString();
+        if (units >= 16) {
+            title = destination;
+            titleFont = art.longHeading;
+        } else if (units >= 12) {
+            title = destination;
+            titleFont = art.compactHeading;
+        } else {
+            // Fusion Pixel has half-width spaces. Keep a full cell between short names and stage numbers.
+            var spaced = new StringBuilder();
+            for (int i = 0; i < destination.length(); i++) {
+                if (i > 0 && destination.charAt(i) != ' ') spaced.append(' ');
+                spaced.append(destination.charAt(i));
+            }
+            title = spaced.toString();
+            titleFont = art.heading;
+        }
         flash = options.get(VisualOptions.Channel.FLASH);
         light = options.get(VisualOptions.Channel.LIGHT);
         particles = options.get(VisualOptions.Channel.PARTICLES);
@@ -174,7 +199,7 @@ final class FloorTransfer {
         private static final int[] BLADE_LIGHT = {0xff58e6ff, 0xff30a1f1};
         private static final int[] BLADE_GOLD = {0xffd6a03e, 0xffffe080};
         private final int width, height;
-        private final Font heading, caption;
+        private final Font heading, compactHeading, longHeading, caption;
         private final WritableImage portalCore = bakeCore();
         private final Dial dial = new Dial();
         private final int[] pixels;
@@ -185,6 +210,8 @@ final class FloorTransfer {
             width = screenWidth / 2;
             height = screenHeight / 2;
             heading = Font.font(fontFamily, 48);
+            compactHeading = Font.font(fontFamily, 38);
+            longHeading = Font.font(fontFamily, 32);
             caption = Font.font(fontFamily, 24);
             pixels = new int[width * height];
             surface = new WritableImage(width, height);
@@ -370,7 +397,7 @@ final class FloorTransfer {
         g.setTextAlign(TextAlignment.CENTER);
         g.setTextBaseline(VPos.CENTER);
         text(g, region.eyebrow(), art.caption, -26, region.glint());
-        text(g, title, art.heading, 10, region.title());
+        text(g, title, titleFont, 10, region.title());
         g.restore();
     }
 
