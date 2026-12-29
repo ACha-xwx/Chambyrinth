@@ -10,6 +10,7 @@ final class PropGuidePanel extends FieldGuidePanel {
     private final List<Section> sections;
     private final PauseButton next;
     private List<RiverProp> entries;
+    private final InputRouter router;
     private int offset;
 
     private static List<Section> sections(RiverProp.Guide props, MeadowStudyLayout room) {
@@ -24,11 +25,15 @@ final class PropGuidePanel extends FieldGuidePanel {
     }
 
     PropGuidePanel(String font,int stage,RiverProp.Guide props,MeadowStudyLayout room,Runnable journal,Runnable depart) {
-        this(font,stage,sections(props,room),journal,depart);
+        this(font,stage,props,room,journal,depart,new InputRouter(null));
     }
-    private PropGuidePanel(String font,int stage,List<Section> sections,Runnable journal,Runnable depart) {
+    PropGuidePanel(String font,int stage,RiverProp.Guide props,MeadowStudyLayout room,Runnable journal,Runnable depart,InputRouter router) {
+        this(font,stage,sections(props,room),journal,depart,router);
+    }
+    private PropGuidePanel(String font,int stage,List<Section> sections,Runnable journal,Runnable depart,InputRouter router) {
         super(font,"道具手记   1-"+stage,journal,depart,sections.stream().map(Section::title).toArray(String[]::new));
         this.sections = sections;
+        this.router = router;
         next = button("下一页",Tier.BRASS,() -> {
             offset = offset+6 < entries.size() ? offset+6 : 0;
             drawPage();
@@ -49,7 +54,7 @@ final class PropGuidePanel extends FieldGuidePanel {
         next.setVisible(entries.size()>6);
         next.setText(offset==0 ? "1/2  下一页" : "2/2  上一页");
         for (var item : entries.subList(offset,offset+count))
-            card(count,item.entry,(g,x,y,size) -> drawItem(g,item,x,y,size));
+            card(count,new MillStory.Entry(item.entry.name(),router.storyKeys(item.entry.advice())),(g,x,y,size) -> drawItem(g,item,x,y,size));
     }
     private static void drawItem(GraphicsContext g,RiverProp item,int x,int y,int size) {
         if (item==RiverProp.SPIKE) {

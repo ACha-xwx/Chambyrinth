@@ -21,11 +21,15 @@ final class SlimeIntroduction {
     private boolean complete;
 
     SlimeIntroduction(String fontFamily, boolean mill, Runnable finished) {
+        this(fontFamily,mill,"空格",finished);
+    }
+
+    SlimeIntroduction(String fontFamily, boolean mill, String dashKey, Runnable finished) {
         this.finished = finished;
         var content = new PauseSubmenu(600, 184, 202, mill ? "逆流的守闸人" : EPITHET, fontFamily);
         var name = content.label(mill ? MillBattle.NAME : NAME, 38, "#FFE080");
         var colors = content.label(mill ? "避开红圈  /  射击发亮的轮轴，打断重碾" : "青翡翠·冰系  /  紫晶·毒系  /  琥珀·火系", 16, "#DAFDFF");
-        var cue = content.label("空格  跳过", 12, "#ADC5DA");
+        var cue = content.label(dashKey+"  跳过", 12, "#ADC5DA");
         name.setAlignment(Pos.CENTER);
         colors.setAlignment(Pos.CENTER);
         cue.setAlignment(Pos.CENTER);

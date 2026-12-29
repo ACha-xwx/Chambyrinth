@@ -102,7 +102,14 @@ final class CombatLoadoutHud extends Group {
         }
     }
 
+    private final InputRouter router;
+
     CombatLoadoutHud(String fontFamily, PixelArt art) {
+        this(fontFamily,art,new InputRouter(null));
+    }
+
+    CombatLoadoutHud(String fontFamily, PixelArt art, InputRouter router) {
+        this.router = router;
         this.art = art;
         energyFont = new Font(fontFamily, 16);
         labelFont = new Font(fontFamily, 12);
@@ -150,9 +157,9 @@ final class CombatLoadoutHud extends Group {
         String potionText = drawEquipment(weapons, economy, vitals);
         drawComboProgress(weapons, flash);
         String resonanceText = drawResonances(economy);
-        String summary = "能量 " + amount + " " + cost + "，" + secondary + "，" + slotText + "，空格 "
+        String summary = "能量 " + amount + " " + cost + "，" + secondary + "，" + slotText + "，" + router.keyLabel(InputRouter.Action.DASH) + " "
                 + dashText + "，" + weapons.equipped().displayName
-                + (weapons.canSwitchWeapon() ? "，Q 换枪" : "") + (economy.carried() == null ? "，药槽空" : "，F " + potionText)
+                + (weapons.canSwitchWeapon() ? "，"+router.keyLabel(InputRouter.Action.SWITCH_WEAPON)+" 换枪" : "") + (economy.carried() == null ? "，药槽空" :  "，"+router.keyLabel(InputRouter.Action.DRINK_POTION)+" " + potionText)
                 + resonanceText + drawShootingTalents(weapons.shootingStatus());
         if (!summary.equals(readout)) {
             readout = summary;
@@ -257,12 +264,12 @@ final class CombatLoadoutHud extends Group {
         boolean ready = inBattle && slot.full();
         double fraction = (double) slot.charge() / BattleSlot.CAPACITY;
         Color accent = ready ? READY : MINT;
-        String status = ready ? "[R] 摇转机" : "转机 " + slot.charge() + "/" + BattleSlot.CAPACITY;
+        String status = ready ? router.bracketKey(InputRouter.Action.BATTLE_SLOT)+" 摇转机" : "转机 " + slot.charge() + "/" + BattleSlot.CAPACITY;
         for (var prize : BattleSlot.SYMBOLS) {
             if (!slot.active(prize)) continue;
             fraction = slot.remaining(prize) / prize.seconds;
             accent = Color.web(prize.theme.color);
-            status = prize.title + " " + (int) Math.ceil(slot.remaining(prize)) + "秒" + (ready ? " [R]" : "");
+            status = prize.title + " " + (int) Math.ceil(slot.remaining(prize)) + "秒" + (ready ? " "+router.bracketKey(InputRouter.Action.BATTLE_SLOT) : "");
             break;
         }
         if (slot.showingResult()) {
@@ -349,7 +356,7 @@ final class CombatLoadoutHud extends Group {
         String state = frozen ? "冰冻锁定" : ready ? "冲刺 就绪"
                 : String.format(Locale.ROOT, "冲刺 %02d%%", percentage);
         plaque(122, 154, 72, 24, frozen ? ICE : ready ? CYAN : STEEL);
-        centeredWords(ready && !frozen ? "空格冲刺" : state, 158, 160, 62, frozen ? ICE : WHITE);
+        centeredWords(ready && !frozen ? router.keyLabel(InputRouter.Action.DASH)+"冲刺" : state, 158, 160, 62, frozen ? ICE : WHITE);
         return state;
     }
 
@@ -394,7 +401,7 @@ final class CombatLoadoutHud extends Group {
         diamond(centerX, centerY, 30, GOLD_LIGHT, NAVY);
         rect(centerX - 1, centerY - 25, CELL, CELL, WHITE);
         rect(centerX - 1, centerY + 23, CELL, CELL, AMBER);
-        if (weapons.canSwitchWeapon()) words("[Q]", 5, 220, GOLD_LIGHT);
+        if (weapons.canSwitchWeapon()) keyWords(InputRouter.Action.SWITCH_WEAPON,5,220,34,GOLD_LIGHT);
         words(equipped.displayName, 90, 248, WHITE);
         drawGun(equipped, centerX, centerY, true);
         slotGem(66, 236, weapons.installed(MOD_SLOTS[0]), equipped);
@@ -416,10 +423,10 @@ final class CombatLoadoutHud extends Group {
         Color potionColor = potion == null || blocked ? MUTE : pending ? SILVER : RED;
         diamond(centerX, 330, 20, potionColor, NAVY);
         if (potion != null) {
-            words("[F]", 12, 332, potionColor);
             brush.setGlobalAlpha(blocked ? .5 : 1);
             brush.drawImage(POTIONS, potion.icon * 24, 0, 24, 24, centerX - 12, 318, 24, 24);
             brush.setGlobalAlpha(1);
+            keyWords(InputRouter.Action.DRINK_POTION,2,332,30,potionColor);
         }
         String state = potion == null ? "空槽" : blocked ? "已满" : pending ? "×1 下一战" : "×1";
         String bottle = potion == null ? "空槽" : potion.title + (blocked ? " 已满" : pending ? " 下一战" : "");
@@ -438,9 +445,8 @@ final class CombatLoadoutHud extends Group {
             int x=78+(index%2)*58;
             int y=186+(index/2)*14;
             Color color=Color.web(theme.color);
-            rect(x,y+3,6,6,INK);
-            rect(x+2,y+5,2,2,WHITE);
-            words(theme.name,x+8,y,color);
+            ModArt.drawThemeMotif(brush,theme,x+3,y+6,7,color);
+            words(theme.name,x+9,y,color);
             index++;
         }
         return "，已激活共鸣 " + String.join("、",active.stream().map(theme->theme.name).toList());
@@ -460,7 +466,7 @@ final class CombatLoadoutHud extends Group {
         Color jewel = mod == null ? STEEL : Color.web(mod.theme.color);
         if (mod != null && !mod.supports(profile)) jewel = jewel.interpolate(INK, .5);
         diamond(x, y, 8, jewel, mod == null ? DIM : jewel.interpolate(INK, .36));
-        if (mod != null) rect(x - 2, y - 3, CELL, CELL, jewel.interpolate(WHITE, .45));
+        if (mod != null) ModArt.drawThemeMotif(brush,mod.theme,x,y,5,jewel.interpolate(WHITE,.65));
     }
 
     private void diamond(int x, int y, int radius, Color rim, Color face) {
@@ -486,6 +492,14 @@ final class CombatLoadoutHud extends Group {
     }
 
     private double pulse() { return .5 + .5 * Math.sin(clock * TURN * 2); }
+
+    private void keyWords(InputRouter.Action action,int x,int y,int width,Color color) {
+        var key = router.bracketKey(action);
+        brush.setFill(INK);
+        brush.fillText(key,x+2,y+2,width);
+        brush.setFill(color);
+        brush.fillText(key,x,y,width);
+    }
 
     private void words(String text, double x, double y, Color color) {
         brush.setFill(INK);

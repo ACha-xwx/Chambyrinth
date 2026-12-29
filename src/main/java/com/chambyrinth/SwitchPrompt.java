@@ -22,6 +22,10 @@ final class SwitchPrompt extends Canvas {
         g.setTextBaseline(VPos.CENTER);
     }
     void update(WeaponState guns, Point2D cursor, double width, double height) {
+        update(guns,cursor,width,height,"Q");
+    }
+
+    void update(WeaponState guns, Point2D cursor, double width, double height, String switchKey) {
         var combo = guns.combos;
         var next = guns.nextUnlockedWeapon();
         var option = combo.preview(guns.equipped(), next);
@@ -31,10 +35,10 @@ final class SwitchPrompt extends Canvas {
             setAccessibleText(null);
             return;
         }
-        String text = option != null ? "[Q] " + move.grade()
+        String text = option != null ? "[" + switchKey + "] " + move.grade()
                 : move.label() + (combo.active() == move && move.automaticRounds() == 0
                         ? move.sustained() ? "  生效中" : "  下一枪" : "");
-        double w = option != null ? 108 : getWidth();
+        double w = option != null ? Math.min(getWidth(),108+10*(switchKey.length()-1)) : getWidth();
         var g = getGraphicsContext2D();
         g.clearRect(0,0,getWidth(),getHeight());
         g.setFill(INK);

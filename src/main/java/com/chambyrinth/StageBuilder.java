@@ -92,7 +92,8 @@ final class StageBuilder {
         app.saves.attachPlayer();
         app.showHud();
         if (!app.settingsStore.trainingSeen())
-            app.showTutorialHint("老麦在工坊等你     WASD 移动    右侧传送门 [E]");
+            app.showTutorialHint(() -> "老麦在工坊等你     "+app.router.movementHint()+" 移动    右侧传送门 "
+                    +app.router.bracketKey(InputRouter.Action.INTERACT));
         app.overlays.setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         app.drawRoomMap();
@@ -132,9 +133,10 @@ final class StageBuilder {
         else app.saves.attachPlayer();
         app.showHud();
         if (app.loop.isOpening(app.stageNumber) && !app.settingsStore.trainingSeen())
-            app.showTutorialHint("右侧出口 [E]    练习或出发");
+            app.showTutorialHint(() -> "右侧出口 "+app.router.bracketKey(InputRouter.Action.INTERACT)+"    练习或出发");
         else if (app.economy.passivePending(app.stageNumber))
-            app.showTutorialHint(app.stageNumber == 3 ? "掌心的印记变了    [J] 问师父" : "水闸的灯还亮着    [J] 问师父");
+            app.showTutorialHint(() -> (app.stageNumber == 3 ? "掌心的印记变了    " : "水闸的灯还亮着    ")
+                    +app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 问师父");
         app.overlays.setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         app.drawRoomMap();
@@ -202,7 +204,7 @@ final class StageBuilder {
         app.battleDoors=new BattleDoors(app.solidBounds,app.combatWorld,app.art.paving);
         app.battleDoors.close(area.room);
         app.battle=new GrassBattle(area.room,app.solidBounds,app.shots,app.combatWorld,app.battleDoors);
-        app.training=new WorkshopTraining(area,launcher,app.battle);
+        app.training=new WorkshopTraining(area,launcher,app.battle,app.router);
         addWorldNode(app.training.guides,null,-176,-112,false).setZIndex(5);
         app.trainingMarker=app.overlays.label("",14,"#FFE080",true);
         app.trainingMarker.setMouseTransparent(true);
@@ -380,7 +382,7 @@ final class StageBuilder {
             app.noticeTime = 12;
         }
         if (app.page != null && app.floorTransfer == null) {
-            app.noticeText.setText("[J] 运粮河手记");
+            app.noticeText.setText(app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 运粮河手记");
             app.noticeTime = 3;
         }
         app.overlays.setMode(RunMode.PLAYING);
@@ -812,7 +814,7 @@ final class StageBuilder {
                 id.equals("主题机") ? color : null);
         double top = y - object.getFitHeight() + (portal ? 0 : 6);
         boolean chest = id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱");
-        Label prompt = ChestInteractCue.createPrompt(ChambyrinthApp.INTERACT_HINT);
+        Label prompt = ChestInteractCue.createPrompt(app.router);
         prompt.setTranslateX(Math.round((width - ChestInteractCue.WIDTH) / 2.0));
         if (chest) {
             // Keep the hidden caption in captions so disguise/playthrough checks still read its label.
@@ -923,7 +925,7 @@ final class StageBuilder {
         double left = x - sprite.getBoundsInLocal().getWidth()/2;
         var body = addWorldNode(view, EntityType.INTERACTABLE, left, top, false);
         body.setZIndex(depth(sortY));
-        var prompt = ChestInteractCue.createPrompt(ChambyrinthApp.INTERACT_HINT);
+        var prompt = ChestInteractCue.createPrompt(app.router);
         var cue = addWorldNode(new Group(prompt), null, x - ChestInteractCue.WIDTH/2, top - ChestInteractCue.HEIGHT, false);
         cue.setZIndex(39000);
         app.interactables.add(new ChambyrinthApp.Fixture(id, x, y, title, description, sprite, body, cue, prompt, null));

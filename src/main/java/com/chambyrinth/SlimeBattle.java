@@ -323,11 +323,9 @@ final class SlimeBattle extends BossBattle {
             fx.setFill(b.finalFireball?Color.web("#ff8f52"):b.friendly?COLORS[0]:HOT);
             stamp(fx,tail.getX(),tail.getY(),b.finalFireball?2:1);
             if(b.finalFireball) ring(fx,p,8,2,Color.web("#ffd37a",.8));
-            diamond(fx,p.getX(),p.getY(),b.finalFireball?6:b.marked?5:4,INK);
-            diamond(fx,p.getX(),p.getY(),b.finalFireball?4:b.marked?4:2,
-                    b.finalFireball?Color.web("#ffad57"):b.friendly?COLORS[0]:b.freezes?COLORS[0]:b.poisons?COLORS[1]:b.marked?CREAM:HOT);
-            if(b.finalFireball) diamond(fx,p.getX(),p.getY(),2,CREAM);
-            if(b.marked)diamond(fx,p.getX(),p.getY(),2,b.friendly?CREAM:Color.web("#a54651"));
+            int element = b.freezes ? 0 : b.poisons ? 1 : 2;
+            if (b.marked) ring(fx,p,7,1,CREAM);
+            drawElementMotif(fx,element,p.getX(),p.getY(),7,b.friendly ? CREAM : COLORS[element]);
         }
         fx.setGlobalAlpha(1);
         panel.render(model, bar, clock, energyRise);
@@ -607,6 +605,21 @@ final class SlimeBattle extends BossBattle {
             diamond(g,at.getX(),at.getY()-7,2,CREAM);
         }
     }
+    static void drawElementMotif(GraphicsContext g,int element,double x,double y,int size,Color core) {
+        var motif = switch (element) {
+            case 0 -> PixelMotif.CRYSTAL;
+            case 1 -> PixelMotif.SPORES;
+            case 2 -> PixelMotif.STAR;
+            default -> throw new IllegalArgumentException("Unknown slime element");
+        };
+        g.setImageSmoothing(false);
+        motif.draw(g,x-1,y,size,INK);
+        motif.draw(g,x+1,y,size,INK);
+        motif.draw(g,x,y-1,size,INK);
+        motif.draw(g,x,y+1,size,INK);
+        motif.draw(g,x,y,size,core);
+    }
+
     private void drawIndependentWarning(GraphicsContext g,SlimeEncounter.IndependentAttack action) {
         double elapsed=action.age-action.delay;
         Color tint=COLORS[action.body.index];
@@ -625,6 +638,7 @@ final class SlimeBattle extends BossBattle {
                     lane(g,source,direction,source.distance(action.mark),0);
                 }
                 ring(g,action.mark,6,6,tint);
+                drawElementMotif(g,action.body.index,action.mark.getX(),action.mark.getY(),7,CREAM);
             }
             return;
         }
@@ -635,11 +649,15 @@ final class SlimeBattle extends BossBattle {
             g.setFill(Color.color(tint.getRed(),tint.getGreen(),tint.getBlue(),.22));
             g.fillOval(action.mark.getX()-radius,action.mark.getY()-radius,2*radius,2*radius);
             ring(g,action.mark,radius,2,tint);
+            drawElementMotif(g,action.body.index,action.mark.getX(),action.mark.getY(),7,CREAM);
         } else {
             double duration=action.origin.distance(action.mark)/460;
             if(elapsed<warning) lane(g,action.origin,action.aim,action.origin.distance(action.mark),model.chargeRadius());
             double impact=elapsed-warning-duration;
-            if(impact>=0) ring(g,action.mark,model.ruptureOuter(),2,tint);
+            if (impact >= 0) {
+                ring(g,action.mark,model.ruptureOuter(),2,tint);
+                drawElementMotif(g,action.body.index,action.mark.getX(),action.mark.getY(),7,CREAM);
+            }
         }
     }
     private void drawGoo(GraphicsContext g) {
@@ -649,6 +667,7 @@ final class SlimeBattle extends BossBattle {
         if(model.gooAge<SlimeEncounter.GOO_WARNING) {
             ring(g,p,radius,3,Color.web("#315c70"));
             ring(g,p,radius,6,Color.web("#d7f8ff"));
+            drawElementMotif(g,0,x,y,14,CREAM);
             return;
         }
         Color rim=Color.web("#315c70"), gel=Color.web("#7bd9eb",.80), glint=Color.web("#e1fbff");
@@ -672,6 +691,7 @@ final class SlimeBattle extends BossBattle {
             int h=(int)((clock*5+i)%4);
             g.setFill(glint);g.fillRect(bx,by-h,3,1);g.fillRect(bx-1,by-h+1,1,2);
         }
+        drawElementMotif(g,0,x,y,7,glint);
         g.setGlobalAlpha(1);
     }
     private void drawSlamZones(GraphicsContext g) {
@@ -687,32 +707,28 @@ final class SlimeBattle extends BossBattle {
             g.setFill(tint);
             g.fillOval(zone.center.getX()-radius,zone.center.getY()-radius,radius*2,radius*2);
             g.setGlobalAlpha(.9*Math.max(0,fade));
-            ring(g,zone.center,radius,2,tint);
-            switch(zone.element) {
-                case ICE -> {
-                    for(int i=-2;i<=2;i++) {
-                        Point2D line=zone.center.add(i*8,0);
-                        diamond(g,line.getX(),line.getY(),i==0?3:2,CREAM);
+            int element = zone.element.ordinal();
+            ring(g,zone.center,radius,element == 1 ? 3 : 1,tint);
+            int count = element == 0 ? 6 : 12;
+            for (int i=0;i<count;i++) {
+                double angle = i*2*Math.PI/count;
+                double dx = Math.cos(angle), dy = Math.sin(angle);
+                double x = zone.center.getX()+dx*(radius-4), y = zone.center.getY()+dy*(radius-4);
+                g.setFill(CREAM);
+                switch (zone.element) {
+                    case ICE -> {
+                        for (int j=0;j<=5;j++) stamp(g,x+dx*j,y+dy*j,1);
                     }
-                }
-                case POISON -> {
-                    for(int i=0;i<5;i++) {
-                        double angle=i*Math.PI*.4+clock*.35;
-                        double distance=radius*(.35+.12*(i%3));
-                        double x=zone.center.getX()+Math.cos(angle)*distance;
-                        double y=zone.center.getY()+Math.sin(angle)*distance;
-                        ring(g,new Point2D(x,y),i%2==0?3:2,1,CREAM);
-                    }
-                }
-                case FIRE -> {
-                    for(int i=0;i<5;i++) {
-                        double x=Math.rint(zone.center.getX()+(i-2)*9);
-                        double y=Math.rint(zone.center.getY()+Math.sin(clock*5+i*1.7)*3);
-                        g.setFill(tint);g.fillRect(x-1,y-2,3,7);
-                        g.setFill(CREAM);g.fillRect(x,y-1,1,3);
+                    case POISON -> stamp(g,x,y,1);
+                    case FIRE -> {
+                        for (int j=-3;j<=3;j++) {
+                            int length = 3-Math.abs(j);
+                            stamp(g,x+dx*length-dy*j,y+dy*length+dx*j,1);
+                        }
                     }
                 }
             }
+            drawElementMotif(g,element,zone.center.getX(),zone.center.getY(),14,CREAM);
         }
         g.setGlobalAlpha(1);
     }
@@ -727,7 +743,9 @@ final class SlimeBattle extends BossBattle {
                 Point2D dir=SlimeEncounter.rotate(cast.aim,sign*spread);
                 for(int step=12;step<116;step+=6) {
                     var p=cast.origin.add(dir.multiply(step));
-                    if(p.magnitude()<=SlimeEncounter.EDGE) diamond(g,p.getX(),p.getY(),2,tint);
+                    if (p.magnitude()>SlimeEncounter.EDGE) continue;
+                    if (step%42 == 0) drawElementMotif(g,cast.skill.ordinal()/2,p.getX(),p.getY(),7,CREAM);
+                    else diamond(g,p.getX(),p.getY(),2,tint);
                 }
             }
         } else if(cast.skill==SlimeSpecials.Skill.FIRE_RING) {
@@ -737,6 +755,7 @@ final class SlimeBattle extends BossBattle {
             var at=cast.marks.get(i);
             ring(g,at,cast.skill.radius,1,tint);
             ring(g,at,Math.max(3,cast.skill.radius*(1-Math.clamp((cast.age-i*.43)/SlimeSpecials.WARNING,0,1))),2,CREAM);
+            drawElementMotif(g,cast.skill.ordinal()/2,at.getX(),at.getY(),14,CREAM);
         }
     }
 }

@@ -96,7 +96,12 @@ final class OverlayCoordinator {
             app.updateMusic();
             app.syncTrainingGuides();
             if (continuing) { continuing = false; return; }
-            if (app.mode == RunMode.PLAYING && app.page != null) showBriefing();
+            if (app.mode == RunMode.PLAYING && app.page != null) {
+                if (app.settingsStore.skipAutoBriefing(app.stageNumber)) {
+                    app.noticeText.setText(app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 运粮河手记");
+                    app.noticeTime = 2.5;
+                } else showBriefing();
+            }
             else if (app.mode == RunMode.PLAYING && app.workshop && app.loop.isOpening(app.stageNumber) && !app.dailyRun && !app.story.introduced)
                 showWorkshopStory();
         }
@@ -200,7 +205,7 @@ final class OverlayCoordinator {
         var catalog = new RunEconomy(0, new PlayerVitals(guns), guns, ignored -> {});
         app.saves.profile.seed(catalog);
         var back = submenuButton("返回战绩", Tier.STANDARD, 194, 40, Decoration.ESC, home ? this::showHomeRecords : this::showRecords);
-        showPauseSubmenu(new CodexPanel(guns, catalog, ChambyrinthApp.pixelFontFamily, back, false, null, app.saves.profile));
+        showPauseSubmenu(new CodexPanel(guns, catalog, ChambyrinthApp.pixelFontFamily, back, false, null, app.saves.profile, app.router));
         if (home) app.modalOverlay = app.menuOverlay;
     }
 
@@ -269,7 +274,7 @@ final class OverlayCoordinator {
         boolean melee=app.training.area==WorkshopTraining.Area.MELEE;
         String instructions=melee ? """
                 绕墙让兽人多跑几步。
-                被追近时，按空格拉开距离。""" : "鼠标对准来弹，种弹贴近时点右键。";
+                被追近时，按%s拉开距离。""".formatted(app.router.keyLabel(InputRouter.Action.DASH)) : "鼠标对准来弹，种弹贴近时点右键。";
         setMode(RunMode.INTERACTION);
         showOverlay(melee ? "近战实战" : "用弹反击败吐籽花",instructions,
                 List.of(overlayButton("知道了", Tier.PRIMARY, Decoration.NONE, () -> {
@@ -322,12 +327,12 @@ final class OverlayCoordinator {
         app.story.introduced = true;
         int visit = app.stageNumber >= 5 ? 5 : app.stageNumber >= 3 ? 3 : 1;
         showStoryScene(StoryScene.workshop(ChambyrinthApp.pixelFontFamily, app.art, app.idleSheet, visit,
-                app.economy.passives(app.stageNumber), () -> { closeInteraction(); showPassives(); }, this::closeInteraction));
+                app.economy.passives(app.stageNumber), () -> { closeInteraction(); showPassives(); }, this::closeInteraction,app.router));
     }
 
     void startDialogue() {
         setMode(RunMode.INTERACTION);
-        var dialogue = new RiverDialogue(ChambyrinthApp.pixelFontFamily,app.story,app.page,app.stageNumber,this::closeInteraction);
+        var dialogue = new RiverDialogue(ChambyrinthApp.pixelFontFamily,app.story,app.page,app.stageNumber,this::closeInteraction,app.router);
         app.modalOverlay = centeredOverlay(dialogue);
         app.modalOverlay.setBackground(Background.fill(Color.rgb(5,10,20,.27)));
         StackPane.setAlignment(dialogue,Pos.BOTTOM_CENTER);
@@ -340,10 +345,11 @@ final class OverlayCoordinator {
         if (app.floorTransfer != null || app.inBattle() || app.mode != RunMode.PLAYING) return;
         if (app.workshop) { showWorkshopStory(); return; }
         if (app.page == null) return;
+        app.settingsStore.markBriefingSeen(app.stageNumber);
         setMode(RunMode.INTERACTION);
         var panel = new StoryPanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.stages.river, app.page,
                 app.story.question(app.stageNumber,app.page),app.story.reply(app.stageNumber,app.page),
-                this::closeInteraction, () -> showPaper(0), app.story.papers().size(), () -> showGuide(false), () -> showGuide(true));
+                this::closeInteraction, () -> showPaper(0), app.story.papers().size(), () -> showGuide(false), () -> showGuide(true), app.router);
         app.modalOverlay = centeredOverlay(panel);
         app.uiLayer.getChildren().add(app.modalOverlay);
         GameUi.navigation(app.modalOverlay);
@@ -359,7 +365,7 @@ final class OverlayCoordinator {
             GameUi.focusFirst(journal);
         };
         var guide = props ? new PropGuidePanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.story.props,
-                MeadowStudyLayout.forRoom(app.gameMap.room(app.currentRoomId)), back, this::closeInteraction)
+                MeadowStudyLayout.forRoom(app.gameMap.room(app.currentRoomId)), back, this::closeInteraction,app.router)
                 : new BestiaryPanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, back, this::closeInteraction);
         app.modalOverlay = centeredOverlay(guide);
         app.uiLayer.getChildren().add(app.modalOverlay);
@@ -740,7 +746,19 @@ final class OverlayCoordinator {
         setMode(RunMode.PLAYING);
     }
 
+    boolean capturingKeybind;
+    private KeybindPanel keybindPanel;
+
     void handleEscape() {
+        if (capturingKeybind) {
+            keybindPanel.cancelCapture();
+            return;
+        }
+        if (keybindPanel != null) {
+            GameSound.MENU.play();
+            showSettings(settingsFromPause);
+            return;
+        }
         // Delegated actions own their tick. Blocked modes stay silent.
         switch (app.mode) {
             case MAP -> { toggleMap(); return; }
@@ -844,7 +862,7 @@ final class OverlayCoordinator {
     private void showCodex(boolean turnaround) {
         setMode(RunMode.LOADOUT);
         var back = submenuButton("返回已安装配件", Tier.STANDARD, 194, 40, Decoration.ESC, this::showLoadout);
-        var catalog = new CodexPanel(app.weapons, app.economy, ChambyrinthApp.pixelFontFamily, back, false, null, app.saves.profile);
+        var catalog = new CodexPanel(app.weapons, app.economy, ChambyrinthApp.pixelFontFamily, back, false, null, app.saves.profile, app.router);
         if (turnaround) catalog.showTurnaround();
         showPauseSubmenu(catalog);
     }
@@ -944,6 +962,8 @@ final class OverlayCoordinator {
         app.uiLayer.getChildren().remove(app.menuOverlay);
         app.menuOverlay = centeredOverlay(content);
         app.uiLayer.getChildren().add(app.menuOverlay);
+        if (content instanceof KeybindPanel panel)
+            app.menuOverlay.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED,panel::capture);
         GameUi.navigation(app.menuOverlay);
     }
 
@@ -995,6 +1015,8 @@ final class OverlayCoordinator {
     }
 
     private void showSettings(boolean fromPause) {
+        keybindPanel = null;
+        capturingKeybind = false;
         settingsFromPause = fromPause;
         setMode(RunMode.SETTINGS);
         fullscreenToggle = new CheckBox("无边框全屏");
@@ -1012,7 +1034,18 @@ final class OverlayCoordinator {
                     value -> app.settingsStore.visuals().set(channel, value), channel.key));
         }
         var back = submenuButton("返回", Tier.PRIMARY, 158, 42, Decoration.ESC, this::closeSettings);
-        showPauseSubmenu(new SettingsPanel(ChambyrinthApp.pixelFontFamily, audio, visuals, fullscreenToggle, back));
+        var briefing = new CheckBox("关卡手记仅首次自动弹出");
+        briefing.setCursor(app.art.hand);
+        briefing.setSelected(app.settingsStore.briefingFirstTimeOnly());
+        briefing.setOnAction(e -> app.settingsStore.setBriefingFirstTimeOnly(briefing.isSelected()));
+        var bindings = submenuButton("键位设置",Tier.BRASS,154,42,Decoration.NONE,this::showKeybinds);
+        showPauseSubmenu(new SettingsPanel(ChambyrinthApp.pixelFontFamily,audio,visuals,fullscreenToggle,back,briefing,bindings));
+    }
+
+    private void showKeybinds() {
+        keybindPanel = new KeybindPanel(ChambyrinthApp.pixelFontFamily,app.router,app.settingsStore,
+                value -> capturingKeybind = value,app::refreshKeybindHints,() -> showSettings(settingsFromPause),app.art.hand);
+        showPauseSubmenu(keybindPanel);
     }
 
     private PauseButton overlayButton(String text, Tier tier, Decoration decoration, Runnable action) {

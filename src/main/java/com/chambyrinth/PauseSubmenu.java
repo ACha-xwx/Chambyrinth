@@ -79,7 +79,7 @@ class PauseSubmenu extends Pane {
 
     final void focusArrows() {
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-            if (event.isAltDown() || event.isControlDown() || event.isMetaDown()) return;
+            if (event.isConsumed() || event.isAltDown() || event.isControlDown() || event.isMetaDown()) return;
             KeyCode key = event.getCode();
             if ((key == KeyCode.UP || key == KeyCode.DOWN)
                     && GameUi.moveFocus(this, key == KeyCode.UP)) event.consume();

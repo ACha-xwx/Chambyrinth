@@ -51,6 +51,7 @@ final class CodexPanel extends PauseSubmenu {
     private final RunEconomy economy;
     private final boolean editor;
     private final PlayerProfile profile;
+    private final InputRouter router;
     private final List<Entry> allItems;
     private final Label counter = label("", 14, GOLD);
     private final ArrayList<Button> filters = new ArrayList<>();
@@ -74,9 +75,15 @@ final class CodexPanel extends PauseSubmenu {
 
     CodexPanel(WeaponState weapons, RunEconomy economy, String font, Button back, boolean editor, Button save,
                PlayerProfile profile) {
+        this(weapons,economy,font,back,editor,save,profile,new InputRouter(null));
+    }
+
+    CodexPanel(WeaponState weapons, RunEconomy economy, String font, Button back, boolean editor, Button save,
+               PlayerProfile profile, InputRouter router) {
         super(920, 608, 100, editor ? "图鉴文案" : "图鉴", font);
         GameUi.theme(this);
         this.profile=profile;
+        this.router=router;
         this.weapons=weapons; this.economy=economy; this.editor=editor;
         setId(editor ? "pause-sub-codex-editor" : "pause-sub-codex");
         allItems = entries();
@@ -188,7 +195,7 @@ final class CodexPanel extends PauseSubmenu {
         for (var theme : WeaponMod.Theme.values())
             all.add(new Entry("theme:"+theme.name(),"流派共鸣",theme.name,CombatManual.resonance(theme),
                     economy.resonance(theme) || profile != null && profile.resonances.contains(theme),null,null,null,null,theme));
-        all.add(new Entry("turnaround","绝境转机","绝境转机指南",CombatManual.turnaround(),true,null,null,null));
+        all.add(new Entry("turnaround","绝境转机","绝境转机指南",CombatManual.turnaround(router.bracketKey(InputRouter.Action.BATTLE_SLOT)),true,null,null,null));
         return all;
     }
 

@@ -18,19 +18,29 @@ final class SettingsPanel extends PauseSubmenu {
     private static final String CYAN = "#4BE0F6", GOLD = "#E2AE48";
 
     SettingsPanel(String font, List<Slider> audio, List<Slider> visuals, CheckBox fullscreen, PauseButton back) {
+        this(font,audio,visuals,fullscreen,back,null,null);
+    }
+
+    SettingsPanel(String font, List<Slider> audio, List<Slider> visuals, CheckBox fullscreen,
+                  PauseButton back, CheckBox briefing, PauseButton bindings) {
         super(780, 528, 100, "设置", font);
         setId("pause-sub-settings");
         section("音量", LEFT, 56, COLUMN, CYAN);
         for (int i = 0; i < audio.size(); i++) addSlider(audio.get(i), LEFT, 90 + 58 * i, CYAN, "#DAFDFF");
-        section("显示", LEFT, 342, COLUMN, CYAN);
-        PauseToggle.style(fullscreen, font, COLUMN, 40);
-        place(fullscreen, LEFT, 374, COLUMN, 40);
+        section("显示", LEFT, 322, COLUMN, CYAN);
+        PauseToggle.style(fullscreen, font, COLUMN, 38);
+        place(fullscreen, LEFT, 350, COLUMN, 38);
+        if (briefing != null) {
+            PauseToggle.style(briefing,font,COLUMN,38);
+            place(briefing,LEFT,394,COLUMN,38);
+        }
         fullscreen.setAccessibleHelp("F11 切换全屏");
         verticalRule(390, 64, 434);
         section("画面与特效", RIGHT, 56, COLUMN, GOLD);
         for (int i = 0; i < visuals.size(); i++) addSlider(visuals.get(i), RIGHT, 90 + 68 * i, GOLD, "#FFE898");
         rule(LEFT, 444, 688);
-        guide("← → 调节    Tab 切换    空格开关", LEFT, 468, 480);
+        guide("← → 调节    Tab 切换    空格开关", LEFT, 468, 350);
+        if (bindings != null) place(bindings,408,456,154,42);
         place(back, 576, 456, 158, 42);
         focusArrows();
     }

@@ -12,6 +12,11 @@ import javafx.scene.paint.Color;
 final class StoryPanel extends PauseSubmenu {
     StoryPanel(String font, int stage, Image river, MillStory.Page page, String question, String reply,
                Runnable depart, Runnable papers, int count, Runnable guide, Runnable props) {
+        this(font,stage,river,page,question,reply,depart,papers,count,guide,props,new InputRouter(null));
+    }
+
+    StoryPanel(String font, int stage, Image river, MillStory.Page page, String question, String reply,
+               Runnable depart, Runnable papers, int count, Runnable guide, Runnable props, InputRouter router) {
         super(1024, 594, 190, "运粮河手记   1-" + stage, font);
         setId("river-briefing");
         g.setImageSmoothing(false);
@@ -27,7 +32,7 @@ final class StoryPanel extends PauseSubmenu {
         var narrative = text(page.story(), 18, "#E2EEF8", 50, 372, 510, 98);
         place(label(page.landmark(),22,"#FFE080"),592,65,390,34);
         text(page.mission(),19,"#FFF2CE",592,101,390,36);
-        text(page.route(),18,"#E2EEF8",592,142,390,60);
+        text(router.storyKeys(page.route()),18,"#E2EEF8",592,142,390,60);
         rule(590,216,392);
         rule(42,482,940);
         var go = action("出发",Tier.PRIMARY,202,depart);
@@ -36,7 +41,7 @@ final class StoryPanel extends PauseSubmenu {
         var secondPage = new SimpleBooleanProperty(false);
         var turnPage = action("1/2  下一页",Tier.BRASS,152,() -> secondPage.set(!secondPage.get()));
         secondPage.addListener((obs,old,second) -> {
-            narrative.setText(second ? "「" + question + "」\n老麦：" + reply : page.story());
+            narrative.setText(second ? "「" + question + "」\n老麦：" + router.storyKeys(reply) : page.story());
             narrative.setTextFill(Color.web(second ? "#FFE6A8" : "#E2EEF8"));
             turnPage.setText(second ? "2/2  上一页" : "1/2  下一页");
         });
@@ -44,7 +49,7 @@ final class StoryPanel extends PauseSubmenu {
         var bag = action("纸条  " + count,Tier.STANDARD,154,papers);
         bag.setDisable(count == 0);
         place(bag,218,513,154,48);
-        place(label("Esc 跳过    J 重读手记",17,"#ADC5DA"),410,527,345,22);
+        place(label("Esc 跳过    "+router.keyLabel(InputRouter.Action.STORY_JOURNAL)+" 重读手记",17,"#ADC5DA"),410,527,345,22);
         var newcomers = GrassRoster.introduced(stage);
         var art = new EnemyArt();
         int x = newcomers.size() == 1 && stage != 3 && stage != 5 ? 733 : 669;

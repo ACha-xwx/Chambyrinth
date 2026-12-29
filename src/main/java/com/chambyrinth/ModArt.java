@@ -1,6 +1,8 @@
 package com.chambyrinth;
 
 import javafx.scene.image.Image;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.paint.Color;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.List;
@@ -25,6 +27,21 @@ final class ModArt {
             WeaponMod.Theme.HIVE,List.of(23,22,74,81));
 
     private ModArt() {}
+
+    static PixelMotif motif(WeaponMod.Theme theme) {
+        return switch (theme) {
+            case PRISM -> PixelMotif.PRISM;
+            case MIRROR -> PixelMotif.MIRROR;
+            case ARC -> PixelMotif.ARC;
+            case MAGNET -> PixelMotif.MAGNET;
+            case FIRE -> PixelMotif.FIRE;
+            case HIVE -> PixelMotif.HIVE;
+        };
+    }
+
+    static void drawThemeMotif(GraphicsContext g,WeaponMod.Theme theme,double cx,double cy,int size,Color color) {
+        motif(theme).draw(g,cx,cy,size,color);
+    }
 
     static Image icon(WeaponMod mod) {
         return load(mod.ordinal()+1);

@@ -6,6 +6,9 @@ import javafx.beans.property.ReadOnlyDoubleProperty;
 import javafx.beans.property.ReadOnlyDoubleWrapper;
 import javafx.beans.property.SimpleDoubleProperty;
 
+import javafx.scene.input.KeyCode;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.prefs.Preferences;
 
 public final class SettingsStore {
@@ -43,6 +46,45 @@ public final class SettingsStore {
     private static double clamp(double value,double fallback) {
         return Double.isFinite(value)?Math.clamp(value,0,1):fallback;
     }
+    Map<InputRouter.Action,KeyCode> keyBindings() {
+        var keys = new EnumMap<InputRouter.Action,KeyCode>(InputRouter.Action.class);
+        for (var action : InputRouter.Action.values()) {
+            if (!action.rebindable) continue;
+            String value = preferences.get("keybind."+action.name(),null);
+            if (value == null) continue;
+            try { keys.put(action,KeyCode.valueOf(value)); }
+            catch (IllegalArgumentException ignored) { /* Ignore obsolete key names. */ }
+        }
+        return keys;
+    }
+
+    void saveKeyBindings(InputRouter router) {
+        for (var action : InputRouter.Action.values()) {
+            if (!action.rebindable) continue;
+            String name = "keybind."+action.name();
+            var key = router.keyOf(action);
+            if (key == action.defaultKey) preferences.remove(name);
+            else preferences.put(name,key.name());
+        }
+    }
+
+    void clearKeyBindings() {
+        for (var action : InputRouter.Action.values()) preferences.remove("keybind."+action.name());
+    }
+
+    boolean briefingFirstTimeOnly() { return preferences.getBoolean("briefing-first-only",false); }
+    void setBriefingFirstTimeOnly(boolean enabled) { preferences.putBoolean("briefing-first-only",enabled); }
+    boolean skipAutoBriefing(int stage) {
+        return briefingFirstTimeOnly() && briefingSeen(stage);
+    }
+    boolean briefingSeen(int stage) {
+        return stage >= 1 && stage <= 5 && (preferences.getInt("briefings-seen",0) & (1 << (stage-1))) != 0;
+    }
+    void markBriefingSeen(int stage) {
+        if (stage >= 1 && stage <= 5 && !briefingSeen(stage))
+            preferences.putInt("briefings-seen",preferences.getInt("briefings-seen",0) | (1 << (stage-1)));
+    }
+
     boolean trainingSeen() { return preferences.getBoolean("workshop-training-seen",false); }
     void markTrainingSeen() { preferences.putBoolean("workshop-training-seen",true); }
     WeaponState.Profile lastGuaranteedWeapon() {

@@ -24,26 +24,30 @@ final class GuidePrompts {
     static final Color LINING = Color.web("#0C1822", .95);
     private static final Color FACE = Color.web("#EEF5FC"), BEVEL = Color.web("#6E94C6");
     private static final Color NOTICE = Color.web("#0B1622", .93), RULE = Color.web("#263E52");
-    private static final Pattern KEYS = Pattern.compile("WASD|\\[(E|F|Tab)]|Tab");
+    private static final Pattern KEYS = Pattern.compile("WASD|\\[([^\\]]+)]|Tab");
     private static final int HEIGHT = 34, LINE_STEP = 20, MAX_NOTICE_WIDTH = 780;
 
     private GuidePrompts() {}
 
     static Label tutorialCue(String text, String font, int screenWidth) {
+        return tutorialCue(text,font,screenWidth,new InputRouter(null));
+    }
+
+    static Label tutorialCue(String text,String font,int screenWidth,InputRouter router) {
         String title = text.startsWith("WASD") ? "角色之家指引" : "工坊指引";
-        var cue = strip(text, title, font);
+        var cue = strip(text, title, font,router);
         cue.relocate((screenWidth - cue.getGraphic().getLayoutBounds().getWidth()) / 2, 14);
         return cue;
     }
 
     static Label notice(String font) {
-        var notice = strip("", null, font);
+        var notice = strip("", null, font,null);
         notice.setVisible(false);
         notice.managedProperty().bind(notice.visibleProperty());
         return notice;
     }
 
-    private static Label strip(String text, String title, String font) {
+    private static Label strip(String text, String title, String font,InputRouter router) {
         var art = new Canvas(0, HEIGHT);
         var body = new Font(font, 14);
         var keyFont = new Font(font, 12);
@@ -57,14 +61,14 @@ final class GuidePrompts {
         label.setFont(body);
         label.setMinSize(Label.USE_PREF_SIZE, Label.USE_PREF_SIZE);
         label.setMaxSize(Label.USE_PREF_SIZE, Label.USE_PREF_SIZE);
-        label.textProperty().addListener((property, before, after) -> paintStrip(art, title, after, body, keyFont));
+        label.textProperty().addListener((property, before, after) -> paintStrip(art, title, after, body, keyFont,router));
         label.setText(text);
         return label;
     }
 
     private record Part(String text, int width, boolean key) {}
 
-    private static void paintStrip(Canvas art, String title, String text, Font body, Font keyFont) {
+    private static void paintStrip(Canvas art, String title, String text, Font body, Font keyFont,InputRouter router) {
         if (title == null) {
             var lines = wrapNoticeLines(text, body, MAX_NOTICE_WIDTH - 36);
             if (lines.size() > 1) {
@@ -82,7 +86,7 @@ final class GuidePrompts {
                 for (String key : new String[]{"W", "A", "S", "D"}) parts.add(new Part(key, 22, true));
             } else {
                 String key = keys.group(1) == null ? "Tab" : keys.group(1);
-                parts.add(new Part(key, key.equals("Tab") ? 34 : 24, true));
+                parts.add(new Part(key, key.equals("Tab") ? 34 : Math.max(24,measure(keyFont,key)+10), true));
             }
             start = keys.end();
         }
@@ -115,7 +119,7 @@ final class GuidePrompts {
         Color color = PAPER;
         for (var part : parts) {
             if (part.key) {
-                keycap(g, keyFont, part.text, x, 6, part.width, title == null || part.text.equals("E"));
+                keycap(g, keyFont, part.text, x, 6, part.width, title == null || part.text.equals(router.keyLabel(InputRouter.Action.INTERACT)));
                 if (title == null) color = GOLD;
             } else {
                 words(g, part.text, body, x, 16, color);

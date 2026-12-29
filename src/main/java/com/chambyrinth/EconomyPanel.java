@@ -96,8 +96,15 @@ final class EconomyPanel {
         return panel.root;
     }
 
+    private String switchKey = "[Q]";
+
     static VBox chest(RunEconomy run, RunEconomy.Chest chest, Runnable changed, Runnable close, String font) {
+        return chest(run,chest,changed,close,font,new InputRouter(null));
+    }
+
+    static VBox chest(RunEconomy run, RunEconomy.Chest chest, Runnable changed, Runnable close, String font, InputRouter router) {
         var panel = new EconomyPanel(run, changed, close, font);
+        panel.switchKey = router.bracketKey(InputRouter.Action.SWITCH_WEAPON);
         panel.chestView(chest);
         return panel.root;
     }
@@ -608,9 +615,9 @@ final class EconomyPanel {
             page.place(weaponBadge(chest.weapon, 40), 60, y + 6, 40, 40);
             page.place(page.label("获得武器", 14, GOLD), 112, y, 72, 52);
             page.place(page.label(chest.weapon.displayName, 18, PAPER), 192, y, 180, 52);
-            var hint = page.label(run.carriedWeapons().contains(chest.weapon) ? "[Q] 切换武器" : "已换下", 14, MUTED);
+            var hint = page.label(run.carriedWeapons().contains(chest.weapon) ? switchKey+" 切换武器" : "已换下", 14, MUTED);
             hint.setAlignment(Pos.CENTER_RIGHT);
-            page.place(hint, 472, y, 106, 52);
+            page.place(hint, 382, y, 196, 52);
         }
         display(page, "");
     }

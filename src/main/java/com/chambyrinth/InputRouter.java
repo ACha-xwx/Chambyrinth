@@ -32,6 +32,8 @@ final class InputRouter {
 
     // Keep parking keys free for FXGL swaps, including swaps during resetDefaults().
     private static final List<KeyCode> SPARES = List.of(KeyCode.F24, KeyCode.F23, KeyCode.F22, KeyCode.F21);
+    private static final Set<KeyCode> SYSTEM_KEYS = Set.of(KeyCode.WINDOWS, KeyCode.META, KeyCode.ALT_GRAPH,
+            KeyCode.CAPS, KeyCode.NUM_LOCK, KeyCode.SCROLL_LOCK, KeyCode.PRINTSCREEN, KeyCode.PAUSE, KeyCode.CONTEXT_MENU);
     private static final Set<KeyCode> STUDY_KEYS = Set.of(
             KeyCode.R, KeyCode.DIGIT3, KeyCode.DIGIT4, KeyCode.DIGIT5, KeyCode.DIGIT6,
             KeyCode.DIGIT7, KeyCode.DIGIT8, KeyCode.DIGIT9, KeyCode.F1, KeyCode.F2,
@@ -42,6 +44,48 @@ final class InputRouter {
     private final EnumMap<Action, UserAction> actions = new EnumMap<>(Action.class);
 
     KeyCode keyOf(Action action) { return keys.getOrDefault(action, action.defaultKey); }
+
+    void load(SettingsStore store) {
+        resetDefaults();
+        store.keyBindings().forEach(this::rebind);
+    }
+
+    static String label(KeyCode key) {
+        return switch (key) {
+            case SPACE -> "空格";
+            case TAB -> "Tab";
+            case DIGIT1 -> "1";
+            case DIGIT2 -> "2";
+            case DIGIT3 -> "3";
+            case DIGIT4 -> "4";
+            case UP -> "↑";
+            case DOWN -> "↓";
+            case LEFT -> "←";
+            case RIGHT -> "→";
+            case ESCAPE -> "Esc";
+            default -> key.getName();
+        };
+    }
+
+    String keyLabel(Action action) { return label(keyOf(action)); }
+    String bracketKey(Action action) { return "[" + keyLabel(action) + "]"; }
+    String interactHint() { return "按"+keyLabel(Action.INTERACT)+"交互"; }
+
+    String movementKeys(String separator) {
+        return String.join(separator,keyLabel(Action.MOVE_W),keyLabel(Action.MOVE_A),
+                keyLabel(Action.MOVE_S),keyLabel(Action.MOVE_D));
+    }
+
+    String movementHint() {
+        return movementKeys("").equals("WASD") ? "WASD" : "["+movementKeys("][")+"]";
+    }
+
+    // Narrative templates use the original key names. Substitute once so swaps cannot cascade.
+    private static final java.util.regex.Pattern STORY_KEY = java.util.regex.Pattern.compile("按 (E|Tab) ");
+    String storyKeys(String text) {
+        return STORY_KEY.matcher(text).replaceAll(m -> java.util.regex.Matcher.quoteReplacement(
+                "按 "+keyLabel(m.group(1).equals("E") ? Action.INTERACT : Action.MAP)+" "));
+    }
 
     private void register(UserAction binding, Action action) {
         input.addAction(binding, keyOf(action));
@@ -55,7 +99,8 @@ final class InputRouter {
 
     boolean rebind(Action action, KeyCode key) {
         if (action == null) return false;
-        if (!editable(action) || key == null || key == KeyCode.UNDEFINED || Input.isIllegal(key)) return false;
+        if (!editable(action) || key == null || key == KeyCode.UNDEFINED || key.isModifierKey()
+                || SYSTEM_KEYS.contains(key) || Input.isIllegal(key)) return false;
         if (SPARES.contains(key) || (roomStudy && STUDY_KEYS.contains(key))) return false;
         KeyCode old = keyOf(action);
         if (key == old) {
@@ -223,10 +268,10 @@ final class InputRouter {
             @Override protected void onActionBegin() { app.overlays.handleEscape(); }
         }, Action.PAUSE);
         register(new UserAction("Toggle fullscreen") {
-            @Override protected void onActionBegin() { app.toggleFullscreen(); }
+            @Override protected void onActionBegin() { if (!app.overlays.capturingKeybind) app.toggleFullscreen(); }
         }, Action.FULLSCREEN);
         register(new UserAction("Toggle FPS display") {
-            @Override protected void onActionBegin() { app.setFpsVisible(!app.developer.showFps); }
+            @Override protected void onActionBegin() { if (!app.overlays.capturingKeybind) app.setFpsVisible(!app.developer.showFps); }
         }, Action.TOGGLE_FPS);
     }
 

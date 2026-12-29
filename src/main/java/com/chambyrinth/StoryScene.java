@@ -52,6 +52,11 @@ final class StoryScene extends PauseSubmenu {
 
     static StoryScene workshop(String font, PixelArt art, Image player, int stage,
                                List<RunEconomy.Passive> choices, Runnable choose, Runnable leave) {
+        return workshop(font,art,player,stage,choices,choose,leave,new InputRouter(null));
+    }
+
+    static StoryScene workshop(String font, PixelArt art, Image player, int stage,
+                               List<RunEconomy.Passive> choices, Runnable choose, Runnable leave, InputRouter router) {
         var panel=new StoryScene(font,stage==1 ? "序幕  ·  转机" : "安全工坊  ·  老匠", "收起",leave,null);
         panel.setId("workshop-story");
         var beats=MillStory.workshop(stage, !choices.isEmpty());
@@ -77,7 +82,7 @@ final class StoryScene extends PauseSubmenu {
             panel.title.setText(beat.title());
             panel.scene.setText(beat.scene());
             panel.words.setText(beat.words());
-            panel.footer.setText((panel.index+1)+" / "+beats.size()+"     E  继续");
+            panel.footer.setText((panel.index+1)+" / "+beats.size()+"     "+router.keyLabel(InputRouter.Action.INTERACT)+"  继续");
             panel.next.setText(beat.action());
             StoryArt.lesson(panel.plate.getGraphicsContext2D(),art,player,beat.picture(),font,choices,stage);
             if (beat.picture()==MillStory.Picture.LINE) reels.playFromStart();

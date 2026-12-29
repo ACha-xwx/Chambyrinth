@@ -10,6 +10,21 @@ import static javafx.scene.input.KeyCode.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InputRouterTest {
+    @Test void keycapsFollowTheLiveMapping() {
+        var router = new InputRouter(null,false);
+        assertEquals("[空格]",router.bracketKey(DASH));
+        assertEquals("Tab",router.keyLabel(MAP));
+        assertEquals("Esc",router.keyLabel(InputRouter.Action.PAUSE));
+        assertEquals("1234",router.keyLabel(WEAPON_1)+router.keyLabel(WEAPON_2)
+                +router.keyLabel(WEAPON_3)+router.keyLabel(WEAPON_4));
+        assertEquals("↑↓←→",InputRouter.label(UP)+InputRouter.label(DOWN)+InputRouter.label(LEFT)+InputRouter.label(RIGHT));
+        assertTrue(router.rebind(DASH,E));
+        assertEquals("[E]",router.bracketKey(DASH));
+        assertEquals("按空格交互",router.interactHint());
+        assertTrue(router.rebind(INTERACT,TAB));
+        assertEquals("按 Tab 开船，按 空格 看地图",router.storyKeys("按 E 开船，按 Tab 看地图"));
+    }
+
     @Test void defaultsAndHeadlessSwap() {
         var router = new InputRouter(null);
         assertEquals(W, router.keyOf(MOVE_W));
@@ -21,6 +36,19 @@ class InputRouterTest {
         assertEquals(G, router.keyOf(MOVE_W));
         router.resetDefaults();
         for (var action : InputRouter.Action.values()) assertEquals(action.defaultKey, router.keyOf(action));
+    }
+
+    @Test void systemKeysAndModifiersCannotDisplaceAnExistingBinding() {
+        var router = new InputRouter(null,false);
+        assertTrue(router.rebind(DASH,G));
+        for (var key : KeyCode.values()) {
+            if (key.isModifierKey()) assertFalse(router.rebind(DASH,key),key.name());
+        }
+        for (var key : new KeyCode[]{WINDOWS,META,ALT_GRAPH,CAPS,NUM_LOCK,SCROLL_LOCK,
+                PRINTSCREEN,KeyCode.PAUSE,CONTEXT_MENU}) {
+            assertFalse(router.rebind(DASH,key),key.name());
+        }
+        assertEquals(G,router.keyOf(DASH));
     }
 
     @Test void fixedAndIllegalKeysAreRejected() {

@@ -114,15 +114,16 @@ final class ShotField {
 
     private static final class FirePatch {
         final Point2D point;
-        final Circle view;
+        final Polygon view;
         double remaining = 1.5, nextDamage = .5;
-        FirePatch(Point2D point, Circle view) { this.point = point; this.view = view; }
+        FirePatch(Point2D point, Polygon view) { this.point = point; this.view = view; }
     }
 
     void fireTrail(Point2D point) {
         if (point == null) return;
-        Circle flame = new Circle(7, Color.web("#ff784b", .55));
-        flame.setCenterX(point.getX()); flame.setCenterY(point.getY());
+        var flame = new Polygon(0,-8, 3,-1, 5,-4, 6,2, 0,7, -6,2, -4,-3, -3,0);
+        flame.setFill(Color.web("#ff784b",.55));
+        place(flame,point);
         layer.getChildren().add(flame);
         firePatches.add(new FirePatch(point, flame));
     }
@@ -143,7 +144,7 @@ final class ShotField {
     private Target markedTarget, heatTarget;
     private double markedUntil, magneticClock;
     private int heatStreak;
-    private Circle magneticRing;
+    private Group magneticRing;
     private Predicate<WeaponMod.Theme> resonance = theme -> false;
     private final EnumSet<WeaponMod.Theme> resonances=EnumSet.noneOf(WeaponMod.Theme.class);
     private boolean mirrorResonance;
@@ -162,21 +163,30 @@ final class ShotField {
     private static final Map<WeaponMod.Theme,Image> TINTED_TRACERS=new EnumMap<>(WeaponMod.Theme.class);
     private static Image sniperHeadImage;
     private Image tracerImage(WeaponMod trajectory) {
-        if(trajectory==null || trajectory.theme==WeaponMod.Theme.PRISM) return tracer.image();
-        return TINTED_TRACERS.computeIfAbsent(trajectory.theme,theme->tintTracer(tracer.image(),switch(theme) {
-            case MIRROR -> Color.WHITE;
-            case ARC -> Color.web("#5ca8ff");
-            case MAGNET -> Color.web("#ca80ff");
-            case FIRE -> Color.web("#ff6b60");
-            case HIVE -> Color.web("#68e782");
-            case PRISM -> throw new IllegalArgumentException("Prism uses the original tracer");
-        }));
+        if(trajectory==null) return tracer.image();
+        Image cached = TINTED_TRACERS.get(trajectory.theme);
+        if (cached != null) return cached;
+        var source = tracer.image();
+        var tinted = switch(trajectory.theme) {
+            case MIRROR -> tintTracer(source,Color.WHITE);
+            case ARC -> tintTracer(source,Color.web("#5ca8ff"));
+            case MAGNET -> tintTracer(source,Color.web("#ca80ff"));
+            case FIRE -> tintTracer(source,Color.web("#ff6b60"));
+            case HIVE -> tintTracer(source,Color.web("#68e782"));
+            case PRISM -> new WritableImage(source.getPixelReader(),(int)source.getWidth(),(int)source.getHeight());
+        };
+        for (var frame : tracer.frames()) {
+            ModArt.motif(trajectory.theme).bake(tinted.getPixelWriter(),
+                    (int)(frame.getMinX()+tracer.originX()-12),(int)(frame.getMinY()+tracer.originY()));
+        }
+        TINTED_TRACERS.put(trajectory.theme,tinted);
+        return tinted;
     }
     private Image sniperTracer() {
         if (sniperHeadImage == null) sniperHeadImage = tintTracer(tracer.image(), SNIPER_SILVER);
         return sniperHeadImage;
     }
-    private static Image tintTracer(Image source,Color tint) {
+    private static WritableImage tintTracer(Image source,Color tint) {
         var result=new WritableImage((int)source.getWidth(),(int)source.getHeight());
         var read=source.getPixelReader();
         var write=result.getPixelWriter();
@@ -821,9 +831,19 @@ final class ShotField {
             return;
         }
         if(magneticRing==null) {
-            magneticRing=new Circle(3*TILE,Color.TRANSPARENT);
-            magneticRing.setStroke(Color.web("#ca80ff"));
-            magneticRing.getStrokeDashArray().setAll(3.0,5.0);
+            int radius = 3*TILE;
+            var orbit = new Circle(radius,Color.TRANSPARENT);
+            orbit.setStroke(Color.web("#ca80ff"));
+            orbit.getStrokeDashArray().setAll(3.0,5.0);
+            magneticRing = new Group(orbit);
+            for (int y : new int[]{-radius,radius}) {
+                var pole = new Rectangle(-4,y-1,8,2);
+                pole.setFill(Color.WHITE);
+                magneticRing.getChildren().add(pole);
+            }
+            var positive = new Rectangle(-1,-radius-4,2,8);
+            positive.setFill(Color.WHITE);
+            magneticRing.getChildren().add(positive);
             layer.getChildren().addFirst(magneticRing);
         }
         place(magneticRing,feet);
@@ -1112,23 +1132,27 @@ final class ShotField {
         ShotSpec spec=ShotSpec.plain(Profile.PISTOL);
         VolleyBudget volley=budget(spec,spec.baseDamage(),false);
         for(Target target:nearbyEnemies(at,2*TILE,null)) deal(volley,target,spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
-        resonanceRing(at,Color.web("#ff8a60"));
+        resonanceRing(at,WeaponMod.Theme.FIRE);
     }
 
     private void resonanceBlast(Point2D at,VolleyBudget volley,SolidBounds door) {
         GameSound.EXPLOSION.play();
         for(Target target:nearbyEnemies(at,2*TILE,door))
             deal(volley,target,volley.spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
-        resonanceRing(at,Color.web("#b9e777"));
+        resonanceRing(at,WeaponMod.Theme.HIVE);
     }
 
-    private void resonanceRing(Point2D at,Color color) {
-        Group ring=new Group();
-        for(int i=0;i<16;i++) {
-            double angle=2*Math.PI*i/16;
-            var ember=new Rectangle(Math.rint(32*Math.cos(angle)),Math.rint(32*Math.sin(angle)),3,2);
-            ember.setFill(color);
-            ring.getChildren().add(ember);
+    private void resonanceRing(Point2D at,WeaponMod.Theme theme) {
+        boolean fire = theme == WeaponMod.Theme.FIRE;
+        var ring = new Polygon();
+        ring.setFill(Color.TRANSPARENT);
+        ring.setStroke(Color.web(fire ? "#ff8a60" : "#b9e777"));
+        ring.setStrokeWidth(2);
+        int points = fire ? 24 : 6;
+        for (int i=0;i<points;i++) {
+            double angle = 2*Math.PI*i/points;
+            int radius = fire && i%2 == 1 ? 26 : 32;
+            ring.getPoints().addAll(Math.rint(radius*Math.cos(angle)),Math.rint(radius*Math.sin(angle)));
         }
         place(ring,at);
         layer.getChildren().add(ring);

@@ -257,7 +257,10 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     @Override
-    protected void initInput() { router.initInput(getInput()); }
+    protected void initInput() {
+        router.load(settingsStore);
+        router.initInput(getInput());
+    }
 
     void toggleFullscreen() {
         applyWindowMode(!fullscreen);
@@ -657,7 +660,7 @@ public final class ChambyrinthApp extends GameApplication {
         if(inGoo) slowDial.sample(poseClock/2.4);
         if (!session.potionHintShown && training==null && economy.carried()!=null) {
             session.potionHintShown=true;
-            noticeText.setText("[F] 饮用随身药水");
+            noticeText.setText(router.bracketKey(InputRouter.Action.DRINK_POTION)+" 饮用随身药水");
             noticeTime=2.5;
         }
         if (training!=null) {
@@ -857,7 +860,7 @@ public final class ChambyrinthApp extends GameApplication {
             switchPrompt.setVisible(false);
             return;
         }
-        switchPrompt.update(weapons, router.screenAimPoint(), getAppWidth(), getAppHeight());
+        switchPrompt.update(weapons, router.screenAimPoint(), getAppWidth(), getAppHeight(),router.keyLabel(InputRouter.Action.SWITCH_WEAPON));
     }
 
     private boolean tryMove(double dx, double dy) {
@@ -953,8 +956,34 @@ public final class ChambyrinthApp extends GameApplication {
         return new Image(resource.toExternalForm(), false);
     }
 
-    void showTutorialHint(String text) {
-        tutorialCue = GuidePrompts.tutorialCue(text, pixelFontFamily, getAppWidth());
+    private java.util.function.Supplier<String> tutorialText;
+
+    private String thawHint() {
+        return "冰冻中  交替按 "+router.keyLabel(InputRouter.Action.MOVE_A)+" / "
+                +router.keyLabel(InputRouter.Action.MOVE_D)+" 快速解冻";
+    }
+
+    void refreshKeybindHints() {
+        for (var fixture : interactables) ChestInteractCue.refresh(fixture.prompt(),router);
+        if (stages.ferryPrompt != null) stages.ferryPrompt.setText(router.interactHint());
+        if (tutorialCue != null && tutorialText != null) {
+            tutorialCue.setText(tutorialText.get());
+            tutorialCue.relocate((getAppWidth()-tutorialCue.getGraphic().getLayoutBounds().getWidth())/2,14);
+        }
+        if (noticeText != null) {
+            String text = noticeText.getText();
+            if (text.endsWith(" 快速解冻")) noticeText.setText(thawHint());
+            if (text.endsWith(" 饮用随身药水")) noticeText.setText(router.bracketKey(InputRouter.Action.DRINK_POTION)+" 饮用随身药水");
+            if (text.endsWith(" 运粮河手记")) noticeText.setText(router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 运粮河手记");
+        }
+        if (training != null) refreshTrainingGuide();
+        updateLoadoutHud(0);
+        drawRoomMap();
+    }
+
+    void showTutorialHint(java.util.function.Supplier<String> text) {
+        tutorialText = text;
+        tutorialCue = GuidePrompts.tutorialCue(text.get(),pixelFontFamily,getAppWidth(),router);
         uiLayer.getChildren().add(tutorialCue);
     }
 
@@ -1091,7 +1120,7 @@ public final class ChambyrinthApp extends GameApplication {
             public void freezePlayerFromSeed() {
                 if(developer.ignoreDamage || dash.immuneToDirectHit() || !iceFreeze.freeze()) return;
                 GameSound.PLAYER_FREEZE.play();
-                noticeText.setText("冰冻中  交替按 A / D 快速解冻");
+                noticeText.setText(thawHint());
                 noticeTime=3;
                 shots.effects.play("ice/frost-nova",playerX,playerY-10,40,.48);
             }
@@ -1310,7 +1339,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     void showHud() {
         combatVitals = new CombatVitalsHud(pixelFontFamily, settingsStore.visuals());
-        combatLoadout = new CombatLoadoutHud(pixelFontFamily, art);
+        combatLoadout = new CombatLoadoutHud(pixelFontFamily, art, router);
         combatNavigation = new CombatNavigationHud(pixelFontFamily);
         combatModHint = new CombatModHint(pixelFontFamily, weapons);
         miniMap = combatNavigation.map();
@@ -1409,7 +1438,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (combatNavigation == null) return;
         var visuals = settingsStore.visuals();
         combatNavigation.drawMap(!inPracticeMode() ? session.floorCaption() : "", gameMap, exploration, currentRoomId,
-                developer.showFullMap, mapExpanded, inBattle(), hudClock, visuals.get(VisualOptions.Channel.LIGHT));
+                developer.showFullMap, mapExpanded, inBattle(), hudClock, visuals.get(VisualOptions.Channel.LIGHT),router.keyLabel(InputRouter.Action.MAP));
     }
 
     static String toHex(Color color) {
@@ -1420,7 +1449,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     Label interactionPrompt(int size) {
-        Label prompt = overlays.label(INTERACT_HINT, size, "#FFE080", true);
+        Label prompt = overlays.label(router.interactHint(), size, "#FFE080", true);
         prompt.setStyle("-fx-background-color: rgba(8,17,27,.92); -fx-background-insets: 0; -fx-background-radius: 0; "
                 + "-fx-border-color: #D6A03E; -fx-border-width: 2; -fx-border-radius: 0; -fx-padding: 2 8; "
                 + "-fx-effect: dropshadow(one-pass-box, #050A14, 0, 1, 2, 2);");
@@ -1530,7 +1559,7 @@ public final class ChambyrinthApp extends GameApplication {
                 var kind=gameMap.room(currentRoomId).kind();
                 var chest=economy.chest(stageNumber,currentRoomId,kind==RoomKind.ELITE?RunEconomy.ChestKind.ELITE:
                         kind==RoomKind.EXIT?RunEconomy.ChestKind.BOSS:RunEconomy.ChestKind.NORMAL);
-                overlays.panel(EconomyPanel.chest(economy,chest,this::refreshStats,overlays::closeInteraction,pixelFontFamily));
+                overlays.panel(EconomyPanel.chest(economy,chest,this::refreshStats,overlays::closeInteraction,pixelFontFamily,router));
                 if (first) overlays.delayChestPanel();
                 refreshStats();
             }
@@ -1720,7 +1749,7 @@ public final class ChambyrinthApp extends GameApplication {
         triggerHeld=false;
         reflect.release();
         updateShieldView();
-        bossIntroduction=new SlimeIntroduction(pixelFontFamily,stageNumber == 3,()->{
+        bossIntroduction=new SlimeIntroduction(pixelFontFamily,stageNumber == 3,router.keyLabel(InputRouter.Action.DASH),()->{
             uiLayer.getChildren().remove(bossIntroduction.view());
             bossIntroduction=null;
             if(vitals.health()>0 && !bossDefeated && boss!=null) boss.activate();

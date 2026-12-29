@@ -72,7 +72,7 @@ final class CombatNavigationHud {
 
     private record RadarState(String floor, GameMap map, ExplorationState exploration,
                               int room, int explorationHash, int width, int height,
-                              boolean revealAll, boolean expanded, boolean battleLocked, int highlight) {}
+                              boolean revealAll, boolean expanded, boolean battleLocked, int highlight, String mapKey) {}
 
     CombatNavigationHud(String fontName) {
         caption = new Font(fontName, 12);
@@ -86,6 +86,11 @@ final class CombatNavigationHud {
 
     void drawMap(String floor, GameMap gameMap, ExplorationState exploration, int currentRoom,
                  boolean revealAll, boolean expanded, boolean battleLocked, double clock, double light) {
+        drawMap(floor,gameMap,exploration,currentRoom,revealAll,expanded,battleLocked,clock,light,"Tab");
+    }
+
+    void drawMap(String floor, GameMap gameMap, ExplorationState exploration, int currentRoom,
+                 boolean revealAll, boolean expanded, boolean battleLocked, double clock, double light, String mapKey) {
         GraphicsContext g = map.getGraphicsContext2D();
         int width = (int) map.getWidth(), height = (int) map.getHeight();
         int explorationHash = 0;
@@ -97,9 +102,11 @@ final class CombatNavigationHud {
         }
         int highlight = (int) Math.round(8 * light * (.5 + .5 * Math.cos(clock * 7)));
         var state = new RadarState(floor, gameMap, exploration, currentRoom, explorationHash, width, height,
-                revealAll, expanded, battleLocked, highlight);
+                revealAll, expanded, battleLocked, highlight, mapKey);
         if (state.equals(shownRadar)) return;
         shownRadar = state;
+        String hint = "["+mapKey+"] "+(expanded ? "收起" : "地图");
+        map.setAccessibleText(gameMap == null ? floor : floor+" "+(battleLocked && !expanded ? "战斗封锁" : hint));
         g.clearRect(0, 0, width, height);
         int left = expanded ? 0 : RADAR_LEFT;
         int right = width - (expanded ? 0 : RADAR_RIGHT);
@@ -115,12 +122,12 @@ final class CombatNavigationHud {
         if (battleLocked) lock(g, right - 20, 10);
         drawRoutes(g, gameMap, exploration, currentRoom, revealAll, expanded, highlight / 8.0);
         if (expanded) {
-            rightText(g, "[Tab] 收起", right - 24, 20, caption, DIM, 96);
+            rightText(g, hint, right - 24, 20, caption, DIM, 96);
             legend(g, width, bottom - 32);
         } else if (battleLocked) {
             rightText(g, "战斗封锁", right - 16, bottom - 22, caption, LOCKED, 72);
         } else {
-            text(g, "[Tab] 地图", left + 12, bottom - 22, caption, DIM, 76);
+            text(g, hint, left + 12, bottom - 22, caption, DIM, 76);
         }
     }
 

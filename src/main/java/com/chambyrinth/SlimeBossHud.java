@@ -554,7 +554,23 @@ final class SlimeBossHud extends Pane {
         }
         fill(light, x, y, 10, 4);
         fill(dark, x, y + 4, 10, 4);
-        fill(FRAME_PALETTE.get('W'), x + 2, y, 4, 2);
+        Color shine = FRAME_PALETTE.get('W');
+        switch (body.index) {
+            case 0 -> {
+                fill(shine,x+4,y,2,8);
+                fill(shine,x+2,y+3,6,2);
+            }
+            case 1 -> {
+                fill(shine,x+2,y+2,2,2);
+                fill(shine,x+6,y+2,2,2);
+                fill(shine,x+4,y+4,2,2);
+            }
+            case 2 -> {
+                fill(shine,x+4,y+1,2,2);
+                fill(shine,x+2,y+3,2,2);
+                fill(shine,x+6,y+3,2,2);
+            }
+        }
     }
 
     private static final int BADGE_X = 4, BADGE_Y = 9, BADGE_CELLS = 36, BADGE_SIZE = 72;

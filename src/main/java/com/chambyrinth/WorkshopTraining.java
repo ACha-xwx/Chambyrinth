@@ -55,7 +55,9 @@ final class WorkshopTraining {
     private static final List<Point2D> DASH_TARGETS=List.of(
             new Point2D(-24,-68),new Point2D(50,-68),new Point2D(50,4));
     private static final Point2D CRATE_MARKER = new Point2D(-57, -6);
-    private static final List<String> DASH_KEYS = List.of("W ＋ 空格   1/3", "D ＋ 空格   2/3", "S ＋ 空格   3/3");
+    private final InputRouter router;
+    private static final List<InputRouter.Action> DASH_KEYS = List.of(InputRouter.Action.MOVE_W,
+            InputRouter.Action.MOVE_D,InputRouter.Action.MOVE_S);
     private static final Color DIM = Color.web("#6E94C6");
     private static final Color WINDOW_FILL = Color.web("#FFE080", .22);
     private static final int NO_WINDOW = Integer.MIN_VALUE;
@@ -85,7 +87,12 @@ final class WorkshopTraining {
     private double enemyDistanceAtDash;
 
     WorkshopTraining(Area area, ImageView launcher, GrassBattle battle) {
+        this(area,launcher,battle,new InputRouter(null));
+    }
+
+    WorkshopTraining(Area area, ImageView launcher, GrassBattle battle, InputRouter router) {
         this.area=area;
+        this.router=router;
         this.step=area.firstStep;
         this.launcher=launcher;
         this.battle=battle;
@@ -212,7 +219,7 @@ final class WorkshopTraining {
     }
 
     void hit(ReflectShield shield) {
-        if (step==Step.MELEE) feedback("被追近时，按空格拉开距离");
+        if (step==Step.MELEE) feedback("被追近时，按"+router.keyLabel(InputRouter.Action.DASH)+"拉开距离");
         else if (step==Step.RANGED) feedback("先瞄准吐籽花");
         else if (step==Step.BLOCK) {
             feedback("鼠标对准靶口");
@@ -296,7 +303,7 @@ final class WorkshopTraining {
 
     String hint(Point2D feet) {
         return switch(step) {
-            case WALK -> "W A S D　走到木箱旁";
+            case WALK -> router.movementKeys(" ")+"　走到木箱旁";
             case CRATE -> "瞄准木箱";
             case SWITCH_WEAPON -> shotgunSelected ? "瞄准铜靶" : "换成霰弹枪";
             case MACHINE -> "给枪装一件改件";
@@ -312,7 +319,7 @@ final class WorkshopTraining {
             case PASSAGE -> achievement;
             case EXIT -> achievement.isEmpty() ? "练习完成" : achievement;
             case CHEST -> "领取能量药";
-            case SUPPLY -> "按 F 喝能量药";
+            case SUPPLY -> "按 "+router.keyLabel(InputRouter.Action.DRINK_POTION)+" 喝能量药";
         };
     }
 
@@ -341,16 +348,18 @@ final class WorkshopTraining {
         drawGround(feet, dash, target);
         marker.setVisible(target!=null);
         if (target==null) return;
+        String interact = "按 "+router.keyLabel(InputRouter.Action.INTERACT)+" ";
         String key=switch(step) {
             case WALK -> "木箱";
             case CRATE -> "左键射击";
-            case SWITCH_WEAPON -> shotgunSelected ? "左键射击" : "按 Q 换枪";
-            case DASH -> DASH_KEYS.get(dashTarget);
-            case MELEE_READY -> "按 E 开始实战";
-            case PARRY -> "按 E 继续";
-            case MACHINE -> "按 E 打开改枪机";
-            case CHEST -> "按 E 开宝箱";
-            case EXIT -> "按 E 进入 1-1";
+            case SWITCH_WEAPON -> shotgunSelected ? "左键射击" : "按 "+router.keyLabel(InputRouter.Action.SWITCH_WEAPON)+" 换枪";
+            case DASH -> router.keyLabel(DASH_KEYS.get(dashTarget))+" ＋ "+router.keyLabel(InputRouter.Action.DASH)
+                    +"   "+(dashTarget+1)+"/3";
+            case MELEE_READY -> interact+"开始实战";
+            case PARRY -> interact+"继续";
+            case MACHINE -> interact+"打开改枪机";
+            case CHEST -> interact+"开宝箱";
+            case EXIT -> interact+"进入 1-1";
             case PASSAGE -> passageKey;
             default -> "";
         };

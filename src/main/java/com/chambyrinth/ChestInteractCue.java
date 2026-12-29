@@ -45,6 +45,7 @@ final class ChestInteractCue extends Canvas {
             ".......K.......",
     };
 
+    private String key = "E";
     private int lastKeyBob = Integer.MIN_VALUE;
     private int lastArrowBob = Integer.MIN_VALUE;
 
@@ -64,6 +65,20 @@ final class ChestInteractCue extends Canvas {
         prompt.setOpacity(0);
         prompt.setVisible(false);
         return prompt;
+    }
+
+    static Label createPrompt(InputRouter router) {
+        var prompt = createPrompt(router.interactHint());
+        refresh(prompt,router);
+        return prompt;
+    }
+
+    static void refresh(Label prompt,InputRouter router) {
+        prompt.setText(router.interactHint());
+        if (prompt.getGraphic() instanceof ChestInteractCue cue) {
+            cue.key = router.keyLabel(InputRouter.Action.INTERACT);
+            cue.paint(cue.lastKeyBob,cue.lastArrowBob);
+        }
     }
 
     static void update(Label prompt, double clock) {
@@ -86,6 +101,15 @@ final class ChestInteractCue extends Canvas {
         GraphicsContext g = getGraphicsContext2D();
         g.clearRect(0, 0, WIDTH, HEIGHT);
         stamp(g, KEYCAP, 1 + keyBob);
+        if (!key.equals("E")) {
+            g.setFill(GOLD);
+            g.fillRect(3,4+keyBob,9,7);
+            g.setFill(INK);
+            g.setFont(javafx.scene.text.Font.font(ChambyrinthApp.pixelFontFamily,8));
+            g.setTextAlign(javafx.scene.text.TextAlignment.CENTER);
+            g.setTextBaseline(javafx.geometry.VPos.CENTER);
+            g.fillText(key,7.5,7.5+keyBob,10);
+        }
         stamp(g, ARROW, 15 + arrowBob);
     }
 

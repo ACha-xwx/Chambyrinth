@@ -58,9 +58,11 @@ final class CombatManual {
                 + "\n\n可用配件 · " + mods.size() + " 件\n" + mods.stream().map(m -> m.name).collect(Collectors.joining("、"));
     }
 
-    static String turnaround() {
+    static String turnaround() { return turnaround("[R]"); }
+
+    static String turnaround(String slotKey) {
         var text = new StringBuilder("1 血 0 盾击杀 +20，其他 ≤2 血击杀 +5。完美弹反 +10（每房最多 2 次），5 秒内机关连杀 +10。"
-                + "\n满 100 后战斗中按 [R] 发动，受击降至 1 血时自动触发。\n");
+                + "\n满 100 后战斗中按 "+slotKey+" 发动，受击降至 1 血时自动触发。\n");
         for (var result : BattleSlot.Result.values()) {
             text.append("\n").append(result.title).append(result.seconds == 0 ? "保底" : " " + (int)result.seconds + "s")
                     .append("　").append(result.effect);

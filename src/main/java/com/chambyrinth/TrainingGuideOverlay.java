@@ -29,13 +29,18 @@ final class TrainingGuideOverlay extends Canvas {
 
     private record Badge(Kind kind, String key, String text, int width) {
         static Badge parse(String raw, Font font) {
-            if (raw.contains(" ＋ 空格")) {
-                return new Badge(Kind.DASH, raw.substring(0, 1), raw.substring(raw.lastIndexOf(' ') + 1), 156);
+            if (raw.contains(" ＋ ") && raw.contains("   ")) {
+                String chord = raw.substring(0,raw.lastIndexOf("   "));
+                String[] keys = chord.split(" ＋ ",2);
+                int width = 88 + Math.max(24,measure(font,keys[0])+8) + Math.max(44,measure(font,keys[1])+8);
+                return new Badge(Kind.DASH,chord,raw.substring(raw.lastIndexOf(' ')+1),width);
             }
-            if (raw.startsWith("按 E ") || raw.startsWith("按 Q ")) {
-                String action = raw.substring(4);
-                Kind kind = raw.charAt(2) == 'E' ? Kind.INTERACT : Kind.SWITCH;
-                return new Badge(kind, raw.substring(2, 3), action, 60 + measure(font, action));
+            if (raw.startsWith("按 ") && raw.lastIndexOf(' ') > 1) {
+                int end = raw.endsWith(" 进入 1-1") ? raw.lastIndexOf(" 进入") : raw.lastIndexOf(' ');
+                String action = raw.substring(end+1);
+                String key = raw.substring(2,end);
+                Kind kind = action.equals("换枪") ? Kind.SWITCH : Kind.INTERACT;
+                return new Badge(kind,key,action,34+Math.max(26,measure(font,key)+8)+measure(font,action));
             }
             if (raw.equals("左键射击")) return new Badge(Kind.SHOOT, "", "射击", 76);
             if (raw.endsWith(" →")) {
@@ -152,19 +157,22 @@ final class TrainingGuideOverlay extends Canvas {
 
         switch (badge.kind) {
             case DASH -> {
-                keycap(g, keyFont, badge.key, 12, 8, 24, false);
+                String[] keys = badge.key.split(" ＋ ",2);
+                int first = Math.max(24,measure(body,keys[0])+8);
+                keycap(g,keyFont,keys[0],12,8,first,false);
                 g.setFill(CYAN);
-                g.fillRect(40, 16, 10, 2);
-                g.fillRect(44, 12, 2, 10);
-                keycap(g, keyFont, "空格", 54, 8, 44, false);
-                fillOctagon(g, 106, 8, 144, 28, 4, CYAN);
-                fillOctagon(g, 108, 10, 142, 26, 2, COUNTER);
-                words(g, badge.text, keyFont, 116, 18, ICE);
+                g.fillRect(first+16,16,10,2);
+                g.fillRect(first+20,12,2,10);
+                keycap(g,keyFont,keys[1],first+30,8,width-88-first,false);
+                fillOctagon(g,width-50,8,width-12,28,4,CYAN);
+                fillOctagon(g,width-48,10,width-14,26,2,COUNTER);
+                words(g,badge.text,keyFont,width-40,18,ICE);
             }
             case SWITCH, INTERACT -> {
                 boolean primary = badge.kind == Kind.INTERACT;
-                keycap(g, keyFont, badge.key, 14, 8, 26, primary);
-                words(g, badge.text, body, 46, 18, primary ? GOLD : PAPER);
+                int keyWidth = Math.max(26,measure(body,badge.key)+8);
+                keycap(g,keyFont,badge.key,14,8,keyWidth,primary);
+                words(g, badge.text, body, 20+keyWidth, 18, primary ? GOLD : PAPER);
             }
             case SHOOT -> {
                 fillOctagon(g, 12, 10, 26, 26, 4, INK);

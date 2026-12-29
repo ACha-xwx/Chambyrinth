@@ -111,6 +111,7 @@ final class GameUi {
 
     static void navigation(Parent scope, boolean activateOnEnter, Parent initialFocus) {
         scope.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.isConsumed()) return;
             if (activateOnEnter && e.getCode() == KeyCode.ENTER && scope.getScene().getFocusOwner() instanceof Button b) {
                 e.consume();
                 b.fire();

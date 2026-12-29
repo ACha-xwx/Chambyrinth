@@ -20,6 +20,47 @@ class SettingsStoreTest {
         preferences.removeNode();
     }
 
+    @Test void customKeysPersistSwapsAndRemoveDefaults() {
+        var settings = new SettingsStore(preferences);
+        var router = new InputRouter(null,false);
+        router.rebind(InputRouter.Action.DASH,javafx.scene.input.KeyCode.Q);
+        router.rebind(InputRouter.Action.INTERACT,javafx.scene.input.KeyCode.UP);
+        settings.saveKeyBindings(router);
+        assertEquals("SPACE",preferences.get("keybind.SWITCH_WEAPON",null));
+        var reopened = new SettingsStore(preferences);
+        var loaded = new InputRouter(null,false);
+        loaded.load(reopened);
+        for (var action : InputRouter.Action.values()) assertEquals(router.keyOf(action),loaded.keyOf(action));
+        loaded.resetDefaults();
+        reopened.saveKeyBindings(loaded);
+        assertEquals(0,settings.keyBindings().size());
+        settings.saveKeyBindings(router);
+        preferences.put("keybind.DASH","UNKNOWN_KEY");
+        preferences.put("keybind.MAP","F11");
+        loaded.load(settings);
+        assertEquals("Tab",loaded.keyLabel(InputRouter.Action.MAP));
+        settings.clearKeyBindings();
+        loaded.load(settings);
+        for (var action : InputRouter.Action.values()) assertEquals(action.defaultKey,loaded.keyOf(action));
+    }
+
+    @Test void briefingsAreOptInAndRememberEachStageIndependently() {
+        var store = new SettingsStore(preferences);
+        assertEquals(false,store.briefingFirstTimeOnly());
+        store.setBriefingFirstTimeOnly(true);
+        for (int i=1;i<=5;i++) {
+            assertEquals(false,store.briefingSeen(i));
+            store.markBriefingSeen(i);
+            store.markBriefingSeen(i);
+            store = new SettingsStore(preferences);
+            assertEquals(true,store.briefingFirstTimeOnly());
+            for (int j=1;j<=5;j++) assertEquals(j<=i,store.briefingSeen(j));
+        }
+        store.setBriefingFirstTimeOnly(false);
+        assertEquals(false,new SettingsStore(preferences).briefingFirstTimeOnly());
+        assertEquals(false,store.briefingSeen(6));
+    }
+
     @Test void categoryVolumesPersistAndCombineWithMasterVolume() {
         var settings = new SettingsStore(preferences);
         settings.setVolume(.8);

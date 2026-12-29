@@ -13,11 +13,17 @@ final class RiverDialogue extends PauseSubmenu {
     private final Label line = label("",23,"#FFF2CE");
     private final HBox choices = new HBox(16);
     private final Runnable leave;
+    private final InputRouter router;
     private final java.util.List<MillStory.Topic> topics = new java.util.ArrayList<>();
 
     RiverDialogue(String font, MillStory story, MillStory.Page page, int stage, Runnable leave) {
+        this(font,story,page,stage,leave,new InputRouter(null));
+    }
+
+    RiverDialogue(String font, MillStory story, MillStory.Page page, int stage, Runnable leave, InputRouter router) {
         super(1024,242,136,"老麦",font);
         this.leave = leave;
+        this.router = router;
         var portrait = new Image(getClass().getResource("/art/story/miller.png").toExternalForm());
         g.setImageSmoothing(false);
         double scale = Math.min(148/portrait.getWidth(),168/portrait.getHeight());
@@ -47,7 +53,7 @@ final class RiverDialogue extends PauseSubmenu {
     }
 
     private void converse(String words) {
-        line.setText(words);
+        line.setText(router.storyKeys(words));
         GameUi.reveal(line);
         choices.getChildren().clear();
         for (var topic : topics) {
