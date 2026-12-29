@@ -61,7 +61,7 @@ class GrassRulesTest {
                 assertEquals(0, k.damage(false));
                 continue;
             }
-            assertEquals(3,k.hp(false)/WeaponState.Profile.PISTOL.damage);
+            assertEquals(k==EnemyKind.BOAR ? 6 : 3,k.hp(false)/WeaponState.Profile.PISTOL.damage);
             assertEquals(2*k.hp(false),k.hp(true)); assertEquals(2*k.damage(false),k.damage(true));
         }
     }

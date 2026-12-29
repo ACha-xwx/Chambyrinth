@@ -20,6 +20,7 @@ class GrassRosterTest {
         var allowed = EnumSet.of(SCOUT);
         for (int stage = 1; stage <= 5; stage++) {
             allowed.add(NEWCOMERS.get(stage - 1));
+            if (stage >= 3) allowed.add(BOAR);
             if (stage >= 4) allowed.add(THORN_CANNON);
             var seen = EnumSet.noneOf(EnemyKind.class);
             var orders = new java.util.HashSet<List<EnemyKind>>();
@@ -29,13 +30,16 @@ class GrassRosterTest {
                     assertEquals(wave, GrassRoster.wave(stage, count, false, new Random(seed)));
                     assertEquals(count, wave.size());
                     assertTrue(wave.stream().filter(k -> k == THORN_CANNON).count() <= 2);
+                    assertTrue(wave.stream().filter(kind -> kind == BOAR).count() <= 1,
+                            "a wave contains at most one charging boar");
                     long plants = wave.stream().filter(EnemyKind::ranged).count();
                     int minimum = count <= 6 ? 1 : count <= 9 ? 2 : 3;
                     assertTrue(plants == minimum || plants == minimum + 1);
                     assertTrue(wave.stream().filter(EnemyKind::ranged)
                             .allMatch(k -> k == THORN_CANNON ? k.volley() == 1 : k.volley() >= 2));
                     if (stage >= 3) {
-                        assertTrue(wave.stream().filter(k -> !k.ranged()).distinct().count() >= 2);
+                        assertTrue(wave.stream().filter(k -> !k.ranged()).distinct().count() >= 2,
+                                "stage=" + stage + " count=" + count + " seed=" + seed + " wave=" + wave);
                         if (plants >= 2) assertTrue(wave.stream().filter(EnemyKind::ranged).distinct().count() >= 2);
                     }
                     seen.addAll(wave);
@@ -99,6 +103,20 @@ class GrassRosterTest {
                 long plants = wave.stream().filter(EnemyKind::ranged).count();
                 assertTrue(plants == 1 || plants == 2);
             }
+        }
+    }
+
+    @Test void stageThreeEveryWaveCanGuaranteeOneBoarAndRotorWavesTwo() {
+        for (int seed = 0; seed < 100; seed++) {
+            for (int count = 6; count <= 12; count++) {
+                var normal = GrassRoster.wave(3, count, false, 1, 1, new Random(seed));
+                assertEquals(1, normal.stream().filter(kind -> kind == BOAR).count());
+                var rotor = GrassRoster.wave(3, count, false, 1, 2, new Random(seed));
+                assertEquals(2, rotor.stream().filter(kind -> kind == BOAR).count());
+            }
+            var elite = GrassRoster.wave(3, GrassBattle.eliteGroupSize(3), true, 1, 1, new Random(seed));
+            assertEquals(0, elite.stream().filter(kind -> kind == BOAR).count(),
+                    "elite rooms never spawn boars as elites");
         }
     }
 }

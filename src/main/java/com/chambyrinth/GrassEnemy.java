@@ -33,7 +33,7 @@ final class GrassEnemy {
         return true;
     }
 
-    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW }
+    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW, CHARGE, STUN }
     enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE }
     static final double DOUBLE_SLASH_GAP = .18;
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
@@ -57,6 +57,11 @@ final class GrassEnemy {
     static final int SCAVENGER_MAX_EATEN = 5;
     static final int SCAVENGER_MAX_BONUS_COINS = 20;
     static final int SCAVENGER_MAX_BONUS_ENERGY = 40;
+    static final double BOAR_WINDUP = .60;
+    static final double BOAR_LOCK_TIME = .35;
+    static final double BOAR_CHARGE_SPEED = 290;
+    static final double BOAR_MAX_CHARGE = 260;
+    static final double BOAR_STUN = 2.0;
     final EnemyKind kind;
     final boolean elite;
     final boolean thunderElite;
@@ -90,6 +95,12 @@ final class GrassEnemy {
     private double scavengerHurtAnim;
     private double scavengerOrbitDir = 1;
     private boolean escaped;
+    private double chargeDistance;
+    private boolean chargeHitPlayer;
+    private boolean chargeHitWall;
+    private double vulnerability;
+    private double stunTime;
+    private final java.util.Set<GrassEnemy> chargeStruckAllies = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     void pushMagnetic(Point2D displacement) { magneticPush=magneticPush.add(displacement); }
 
@@ -110,6 +121,10 @@ final class GrassEnemy {
     private final BladePush bladePush = new BladePush();
 
     void pushFromBlade(Point2D direction, double distance) {
+        if (direction.magnitude() == 0) return;
+        if (isBoar() && action == Action.CHARGE) {
+            interruptCharge(true);
+        }
         bladePush.start(direction.normalize().multiply(distance * (elite ? .65 : 1)));
     }
 
@@ -150,7 +165,9 @@ final class GrassEnemy {
     GrassEnemy(EnemyKind kind, EliteType eliteType, Point2D feet, RandomGenerator attackRolls,
                double healthMultiplier, Affix affix) {
         this.kind=kind;
-        this.eliteType = (kind == EnemyKind.THORN_CANNON || kind == EnemyKind.SCAVENGER) ? EliteType.NONE : eliteType;
+        // Special ordinary enemies never spawn as elites or carry elite affixes.
+        this.eliteType = (kind == EnemyKind.THORN_CANNON || kind == EnemyKind.SCAVENGER || kind == EnemyKind.BOAR)
+                ? EliteType.NONE : eliteType;
         this.elite=this.eliteType!=EliteType.NONE;
         this.thunderElite=this.eliteType==EliteType.THUNDER_WIZARD;
         this.vineElite=this.eliteType==EliteType.VINE_PLANT;
@@ -239,6 +256,54 @@ final class GrassEnemy {
         if (eatenDrops >= 4) escapeCountdown = Math.min(escapeCountdown, SCAVENGER_FULL_ESCAPE_SECONDS);
         change(Action.EAT);
     }
+    boolean isBoar() { return kind == EnemyKind.BOAR; }
+    boolean isVulnerable() { return vulnerability > 0; }
+    double vulnerabilityMultiplier() { return isVulnerable() ? 2 : 1; }
+    boolean chargeHitPlayer() { return chargeHitPlayer; }
+    boolean chargeHitWall() { return chargeHitWall; }
+    void clearChargeEvents() { chargeHitPlayer=false; chargeHitWall=false; }
+    boolean claimChargeAllyHit(GrassEnemy other) {
+        return isBoar() && action == Action.CHARGE && other != null && other != this && chargeStruckAllies.add(other);
+    }
+    void resolveChargePlayer(ReflectShield.Interception shieldResult) {
+        if (!isBoar() || !chargeHitPlayer) return;
+        chargeHitPlayer=false;
+        if (shieldResult==ReflectShield.Interception.PARRIED
+                || shieldResult==ReflectShield.Interception.PERFECT) {
+            change(Action.STUN);
+            stunTime=1.2;
+            vulnerability=1.2;
+        } else if (shieldResult==ReflectShield.Interception.ABSORBED) {
+            change(Action.STUN);
+            stunTime=.45;
+            vulnerability=0;
+            cooldown=.45;
+        } else {
+            change(Action.RECOVER);
+            cooldown=.30;
+        }
+    }
+    private void startCharge() {
+        change(Action.CHARGE);
+        chargeDistance=0;
+        chargeHitPlayer=false;
+        chargeHitWall=false;
+        chargeStruckAllies.clear();
+        stunTime=0;
+        vulnerability=0;
+    }
+    void interruptCharge(boolean wallImpact) {
+        if (!isBoar() || action != Action.CHARGE) return;
+        chargeHitWall |= wallImpact;
+        if (wallImpact) {
+            stunTime=BOAR_STUN;
+            vulnerability=BOAR_STUN;
+            change(Action.STUN);
+        } else {
+            change(Action.RECOVER);
+            cooldown=.30;
+        }
+    }
     void setSupportBuffed(boolean value) {
         if(supportBuffed && !value) supportDamageRemainder=0;
         supportBuffed=value;
@@ -298,10 +363,65 @@ final class GrassEnemy {
             if (time + 1e-9 >= CANNON_RETURN_DURATION) change(Action.WAIT);
             return false;
         }
+        if (isBoar() && action==Action.STUN) {
+            vulnerability=Math.max(0,vulnerability-dt);
+            stunTime=Math.max(0,stunTime-dt);
+            time+=dt;
+            if (stunTime<=0) {
+                vulnerability=0;
+                sensor=0;
+                sees=false;
+                cooldown=.35;
+                change(Action.WAIT);
+            }
+            return false;
+        }
+        if (isBoar() && action==Action.CHARGE) {
+            time+=dt;
+            Point2D step=facing.multiply(BOAR_CHARGE_SPEED*dt);
+            Point2D moved=feet.add(step);
+            if (moved.distance(feet)>0 && !grid.walkable(moved)) {
+                chargeHitWall=true;
+                stunTime=BOAR_STUN;
+                vulnerability=BOAR_STUN;
+                change(Action.STUN);
+                return false;
+            }
+            if (moved.distance(player)<=22) {
+                chargeHitPlayer=true;
+                change(Action.RECOVER);
+                cooldown=.45;
+                sensor=0;
+                sees=false;
+                return true;
+            }
+            feet=moved;
+            chargeDistance+=step.magnitude();
+            if(chargeDistance>=BOAR_MAX_CHARGE) {
+                change(Action.RECOVER);
+                cooldown=.45;
+                sensor=0;
+                sees=false;
+            }
+            return false;
+        }
         time+=action==Action.WINDUP || action==Action.BETWEEN_SLASHES || action==Action.RECOVER
                 ? combatDt : dt;
         cooldown-=combatDt;
         if (action==Action.WINDUP) {
+            if (isBoar()) {
+                // Actively track the live player during early windup, then lock direction for the final 0.25s dodge window.
+                if (time < BOAR_LOCK_TIME) {
+                    Point2D toPlayer=player.subtract(feet);
+                    if (toPlayer.magnitude()>.001 && grid.sight(feet,player)) {
+                        facing=toPlayer.normalize();
+                        lastKnown=player;
+                    }
+                }
+                if (time + 1e-9 < BOAR_WINDUP) return false;
+                startCharge();
+                return false;
+            }
             Point2D targetDelta=player.subtract(feet);
             if (isThornCannon() && rangedAttack && time < CANNON_LOCK_TIME
                     && targetDelta.magnitude() > .001 && grid.sight(feet, player)) {
@@ -350,15 +470,15 @@ final class GrassEnemy {
         if(thunderElite || vineElite) recoveryDuration=CASTER_RECOVERY;
         if(action==Action.RECOVER && time<recoveryDuration) return false;
         sensor-=dt;
-        if (sensor<=0) {
-            sensor=hasRangedAttack()?.14:.08;
+        if (sensor<=0 || isBoar()) {
+            if (sensor<=0) sensor=hasRangedAttack()?.14:.08;
             sees=grid.sight(feet,player) && !(hasRangedAttack() && grid.flourBlocksAim(feet,player)
                     && feet.distance(player)>meleeAttackRange());
             if (sees) lastKnown=player;
             if(sees || waypoint==null || feet.distance(waypoint)<12 || !grid.sight(feet,waypoint))
                 waypoint=grid.waypoint(feet,lastKnown);
         }
-        Point2D aim=lastKnown.subtract(feet);
+        Point2D aim=(isBoar() && sees ? player : lastKnown).subtract(feet);
         boolean inRange=sees && aim.magnitude()<=attackRange();
         if (inRange && cooldown<=0) {
             if (aim.magnitude()>.001) facing=aim.normalize();
@@ -366,6 +486,14 @@ final class GrassEnemy {
             freezingAttack=!armoredGoblin() && !thunderElite && !vineElite
                     && rangedAttack && kind.freezesRangedAttack()
                     && freezesOnRoll(attackRolls.nextDouble());
+            if(isBoar()) {
+                Point2D toPlayer=player.subtract(feet);
+                if(toPlayer.magnitude()>0.001) facing=toPlayer.normalize();
+                lastKnown=player;
+                rangedAttack=false;
+                change(Action.WINDUP);
+                return false;
+            }
             doubleSlash=!elite && kind==EnemyKind.GUARD && attackRolls.nextBoolean();
             cannonGlintPlayed=false;
             change(Action.WINDUP);

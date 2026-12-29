@@ -22,6 +22,7 @@ final class GrassRoster {
         Pool pool = STAGES.get(stage - 1);
         var kinds = new ArrayList<>(pool.frontline);
         if (stage >= 2) kinds.add(SCAVENGER);
+        if (stage >= 3) kinds.add(BOAR);
         kinds.addAll(pool.ranged);
         return List.copyOf(kinds);
     }
@@ -33,10 +34,15 @@ final class GrassRoster {
     }
 
     static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, Random random) {
-        return wave(stage, count, eliteRoom, 1, random);
+        return wave(stage, count, eliteRoom, 1, -1, random);
     }
 
     static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, int waveNumber, Random random) {
+        return wave(stage, count, eliteRoom, waveNumber, -1, random);
+    }
+
+    /** A nonnegative boar count overrides the seeded optional-boar roll for this wave. */
+    static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, int waveNumber, int guaranteedBoars, Random random) {
         Pool pool = STAGES.get(stage - 1);
         // Scale the number of plants with the size of this wave.
         int minRanged = count <= 6 ? 1 : count <= 9 ? 2 : 3;
@@ -63,25 +69,37 @@ final class GrassRoster {
         // Scavenger slimes start in 1-2 from wave 2 onward so combat drops can already be in play.
         if (!eliteRoom && stage >= 2 && waveNumber >= 2 && count >= 6
                 && random.nextDouble() < SCAVENGER_WAVE_CHANCE) {
-            replaceDuplicateFrontliner(kinds, ranged, SCAVENGER, random);
+            replaceDuplicateFrontliners(kinds, ranged, SCAVENGER, 1, random);
+        }
+        if (!eliteRoom && guaranteedBoars >= 0) {
+            replaceDuplicateFrontliners(kinds, ranged, BOAR, guaranteedBoars, random);
+        } else if (!eliteRoom && stage >= 3 && count >= 6 && random.nextDouble() < .45) {
+            // A single boar teaches the charge without turning a large wave into a collision wall.
+            replaceDuplicateFrontliners(kinds, ranged, BOAR, 1, random);
         }
         Collections.shuffle(kinds, random);
         return kinds;
     }
 
-    private static void replaceDuplicateFrontliner(List<EnemyKind> kinds, int ranged, EnemyKind special, Random random) {
-        var duplicates = new ArrayList<Integer>();
-        for (int i = ranged; i < kinds.size(); i++) {
-            EnemyKind candidate = kinds.get(i);
-            if (candidate != special && kinds.subList(ranged, kinds.size()).stream()
-                    .filter(kind -> kind == candidate).count() > 1) {
-                duplicates.add(i);
+    private static void replaceDuplicateFrontliners(List<EnemyKind> kinds, int ranged, EnemyKind special,
+                                                    int requested, Random random) {
+        for (int placed = 0; placed < requested; placed++) {
+            var duplicates = new ArrayList<Integer>();
+            for (int i = ranged; i < kinds.size(); i++) {
+                EnemyKind candidate = kinds.get(i);
+                if (candidate != special && candidate != SCAVENGER && candidate != BOAR
+                        && kinds.subList(ranged, kinds.size()).stream()
+                                .filter(kind -> kind == candidate).count() > 1) {
+                    duplicates.add(i);
+                }
             }
-        }
-        if (duplicates.isEmpty()) {
-            for (int i = ranged; i < kinds.size(); i++) if (kinds.get(i) != special) duplicates.add(i);
-        }
-        if (!duplicates.isEmpty()) {
+            if (duplicates.isEmpty()) {
+                for (int i = ranged; i < kinds.size(); i++) {
+                    EnemyKind candidate = kinds.get(i);
+                    if (candidate != special && candidate != SCAVENGER && candidate != BOAR) duplicates.add(i);
+                }
+            }
+            if (duplicates.isEmpty()) break;
             kinds.set(duplicates.get(random.nextInt(duplicates.size())), special);
         }
     }

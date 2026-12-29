@@ -106,6 +106,24 @@ final class ShotField {
         reactiveWalls.get(wall).run();
         return true;
     }
+    boolean isReactiveWall(SolidBounds wall) {
+        return wall != null && reactiveWalls.containsKey(wall);
+    }
+    boolean triggerReactiveWall(SolidBounds wall) {
+        Runnable action = wall == null ? null : reactiveWalls.get(wall);
+        if (action == null) return false;
+        action.run();
+        return true;
+    }
+    boolean triggerPlateAt(SolidBounds box) {
+        boolean triggered = false;
+        for (var entry : List.copyOf(shootablePlates.entrySet())) {
+            if (!box.overlaps(entry.getKey())) continue;
+            entry.getValue().accept(Profile.PISTOL);
+            triggered = true;
+        }
+        return triggered;
+    }
     void forgetWall(SolidBounds wall) {
         ordinaryCrates.remove(wall);
         reactiveWalls.remove(wall);

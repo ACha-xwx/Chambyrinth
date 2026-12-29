@@ -107,6 +107,17 @@ final class EnemyArt {
         return view;
     }
 
+    ImageView createBoarChargeLine() {
+        var view=new ImageView(loadSheet("/art/enemies/Orc6/Overlay/orc6_charge_line.png"));
+        view.setSmooth(false);
+        view.setFitWidth(260);
+        view.setFitHeight(8);
+        view.setX(0);
+        view.setY(-4);
+        view.setVisible(false);
+        return view;
+    }
+
     ImageView createCannonOrbSprite(CannonOrb.Stage stage) {
         if (cannonOrbSheet == null) cannonOrbSheet = loadSheet("/art/enemies/Plant6/Overlay/plant6_orb_sheet.png");
         var view = new ImageView(cannonOrbSheet);
@@ -131,6 +142,10 @@ final class EnemyArt {
         }
         if (mob.isScavenger()) {
             drawScavenger(view, mob);
+            return;
+        }
+        if (mob.isBoar()) {
+            drawBoar(view,mob);
             return;
         }
         if (mob.vineElite) {
@@ -254,6 +269,35 @@ final class EnemyArt {
         column = Math.min(column, (int) sheet.getWidth() / 64 - 1);
         view.setViewport(new Rectangle2D(64 * column, 64 * mob.row(), 64, 64));
     }
+
+    private void drawBoar(ImageView view, GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int frames;
+        switch (mob.action) {
+            case WALK -> { action="walk"; frames=6; }
+            case WINDUP, CHARGE -> { action="charge"; frames=8; }
+            case STUN -> { action="stun"; frames=8; }
+            case RECOVER -> { action="hurt"; frames=6; }
+            default -> { action="idle"; frames=4; }
+        }
+        Image sheet=sheets.computeIfAbsent("/art/enemies/Orc6/With_shadow/orc6_"+action+"_with_shadow.png",
+                this::loadSheet);
+        int column;
+        if (mob.action==GrassEnemy.Action.WINDUP)
+            column=Math.min(2,(int)(mob.time/GrassEnemy.BOAR_WINDUP*3));
+        else if (mob.action==GrassEnemy.Action.CHARGE)
+            column=3+((int)(mob.time*16)%5);
+        else if (mob.action==GrassEnemy.Action.STUN)
+            column=mob.time<.14 ? 0 : 1+((int)((mob.time-.14)*10)%7);
+        else if (mob.action==GrassEnemy.Action.RECOVER)
+            column=Math.min(frames-1,(int)(mob.time/.08));
+        else if (mob.action==GrassEnemy.Action.WALK)
+            column=(int)(mob.time*11)%frames;
+        else column=(int)(mob.time*5)%frames;
+        view.setImage(sheet);
+        view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
     void hitFlash(ImageView view,double strength) {
         double amount=Math.clamp(strength,0,1);
         var flash=hitFlashes.computeIfAbsent(view,key->new javafx.scene.effect.ColorAdjust());
@@ -266,10 +310,12 @@ final class EnemyArt {
         if (view.getEffect()==flash) view.setEffect(null);
     }
     boolean death(ImageView view,GrassEnemy mob,double age) {
-        if (mob.isThornCannon() || mob.isScavenger()) {
+        if (mob.isThornCannon() || mob.isScavenger() || mob.isBoar()) {
             String path = mob.isThornCannon()
                     ? "/art/enemies/Plant6/With_shadow/plant6_death_with_shadow.png"
-                    : "/art/enemies/Slime4/With_shadow/slime4_death_with_shadow.png";
+                    : mob.isScavenger()
+                    ? "/art/enemies/Slime4/With_shadow/slime4_death_with_shadow.png"
+                    : "/art/enemies/Orc6/With_shadow/orc6_death_with_shadow.png";
             Image sheet = sheets.computeIfAbsent(path, this::loadSheet);
             view.setImage(sheet);
             view.setRotate(0);
