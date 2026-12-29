@@ -319,4 +319,84 @@ class CombatLoadoutHudTest {
                 assertEquals(charging.getArgb(x, y), buff.getArgb(x, y));
         });
     }
+
+    @Test void battleSlotHudClearsBottomClaspAndRendersSpinningAndSettledStates() throws Exception {
+        onFx(options -> {
+            var overlay = new BattleSlotHud("System", 1280, 720);
+            var reels = (Canvas) overlay.lookup("#battle-slot-reels");
+            assertEquals(BattleSlotHud.WIDTH, reels.getWidth());
+            assertEquals(BattleSlotHud.HEIGHT, reels.getHeight());
+            assertEquals((1280 - BattleSlotHud.WIDTH) / 2.0, reels.getLayoutX());
+            assertEquals((720 - BattleSlotHud.HEIGHT) / 2.0, reels.getLayoutY());
+
+            int claspTop = BattleSlotHud.HEIGHT - 16;
+            assertTrue(BattleSlotHud.PLAQUE_Y + BattleSlotHud.PLAQUE_H <= claspTop - 8,
+                    "result plaque must stay at least 8px above PauseFramePainter bottom clasp");
+
+            var params = new SnapshotParameters();
+            params.setFill(Color.TRANSPARENT);
+            var frameOnly = new Canvas(BattleSlotHud.WIDTH, BattleSlotHud.HEIGHT);
+            PauseFramePainter.draw(frameOnly.getGraphicsContext2D(), BattleSlotHud.WIDTH, BattleSlotHud.HEIGHT, 92);
+            var cleanFrame = frameOnly.snapshot(params, null).getPixelReader();
+
+            var slot = new BattleSlot(new java.util.Random(1));
+            slot.fillForPractice();
+            assertTrue(slot.start());
+
+            overlay.render(slot);
+            assertTrue(reels.isVisible());
+            assertEquals("绝境老虎机摇奖中", reels.getAccessibleText());
+            var spinningStart = reels.snapshot(params, null).getPixelReader();
+            assertEquals(Color.web("#365280"), spinningStart.getColor(182, 154));
+
+            slot.spin(BattleSlot.STOP_FIRST + 0.01);
+            overlay.render(slot);
+            assertEquals("绝境老虎机摇奖中", reels.getAccessibleText());
+            var oneLatched = reels.snapshot(params, null).getPixelReader();
+            assertEquals(Color.web("#FFE080"), oneLatched.getColor(166, 186));
+            assertEquals(Color.web("#263E52"), oneLatched.getColor(198, 188));
+
+            slot.spin(BattleSlot.STOP_GAP + 0.01);
+            overlay.render(slot);
+            assertEquals("绝境老虎机摇奖中", reels.getAccessibleText());
+            var twoLatched = reels.snapshot(params, null).getPixelReader();
+            assertEquals(Color.web("#FFE080"), twoLatched.getColor(182, 186));
+
+            slot.spin(BattleSlot.SPIN_SECONDS);
+            overlay.render(slot);
+            assertEquals(BattleSlot.Result.ARC, slot.roll().prize());
+            assertTrue(reels.getAccessibleText().contains("电弧三连"));
+            assertTrue(reels.getAccessibleText().contains(BattleSlot.Result.ARC.effect));
+            var triple = reels.snapshot(params, null).getPixelReader();
+            assertEquals(Color.web("#FFE080"), triple.getColor(182, 154));
+            assertEquals(Color.web("#FFE080"), triple.getColor(134, 99));
+            for (int y = claspTop; y < claspTop + 12; y++) {
+                for (int x = 172; x < 192; x++) {
+                    assertEquals(cleanFrame.getArgb(x, y), triple.getArgb(x, y),
+                            "triple-match rendering overlapped bottom clasp at (" + x + "," + y + ")");
+                }
+            }
+
+            for (int k = 0; k < 4; k++) {
+                slot.spin(BattleSlot.RESULT_HOLD_SECONDS);
+                overlay.render(slot);
+                slot.fillForPractice();
+                assertTrue(slot.start());
+                slot.spin(BattleSlot.SPIN_SECONDS);
+                overlay.render(slot);
+            }
+            assertEquals(BattleSlot.Result.MIXED, slot.roll().prize());
+            assertTrue(reels.getAccessibleText().contains("混搭保底"));
+            assertTrue(reels.getAccessibleText().contains(BattleSlot.Result.MIXED.effect));
+            var mixed = reels.snapshot(params, null).getPixelReader();
+            assertEquals(Color.web("#365280"), mixed.getColor(182, 154));
+            assertEquals(Color.web("#D6A03E"), mixed.getColor(134, 99));
+            for (int y = claspTop; y < claspTop + 12; y++) {
+                for (int x = 172; x < 192; x++) {
+                    assertEquals(cleanFrame.getArgb(x, y), mixed.getArgb(x, y),
+                            "mixed-result rendering overlapped bottom clasp at (" + x + "," + y + ")");
+                }
+            }
+        });
+    }
 }

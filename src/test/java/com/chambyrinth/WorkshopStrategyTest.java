@@ -406,6 +406,7 @@ class WorkshopStrategyTest {
             for (boolean overclock : List.of(false, true)) {
                 if (overclock) ((Button)host.lookup("#workshop-overclock")).fire();
                 assertEquals(overclock, m.strategy.overclock());
+                assertEquals(overclock ? "投入 2 张券" : "投入 1 张券", ((Button)host.lookup("#workshop-spin")).getText());
                 for (String tab : List.of("中奖配件","我的配件","熔炉锻造")) {
                     host.lookupAll(".button").stream().map(Button.class::cast)
                             .filter(b->b.getText().startsWith(tab)).findFirst().orElseThrow().fire();
@@ -417,12 +418,26 @@ class WorkshopStrategyTest {
                     }
                 }
             }
+            var frame=host.lookup("#workshop-frame");
             var pedal=host.lookup("#workshop-spin");
+            var bet=host.lookup("#workshop-overclock");
             var assembly=host.lookup("#workshop-loadout");
             assertEquals(396,pedal.getLayoutBounds().getWidth());
             assertEquals(44,pedal.getLayoutBounds().getHeight());
             assertEquals(20,pedal.localToScene(pedal.getLayoutBounds()).getMaxY()
                     - assembly.localToScene(assembly.getLayoutBounds()).getMaxY());
+            var pedalInFrame=frame.sceneToLocal(pedal.localToScene(pedal.getLayoutBounds()));
+            var betInFrame=frame.sceneToLocal(bet.localToScene(bet.getLayoutBounds()));
+            assertTrue(betInFrame.getMinX()>=pedalInFrame.getMaxX()+4,
+                    "overclock must clear spin pedal: "+betInFrame+" vs "+pedalInFrame);
+            assertTrue(betInFrame.getMaxX()<=570,
+                    "overclock must clear vertical frame divider at x=574: "+betInFrame);
+            assertEquals(44,betInFrame.getHeight(),.01);
+            assertEquals(pedalInFrame.getMinY(),betInFrame.getMinY(),.01);
+            assertTrue(bet.getStyleClass().contains("workshop-overclock-active"));
+            assertEquals(3,host.lookupAll(".workshop-forge-slot").size());
+            assertNotNull(host.lookup(".workshop-forge-panel"));
+            assertTrue(host.lookupAll(".workshop-forge-item").size()>=2);
             for (String id : List.of("forge-TRACER", "forge-AIR_FUEL", "forge-melt")) {
                 ((Button)host.lookup("#"+id)).fire();
                 checkLabels(host);
