@@ -2,8 +2,11 @@ package com.chambyrinth;
 
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelReader;
 import javafx.scene.paint.Color;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 
 final class CombatManual {
@@ -52,8 +55,16 @@ final class CombatManual {
         };
     }
 
+    static String effectText(SwitchCombo.Skill skill, boolean perfect) {
+        return effect(new SwitchCombo.Move(skill, perfect, null, 5));
+    }
+
+    static List<WeaponMod> resonanceMods(WeaponMod.Theme theme) {
+        return Arrays.stream(WeaponMod.values()).filter(m -> m.theme == theme && m.availableInDemo()).toList();
+    }
+
     static String resonance(WeaponMod.Theme theme) {
-        var mods = Arrays.stream(WeaponMod.values()).filter(m -> m.theme == theme && m.availableInDemo()).toList();
+        var mods = resonanceMods(theme);
         return "单把武器集齐 3 件同流派配件即可激活。\n\n" + theme.resonanceEffect
                 + "\n\n可用配件 · " + mods.size() + " 件\n" + mods.stream().map(m -> m.name).collect(Collectors.joining("、"));
     }
@@ -71,33 +82,98 @@ final class CombatManual {
     }
 
     static Canvas badge(SwitchCombo.Skill skill, WeaponMod.Theme theme) {
-        var badge = WorkshopFramePainter.partBadge(null, 60);
+        Color rim = theme != null ? Color.web(theme.color)
+                : skill != null && skill.from == null ? Color.web("#58E6FF") : Color.web("#D6A03E");
+        var badge = WorkshopFramePainter.partBadge(rim, 60);
         var g = badge.getGraphicsContext2D();
         g.setImageSmoothing(false);
-        WorkshopFramePainter.fillOctagon(g,6,6,54,54,4,Color.web("#101e33"));
+        WorkshopFramePainter.fillOctagon(g, 6, 6, 54, 54, 4, Color.web("#0A1524"));
+        g.setFill(Color.web("#050B13"));
+        g.fillRect(10, 6, 40, 2);
         if (skill != null) {
-            if (skill.from == null) shield(g,Color.web("#58e6ff"));
-            else gun(g,skill.from,10,9);
-            gun(g,skill.to,17,31);
-        } else if (theme != null) g.drawImage(ModArt.themeIcon(theme),10,10,40,40);
-        else {
-            for (int x=12; x<=36; x+=12) {
-                g.setFill(Color.web("#ffe080")); g.fillRect(x,19,10,22);
-                g.setFill(Color.web("#82364b")); g.fillRect(x+2,25,6,10);
+            if (skill.from == null) shield(g, Color.web("#58E6FF"));
+            else gun(g, skill.from, 8, 9, 28, 17);
+            // Diagonal brass switch chevron linking source to target weapon.
+            g.setFill(Color.web("#050A14"));
+            g.fillRect(26, 25, 10, 10);
+            g.setFill(Color.web("#FFE080"));
+            g.fillRect(28, 27, 2, 2);
+            g.fillRect(30, 29, 2, 2);
+            g.fillRect(32, 29, 2, 4);
+            g.fillRect(28, 31, 4, 2);
+            gun(g, skill.to, 21, 33, 30, 17);
+        } else if (theme != null) {
+            // Native ModArt theme icons are 16x16; draw at exact 2x (32x32) for razor-sharp pixels.
+            g.drawImage(ModArt.themeIcon(theme), 14, 14, 32, 32);
+        } else {
+            // Crisp 3-reel brass turnaround cabinet emblem.
+            g.setFill(Color.web("#050A14"));
+            g.fillRect(8, 14, 44, 32);
+            g.setFill(Color.web("#D6A03E"));
+            g.fillRect(10, 16, 40, 28);
+            g.setFill(Color.web("#FFE080"));
+            g.fillRect(10, 16, 40, 2);
+            g.setFill(Color.web("#845A20"));
+            g.fillRect(10, 42, 40, 2);
+            String[] colors = {"#58E6FF", "#FFE080", "#FF7A5A"};
+            for (int i = 0; i < 3; i++) {
+                int rx = 12 + i * 12;
+                g.setFill(Color.web("#050A14"));
+                g.fillRect(rx, 20, 11, 20);
+                g.setFill(Color.web("#0B1624"));
+                g.fillRect(rx + 1, 21, 9, 18);
+                g.setFill(Color.web(colors[i]));
+                g.fillRect(rx + 3, 27, 5, 6);
+                g.setFill(Color.web("#FFF8E0"));
+                g.fillRect(rx + 4, 28, 2, 2);
             }
+            g.setFill(Color.web("#FFE080"));
+            g.fillRect(8, 29, 3, 2);
+            g.fillRect(49, 29, 3, 2);
         }
         return badge;
     }
 
-    private static void gun(GraphicsContext g, WeaponState.Profile gun, int x, int y) {
-        var image = PixelArt.weaponSprite(gun);
-        double scale = Math.min(34 / image.getWidth(), 19 / image.getHeight());
-        g.drawImage(image,x,y,Math.round(image.getWidth()*scale),Math.round(image.getHeight()*scale));
+    private static void gun(GraphicsContext g, WeaponState.Profile gun, int boxX, int boxY, int boxW, int boxH) {
+        Image image = PixelArt.weaponSprite(gun);
+        PixelReader reader = image.getPixelReader();
+        int iw = (int) Math.round(image.getWidth()), ih = (int) Math.round(image.getHeight());
+        int minX = 0, minY = 0, maxX = iw - 1, maxY = ih - 1;
+        if (reader != null) {
+            minX = iw; minY = ih; maxX = -1; maxY = -1;
+            for (int y = 0; y < ih; y++) for (int x = 0; x < iw; x++) {
+                if ((reader.getArgb(x, y) >>> 24) > 0) {
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+            if (maxX < minX) return;
+        }
+        int sw = maxX - minX + 1, sh = maxY - minY + 1;
+        int dw, dh;
+        if (sw > boxW || sh > boxH) {
+            double down = Math.min((double) boxW / sw, (double) boxH / sh);
+            dw = Math.max(1, (int) Math.round(sw * down));
+            dh = Math.max(1, (int) Math.round(sh * down));
+        } else {
+            int scale = Math.max(1, Math.min(2, Math.min(boxW / sw, boxH / sh)));
+            dw = sw * scale;
+            dh = sh * scale;
+        }
+        g.drawImage(image, minX, minY, sw, sh, boxX + (boxW - dw) / 2, boxY + (boxH - dh) / 2, dw, dh);
     }
 
     static void shield(GraphicsContext g, Color color) {
+        g.setFill(Color.web("#050A14"));
+        g.fillRect(9, 9, 18, 13);
+        g.fillRect(11, 22, 14, 2);
+        g.fillRect(13, 24, 10, 2);
         g.setFill(color);
-        g.fillRect(10,10,14,3);
-        for (int i=0; i<4; i++) g.fillRect(10+i*2,13+i*2,14-i*4,2);
+        g.fillRect(11, 11, 14, 4);
+        for (int i = 0; i < 4; i++) g.fillRect(11 + i * 2, 15 + i * 2, 14 - i * 4, 2);
+        g.setFill(Color.web("#E2FAFF"));
+        g.fillRect(13, 12, 10, 2);
     }
 }
