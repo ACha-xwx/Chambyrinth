@@ -97,7 +97,7 @@ final class StoryArt {
             g.drawImage(river(1),0,0,512,288);
             boards(g,208);
             g.drawImage(image("/art/story/miller.png"),74,80,128,160);
-            g.drawImage(player,16,16,32,32,162,72,192,192);
+            g.drawImage(player,14,8,36,42,184,84,144,168);
             g.drawImage(image("/art/story/boatwoman.png"),308,80,128,160);
             return;
         }
@@ -160,7 +160,7 @@ final class StoryArt {
             if (stage==1) g.drawImage(view,292,50,320,180,0,0,512,288);
             else g.drawImage(view,0,0,512,288);
             if (stage==2 || stage==4) seal(g,28,206,3,Color.web("#83DFD6"));
-            if (stage==3) g.drawImage(image("/art/story/brake.png"),18,164,128,112);
+            if (stage==3) g.drawImage(image("/art/story/brake.png"),24,210,64,56);
         }
     }
 
@@ -226,18 +226,22 @@ final class StoryArt {
         g.save();
         g.translate(x,y);
         g.scale(scale,scale);
-        for (int i=3;i<=30;i+=3) {
-            g.setFill(Color.web("#FFAC34",.08));
+        for (int i=3;i<=18;i+=3) {
+            g.setFill(Color.web("#FFAC34",.07));
             g.fillOval(12-i,15-i,2*i,2*i);
         }
-        box(g,"#33212B",6,0,12,10);
-        box(g,"#B67845",8,2,8,6);
-        box(g,"#3B2323",2,7,20,24);
-        box(g,"#C87836",4,9,16,19);
-        box(g,"#FFCE56",6,12,12,14);
-        box(g,"#FFF2AD",9,14,6,9);
-        box(g,"#6B3424",0,28,24,4);
-        box(g,"#F4B957",2,28,20,1);
+        box(g,"#2A1C24",8,0,8,3);
+        box(g,"#33212B",6,2,12,7);
+        box(g,"#9C653A",8,3,8,4);
+        box(g,"#2E1C1F",2,7,20,23);
+        box(g,"#B46B30",4,9,16,18);
+        box(g,"#F5BD4E",6,11,12,14);
+        box(g,"#FFF0A6",9,13,6,9);
+        // Fine iron lantern mullions.
+        box(g,"#3B2323",11,10,2,16);
+        box(g,"#3B2323",4,17,16,2);
+        box(g,"#5C2F22",0,28,24,4);
+        box(g,"#DCA34E",2,28,20,1);
         g.restore();
     }
 }
