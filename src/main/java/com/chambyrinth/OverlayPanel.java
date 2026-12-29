@@ -70,6 +70,12 @@ final class OverlayPanel extends VBox {
         return ((textWidth - BUTTON_GAP) / 2) & ~1;
     }
 
+    void block(Region node, int height) {
+        int h = evenCeil(height);
+        place(node, y, textWidth, h);
+        y += h;
+    }
+
     Label line(String text, int size, String color) {
         var row = label(text, size, color);
         row.setWrapText(true);
@@ -418,7 +424,7 @@ final class OverlayPanel extends VBox {
         chip.setStyle("-fx-background-color: #111D29; -fx-border-width: 2; -fx-border-color: " + borderColor + ";");
     }
 
-    private Label label(String text, int size, String color) {
+    Label label(String text, int size, String color) {
         var label = new Label(text);
         label.setFont(Font.font(font, size));
         label.setTextFill(Color.web(color));
@@ -429,7 +435,7 @@ final class OverlayPanel extends VBox {
         return label;
     }
 
-    private Label leftLabel(String text, int size, String color) {
+    Label leftLabel(String text, int size, String color) {
         var label = label(text, size, color);
         label.setAlignment(Pos.CENTER_LEFT);
         label.setTextAlignment(TextAlignment.LEFT);

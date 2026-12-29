@@ -6,14 +6,16 @@ import com.chambyrinth.PauseButton.Tier;
 import javafx.geometry.Point2D;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
-import javafx.scene.effect.ColorAdjust;
-import javafx.scene.image.ImageView;
+import javafx.scene.image.Image;
 import javafx.scene.layout.Background;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -121,59 +123,218 @@ final class OverlayCoordinator {
 
     void showWeaponRack() {
         setMode(RunMode.INTERACTION);
-        var panel = new OverlayPanel("武器架", ChambyrinthApp.pixelFontFamily, 700);
+        showOverlay(weaponRackPanel());
+    }
+
+    OverlayPanel weaponRackPanel() {
+        var panel = new OverlayPanel("武器架", ChambyrinthApp.pixelFontFamily, 720);
         var profile = app.saves.profile;
+        var equipped = app.weapons.equipped();
         var choices = new ArrayList<PauseButton>();
         boolean starterBlocked = false;
+        var rackList = new VBox(6);
+        rackList.setFillWidth(true);
+        var starterCards = new LinkedHashMap<PauseButton, HBox>();
         for (var gun : WeaponState.WEAPONS) {
             boolean known = profile.weapons.contains(gun);
-            var icon = new ImageView(PixelArt.weaponSprite(gun));
-            icon.setFitWidth(52);
-            icon.setFitHeight(20);
-            icon.setPreserveRatio(true);
-            icon.setSmooth(false);
-            if (!known) icon.setEffect(new ColorAdjust(0, -1, -.72, 0));
-            String cost = DamageNumbers.format(gun.costQuarters / 4.0);
-            String stats = known ? gun.displayName + "    伤害 " + gun.damage + "    弹丸 " + gun.pellets
-                    + "    能量 " + cost + "    射程 " + gun.range + "    暴击 " + Math.round(gun.critChance * 100) + "%"
-                    : "？？？";
-            var row = panel.line(stats, 16, known ? "#FFE080" : "#ADC5DA");
-            row.setGraphic(icon);
-            row.setGraphicTextGap(12);
-            panel.line(known ? app.economy.codexDescription(gun) : "在宝箱中发现该武器后永久收录", 14, "#E2EEF8");
-            if (known && !app.dailyRun && gun != app.weapons.equipped()) {
+            boolean current = gun == equipped;
+            var card = weaponRackCard(panel, gun, known, current);
+            rackList.getChildren().add(card);
+            if (known && !app.dailyRun && !current) {
                 if (!app.weapons.canSelectStarter(gun, profile, app.dailyRun)) {
                     starterBlocked = true;
                     continue;
                 }
-                choices.add(overlayButton("选用" + gun.displayName, Tier.PRIMARY, 162, 42, Decoration.NONE, () -> {
+                var pick = overlayButton("选用" + gun.displayName, Tier.PRIMARY, 166, 42, Decoration.NONE, () -> {
                     if (app.mode == RunMode.INTERACTION && app.gameMap == null && !app.workshop
                             && app.weapons.selectStarter(gun, profile, app.dailyRun)) {
                         app.equip(gun);
                         app.updateCombatHud(0);
                         closeInteraction();
                     }
-                }));
+                });
+                starterCards.put(pick, card);
+                Runnable syncHighlight = () -> styleWeaponRackCard(card, true, false,
+                        pick.isFocused() || pick.isHover()
+                                || (pick.getScene() != null && pick.getScene().getFocusOwner() == pick));
+                pick.focusedProperty().addListener((o, a, b) -> syncHighlight.run());
+                pick.hoverProperty().addListener((o, a, b) -> syncHighlight.run());
+                choices.add(pick);
             }
         }
+        if (!starterCards.isEmpty()) {
+            javafx.beans.value.ChangeListener<javafx.scene.Node> ownerSync = (o, oldOwner, newOwner) ->
+                    starterCards.forEach((btn, card) -> styleWeaponRackCard(card, true, false,
+                            btn == newOwner || btn.isFocused() || btn.isHover()));
+            panel.sceneProperty().addListener((o, oldScene, newScene) -> {
+                if (oldScene != null) oldScene.focusOwnerProperty().removeListener(ownerSync);
+                if (newScene != null) {
+                    newScene.focusOwnerProperty().addListener(ownerSync);
+                    ownerSync.changed(null, null, newScene.getFocusOwner());
+                }
+            });
+        }
+        panel.block(rackList, WeaponState.WEAPONS.size() * 78 + (WeaponState.WEAPONS.size() - 1) * 6);
         panel.separator();
-        panel.line(app.dailyRun ? "每日挑战固定以手枪开局，保证同种子公平"
-                : "当前开局武器    " + app.weapons.equipped().displayName, 16, "#B8E6D0");
-        if (starterBlocked) panel.line("已有副枪或改件，当前不可切换初始枪", 14, "#FFE080");
+        panel.block(weaponRackStatus(panel, equipped, starterBlocked), 36);
         panel.buttonRow(choices);
         panel.button(overlayButton("返回", Tier.STANDARD, 200, Decoration.ESC, this::closeInteraction));
-        showOverlay(panel);
+        return panel;
+    }
+
+    private HBox weaponRackCard(OverlayPanel panel, WeaponState.Profile gun, boolean known, boolean current) {
+        var bay = new Canvas(76, 56);
+        bay.setMouseTransparent(true);
+        var g = bay.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        Color bayRim = current ? Color.web("#D6A03E") : known ? Color.web("#365280") : Color.web("#243448");
+        PauseFramePainter.drawRecessedBox(g, 0, 0, 76, 56, bayRim);
+        Image sprite = PixelArt.weaponSprite(gun);
+        if (known) {
+            CodexPanel.drawTrimmedCrisp(g, sprite, 8, 8, 60, 40, 3);
+        } else {
+            Image sil = CodexPanel.silhouette(sprite, 0, 0,
+                    (int) Math.round(sprite.getWidth()), (int) Math.round(sprite.getHeight()));
+            CodexPanel.drawTrimmedCrisp(g, sil, 8, 8, 60, 40, 3);
+            CodexPanel.drawLock(g, 60, 38, false);
+        }
+
+        var name = panel.leftLabel(known ? gun.displayName : "？？？", 16,
+                current ? "#FFE080" : known ? "#EFF6FC" : "#7F98B2");
+        name.setMinWidth(Region.USE_PREF_SIZE);
+        var stateTag = rackPill(panel,
+                current ? "当前开局" : known ? "已收录" : "未解锁",
+                current ? "#FFE080" : known ? "#7DE89A" : "#7F98B2",
+                current ? "#292112" : known ? "#112824" : "#0D1722",
+                current ? "#D6A03E" : known ? "#3C8870" : "#2D4258");
+        var head = new HBox(8, name, stateTag);
+        head.setAlignment(Pos.CENTER_LEFT);
+
+        HBox statsRow = new HBox(6);
+        statsRow.setAlignment(Pos.CENTER_LEFT);
+        if (known) {
+            String cost = DamageNumbers.format(gun.costQuarters / 4.0);
+            statsRow.getChildren().addAll(
+                    rackPill(panel, "伤害 " + gun.damage, "#FFE080", "#0C1824", "#324C64"),
+                    rackPill(panel, "弹丸 " + gun.pellets, "#E2EEF8", "#0C1824", "#324C64"),
+                    rackPill(panel, "能量 " + cost, "#58E6FF", "#0C1824", "#324C64"),
+                    rackPill(panel, "射程 " + gun.range, "#CFE2F0", "#0C1824", "#324C64"),
+                    rackPill(panel, "暴击 " + Math.round(gun.critChance * 100) + "%", "#FFAE80", "#0C1824", "#324C64"));
+        } else {
+            var hint = panel.leftLabel("在宝箱中发现该武器后永久收录", 13, "#96B0C8");
+            hint.setMinWidth(Region.USE_PREF_SIZE);
+            statsRow.getChildren().add(hint);
+        }
+
+        var desc = panel.leftLabel(known ? app.economy.codexDescription(gun) : "解锁后可于武器架直接切换开局武器",
+                12, known ? "#C8DCEE" : "#6D87A0");
+        desc.setMaxWidth(Double.MAX_VALUE);
+
+        var info = new VBox(3, head, statsRow, desc);
+        info.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(info, Priority.ALWAYS);
+
+        var card = new HBox(12, bay, info);
+        card.setId("weapon-rack-" + gun.name());
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.setMinHeight(78);
+        card.setPrefHeight(78);
+        card.setMaxHeight(78);
+        card.setPadding(new Insets(8, 10, 8, 10));
+        styleWeaponRackCard(card, known, current, false);
+        return card;
+    }
+
+    private static void styleWeaponRackCard(HBox card, boolean known, boolean current, boolean targeted) {
+        String face = current ? "#152630" : targeted ? "#122B36" : known ? "#0E1B27" : "#0A131D";
+        String rim = current ? "#D6A03E" : targeted ? "#58E6FF" : known ? "#2C4560" : "#1E2E40";
+        card.setStyle("-fx-background-color: " + face + "; -fx-background-insets: 2;"
+                + " -fx-border-color: #050A14, " + rim + "; -fx-border-insets: 0, 2; -fx-border-width: 2;");
+    }
+
+    private HBox weaponRackStatus(OverlayPanel panel, WeaponState.Profile equipped, boolean starterBlocked) {
+        var bar = new HBox(10);
+        bar.setId("weapon-rack-status");
+        bar.setAlignment(Pos.CENTER);
+        bar.setMinHeight(36);
+        bar.setPrefHeight(36);
+        bar.setMaxHeight(36);
+        bar.setPadding(new Insets(4, 10, 4, 10));
+        if (app.dailyRun) {
+            bar.getChildren().addAll(
+                    rackPill(panel, "每日挑战", "#FFE080", "#292112", "#D6A03E"),
+                    panel.leftLabel("固定以手枪开局，保证同种子公平", 14, "#FFE6B2"));
+        } else {
+            bar.getChildren().addAll(
+                    rackPill(panel, "当前开局武器", "#B8E6D0", "#112824", "#3C8870"),
+                    panel.leftLabel(equipped.displayName, 15, "#FFE080"));
+            if (starterBlocked) {
+                bar.getChildren().add(panel.leftLabel("·  已有副枪或改件，当前不可切换初始枪", 13, "#FFCA7A"));
+            }
+        }
+        bar.setStyle("-fx-background-color: #0D1A26; -fx-background-insets: 2;"
+                + " -fx-border-color: #050A14, #2B455D; -fx-border-insets: 0, 2; -fx-border-width: 2;");
+        return bar;
+    }
+
+    private static Label rackPill(OverlayPanel panel, String text, String textColor, String bg, String border) {
+        var pill = panel.label(text, 11, textColor);
+        pill.setMinWidth(Region.USE_PREF_SIZE);
+        pill.setPadding(new Insets(1, 6, 1, 6));
+        pill.setStyle("-fx-background-color: " + bg + "; -fx-border-color: " + border
+                + "; -fx-border-width: 2; -fx-effect: dropshadow(one-pass-box, #050a14, 0, 1, 1, 1);");
+        return pill;
     }
 
     void showMemory(HomeKeepsakes.Display display) {
         setMode(RunMode.INTERACTION);
-        var panel = new OverlayPanel(display.title(), ChambyrinthApp.pixelFontFamily, 528);
-        panel.line(display.memory(), 18, "#FFE6B2");
+        showOverlay(memoryPanel(display));
+    }
+
+    OverlayPanel memoryPanel(HomeKeepsakes.Display display) {
+        var panel = new OverlayPanel(display.title(), ChambyrinthApp.pixelFontFamily, 560);
+        var pedestal = new Canvas(88, 88);
+        pedestal.setId("memory-keepsake-pedestal");
+        pedestal.setMouseTransparent(true);
+        var g = pedestal.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        PauseFramePainter.drawRecessedBox(g, 0, 0, 88, 88, Color.web("#D6A03E"));
+        g.setFill(Color.web("#2B2316"));
+        g.fillRect(10, 68, 68, 10);
+        g.setFill(Color.web("#845A20"));
+        g.fillRect(12, 66, 64, 2);
+        g.setFill(Color.web("#FFE080", .25));
+        g.fillRect(14, 8, 60, 2);
+        Image relic = HomeKeepsakes.sprite(display).getImage();
+        CodexPanel.drawTrimmedCrisp(g, relic, 10, 10, 68, 56, 2);
+
+        var story = panel.leftLabel(display.memory(), 16, "#FFE6B2");
+        story.setWrapText(true);
+        story.setLineSpacing(6);
+        story.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(story, Priority.ALWAYS);
+
+        var showcase = new HBox(16, pedestal, story);
+        showcase.setAlignment(Pos.CENTER_LEFT);
+        panel.block(showcase, 96);
         panel.separator();
-        var badge = panel.line("纪念  ·  " + display.condition(), 14, "#FFE080");
-        badge.setStyle("-fx-background-color: #392938; -fx-border-color: #BB8544;");
+
+        var condTag = rackPill(panel, "纪念条件", "#FFE080", "#292112", "#D6A03E");
+        var condText = panel.leftLabel(display.condition(), 14, "#EEF2E8");
+        condText.setMinWidth(Region.USE_PREF_SIZE);
+        var plaque = new HBox(10, condTag, condText);
+        plaque.setId("memory-condition-plaque");
+        plaque.setAlignment(Pos.CENTER);
+        plaque.setMinHeight(38);
+        plaque.setPrefHeight(38);
+        plaque.setMaxHeight(38);
+        plaque.setPadding(new Insets(4, 12, 4, 12));
+        plaque.setStyle("-fx-background-color: #161E29; -fx-background-insets: 2;"
+                + " -fx-border-color: #050A14, #BC803B; -fx-border-insets: 0, 2; -fx-border-width: 2;");
+        panel.block(plaque, 38);
+
         panel.button(overlayButton("收好", Tier.STANDARD, 200, Decoration.ESC, this::closeInteraction));
-        showOverlay(panel);
+        return panel;
     }
 
     void showHomeRecords() {
