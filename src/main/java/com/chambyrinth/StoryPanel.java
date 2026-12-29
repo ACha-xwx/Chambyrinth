@@ -52,12 +52,16 @@ final class StoryPanel extends PauseSubmenu {
         place(label("Esc 跳过    "+router.keyLabel(InputRouter.Action.STORY_JOURNAL)+" 重读手记",17,"#ADC5DA"),410,527,345,22);
         var newcomers = GrassRoster.introduced(stage);
         var art = new EnemyArt();
-        int x = newcomers.size() == 1 && stage != 3 && stage != 5 ? 733 : 669;
+        int slots = newcomers.size() + (stage == 3 || stage == 5 ? 1 : 0);
+        int size = slots >= 3 ? 100 : 108;
+        int step = slots >= 3 ? 114 : 128;
+        int x = slots == 1 ? 733 : slots == 2 ? 669 : 786 - (size + (slots - 1) * step) / 2;
+        int y = slots >= 3 ? 255 : 251;
         for (var kind : newcomers) {
-            BestiaryPanel.drawEnemy(g,art,kind,GrassEnemy.EliteType.NONE,x,251,108);
-            x += 128;
+            BestiaryPanel.drawEnemy(g,art,kind,GrassEnemy.EliteType.NONE,x,y,size);
+            x += step;
         }
-        if (stage == 3 || stage == 5) BestiaryPanel.drawBoss(g,stage,x,251,108);
+        if (stage == 3 || stage == 5) BestiaryPanel.drawBoss(g,stage,x,y,size);
         place(action("查看新怪物",Tier.BRASS,182,guide),593,393,182,48);
         place(action("道具手记",Tier.BRASS,182,props),794,393,182,48);
         focusArrows();

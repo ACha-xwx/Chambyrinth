@@ -4,6 +4,7 @@ enum EnemyKind {
     RED_BUD("Plant1", 37, 158, .55, 1.35, 65),
     BLUE_BUD("Plant2", 42, 172, .65, 1.50, 85),
     VIOLET_BUD("Plant3", 38, 184, .72, 1.65, 105),
+    THORN_CANNON("plant6", 34, 210, .70, 1.85, 0),
     SCOUT("orc1", 138, 34, .20, .37, 0),
     AXEMAN("orc2", 111, 41, .30, .51, 0),
     GUARD("orc3", 124, 37, .25, .44, 0);
@@ -18,7 +19,7 @@ enum EnemyKind {
         this.recovery = recovery;
         this.turnRate = Math.toRadians(turnRate);
     }
-    boolean ranged() { return turnRate > 0; }
+    boolean ranged() { return turnRate > 0 || this == THORN_CANNON; }
     boolean hasRangedAttack() { return ranged() || this == AXEMAN; }
     double attackRange() { return this == AXEMAN ? RED_BUD.reach : reach; }
     double meleeAttackRange() { return (ranged() ? AXEMAN.reach : reach) + 5; }
@@ -27,6 +28,7 @@ enum EnemyKind {
         return switch (this) {
             case RED_BUD -> .35;
             case BLUE_BUD, VIOLET_BUD -> .30;
+            case THORN_CANNON -> .32;
             default -> windup;
         };
     }
@@ -34,7 +36,7 @@ enum EnemyKind {
     boolean freezesRangedAttack() { return this == BLUE_BUD; }
     int volley() {
         return switch (this) { case RED_BUD -> 2; case BLUE_BUD -> 3; case VIOLET_BUD -> 4;
-            default -> 0; };
+            case THORN_CANNON -> 1; default -> 0; };
     }
     int hp(boolean elite) { return elite ? 24 : 12; }
     int damage(boolean elite) { return elite ? 2 : 1; }

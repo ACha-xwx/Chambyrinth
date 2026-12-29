@@ -22,6 +22,7 @@ final class MillStory {
             case BLUE_BUD -> new Entry("蓝芽", "它连吐三颗冰种，往侧面躲。");
             case GUARD -> new Entry("重刀卫", "它有时连砍两刀，别急着上前。");
             case VIOLET_BUD -> new Entry("紫芽", "它连吐四颗种子，死后留下毒液。");
+            case THORN_CANNON -> new Entry("荆棘重炮花", "蓄力叮响闪光后发射高伤重核弹：完美弹反直接炸死；普通格挡或弹反会引发拍回，需完美弹反终结。");
         };
     }
 

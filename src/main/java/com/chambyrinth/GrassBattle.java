@@ -52,9 +52,11 @@ final class GrassBattle {
     }
     record TrialProgress(int kills, int total, double remaining) { }
     private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, ImageView buffMarker,
-                         Rectangle cue, Rectangle health, VineWhip whip, Node mirrorRing) {}
+                         Rectangle cue, Rectangle health, VineWhip whip, Node mirrorRing,
+                         ImageView cannonGlint) {}
     private record Missile(SeedBolt bolt, Entity entity, ImageView sprite, GrassEnemy owner) {}
     private record AxeMissile(AxeFlight flight, GrassEnemy owner, Entity entity, ThrownAxeSprite sprite) {}
+    private record CannonMissile(CannonOrb orb, GrassEnemy owner, Entity entity, ImageView sprite) {}
     private static final class Drop {
         Point2D at;
         final Entity entity;
@@ -86,6 +88,7 @@ final class GrassBattle {
     private final List<ThunderStrike> thunderStrikes=new ArrayList<>();
     private final List<Missile> missiles=new ArrayList<>();
     private final List<AxeMissile> axeMissiles=new ArrayList<>();
+    private final List<CannonMissile> cannonMissiles=new ArrayList<>();
     private final List<Drop> drops=new ArrayList<>();
     private final BattleDoors doors;
     private static final double WARNING_START = 1;
@@ -272,11 +275,11 @@ final class GrassBattle {
         var r=new Rectangle(x,y,w,h);r.setFill(Color.web(color));return r;
     }
     private void spawnWave(Room r,Point2D player) {
-        GrassEnemy.EliteType[] eliteTypes=eliteTypes(r);
         var layout = r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
         boolean preview = layout!=null && r.grid.room.template().meadow()==null;
         List<EnemyKind> kinds=preview ? GrassRoster.studyOpening(r.sites.size(),r.spawn)
                 : GrassRoster.wave(r.stage,r.sites.size(),r.eliteRoom,r.spawn);
+        GrassEnemy.EliteType[] eliteTypes=eliteTypes(r,kinds);
         if (layout!=null) r.sites = layout.opening(r.grid,kinds,r.sites,r.spawn,preview);
         for (int i=0;i<r.sites.size();i++) {
             var affix = GrassEnemy.Affix.roll(loop, eliteTypes[i], r.spawn);
@@ -292,6 +295,8 @@ final class GrassBattle {
         var group=new Group(sprite,buffMarker);
         var whip=m.vineElite ? new VineWhip() : null;
         if(whip!=null) group.getChildren().add(whip);
+        var cannonGlint=m.isThornCannon() ? art.createCannonGlint() : null;
+        if(cannonGlint!=null) group.getChildren().add(cannonGlint);
         var cue=rect(-5,m.elite?-78:-37,10,2,"#ffac66");cue.setVisible(false);
         var hp=rect(-8,m.elite?-84:-33,16,2,m.elite?"#ffd067":"#a9d28d");hp.setVisible(m.elite);
         Node mirrorRing = m.affix == GrassEnemy.Affix.MIRROR ? EnemyArt.mirrorRing() : null;
@@ -300,7 +305,7 @@ final class GrassBattle {
             group.getChildren().add(EnemyArt.affixBadge(m.affix, buffMarker.getY()));
         group.getChildren().addAll(hp,cue);
         Entity e=world.place(group,m.feet,depth(m.feet));
-        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip,mirrorRing);
+        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip,mirrorRing,cannonGlint);
         r.actors.add(a);
         if(player!=null) {
             m.arrival=EMERGENCE_SECONDS;
@@ -309,12 +314,13 @@ final class GrassBattle {
         }
     }
 
-    private GrassEnemy.EliteType[] eliteTypes(Room room) {
+    private GrassEnemy.EliteType[] eliteTypes(Room room, List<EnemyKind> kinds) {
         var types=GrassEnemy.EliteType.values();
         var selected=new GrassEnemy.EliteType[room.sites.size()];
         if(room.eliteRoom) {
             for(int i=0;i<selected.length;i++)
-                selected[i]=types[1+room.spawn.nextInt(types.length-1)];
+                selected[i]=kinds.get(i)==EnemyKind.THORN_CANNON ? GrassEnemy.EliteType.NONE
+                        : types[1+room.spawn.nextInt(types.length-1)];
             return selected;
         }
 
@@ -323,7 +329,7 @@ final class GrassBattle {
             int start=room.spawn.nextInt(selected.length);
             for(int offset=0;offset<selected.length;offset++) {
                 int index=(start+offset)%selected.length;
-                if(selected[index]==null) {
+                if(selected[index]==null && kinds.get(index)!=EnemyKind.THORN_CANNON) {
                     selected[index]=types[typeIndex];
                     break;
                 }
@@ -586,6 +592,26 @@ final class GrassBattle {
             shots.effects.play("impacts/parry",bolt.position.getX(),bolt.position.getY(),28,.26);
             missile.sprite.setImage(returnedSeed);
         }
+        for (int i = cannonMissiles.size() - 1; i >= 0; i--) {
+            var missile = cannonMissiles.get(i);
+            CannonOrb orb = missile.orb;
+            if (!orb.hostileToPlayer() || orb.waitingAtFlower()
+                    || orb.position.distance(center) > MeadowStudyRoom.BLADE_RADIUS + 5) continue;
+            if (!orb.canReflect(false)) {
+                shots.effects.play("impacts/parry", orb.position.getX(), orb.position.getY(), 34, .28);
+                world.remove(missile.entity);
+                cannonMissiles.remove(i);
+                continue;
+            }
+            Point2D away = orb.position.subtract(player);
+            if (away.magnitude() < 1e-6) away = orb.position.subtract(center);
+            if (away.magnitude() < 1e-6) away = new Point2D(1, 0);
+            Point2D ownerCenter = missile.owner != null && missile.owner.hp > 0
+                    ? missile.owner.feet.add(0, -14) : null;
+            orb.parry(false, away, ownerCenter);
+            art.setCannonOrbStage(missile.sprite, orb.stage);
+            shots.effects.play("impacts/parry", orb.position.getX(), orb.position.getY(), 34, .28);
+        }
     }
     boolean locked() { return active!=null; }
     List<Point2D> enemyFeet() {
@@ -660,6 +686,8 @@ final class GrassBattle {
     void clearSeeds() {
         missiles.forEach(m -> world.remove(m.entity));
         missiles.clear();
+        cannonMissiles.forEach(m -> world.remove(m.entity));
+        cannonMissiles.clear();
     }
 
     void clearHostileShots() {
@@ -670,6 +698,11 @@ final class GrassBattle {
         });
         axeMissiles.removeIf(m -> {
             if (m.flight.reflected) return false;
+            world.remove(m.entity);
+            return true;
+        });
+        cannonMissiles.removeIf(m -> {
+            if (m.orb.friendlyToPlayer()) return false;
             world.remove(m.entity);
             return true;
         });
@@ -812,12 +845,16 @@ final class GrassBattle {
             boolean strike=mob.isSupportElite()
                     ? mob.updateSupport(dt,r.grid,allyCenter,push,occupied)
                     : mob.update(dt,r.grid,p,push,occupied);
+            if (mob.isThornCannon() && mob.consumeCannonGlint()) {
+                world.sound(GameSound.CANNON_GLINT);
+            }
             if(mob.vineElite) {
                 updateVineAttack(a,p,r.grid,strike);
             } else if(strike && mob.thunderElite) {
                 thunderStrike(mob,p);
             } else if(strike && mob.rangedAttack()) {
-                if(mob.throwsAxe()) launchAxe(mob);
+                if(mob.isThornCannon()) launchCannonOrb(mob);
+                else if(mob.throwsAxe()) launchAxe(mob);
                 else launch(mob);
             }
             if(strike && !mob.rangedAttack() && !mob.vineElite) {
@@ -831,6 +868,7 @@ final class GrassBattle {
                 else breakCrate(r,firstBarrier(r,mob.feet,mob.facing.multiply(mob.meleeAttackRange())));
             }
             art.draw(a.sprite,mob);
+            if (a.cannonGlint != null) updateCannonGlint(a.cannonGlint, mob);
             if (a.mirrorRing != null && a.mirrorRing.isVisible())
                 a.mirrorRing.setOpacity(.75 + .25 * Math.sin(mob.time * 8));
             a.buffMarker.setVisible(mob.isSupportBuffed());
@@ -842,6 +880,7 @@ final class GrassBattle {
         }
         Point2D chest=p.add(0,-10);
         updateSeeds(r,dt,chest);
+        updateCannonOrbs(r,dt,chest);
         axeMissiles.removeIf(m->advanceAxe(m,dt,chest,r));
     }
 
@@ -1072,6 +1111,217 @@ final class GrassBattle {
         var entity=world.place(sprite,start,39000+(int)start.getY());
         axeMissiles.add(new AxeMissile(flight,owner,entity,sprite));
         world.sound(GameSound.AXE_THROW);
+    }
+
+    private static Point2D cannonMuzzleOffset(GrassEnemy mob) {
+        return switch (mob.row()) {
+            case 0 -> new Point2D(0, -15);
+            case 1 -> new Point2D(0, -29);
+            case 2 -> new Point2D(-13, -16.5);
+            default -> new Point2D(13, -16.5);
+        };
+    }
+
+    private static Point2D cannonMuzzle(GrassEnemy mob) {
+        return mob.feet.add(cannonMuzzleOffset(mob));
+    }
+
+    private static void updateCannonGlint(ImageView glint, GrassEnemy mob) {
+        boolean active = mob.cannonGlintActive();
+        glint.setVisible(active);
+        if (!active) return;
+        Point2D offset = cannonMuzzleOffset(mob);
+        double progress = mob.cannonGlintProgress();
+        double pulse = Math.sin(progress * Math.PI);
+        double scale = .70 + .65 * pulse;
+        glint.setTranslateX(offset.getX());
+        glint.setTranslateY(offset.getY());
+        glint.setScaleX(scale);
+        glint.setScaleY(scale);
+        glint.setRotate(progress * 45);
+        glint.setOpacity(.55 + .45 * pulse);
+    }
+
+    private void launchCannonOrb(GrassEnemy owner) {
+        Point2D start = cannonMuzzle(owner);
+        var orb = new CannonOrb(start, owner.facing, owner.cannonOrbDamage());
+        var sprite = art.createCannonOrbSprite(orb.stage);
+        var entity = world.place(sprite, start, 39100);
+        cannonMissiles.add(new CannonMissile(orb, owner, entity, sprite));
+        world.sound(GameSound.BOSS_PULSE);
+    }
+
+    int cannonOrbCount() { return cannonMissiles.size(); }
+
+    CannonOrb.Stage firstCannonOrbStage() {
+        return cannonMissiles.isEmpty() ? null : cannonMissiles.getFirst().orb.stage;
+    }
+
+    Point2D firstCannonOrbPosition() {
+        return cannonMissiles.isEmpty() ? null : cannonMissiles.getFirst().orb.position;
+    }
+
+    private void updateCannonOrbs(Room r, double dt, Point2D chest) {
+        for (int i = cannonMissiles.size() - 1; i >= 0; i--) {
+            CannonMissile m = cannonMissiles.get(i);
+            CannonOrb orb = m.orb;
+            boolean ownerAlive = m.owner != null && m.owner.hp > 0
+                    && r.actors.stream().anyMatch(a -> a.mob == m.owner);
+
+            if (orb.waitingAtFlower()) {
+                if (!ownerAlive) {
+                    world.remove(m.entity);
+                    cannonMissiles.remove(i);
+                    continue;
+                }
+                Point2D muzzle = cannonMuzzle(m.owner);
+                boolean launched = orb.advanceReturnHold(dt, muzzle, chest);
+                m.entity.setPosition(orb.position);
+                if (launched) {
+                    world.sound(GameSound.CANNON_RETURN);
+                    shots.effects.play("impacts/parry", muzzle.getX(), muzzle.getY(), 38, .26);
+                }
+                continue;
+            }
+
+            Point2D ownerCenter = ownerAlive ? m.owner.feet.add(0, -14) : null;
+            Point2D step = orb.step(dt, ownerCenter);
+            var barrier = firstBarrier(r, orb.position, step);
+            double wall = barrier.fraction();
+            double playerHit = new SolidBounds(chest.getX() - 10, chest.getY() - 12, 20, 24)
+                    .hit(orb.position.getX(), orb.position.getY(), step.getX(), step.getY());
+
+            if (orb.hostileToPlayer()) {
+                var shield = world.reflector();
+                double t = shield.contact(orb.position.subtract(chest), step);
+                if (t <= 1 && t < wall && t <= playerHit) {
+                    var result = shield.intercept(dt * t, true);
+                    if (result.type() == ReflectShield.Interception.ABSORBED || result.reflected()) {
+                        Point2D impact = orb.position.add(step.multiply(t));
+                        if (!orb.canReflect(result.perfect())) {
+                            world.absorbed(impact);
+                            world.remove(m.entity);
+                            cannonMissiles.remove(i);
+                            continue;
+                        }
+                        orb.position = impact;
+                        if (result.reflected()) {
+                            world.reflected(orb.position, result.from(m.owner));
+                        } else {
+                            world.absorbed(orb.position);
+                            world.sound(GameSound.REFLECT);
+                        }
+                        orb.parry(result.perfect(), shield.returnDirection(step), ownerCenter);
+                        art.setCannonOrbStage(m.sprite, orb.stage);
+                        m.entity.setPosition(orb.position);
+                        if (orb.stage == CannonOrb.Stage.OVERLOAD) {
+                            shots.effects.play("impacts/crit-hit", orb.position.getX(), orb.position.getY(), 46, .34);
+                        }
+                        continue;
+                    }
+                }
+            }
+
+            if (orb.friendlyToPlayer()) {
+                double hit = Double.POSITIVE_INFINITY;
+                Actor target = null;
+                for (Actor a : List.copyOf(r.actors)) {
+                    if (a.mob.hp <= 0) continue;
+                    SolidBounds box = a.mob.hurtbox();
+                    SolidBounds padded = new SolidBounds(
+                            box.x() - CannonOrb.HIT_PADDING, box.y() - CannonOrb.HIT_PADDING,
+                            box.width() + 2 * CannonOrb.HIT_PADDING, box.height() + 2 * CannonOrb.HIT_PADDING);
+                    double t = padded.hit(orb.position.getX(), orb.position.getY(), step.getX(), step.getY());
+                    if (t < hit && t < wall) {
+                        hit = t;
+                        target = a;
+                    }
+                }
+                if (target != null && hit <= 1) {
+                    if (orb.canBeSmashedBack(target.mob, m.owner)) {
+                        target.mob.beginCannonReturn(chest.subtract(target.mob.feet));
+                        orb.catchForSmashBack(cannonMuzzle(target.mob), chest);
+                        art.setCannonOrbStage(m.sprite, orb.stage);
+                        m.entity.setPosition(orb.position);
+                        world.sound(GameSound.CANNON_GLINT);
+                        shots.effects.play("impacts/parry", orb.position.getX(), orb.position.getY(), 38, .28);
+                        continue;
+                    }
+                    Point2D impact = orb.position.add(step.multiply(hit));
+                    Point2D dir = step.magnitude() > 1e-6 ? step.normalize() : new Point2D(1, 0);
+                    if (orb.stage == CannonOrb.Stage.OVERLOAD) {
+                        detonateCannonOrb(r, orb, target.mob, m.owner, impact, dir);
+                    } else {
+                        shots.effects.play("impacts/hit-spark", impact.getX(), impact.getY(), 36, .26);
+                        shots.damageOwner(target.mob, 4, dir);
+                    }
+                    world.remove(m.entity);
+                    cannonMissiles.remove(i);
+                    continue;
+                }
+            } else if (playerHit < wall && playerHit <= 1) {
+                Point2D impact = orb.position.add(step.multiply(playerHit));
+                shots.effects.play("impacts/hit-spark", impact.getX(), impact.getY(), 36, .26);
+                world.hurt(orb.playerDamage(), m.owner == null ? "THORN_CANNON" : source(m.owner));
+                world.remove(m.entity);
+                cannonMissiles.remove(i);
+                continue;
+            }
+
+            if (wall <= 1) {
+                breakCrate(r, barrier);
+                if (orb.stage == CannonOrb.Stage.OVERLOAD) {
+                    Point2D impact = orb.position.add(step.multiply(wall));
+                    shots.effects.play("impacts/crit-hit", impact.getX(), impact.getY(), 44, .32);
+                }
+                world.remove(m.entity);
+                cannonMissiles.remove(i);
+                continue;
+            }
+            if (orb.life <= 0) {
+                world.remove(m.entity);
+                cannonMissiles.remove(i);
+                continue;
+            }
+            orb.position = orb.position.add(step);
+            m.entity.setPosition(orb.position);
+        }
+    }
+
+    private void detonateCannonOrb(Room r, CannonOrb orb, GrassEnemy directTarget, GrassEnemy owner,
+                                   Point2D center, Point2D impactDir) {
+        double radius = orb.blastRadius();
+        double splashDamage = orb.blastDamage();
+        double directDamage = directTarget == owner
+                ? Math.max(directTarget.maxHp(), directTarget.hp) + 10
+                : Math.max(12, splashDamage);
+        shots.damageOwner(directTarget, directDamage, impactDir);
+        for (Actor other : List.copyOf(r.actors)) {
+            GrassEnemy mob = other.mob;
+            if (mob == directTarget || mob.hp <= 0 || mob.arrival > 0) continue;
+            if (mob.feet.distance(center) > radius || !r.grid.sight(center, mob.feet)) continue;
+            Point2D outward = mob.feet.subtract(center);
+            Point2D dir = outward.magnitude() > 1e-6 ? outward.normalize() : impactDir;
+            mob.pushFromHit(dir, true);
+            if (orb.superOverload) mob.pushFromBlade(dir, 36);
+            shots.damageOwner(mob, splashDamage, dir);
+        }
+        world.sound(GameSound.EXPLOSION);
+        world.slamImpact();
+        shots.effects.play("fire/crate-burst", center.getX(), center.getY(),
+                orb.superOverload ? 160 : 104, orb.superOverload ? .85 : .60);
+        shots.effects.playRing(center.getX(), center.getY(), radius, orb.superOverload ? .46 : .34);
+        if (orb.superOverload) {
+            shots.effects.play("pickups/collect-burst", center.getX(), center.getY(), 68, .72);
+            Point2D origin = r.grid.walkable(center) ? center
+                    : owner != null && r.grid.walkable(owner.feet) ? owner.feet : directTarget.feet;
+            for (int k = 0; k < CannonOrb.SUPER_ENERGY_DROPS; k++) {
+                double angle = Math.PI * 2 * k / CannonOrb.SUPER_ENERGY_DROPS + .35;
+                Point2D scattered = origin.add(Math.cos(angle) * 22, Math.sin(angle) * 18);
+                Point2D site = r.grid.walkable(scattered) && r.grid.sight(origin, scattered) ? scattered : origin;
+                drop(site, 0, CannonOrb.SUPER_ENERGY_PER_DROP);
+            }
+        }
     }
     private void launch(GrassEnemy m) {
         Point2D p=m.feet.add(0,-12).add(m.facing.multiply(7));

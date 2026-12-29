@@ -20,6 +20,7 @@ class GrassRosterTest {
         var allowed = EnumSet.of(SCOUT);
         for (int stage = 1; stage <= 5; stage++) {
             allowed.add(NEWCOMERS.get(stage - 1));
+            if (stage >= 4) allowed.add(THORN_CANNON);
             var seen = EnumSet.noneOf(EnemyKind.class);
             var orders = new java.util.HashSet<List<EnemyKind>>();
             for (int count = 6; count <= 12; count++) {
@@ -27,10 +28,12 @@ class GrassRosterTest {
                     var wave = GrassRoster.wave(stage, count, false, new Random(seed));
                     assertEquals(wave, GrassRoster.wave(stage, count, false, new Random(seed)));
                     assertEquals(count, wave.size());
+                    assertTrue(wave.stream().filter(k -> k == THORN_CANNON).count() <= 2);
                     long plants = wave.stream().filter(EnemyKind::ranged).count();
                     int minimum = count <= 6 ? 1 : count <= 9 ? 2 : 3;
                     assertTrue(plants == minimum || plants == minimum + 1);
-                    assertTrue(wave.stream().filter(EnemyKind::ranged).allMatch(k -> k.volley() >= 2));
+                    assertTrue(wave.stream().filter(EnemyKind::ranged)
+                            .allMatch(k -> k == THORN_CANNON ? k.volley() == 1 : k.volley() >= 2));
                     if (stage >= 3) {
                         assertTrue(wave.stream().filter(k -> !k.ranged()).distinct().count() >= 2);
                         if (plants >= 2) assertTrue(wave.stream().filter(EnemyKind::ranged).distinct().count() >= 2);

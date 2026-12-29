@@ -21,6 +21,8 @@ final class EnemyArt {
     private final Map<Image,Image> halfFlowerCrowns=new HashMap<>();
     private final Map<ImageView,javafx.scene.effect.ColorAdjust> hitFlashes=new java.util.IdentityHashMap<>();
     private Image supportMarker;
+    private Image cannonGlint;
+    private Image cannonOrbSheet;
 
     private Image loadSheet(String path) {
         var resource=getClass().getResource(path);
@@ -90,7 +92,41 @@ final class EnemyArt {
         return view;
     }
 
+    ImageView createCannonGlint() {
+        if (cannonGlint == null) cannonGlint = loadSheet("/art/enemies/Plant6/Overlay/plant6_glint.png");
+        var view = new ImageView(cannonGlint);
+        view.setSmooth(false);
+        view.setFitWidth(24);
+        view.setFitHeight(24);
+        view.setX(-12);
+        view.setY(-12);
+        view.setMouseTransparent(true);
+        view.setVisible(false);
+        return view;
+    }
+
+    ImageView createCannonOrbSprite(CannonOrb.Stage stage) {
+        if (cannonOrbSheet == null) cannonOrbSheet = loadSheet("/art/enemies/Plant6/Overlay/plant6_orb_sheet.png");
+        var view = new ImageView(cannonOrbSheet);
+        view.setSmooth(false);
+        view.setFitWidth(22);
+        view.setFitHeight(22);
+        view.setX(-11);
+        view.setY(-11);
+        view.setMouseTransparent(true);
+        setCannonOrbStage(view, stage);
+        return view;
+    }
+
+    void setCannonOrbStage(ImageView view, CannonOrb.Stage stage) {
+        view.setViewport(new Rectangle2D(22 * stage.ordinal(), 0, 22, 22));
+    }
+
     void draw(ImageView view, GrassEnemy mob) {
+        if (mob.isThornCannon()) {
+            drawThornCannon(view, mob);
+            return;
+        }
         if (mob.vineElite) {
             drawVine(view,mob);
             return;
@@ -133,6 +169,44 @@ final class EnemyArt {
         }
         frame(view,mob,action,column);
     }
+
+    private void drawThornCannon(ImageView view, GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int column;
+        switch (mob.action) {
+            case WALK -> { action = "walk"; column = (int)(mob.time * 10) % 6; }
+            case WINDUP -> {
+                action = "attack";
+                if (mob.rangedAttack()) {
+                    double glintAt = mob.attackWindup(true) - GrassEnemy.CANNON_GLINT_LEAD;
+                    column = mob.time + 1e-9 >= glintAt ? 3 : Math.min(2, (int)(mob.time / glintAt * 3));
+                } else {
+                    column = Math.min(2, (int)(mob.time / mob.attackWindup(false) * 3));
+                }
+            }
+            case RECOVER -> {
+                action = "attack";
+                double recovery = mob.rangedAttack() ? .32 : .13;
+                column = Math.min(7, 4 + (int)(mob.time / recovery * 4));
+            }
+            case RETURN -> {
+                action = "return";
+                if (mob.time < CannonOrb.RETURN_HOLD_SECONDS) {
+                    column = Math.min(1, (int)(mob.time / CannonOrb.RETURN_HOLD_SECONDS * 2));
+                } else {
+                    double follow = Math.max(.01, GrassEnemy.CANNON_RETURN_DURATION - CannonOrb.RETURN_HOLD_SECONDS);
+                    column = Math.min(5, 2 + (int)((mob.time - CannonOrb.RETURN_HOLD_SECONDS) / follow * 4));
+                }
+            }
+            default -> { action = "idle"; column = (int)(mob.time * 5) % 4; }
+        }
+        Image sheet = sheets.computeIfAbsent("/art/enemies/Plant6/With_shadow/plant6_" + action + "_with_shadow.png",
+                this::loadSheet);
+        view.setImage(sheet);
+        column = Math.min(column, (int)sheet.getWidth() / 64 - 1);
+        view.setViewport(new Rectangle2D(64 * column, 64 * mob.row(), 64, 64));
+    }
     void hitFlash(ImageView view,double strength) {
         double amount=Math.clamp(strength,0,1);
         var flash=hitFlashes.computeIfAbsent(view,key->new javafx.scene.effect.ColorAdjust());
@@ -145,6 +219,20 @@ final class EnemyArt {
         if (view.getEffect()==flash) view.setEffect(null);
     }
     boolean death(ImageView view,GrassEnemy mob,double age) {
+        if (mob.isThornCannon()) {
+            Image sheet = sheets.computeIfAbsent("/art/enemies/Plant6/With_shadow/plant6_death_with_shadow.png",
+                    this::loadSheet);
+            view.setImage(sheet);
+            view.setRotate(0);
+            int last = (int)sheet.getWidth() / 64 - 1;
+            int col = Math.min(last, (int)(age * 14));
+            view.setViewport(new Rectangle2D(64 * col, 64 * mob.row(), 64, 64));
+            if ((int)(age * 14) < last) return false;
+            view.setEffect(CORPSE_TINT);
+            view.setOpacity(.78);
+            view.setCache(true);
+            return true;
+        }
         if(mob.vineElite) {
             double progress=Math.clamp(age/.58,0,1);
             buriedVineFrame(view,mob,progress);
