@@ -84,10 +84,10 @@ final class MillArena {
         ring(floor, Point2D.ZERO, 42, 2, BRASS);
         if (!engaged) return;
         flour();
-        switch (mill.step) {
+        switch (mill.step()) {
             case WIND_UP -> {
                 int n = mill.enraged() ? 3 : 2;
-                double angle = Math.atan2(mill.aim.getY(),mill.aim.getX());
+                double angle = Math.atan2(mill.aim().getY(),mill.aim().getX());
                 for (int i=-n; i<=n; i++) {
                     double a = angle + i*.34;
                     lane(SPOUT, new Point2D(Math.cos(a), Math.sin(a)), 44, 196, i==0 ? FOAM : GOLD);
@@ -95,10 +95,10 @@ final class MillArena {
             }
             case SURGE_WARN, SURGE -> surge();
             case SHOCK_WARN, SHOCKWAVE -> shock();
-            case MARK, IMPACT -> mill.marks.forEach(this::crush);
+            case MARK, IMPACT -> mill.marks().forEach(this::crush);
             default -> { }
         }
-        for (var k : mill.kernels) {
+        for (var k : mill.kernels()) {
             if (k.heavy()) {
                 disk(air,k.at(),14,Color.web("#ffc64750"));
                 diamond(air,k.at(),20+(int)(3*Math.sin(time*17)),time*3,GOLD);
@@ -175,16 +175,16 @@ final class MillArena {
     }
 
     private void flour() {
-        for (var p : mill.sacks) {
+        for (var p : mill.sacks()) {
             air.drawImage(sack,p.getX()-15,p.getY()-22,30,34);
             diamond(air,p.add(10,-21),6,time,FOAM);
         }
-        for (int i=0; i<mill.dust.length; i++) {
-            if (mill.dust[i] <= 0) continue;
+        for (int i=0; i<MillEncounter.SACKS.size(); i++) {
+            if (mill.dust(i) <= 0) continue;
             var p = SACKS.get(i);
             floor.drawImage(spill,p.getX()-18,p.getY()-11,36,22);
             air.save();
-            air.setGlobalAlpha(.7*Math.min(1,mill.dust[i]*3));
+            air.setGlobalAlpha(.7*Math.min(1,mill.dust(i)*3));
             air.drawImage(cloud,p.getX()-52,p.getY()-52,104,104);
             for (int j=0; j<16; j++) {
                 double a = time*1.7+j*Math.PI/8;
@@ -212,13 +212,13 @@ final class MillArena {
     }
 
     private void surge() {
-        var dir = mill.aim;
+        var dir = mill.aim();
         var side = new Point2D(-dir.getY(),dir.getX());
         for (int sign : new int[]{-1,1}) {
             lane(side.multiply(sign*SURGE_HALF_WIDTH),dir,-188,188,CYAN);
             lane(side.multiply(sign*(SURGE_HALF_WIDTH-5)),dir,-188,188,FOAM);
         }
-        if (mill.step == Step.SURGE_WARN) {
+        if (mill.step() == Step.SURGE_WARN) {
             for (int i=-160; i<180; i+=48) {
                 var tip = dir.multiply(i+time*55%48);
                 for (int j=-10; j<=10; j+=2) {
@@ -238,7 +238,7 @@ final class MillArena {
     }
 
     private void shock() {
-        if (mill.step == Step.SHOCK_WARN) {
+        if (mill.step() == Step.SHOCK_WARN) {
             for (int i=0; i<3; i++) ring(floor,Point2D.ZERO,52+i*18+mill.progress()*16,3,i==0 ? FOAM : GOLD);
             return;
         }
@@ -257,7 +257,7 @@ final class MillArena {
     }
 
     private void crush(Point2D p) {
-        boolean landing = mill.step == Step.IMPACT;
+        boolean landing = mill.step() == Step.IMPACT;
         disk(floor,p,(int)RADIUS,landing ? IMPACT : DANGER);
         ring(floor,p,RADIUS,6,INK);
         ring(floor,p,RADIUS,3,RED);
