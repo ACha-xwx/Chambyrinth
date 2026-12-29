@@ -6,7 +6,9 @@ import com.chambyrinth.map.RoomNode;
 import com.chambyrinth.map.RoomShape;
 import com.chambyrinth.map.RoomTemplate;
 import javafx.geometry.Point2D;
+import javafx.geometry.VPos;
 import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.TextAlignment;
@@ -82,12 +84,21 @@ final class TacticalSandbox {
     void blocked() { defense = "格挡"; }
     void parried(ReflectShield.ContactResult result) { defense = result.perfect() ? "完美弹反" : "普通弹反"; }
 
+    private static final int HUD_W = 684, HUD_H = 94;
+    private static final Color INK = Color.web("#050A14"), RECESS = Color.web("#08111B");
+    private static final Color LINING = Color.web("#0A141F", .95), NAVY = Color.web("#18274C");
+    private static final Color STEEL = Color.web("#365280"), RULE = Color.web("#263E52");
+    private static final Color BRASS = Color.web("#D6A03E"), GOLD = Color.web("#FFE080");
+    private static final Color CYAN = Color.web("#58E6FF"), PAPER = Color.web("#EEF2E8");
+
     void attach(int width) {
         field = new Canvas(544,288);
+        field.getGraphicsContext2D().setImageSmoothing(false);
         app.stages.addWorldNode(field,null,-272,-144,false).setZIndex(5);
-        banner = new Canvas(656,86);
+        banner = new Canvas(HUD_W,HUD_H);
         banner.setId("sandbox-hud");
         banner.setMouseTransparent(true);
+        banner.getGraphicsContext2D().setImageSmoothing(false);
         banner.relocate((width-banner.getWidth())/2,8);
         app.uiLayer.getChildren().addFirst(banner);
         attachTargets();
@@ -169,36 +180,107 @@ final class TacticalSandbox {
                 countdown += parry ? 2.6 : 3.6;
             }
             app.battle.updateTrainingSeeds(ROOM.id(),dt,feet);
-            g.setFill(Color.web("#24374a"));
-            g.fillRect(409,125,36,18);
-            g.setFill(Color.web("#ffdb82"));
-            for (int x=20;x<410;x+=8) g.fillRect(x,134,4,1);
-            double edge = feet.getX()+272+ReflectShield.RADIUS;
-            g.fillRect(edge,126,2,17);
+            drawLauncher(g, countdown < .45);
+            for (int x = 22; x < 406; x += 10) {
+                g.setFill(INK);
+                g.fillRect(x, 134, 6, 3);
+                g.setFill(Color.web("#FFDB82", .88));
+                g.fillRect(x, 133, 6, 2);
+            }
+            int edge = (int) Math.round(feet.getX() + 272 + ReflectShield.RADIUS);
+            g.setFill(INK);
+            g.fillRect(edge - 1, 124, 4, 21);
+            g.setFill(GOLD);
+            g.fillRect(edge, 125, 2, 19);
             if (parry) {
-                g.setFill(Color.web("#4be0f6"));
-                g.fillRect(edge+13,129,2,11);
-                g.fillRect(edge+27,129,2,11);
+                for (int offset : new int[]{13, 27}) {
+                    g.setFill(INK);
+                    g.fillRect(edge + offset - 1, 127, 4, 15);
+                    g.setFill(offset == 13 ? CYAN : Color.web("#8CF4FF"));
+                    g.fillRect(edge + offset, 128, 2, 13);
+                }
             }
         }
         for (var t : targets) {
             t.flash = Math.max(0,t.flash-dt);
-            double x = t.x+272, y = Math.round(t.y)+144;
-            g.setFill(Color.web("#563933"));
-            g.fillRect(x-3,y,6,26);
-            g.fillRect(x-13,y+23,26,4);
-            if (drill == Drill.SWITCH_COMBO && t == targets.getLast()) {
-                g.fillRect(x-15,y-23,30,4);
-                g.setFill(Color.web("#ff785a"));
-                g.fillRect(x-15,y-23,6,4);
-            }
-            for (int r=16;r>0;r-=4) {
-                g.setFill(r==16 ? Color.web("#202c42") : t.flash>0 ? Color.GOLD :
-                        r==8 ? Color.web("#fff1c5") : Color.web("#ce523c"));
-                g.fillOval(x-r,y-r,r*2,r*2);
-            }
+            int x = (int) Math.round(t.x + 272), y = (int) Math.round(t.y) + 144;
+            boolean wounded = drill == Drill.SWITCH_COMBO && t == targets.getLast();
+            drawPixelTarget(g, x, y, t.flash > 0, wounded);
         }
         renderBanner(feet);
+    }
+
+    private static void drawLauncher(GraphicsContext g, boolean priming) {
+        // Pixel-art brass/steel seed-cannon launcher with muzzle collar and charge lamp.
+        g.setFill(INK);
+        g.fillRect(407, 123, 40, 22);
+        g.setFill(STEEL);
+        g.fillRect(409, 125, 36, 18);
+        g.setFill(Color.web("#182738"));
+        g.fillRect(411, 127, 32, 14);
+        g.setFill(Color.web("#6D89A8"));
+        g.fillRect(411, 127, 32, 2);
+        // Muzzle rim on left side facing the firing lane.
+        g.setFill(BRASS);
+        g.fillRect(409, 125, 4, 18);
+        g.setFill(GOLD);
+        g.fillRect(409, 127, 2, 14);
+        g.setFill(INK);
+        g.fillRect(407, 130, 3, 8);
+        // Charge indicator lamp.
+        g.setFill(INK);
+        g.fillRect(425, 130, 8, 8);
+        g.setFill(priming ? Color.web("#FF869C") : CYAN);
+        g.fillRect(427, 132, 4, 4);
+    }
+
+    private static void drawPixelTarget(GraphicsContext g, int cx, int cy, boolean hit, boolean wounded) {
+        // Wooden-iron stand with 2px ink outline.
+        g.setFill(INK);
+        g.fillRect(cx - 5, cy + 8, 10, 20);
+        g.fillRect(cx - 15, cy + 21, 30, 8);
+        g.setFill(Color.web("#6E4638"));
+        g.fillRect(cx - 3, cy + 10, 6, 16);
+        g.fillRect(cx - 13, cy + 23, 26, 4);
+        g.setFill(Color.web("#9A6852"));
+        g.fillRect(cx - 11, cy + 23, 22, 2);
+        g.setFill(BRASS);
+        g.fillRect(cx - 11, cy + 25, 2, 2);
+        g.fillRect(cx + 9, cy + 25, 2, 2);
+
+        if (wounded) {
+            // Place below base stand so the lower wounded target never clips the upper target's stand.
+            g.setFill(INK);
+            g.fillRect(cx - 17, cy + 30, 34, 8);
+            g.setFill(Color.web("#26181A"));
+            g.fillRect(cx - 15, cy + 32, 30, 4);
+            g.setFill(Color.web("#FF785A"));
+            g.fillRect(cx - 15, cy + 32, 6, 4);
+            g.setFill(Color.web("#FFC0A8"));
+            g.fillRect(cx - 15, cy + 32, 6, 2);
+        }
+
+        // Stepped crisp pixel-art bullseye (2px grid, zero anti-aliased oval blur).
+        Color outer = hit ? GOLD : Color.web("#2B3D54");
+        Color red = hit ? Color.web("#FFF2A8") : Color.web("#CE523C");
+        Color cream = hit ? Color.WHITE : Color.web("#FFF1C5");
+        pixelDisc(g, cx, cy, 16, INK);
+        pixelDisc(g, cx, cy, 14, outer);
+        pixelDisc(g, cx, cy, 12, red);
+        pixelDisc(g, cx, cy, 8, cream);
+        pixelDisc(g, cx, cy, 4, red);
+        g.setFill(hit ? Color.WHITE : GOLD);
+        g.fillRect(cx - 2, cy - 2, 4, 4);
+    }
+
+    private static void pixelDisc(GraphicsContext g, int cx, int cy, int radius, Color color) {
+        g.setFill(color);
+        for (int dy = -radius; dy < radius; dy += 2) {
+            for (int dx = -radius; dx < radius; dx += 2) {
+                int mx = dx + 1, my = dy + 1;
+                if (mx * mx + my * my <= radius * radius) g.fillRect(cx + dx, cy + dy, 2, 2);
+            }
+        }
     }
 
     String telemetry(Point2D feet) {
@@ -247,14 +329,76 @@ final class TacticalSandbox {
         if (text.equals(banner.getAccessibleText())) return;
         banner.setAccessibleText(text);
         var g = banner.getGraphicsContext2D();
-        PauseFramePainter.drawRecessedBox(g,0,0,656,86);
+        g.setImageSmoothing(false);
+        g.clearRect(0, 0, HUD_W, HUD_H);
+        // Chamfered V3 tactical instrument plate matching TrainingHud.
+        WorkshopFramePainter.fillOctagon(g, 4, 0, HUD_W - 4, HUD_H, 8, INK);
+        WorkshopFramePainter.fillOctagon(g, 6, 2, HUD_W - 6, HUD_H - 2, 6, STEEL);
+        WorkshopFramePainter.fillOctagon(g, 8, 4, HUD_W - 8, HUD_H - 4, 6, NAVY);
+        WorkshopFramePainter.fillOctagon(g, 10, 6, HUD_W - 10, HUD_H - 6, 4, LINING);
+        for (int bx : new int[]{20, HUD_W - 40}) {
+            g.setFill(GOLD);
+            g.fillRect(bx, 2, 20, 2);
+            g.setFill(BRASS);
+            g.fillRect(bx, HUD_H - 4, 20, 2);
+        }
+        WorkshopFramePainter.drawSideClasps(g, 0, HUD_W - 16, HUD_H / 2 - 9);
+
+        // Top row: 4 drill indicator diamonds + brass title + right key-hint pill.
+        int drillCount = Drill.values().length;
+        for (int i = 0; i < drillCount; i++) {
+            int dx = 28 + i * 16;
+            if (i < drillCount - 1) {
+                g.setFill(RULE);
+                g.fillRect(dx + 4, 17, 8, 2);
+            }
+            boolean active = i == drill.ordinal();
+            WorkshopFramePainter.drawDiamond(g, dx, 18, active ? GOLD : RULE);
+            if (active) {
+                g.setFill(Color.WHITE);
+                g.fillRect(dx - 1, 17, 2, 2);
+            }
+        }
+        g.setTextBaseline(VPos.CENTER);
+        g.setTextAlign(TextAlignment.LEFT);
+        g.setFont(Font.font(ChambyrinthApp.pixelFontFamily, 16));
+        shadowText(g, drill.title, 96, 18, 260, GOLD);
+
+        String controls = app.router.bracketKey(InputRouter.Action.INTERACT) + " 切换演练 · Esc 返回工坊";
+        g.setFill(INK);
+        g.fillRect(426, 9, 232, 18);
+        g.setFill(Color.web("#112132"));
+        g.fillRect(428, 11, 228, 14);
+        g.setFill(RULE);
+        g.fillRect(428, 11, 228, 2);
         g.setTextAlign(TextAlignment.CENTER);
-        g.setFont(Font.font(ChambyrinthApp.pixelFontFamily,16));
-        g.setFill(Color.web("#ffe49a"));
-        g.fillText(heading,328,24);
-        g.setFill(Color.WHITE);
-        g.fillText(tip,328,48,628);
-        g.setFill(Color.web("#4be0f6"));
-        g.fillText(line,328,72);
+        g.setFont(Font.font(ChambyrinthApp.pixelFontFamily, 12));
+        shadowText(g, controls, 542, 18, 222, Color.web("#CFE2F0"));
+
+        g.setFill(RULE);
+        g.fillRect(24, 30, HUD_W - 48, 2);
+        g.setFill(BRASS);
+        g.fillRect(HUD_W / 2 - 2, 30, 4, 2);
+
+        // Middle row: clear tip text.
+        g.setFont(Font.font(ChambyrinthApp.pixelFontFamily, 14));
+        shadowText(g, tip, HUD_W / 2.0, 46, HUD_W - 56, PAPER);
+
+        // Bottom recessed live telemetry readout strip.
+        g.setFill(INK);
+        g.fillRect(24, 60, HUD_W - 48, 24);
+        g.setFill(RULE);
+        g.fillRect(26, 62, HUD_W - 52, 20);
+        g.setFill(RECESS);
+        g.fillRect(28, 64, HUD_W - 56, 16);
+        g.setFont(Font.font(ChambyrinthApp.pixelFontFamily, 14));
+        shadowText(g, line, HUD_W / 2.0, 72, HUD_W - 68, CYAN);
+    }
+
+    private static void shadowText(GraphicsContext g, String text, double x, double y, double maxW, Color fill) {
+        g.setFill(INK);
+        g.fillText(text, x + 1, y + 1, maxW);
+        g.setFill(fill);
+        g.fillText(text, x, y, maxW);
     }
 }

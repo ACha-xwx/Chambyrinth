@@ -261,13 +261,68 @@ final class OverlayCoordinator {
 
     void sandboxMenu() {
         setMode(RunMode.INTERACTION);
-        var choices = new java.util.ArrayList<PauseButton>();
+        showOverlay(sandboxMenuPanel());
+    }
+
+    OverlayPanel sandboxMenuPanel() {
+        var panel = new OverlayPanel("切换演练项目", ChambyrinthApp.pixelFontFamily, 560);
+        panel.line("切换项目会重置靶场，工坊装备与进度保持不变。", 14, "#ADC5DA");
+        panel.separator();
+        var activeDrill = app.sandbox == null ? TacticalSandbox.Drill.SWITCH_COMBO : app.sandbox.drill;
+        var previewTitle = panel.line("演练说明 · " + activeDrill.title, 15, "#FFE080");
+        previewTitle.setId("sandbox-menu-preview-title");
+        // Seed with the longest drill tip so OverlayPanel reserves full wrapped height upfront.
+        var longestTip = java.util.Arrays.stream(TacticalSandbox.Drill.values())
+                .map(this::sandboxDrillTip)
+                .max(java.util.Comparator.comparingInt(String::length))
+                .orElse("");
+        var previewTip = panel.line(longestTip, 14, "#E2EEF8");
+        previewTip.setId("sandbox-menu-preview-tip");
+        var previewPad = panel.line("演练踏板：" + (activeDrill.pad == null ? "无需踏板，直接开镜试射远靶" : activeDrill.pad),
+                13, "#7DE89A");
+        previewPad.setId("sandbox-menu-preview-pad");
+
+        Consumer<TacticalSandbox.Drill> showDrill = drill -> {
+            previewTitle.setText((drill == activeDrill ? "当前项目 · " : "演练说明 · ") + drill.title);
+            previewTip.setText(sandboxDrillTip(drill));
+            previewPad.setText("演练踏板：" + (drill.pad == null ? "无需踏板，直接开镜试射远靶" : drill.pad));
+        };
+        showDrill.accept(activeDrill);
+
+        var drillButtons = new LinkedHashMap<PauseButton, TacticalSandbox.Drill>();
         for (var drill : TacticalSandbox.Drill.values()) {
-            choices.add(overlayButton(drill.title, drill == app.sandbox.drill ? Tier.BRASS : Tier.STANDARD,
-                    Decoration.NONE, () -> transferTo(drill.title, () -> app.session.loadDrill(drill))));
+            boolean current = drill == activeDrill;
+            var btn = overlayButton(drill.title, current ? Tier.BRASS : Tier.STANDARD,
+                    panel.buttonWidth(), 42, Decoration.NONE,
+                    () -> transferTo(drill.title, () -> app.session.loadDrill(drill)));
+            drillButtons.put(btn, drill);
+            btn.focusedProperty().addListener((o, a, focused) -> { if (focused) showDrill.accept(drill); });
+            btn.hoverProperty().addListener((o, a, hovered) -> { if (hovered) showDrill.accept(drill); });
+            panel.button(btn);
         }
-        choices.add(overlayButton("继续演练", Tier.PRIMARY, Decoration.ESC, this::closeInteraction));
-        showOverlay("切换演练项目", "切换项目会重置靶场，工坊装备与进度保持不变。", choices);
+        panel.button(overlayButton("继续演练", Tier.PRIMARY, panel.buttonWidth(), 44, Decoration.ESC, this::closeInteraction));
+
+        javafx.beans.value.ChangeListener<javafx.scene.Node> ownerSync = (o, oldOwner, newOwner) -> {
+            if (newOwner instanceof PauseButton btn && drillButtons.containsKey(btn)) {
+                showDrill.accept(drillButtons.get(btn));
+            }
+        };
+        panel.sceneProperty().addListener((o, oldScene, newScene) -> {
+            if (oldScene != null) oldScene.focusOwnerProperty().removeListener(ownerSync);
+            if (newScene != null) {
+                newScene.focusOwnerProperty().addListener(ownerSync);
+                ownerSync.changed(null, null, newScene.getFocusOwner());
+            }
+        });
+        return panel;
+    }
+
+    private String sandboxDrillTip(TacticalSandbox.Drill drill) {
+        return switch (drill) {
+            case BATTLE_SLOT -> drill.tip.formatted(app.router.keyLabel(InputRouter.Action.BATTLE_SLOT));
+            case SWITCH_COMBO, PARRY_RESCUE -> drill.tip.formatted(app.router.keyLabel(InputRouter.Action.SWITCH_WEAPON));
+            case SNIPER_SCOPE -> drill.tip;
+        };
     }
 
     void showTrainingFightBriefing() {
