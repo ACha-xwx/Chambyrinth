@@ -58,7 +58,7 @@ class CodexEconomyUiTest {
             var guns = new WeaponState();
             var economy = new RunEconomy(7,new PlayerVitals(guns),guns,n->{});
             var profile = new PlayerProfile();
-            int mods = WeaponMod.values().length, passives = RunEconomy.Passive.values().length;
+            int mods = (int) java.util.Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).count(), passives = RunEconomy.Passive.values().length;
             int prefix = mods+passives+4;
             var root = new StackPane();
             new Scene(root,1280,720);
@@ -136,7 +136,7 @@ class CodexEconomyUiTest {
                 }
             }
             var editor = new CodexPanel(guns,economy,pixelFont(),new Button(),true,new Button(),profile);
-            assertEquals(prefix+23,((ListView<?>)editor.lookup("#codex-entries")).getItems().size());
+            assertEquals(WeaponMod.values().length+passives+4+23,((ListView<?>)editor.lookup("#codex-entries")).getItems().size());
             return null;
         });
     }
@@ -365,7 +365,7 @@ class CodexEconomyUiTest {
             root.layout();
 
             var entries = (ListView<?>) codex.lookup("#codex-entries");
-            int modCount = WeaponMod.values().length;
+            int modCount = (int) java.util.Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).count();
             int passiveCount = RunEconomy.Passive.values().length;
             record Sample(int index, String realName, String realDesc, String clue) {}
             var lockedSamples = List.of(
@@ -456,7 +456,7 @@ class CodexEconomyUiTest {
             root.applyCss();
             root.layout();
             var editorEntries = (ListView<?>) editor.lookup("#codex-entries");
-            editorEntries.getSelectionModel().select(modCount + RunEconomy.Passive.QUICK_SHOOTER.ordinal());
+            editorEntries.getSelectionModel().select(WeaponMod.values().length + RunEconomy.Passive.QUICK_SHOOTER.ordinal());
             root.applyCss();
             root.layout();
             assertNoTruncation(editor);

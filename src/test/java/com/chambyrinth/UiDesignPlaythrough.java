@@ -1535,6 +1535,7 @@ public final class UiDesignPlaythrough {
         step(()->check(actionMatching("购买 · 8 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
         step(GrassPlaythrough::esc);
         step(()->call("result",new Class<?>[]{boolean.class},true));
+        step(GrassPlaythrough::esc);
         capture("result",true);
         click("返回标题");
         step(()->check(actionMatching("开始游戏"::equals)!=null,"return to title"));
