@@ -201,27 +201,23 @@ class WeaponStateTest {
         assertEquals(32, w.energy());
     }
 
-    @Test void economyRestoresEnergyEveryThirdPaidShot() {
-        var pistol = new WeaponState();
-        pistol.install(ECONOMY);
-        for (int i=0;i<3;i++) {
-            assertEquals(PISTOL,pistol.fire(true));
-            pistol.advance(PISTOL.interval);
-            assertEquals(PISTOL,pistol.fire(false));
-            assertEquals(i==2 ? 239 : 239-i,pistol.energy());
-            pistol.advance(PISTOL.interval);
+    @Test void economyRestoresOneEnergyEveryThirdPaidShot() {
+        for (var profile : WeaponState.WEAPONS) {
+            var w = new WeaponState();
+            if (profile != PISTOL) w.unlock(profile);
+            w.select(profile);
+            w.advance(.18);
+            assertTrue(w.install(ECONOMY));
+            for (int count=1; count<=6; count++) {
+                assertEquals(profile,w.fire(true));
+                w.advance(profile.interval);
+                assertEquals(profile,w.fire(false));
+                double spent = count * profile.costQuarters / 4.0;
+                int refunded = count / 3;
+                assertEquals(WeaponState.CAPACITY-spent+refunded,w.remainingEnergy(),profile+" shot "+count);
+                w.advance(profile.interval);
+            }
         }
-
-        var shotgun = new WeaponState();
-        shotgun.unlock(SHOTGUN);
-        shotgun.select(SHOTGUN);
-        shotgun.advance(.18);
-        shotgun.install(ECONOMY);
-        for(int i=0;i<3;i++) {
-            assertEquals(SHOTGUN,shotgun.fire(false));
-            shotgun.advance(SHOTGUN.interval);
-        }
-        assertEquals(236,shotgun.energy());
     }
 
     @Test void weaponRestrictedPartsStayOnTheirOwnGun() {

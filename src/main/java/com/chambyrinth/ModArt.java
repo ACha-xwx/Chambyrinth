@@ -27,7 +27,8 @@ final class ModArt {
     private ModArt() {}
 
     static Image icon(WeaponMod mod) {
-        return load(mod.ordinal()+1);
+        Image custom = AttachmentIcons.icon(mod);
+        return custom != null ? custom : load(mod.ordinal()+1);
     }
 
     static Image themeIcon(WeaponMod.Theme theme) {

@@ -124,6 +124,14 @@ final class HeldWeapon extends Group {
 
     double angleRadians() { return Math.toRadians(aim.getAngle()); }
 
+    // A cursor between grip and muzzle must not turn a shot back through the shooter.
+    double shotAngle(Point2D muzzle, Point2D cursor) {
+        double angle = angleRadians();
+        Point2D toCursor = cursor.subtract(muzzle);
+        return toCursor.dotProduct(Math.cos(angle),Math.sin(angle)) > 0
+                ? Math.atan2(toCursor.getY(),toCursor.getX()) : angle;
+    }
+
     void recover(double dt) {
         if (!flash.isVisible() && !glow.isVisible() && sprite.getTranslateX()==0) return;
         flashAge += dt;

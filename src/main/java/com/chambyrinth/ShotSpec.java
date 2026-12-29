@@ -3,7 +3,17 @@ package com.chambyrinth;
 /** The weapon and character use the same unmodified pellet roll, then scale independently. */
 record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod impact, double power,
                 double speed, boolean thirdCharge, boolean homingBee, boolean scheduledBee, double directPower,
-                WeaponMod action, ShootingTalents.Shot talents, SwitchCombo.Round round) {
+                WeaponMod action, ShootingTalents.Shot talents, SwitchCombo.Round round,
+                int storedRounds, boolean burning) {
+    ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod impact, double power,
+             double speed, boolean thirdCharge, boolean homingBee, boolean scheduledBee, double directPower,
+             WeaponMod action, ShootingTalents.Shot talents, SwitchCombo.Round round) {
+        this(profile,trajectory,impact,power,speed,thirdCharge,homingBee,scheduledBee,directPower,action,talents,round,0,false);
+    }
+    ShotSpec echo() {
+        return new ShotSpec(profile,trajectory,impact,power*.4,speed,thirdCharge,homingBee,scheduledBee,
+                directPower,action,ShootingTalents.Shot.NONE,round,storedRounds,burning);
+    }
     private static final int BASE_CHARACTER_DAMAGE = 1;
 
     ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod impact, double power,
@@ -29,7 +39,7 @@ record ShotSpec(WeaponState.Profile profile, WeaponMod trajectory, WeaponMod imp
     double burstShare() { return burstCount() == 1 ? 1 : .45; }
     int extraBees() { return profile != WeaponState.Profile.SNIPER && trajectory == WeaponMod.SWARM_VOLLEY ? 3 : 0; }
     boolean launchesHomingBee() { return profile != WeaponState.Profile.SNIPER && homingBee; }
-    int projectiles() { return profile.pellets*branches()*burstCount()+extraBees()+(launchesHomingBee()?1:0)+scheduledBees(); }
+    int projectiles() { return profile.pellets*branches()*burstCount()+extraBees()+(launchesHomingBee()?1:0)+scheduledBees()+storedRounds; }
     boolean splitsInFlight() { return profile != WeaponState.Profile.SNIPER && trajectory == WeaponMod.DELAYED_SPLIT; }
     int scheduledBees() { return profile != WeaponState.Profile.SNIPER && scheduledBee ? profile.pellets : 0; }
     /** Weapon-only basis for attachment effects, before critical hits. */

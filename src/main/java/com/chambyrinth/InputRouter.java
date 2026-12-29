@@ -131,7 +131,7 @@ final class InputRouter {
                 if (combatInputEnabled() && app.player != null
                         && (app.training==null || app.training.step!=WorkshopTraining.Step.RANGED)) {
                     app.triggerHeld = true;
-                    app.fireWeapon();
+                    app.pressTrigger();
                 }
             }
             @Override protected void onActionEnd() { app.triggerHeld = false; app.weapons.combos.stopSpray(); }

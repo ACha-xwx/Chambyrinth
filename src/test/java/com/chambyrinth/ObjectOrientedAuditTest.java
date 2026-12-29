@@ -187,7 +187,7 @@ class ObjectOrientedAuditTest {
 
     @Test void allDemoModsHaveACompatibleProfileAndStableSniperDescription() {
         long count=Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).count();
-        assertEquals(49,count);
+        assertEquals(61,count);
         for(var m:WeaponMod.values()) if(m.availableInDemo()) {
             assertTrue(WeaponState.WEAPONS.stream().anyMatch(m::supports),m.name());
             assertNotNull(m.descriptionFor(WeaponState.Profile.SNIPER));
@@ -482,7 +482,7 @@ class ObjectOrientedAuditTest {
     }
 
     @Test void allProfilesDispatchOnlySupportedSlotsAndSniperConvertsExtras() {
-        assertEquals(98,WeaponMod.values().length);
+        assertEquals(107,WeaponMod.values().length);
         for(var mod:WeaponMod.values()) {
             assertFalse(mod.supports(EMERGENCY));
             for(var profile:WeaponState.WEAPONS) {

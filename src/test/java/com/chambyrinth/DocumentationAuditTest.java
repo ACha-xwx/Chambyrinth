@@ -77,12 +77,14 @@ class DocumentationAuditTest {
         var weapons = new WeaponState();
         var player = new PlayerVitals(weapons);
         var economy = new RunEconomy(16, player, weapons, n -> {});
-        for (String claim : List.of("能量药售价 4", "改枪券各 6", "命中配件 8", "弹道配件 10", "每件加 2", "可抵扣 7"))
+        for (String claim : List.of("能量药售价 4", "改枪券各 6", "命中配件 8", "弹道配件 10", "枪机配件 10", "每件加 2", "可抵扣 7"))
             assertTrue(doc.contains(claim), claim);
         for (int stage = 1; stage <= 5; stage++) {
             var shop = economy.shop(stage, 1);
             int extra = (stage - 1) * 2;
-            assertEquals(List.of(6, 4, 6, 6, 10, 8), shop.goods.stream().map(o -> o.price() - extra).toList());
+            assertEquals(List.of(6,4,6,6),shop.goods.stream().limit(4).map(o -> o.price()-extra).toList());
+            for (var offer : shop.goods.subList(4,6))
+                assertEquals(offer.mod().slot==WeaponMod.Slot.IMPACT ? 8 : 10,offer.price()-extra);
         }
         player.setCoins(3);
         var first = economy.shop(1, 1);
@@ -90,7 +92,8 @@ class DocumentationAuditTest {
         economy.beginBattle();
         economy.clearBattle();
         assertEquals(7, economy.shopCredit(first));
-        assertTrue(economy.purchase(first, 4, true));
+        int tenGold = first.goods.get(4).price()==10 ? 4 : 5;
+        assertTrue(economy.purchase(first, tenGold, true));
         assertEquals(0, player.coins());
         assertEquals(0, economy.shopCredit(economy.shop(1, 1)));
     }
@@ -178,8 +181,8 @@ class DocumentationAuditTest {
 
     @Test
     void catalogAndEventBaseline() {
-        assertEquals(98, WeaponMod.values().length);
-        assertEquals(49, Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).count());
+        assertEquals(107, WeaponMod.values().length);
+        assertEquals(61, Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).count());
         assertEquals(22, RunEconomy.Passive.values().length);
         assertEquals(6, WeaponMod.Theme.values().length);
         for (int floor = 1; floor <= 5; floor++)

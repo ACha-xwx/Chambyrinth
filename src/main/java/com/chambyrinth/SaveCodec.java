@@ -82,6 +82,10 @@ final class SaveCodec {
                 args[i] = free ? 1 : 0;
                 continue;
             }
+            if (target == WeaponState.Gun.class && !fields.containsKey(field.getName())) {
+                if (field.getName().equals("storedRounds")) { args[i] = 0; continue; }
+                if (field.getName().equals("chamberTime")) { args[i] = 0.0; continue; }
+            }
             // Older shops have no reroll entitlement and used sold slots to track the first sale.
             if (target == RunEconomy.ShopState.class && !fields.containsKey(field.getName())) {
                 switch (field.getName()) {
