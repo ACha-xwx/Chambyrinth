@@ -100,6 +100,7 @@ final class WorkshopSlotView extends Canvas {
     private boolean running, spinning, visualDemo, jackpot;
     private boolean canSpin, hovering, pressing, dragged;
     private int displayedHeat, displayedRebates;
+    private int hoveredCell = -1, hoveredNudge = -1;
     private int tickets, locked, aimMask, suspense, dropY;
     private double pressX, pressY, dragLever, leverStart, rebound, reboundStart;
     private double spinAge, limit, rightArrival, celebration = -1;
@@ -132,6 +133,8 @@ final class WorkshopSlotView extends Canvas {
         setOnMouseMoved(this::mouseMoved);
         setOnMouseExited(event -> {
             hovering = false;
+            hoveredCell = -1;
+            hoveredNudge = -1;
             updateCursor(false);
             rules.hide();
             draw();
@@ -215,6 +218,8 @@ final class WorkshopSlotView extends Canvas {
         limit = suspense == 6 ? 1.08 : suspense == 2 ? 1.05 : .93;
         spinAge = 0;
         hovering = pressing = false;
+        hoveredCell = -1;
+        hoveredNudge = -1;
         rebound = 0;
         settled = onSettled;
         spinning = true;
@@ -268,6 +273,8 @@ final class WorkshopSlotView extends Canvas {
     void stop() {
         timer.stop();
         running = spinning = visualDemo = pressing = false;
+        hoveredCell = -1;
+        hoveredNudge = -1;
         lastPulse = 0;
         settled = null;
         rules.hide();
@@ -374,7 +381,12 @@ final class WorkshopSlotView extends Canvas {
     private void mouseMoved(MouseEvent event) {
         boolean book = !spinning && book(event.getX(), event.getY());
         hovering = leverArea(event.getX(), event.getY()) && canSpin && !spinning;
-        updateCursor(book || strategyTarget(event.getX(), event.getY()) >= 0);
+        int target = strategyTarget(event.getX(), event.getY());
+        hoveredCell = target >= 0 && target < 9 ? target : -1;
+        hoveredNudge = target >= 9 ? target - 9 : -1;
+        boolean strategyHover = hoveredCell >= 0
+                || (hoveredNudge >= 0 && machine.strategy != null && machine.strategy.canNudge());
+        updateCursor(book || strategyHover);
         if (book && !rules.isShowing()) showRules(event);
         if (!book) rules.hide();
         draw();
@@ -543,7 +555,7 @@ final class WorkshopSlotView extends Canvas {
         effects.drawFront(brush, celebration, jackpot, warning == 6, wheelAngle, wheelSpeed, accent);
         brush.restore();
         if (machine.strategy != null) WorkshopBrass.draw(brush, machine, rules.getFont().getFamily(),
-                spinning || visualDemo, displayedHeat, displayedRebates);
+                spinning || visualDemo, displayedHeat, displayedRebates, hoveredCell, hoveredNudge);
         if (celebrated) drawPrizeCues(brush);
         drawOverlay();
     }
