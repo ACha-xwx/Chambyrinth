@@ -5,11 +5,12 @@ import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.image.Image;
+import javafx.scene.effect.ColorAdjust;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.TextAlignment;
 
+import java.util.ArrayList;
 import java.util.List;
 import static com.chambyrinth.MillEncounter.*;
 
@@ -19,21 +20,31 @@ final class MillBattle extends BossBattle {
     private static final int HALF = 256;
     private static final Color INK = Color.web("#231e2e"), GOLD = Color.web("#ffcd64"),
             LIGHT = Color.web("#fff3bd"), CYAN = Color.web("#73ffed"), RED = Color.web("#ff674e");
-    private final MillEncounter model = new MillEncounter();
+    final MillEncounter model;
+    private final MillArena arena;
+    private final ColorAdjust flash = new ColorAdjust();
     private final Point2D center;
     private final ShotField shots;
     private final GrassBattle.World world;
     private final Runnable victory;
     private final Canvas floor = new Canvas(2*HALF, 2*HALF), air = new Canvas(2*HALF, 2*HALF);
     private final Canvas body = new Canvas(120, 120), panel = new Canvas(SlimeBattle.HUD_WIDTH, 78);
-    private final Image wheel = MeadowStudyRoom.image("blade").getImage();
     private final List<Entity> entities;
-    private SolidBounds plate;
+    private final List<SolidBounds> brakes = new ArrayList<>();
+    private final SolidBounds[] bags = new SolidBounds[SACKS.size()];
     private Font title = Font.getDefault(), hint = Font.getDefault();
     private boolean engaged, disposed, releasedEnergy;
-    private double angle, contactDelay;
+    private double angle, contactDelay, flashTime, clock, current, shownHp;
 
     MillBattle(Point2D center, ShotField shots, GrassBattle.World world, Runnable victory) {
+        this(center, shots, world, victory, CampaignLoop.FIRST);
+    }
+
+    MillBattle(Point2D center, ShotField shots, GrassBattle.World world, Runnable victory, CampaignLoop loop) {
+        model = new MillEncounter(loop.millBossHealth());
+        shownHp = model.hp;
+        arena = new MillArena(model, floor, air);
+        flash.setBrightness(.85);
         this.center = center;
         this.shots = shots;
         this.world = world;
@@ -42,7 +53,7 @@ final class MillBattle extends BossBattle {
                 world.place(body, center.subtract(60, 75), 20000 + (int)center.getY()),
                 world.place(air, center.subtract(HALF, HALF), 39000));
         panel.setVisible(false);
-        drawFloor();
+        arena.draw(0, 0, false);
         drawBody();
     }
 
@@ -57,59 +68,107 @@ final class MillBattle extends BossBattle {
         if (engaged || disposed) return false;
         engaged = true;
         var box = new SolidBounds(center.getX()-35, center.getY()-54, 70, 64);
-        shots.trackHit(model, () -> box, () -> model.hp == MAX_HP, (amount, direction, critical) -> model.damage(amount));
+        shots.trackHit(model, () -> box, () -> model.hp == model.maxHp, (amount, direction, critical) -> {
+            if (shots.oneHitKill()) {
+                double hp = model.hp;
+                model.defeat();
+                return hp;
+            }
+            boolean wasEnraged = model.halfPhaseTriggered;
+            double actual = model.damage(amount);
+            if (!wasEnraged && model.halfPhaseTriggered) armMark();
+            return actual;
+        });
+        shots.healthFraction(model, () -> model.hp / model.maxHp);
         panel.setVisible(true);
         drawHud();
         return true;
     }
 
-    private void armBrake() {
-        Point2D at = center.add(BRAKES.get(model.brake));
-        plate = new SolidBounds(at.getX()-19, at.getY()-19, 38, 38);
-        shots.onPlateHit(plate, () -> {
-            if (model.stop(model.brake)) {
+    private void armMark() {
+        disarm();
+        world.sound(GameSound.WARNING);
+        for (int i=0; i<BRAKES.size(); i++) {
+            if (!model.lit(i)) continue;
+            int index = i;
+            var at = center.add(BRAKES.get(i));
+            var plate = new SolidBounds(at.getX()-19, at.getY()-19, 38, 38);
+            brakes.add(plate);
+            shots.onPlateHit(plate, () -> {
+                if (!model.stop(index)) return;
                 disarm();
                 world.sound(GameSound.REEL_LATCH);
                 shots.effects.play("impacts/parry", at.getX(), at.getY(), 50, .32);
-            }
+            });
+        }
+        if (model.dualBrake) {
+            for (int i=0; i<SACKS.size(); i++) if (bags[i] == null) armSack(i);
+        }
+    }
+
+    private void armSack(int index) {
+        var at = center.add(SACKS.get(index));
+        var plate = new SolidBounds(at.getX()-14, at.getY()-21, 28, 32);
+        bags[index] = plate;
+        shots.onPlateHit(plate, () -> {
+            if (bags[index] != plate || !model.burstSack(index)) return;
+            shots.forgetPlate(plate);
+            bags[index] = null;
+            world.sound(GameSound.FLOUR_PUFF);
+            shots.effects.play("nature/garden-mist", at.getX(), at.getY(), 88, .5);
         });
     }
+
     private void disarm() {
-        if (plate != null) shots.forgetPlate(plate);
-        plate = null;
+        brakes.forEach(shots::forgetPlate);
+        brakes.clear();
     }
     @Override void clearHostileShots() { model.kernels.clear(); }
     @Override void dispose() {
         if (disposed) return;
         disposed = true;
         disarm();
+        for (var bag : bags) if (bag != null) shots.forgetPlate(bag);
         shots.untrack(model);
         panel.setVisible(false);
         entities.forEach(world::remove);
     }
     @Override void completeRoom(Point2D feet) {
         if (!active()) return;
-        model.damage(MAX_HP);
+        model.defeat();
         update(0, feet);
     }
     @Override void update(double dt, Point2D feet) {
         if (!engaged || disposed) return;
         Point2D local = feet.subtract(center);
         Step before = model.step;
-        model.advance(dt, local);
-        if (before != model.step && model.step == Step.MARK) {
-            armBrake();
-            world.sound(GameSound.WARNING);
-        } else if (before == Step.MARK && model.step == Step.IMPACT) {
-            disarm();
-            world.slamImpact();
-            world.sound(GameSound.BOSS_PULSE);
-            if (model.marks.stream().anyMatch(p -> p.distance(local) <= RADIUS)) world.hurt(2);
+        clock += dt;
+        if (model.waveHits(local, dt)) {
+            if (before == Step.SURGE) world.millSurge(model.aim.multiply(22));
+            else world.hurt(1);
         }
         if (active()) moveKernels(dt, local);
+        // A reflected kernel may have started the dual-axle warning during this tick.
+        if (model.step == before) model.advance(dt, local);
+        if (model.step != before) switch (model.step) {
+            case MARK -> { if (brakes.isEmpty()) armMark(); }
+            case SURGE_WARN, SHOCK_WARN -> world.sound(GameSound.WARNING);
+            case SURGE -> world.sound(GameSound.BOSS_SWEEP);
+            case SHOCKWAVE -> world.sound(GameSound.BOSS_PULSE);
+            case IMPACT -> {
+                disarm();
+                world.slamImpact();
+                world.sound(GameSound.BOSS_PULSE);
+                for (var p : model.marks)
+                    shots.effects.play("impacts/hit-spark", center.getX()+p.getX(), center.getY()+p.getY(), 90, .32);
+                if (model.marks.stream().anyMatch(p -> p.distance(local) <= RADIUS)) world.hurt(2);
+            }
+            default -> { }
+        }
         if (active() && model.enraged() && !releasedEnergy) {
             releasedEnergy = true;
             world.reward(0, 30);
+            shots.effects.play("pickups/collect-burst", feet.getX(), feet.getY(), 48, .4);
             world.sound(GameSound.PICKUP);
         }
         if (finished()) {
@@ -118,6 +177,7 @@ final class MillBattle extends BossBattle {
             return;
         }
         if (model.step != Step.STALLED) {
+            current += dt * (model.enraged() ? -42 : 32);
             angle -= dt * (model.enraged() ? 2.4 : 1.3);
             contactDelay -= dt;
             if (contactDelay <= 0 && local.magnitude() < 30) {
@@ -125,93 +185,58 @@ final class MillBattle extends BossBattle {
                 contactDelay = .8;
             }
         }
-        drawFloor();
+        flashTime = Math.max(0, flashTime-dt);
+        body.setEffect(flashTime > 0 ? flash : null);
+        shownHp = Math.max(model.hp, shownHp - dt * model.maxHp * 1.5);
+        arena.draw(clock, current, true);
         drawBody();
-        drawAir();
         drawHud();
     }
 
     private void moveKernels(double dt, Point2D feet) {
-        var hurt = new SolidBounds(feet.getX()-10, feet.getY()-23, 20, 25);
         var shield = world.reflector();
+        var normal = new SolidBounds(feet.getX()-10, feet.getY()-23, 20, 25);
+        var heavy = new SolidBounds(feet.getX()-14, feet.getY()-27, 28, 33);
         for (int i = model.kernels.size()-1; i >= 0; i--) {
             Kernel k = model.kernels.get(i);
             Point2D from = k.at(), delta = k.velocity().multiply(dt), next = from.add(delta);
+            var hurt = k.heavy() ? heavy : normal;
             double contact = hurt.hit(from.getX(), from.getY(), delta.getX(), delta.getY());
             double hit = shield.contact(from.subtract(feet.add(0,-10)), delta);
+            double dust = model.dustContact(from, delta, dt);
+            if (dust <= 1 && dust <= contact && dust <= hit) {
+                model.kernels.remove(i);
+                continue;
+            }
             if (hit <= 1 && hit <= contact) {
                 var result = shield.intercept(dt * hit, true);
                 if (result.type() != ReflectShield.Interception.MISS) {
                     model.kernels.remove(i);
                     if (result.reflected()) {
-                        world.reflected(center.add(from).add(delta.multiply(hit)), result);
-                        shots.damageOwner(model, result.perfect() ? 24 : 12);
-                        if (finished()) return;
+                        var at = center.add(from).add(delta.multiply(hit));
+                        world.reflected(at, result.from(model));
+                        if (k.heavy()) {
+                            world.slamImpact();
+                            shots.effects.play("impacts/parry", at.getX(), at.getY(), 56, .3);
+                            flashTime = .14;
+                        }
+                        shots.damageOwner(model, k.counter(result.perfect()));
+                        if (model.kernels.isEmpty()) return;
                     } else world.absorbed(center.add(from).add(delta.multiply(hit)));
                     continue;
                 }
             }
+            // The shield may expire before contact, leaving flour next in the flight path.
+            if (dust <= 1 && dust <= contact) {
+                model.kernels.remove(i);
+                continue;
+            }
             if (contact <= 1) {
                 model.kernels.remove(i);
-                world.hurt(1);
+                world.hurt(k.heavy() ? 2 : 1);
             } else if (next.magnitude() > 204) model.kernels.remove(i);
-            else model.kernels.set(i, new Kernel(next, k.velocity()));
+            else model.kernels.set(i, new Kernel(next, k.velocity(), k.heavy()));
         }
-    }
-
-    private void drawFloor() {
-        var g = floor.getGraphicsContext2D();
-        g.clearRect(0,0,2*HALF,2*HALF);
-        g.save();
-        g.translate(HALF,HALF);
-        g.setImageSmoothing(false);
-        for (int i = 0; i < BRAKES.size(); i++) {
-            Point2D p = BRAKES.get(i);
-            boolean lit = plate != null && model.brake == i;
-            g.setStroke(INK); g.setLineWidth(7); g.strokeLine(0,0,p.getX(),p.getY());
-            g.setStroke(lit ? CYAN : Color.web("#b68455")); g.setLineWidth(3); g.strokeLine(0,0,p.getX(),p.getY());
-            g.save();
-            g.translate(p.getX(),p.getY());
-            g.setFill(INK); g.fillOval(-22,-22,44,44);
-            if (lit) {
-                g.setStroke(CYAN); g.strokeOval(-23,-23,46,46);
-                g.setFill(CYAN); g.fillPolygon(new double[]{-7,7,0},new double[]{-34,-34,-26},3);
-                g.rotate(Math.toDegrees(angle*3));
-            } else g.setGlobalAlpha(.57);
-            g.drawImage(wheel,-20,-20,40,40);
-            g.restore();
-        }
-        if (engaged && model.step == Step.WIND_UP) {
-            g.setStroke(GOLD); g.setLineDashes(6,5); g.setLineWidth(1.5);
-            g.translate(SPOUT.getX(),SPOUT.getY());
-            g.rotate(Math.toDegrees(Math.atan2(model.aim.getY(),model.aim.getX())));
-            int n = model.enraged() ? 3 : 2;
-            for (int i = -n; i <= n; i++) g.strokeLine(0,0,195*Math.cos(i*.34),195*Math.sin(i*.34));
-        }
-        g.restore();
-    }
-
-    private void drawAir() {
-        var g = air.getGraphicsContext2D();
-        g.clearRect(0,0,2*HALF,2*HALF);
-        g.save(); g.translate(HALF,HALF);
-        for (var p : model.marks) {
-            double x = p.getX(), y = p.getY();
-            boolean impact = model.step == Step.IMPACT;
-            g.setFill(impact ? Color.rgb(255,211,106,.65) : Color.rgb(215,42,50,.26));
-            g.fillOval(x-RADIUS,y-RADIUS,2*RADIUS,2*RADIUS);
-            g.setStroke(INK); g.setLineWidth(4); g.strokeOval(x-RADIUS,y-RADIUS,2*RADIUS,2*RADIUS);
-            g.setStroke(RED); g.setLineWidth(2); g.strokeOval(x-RADIUS,y-RADIUS,2*RADIUS,2*RADIUS);
-            double r = RADIUS * (1-model.remaining/model.duration);
-            g.setStroke(LIGHT); g.strokeOval(x-r,y-r,2*r,2*r);
-        }
-        for (Kernel k : model.kernels) {
-            double x = k.at().getX(), y = k.at().getY();
-            g.setFill(INK); g.fillOval(x-5,y-5,10,10);
-            g.setFill(GOLD); g.fillOval(x-4,y-4,8,8);
-            g.setFill(LIGHT); g.fillRect(x-2,y-2,4,3);
-        }
-        g.restore();
     }
 
     /** Twin millstones, grain hopper, red boat knot and reverse-running paddle wheel. */
@@ -256,17 +281,34 @@ final class MillBattle extends BossBattle {
         var g = panel.getGraphicsContext2D();
         g.clearRect(0,0,panel.getWidth(),panel.getHeight());
         g.setFill(Color.rgb(12,21,37,.93)); g.fillRect(44,6,578,61);
-        g.setTextAlign(TextAlignment.LEFT); g.setFont(title); g.setFill(GOLD); g.fillText(NAME,62,32);
-        g.setTextAlign(TextAlignment.RIGHT); g.setFont(hint); g.setFill(plate == null ? LIGHT : CYAN);
+        g.setTextAlign(TextAlignment.LEFT);
+        g.setFont(title);
+        g.setFill(GOLD);
+        g.fillText(NAME + (model.maxHp > MAX_HP ? " · 二周目" : ""), 62, 32);
+        g.setFont(hint);
+        g.setFill(LIGHT);
+        g.setTextAlign(TextAlignment.CENTER);
+        g.fillText((int)Math.ceil(model.hp) + " / " + (int)model.maxHp, 310, 31);
+        g.setTextAlign(TextAlignment.RIGHT);
+        g.setFill(brakes.isEmpty() ? LIGHT : CYAN);
         g.fillText(switch(model.step) {
-            case WIND_UP, VOLLEY -> "飞谷  /  侧移或弹反";
-            case MARK -> "重碾  /  离开红圈，射击发亮的轮轴";
-            case STALLED -> "停转  /  伤害翻倍";
+            case WIND_UP, VOLLEY -> "飞谷 · 弹反金粒";
+            case SURGE_WARN, SURGE -> "逆水激流 · 侧移或冲刺";
+            case SHOCK_WARN, SHOCKWAVE -> "磨轮震环 · 冲刺穿环";
+            case MARK -> model.dualBrake ? "双轴急转 · 击中亮轴停机" : "重碾 · 射击亮轴或躲开红圈";
+            case STALLED -> "停转 · 伤害翻倍";
             default -> "重碾";
-        },603,31);
+        }, 603, 31);
         g.setFill(INK); g.fillRect(61,41,544,16);
+        g.setFill(Color.web("#995351")); g.fillRect(63,43,540*shownHp/model.maxHp,12);
         g.setFill(model.step == Step.STALLED ? CYAN : model.enraged() ? RED : GOLD);
-        g.fillRect(63,43,540*model.hp/MAX_HP,12);
-        g.setFill(INK); g.fillRect(332,42,2,14);
+        g.fillRect(63,43,540*model.hp/model.maxHp,12);
+        g.setFill(model.halfPhaseTriggered ? Color.web("#806b67") : CYAN);
+        g.fillRect(331,40,4,18);
+        if (!model.sacks.isEmpty()) {
+            g.setTextAlign(TextAlignment.CENTER);
+            g.setFill(INK); g.fillRect(229,57,208,21);
+            g.setFill(LIGHT); g.fillText("面粉囊 · 打爆可挡弹",333,74);
+        }
     }
 }

@@ -22,13 +22,26 @@ final class GameMusic {
     private MediaPlayer title;
     private MediaPlayer indoor;
     private MediaPlayer meadow;
+    static final String SLIME_BOSS_TRACK = "a-shape-that-wont-hold.mp3";
+    static final String MILL_BOSS_TRACK = "mill-boss.mp3";
     private MediaPlayer boss;
+    private String bossTrackName;
+
+    static String resolveBossTrack(String preferred) {
+        return preferred != null && !preferred.isBlank() && GameMusic.class.getResource("/assets/music/" + preferred) != null
+                ? preferred : SLIME_BOSS_TRACK;
+    }
     private PauseTransition titleDelay;
     private PauseTransition homeDelay;
     private boolean firstTitle = true;
     private boolean silentAfterBoss;
 
     void update(Location location, boolean bossActive, RunMode mode, ReadOnlyDoubleProperty musicGain) {
+        update(location, bossActive, SLIME_BOSS_TRACK, mode, musicGain);
+    }
+
+    void update(Location location, boolean bossActive, String preferredBossTrack, RunMode mode,
+                ReadOnlyDoubleProperty musicGain) {
         boolean indoors = location == Location.HOME || location == Location.WORKSHOP;
         if (!indoors || mode == RunMode.DEFEAT || mode == RunMode.DYING) closeIndoor();
         if (location == Location.TITLE) {
@@ -73,7 +86,13 @@ final class GameMusic {
         if (bossActive) {
             silentAfterBoss = false;
             if (meadow != null) meadow.pause();
-            if (boss == null && !paused) boss = open("a-shape-that-wont-hold.mp3", musicGain, BOSS_MIX_GAIN);
+            String track = resolveBossTrack(preferredBossTrack);
+            if (!track.equals(bossTrackName)) {
+                dispose(boss);
+                boss = null;
+                bossTrackName = track;
+            }
+            if (boss == null && !paused) boss = open(track, musicGain, BOSS_MIX_GAIN);
             playOrPause(boss, paused);
         } else {
             if (boss != null) {

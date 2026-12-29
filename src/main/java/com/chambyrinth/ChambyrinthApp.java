@@ -393,7 +393,8 @@ public final class ChambyrinthApp extends GameApplication {
         else location = GameMusic.Location.HOME;
         // Home is built behind the closed transfer curtain. Start its intro when the curtain opens.
         if (location == GameMusic.Location.HOME && floorTransfer != null) return;
-        music.update(location, bossMusicActive(), mode, settingsStore.musicGainProperty());
+        music.update(location, bossMusicActive(), stageNumber == 3 ? GameMusic.MILL_BOSS_TRACK : GameMusic.SLIME_BOSS_TRACK,
+                mode, settingsStore.musicGainProperty());
     }
 
     void startDash() {
@@ -1135,6 +1136,11 @@ public final class ChambyrinthApp extends GameApplication {
                 injuryTime=.24;
                 weapons.restore(weapons.capacity());
             }
+            public void millSurge(Point2D push) {
+                if (developer.ignoreDamage || dash.immuneToDirectHit() || vitals.recentlyHit()) return;
+                damageEnemy(1);
+                bladePush.start(push);
+            }
             public void bossZoneDamage(SlimeEncounter.ZoneElement element) {
                 if(dash.immuneToDirectHit() || element==SlimeEncounter.ZoneElement.POISON && economy.poisonImmune()
                         || element==SlimeEncounter.ZoneElement.FIRE && economy.fireImmune()) return;
@@ -1676,7 +1682,7 @@ public final class ChambyrinthApp extends GameApplication {
             if (stageNumber == 5) music.silenceAfterBoss();
             else updateMusic();
         };
-        boss = stageNumber == 3 ? new MillBattle(center,shots,combatWorld,victory)
+        boss = stageNumber == 3 ? new MillBattle(center,shots,combatWorld,victory,loop)
                 : new SlimeBattle(center,shots,combatWorld,victory,loop);
         bossHud=boss.hud(pixelFontFamily);
         bossHud.relocate((getAppWidth() - SlimeBattle.HUD_WIDTH) / 2.0, 10);

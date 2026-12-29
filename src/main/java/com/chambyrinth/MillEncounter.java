@@ -6,29 +6,59 @@ import java.util.List;
 
 /** The mill's safety clutch is the same mechanism taught in the five-axle yard. */
 final class MillEncounter {
-    enum Step { WIND_UP, VOLLEY, MARK, IMPACT, STALLED, CLEARED }
-    record Kernel(Point2D at, Point2D velocity) {}
-    static final double MAX_HP = 240, RADIUS = 49;
+    enum Step { WIND_UP, VOLLEY, SURGE_WARN, SURGE, SHOCK_WARN, SHOCKWAVE, MARK, IMPACT, STALLED, CLEARED }
+    record Kernel(Point2D at, Point2D velocity, boolean heavy) {
+        Kernel(Point2D at, Point2D velocity) { this(at, velocity, false); }
+        int counter(boolean perfect) { return heavy ? (perfect ? 45 : 28) : (perfect ? 24 : 12); }
+    }
+    static final double MAX_HP = 600, LOOP2_MAX_HP = 850, RADIUS = 49;
+    static final double SURGE_HALF_WIDTH = 55, DUST_RADIUS = 44;
     static final Point2D SPOUT = new Point2D(0, -12);
     static final List<Point2D> BRAKES = List.of(new Point2D(-94, 40), new Point2D(94, 40));
+    static final List<Point2D> SACKS = List.of(new Point2D(-118, -68), new Point2D(118, -68));
     final List<Kernel> kernels = new ArrayList<>();
     final List<Point2D> marks = new ArrayList<>();
+    final List<Point2D> sacks = new ArrayList<>();
+    final double[] dust = new double[SACKS.size()];
+    final double maxHp;
     Step step = Step.WIND_UP;
     Point2D aim = new Point2D(0, 1);
-    double hp = MAX_HP, remaining = 1.25, duration = remaining;
+    private Point2D player = Point2D.ZERO;
+    double hp, remaining = 1.25, duration = remaining;
     int brake;
+    boolean halfPhaseTriggered, dualBrake;
+    private boolean opening = true, gateLocked, surgeHit, shockwaveHit;
     private int bursts;
 
-    boolean enraged() { return hp <= MAX_HP / 2; }
+    MillEncounter() { this(MAX_HP); }
+    MillEncounter(double maxHp) { hp = this.maxHp = maxHp; }
+
+    boolean enraged() { return hp <= maxHp / 2; }
+    boolean lit(int index) {
+        return step == Step.MARK && index >= 0 && index < BRAKES.size() && (dualBrake || index == brake);
+    }
+
     double damage(double amount) {
-        double actual = Math.min(hp, amount * (step == Step.STALLED ? 2 : 1));
-        hp -= actual;
-        if (hp == 0) {
+        if (gateLocked || !(amount > 0) || hp == 0) return 0;
+        double before = hp;
+        hp = Math.max(0, hp - amount * (step == Step.STALLED ? 2 : 1));
+        if (!halfPhaseTriggered && enraged()) {
+            hp = maxHp / 2;
+            halfPhaseTriggered = gateLocked = true;
             kernels.clear();
-            marks.clear();
-            step = Step.CLEARED;
-        }
-        return actual;
+            mark();
+        } else if (hp == 0) defeat();
+        return before - hp;
+    }
+
+    void defeat() {
+        hp = 0;
+        kernels.clear();
+        marks.clear();
+        sacks.clear();
+        java.util.Arrays.fill(dust, 0);
+        dualBrake = gateLocked = false;
+        step = Step.CLEARED;
     }
 
     private void begin(Step next, double seconds) {
@@ -36,46 +66,123 @@ final class MillEncounter {
         duration = remaining = seconds;
     }
 
+    private void mark() {
+        opening = false;
+        marks.clear();
+        marks.add(player);
+        dualBrake = enraged();
+        if (dualBrake) {
+            var side = player.magnitude() > 1 ? new Point2D(-player.getY(), player.getX()).normalize() : new Point2D(1,0);
+            marks.add(player.add(side.multiply(86)));
+            marks.add(player.subtract(side.multiply(86)));
+            sacks.clear();
+            sacks.addAll(SACKS);
+        }
+        begin(Step.MARK, 1.45);
+    }
+
     boolean stop(int index) {
-        if (step != Step.MARK || index != brake) return false;
+        if (!lit(index)) return false;
         marks.clear();
         kernels.clear();
+        dualBrake = gateLocked = false;
         begin(Step.STALLED, 2.35);
         return true;
     }
 
-    /** Targets lock before the warning, never following the player during the wind-up. */
+    boolean burstSack(int index) {
+        if (!sacks.remove(SACKS.get(index))) return false;
+        dust[index] = 4.5;
+        return true;
+    }
+
+    // First intersection along this frame's flight, so fast kernels cannot tunnel through flour.
+    double dustContact(Point2D from, Point2D delta, double dt) {
+        double first = Double.POSITIVE_INFINITY;
+        for (int i=0; i<dust.length; i++) {
+            if (dust[i] <= 0) continue;
+            var offset = from.subtract(SACKS.get(i));
+            double outside = offset.dotProduct(offset) - DUST_RADIUS * DUST_RADIUS;
+            if (outside <= 0) return 0;
+            double approach = -offset.dotProduct(delta);
+            double discriminant = approach * approach - delta.dotProduct(delta) * outside;
+            if (approach > 0 && discriminant >= 0) {
+                double entry = outside / (approach + Math.sqrt(discriminant));
+                if (entry * dt <= dust[i]) first = Math.min(first, entry);
+            }
+        }
+        return first;
+    }
+
+    double progress() { return 1 - remaining / duration; }
+    double crest() { return -196 + 392 * progress(); }
+    double shockRadius() { return 42 + 156 * progress(); }
+
+    // Sweep the whole interval, including the final frame of each attack.
+    boolean waveHits(Point2D feet, double dt) {
+        if (step == Step.SURGE && !surgeHit) {
+            double along = feet.dotProduct(aim);
+            double across = feet.getX()*aim.getY() - feet.getY()*aim.getX();
+            surgeHit = Math.abs(across) <= SURGE_HALF_WIDTH && along >= crest()-9
+                    && along <= Math.min(196, crest()+392*dt/duration)+9;
+            return surgeHit;
+        }
+        if (step == Step.SHOCKWAVE && !shockwaveHit) {
+            double distance = feet.magnitude();
+            shockwaveHit = distance >= shockRadius()-9 && distance <= Math.min(198, shockRadius()+156*dt/duration)+9;
+            return shockwaveHit;
+        }
+        return false;
+    }
+
+    private void volley(boolean first) {
+        int n = enraged() ? 3 : 2;
+        double base = Math.atan2(aim.getY(), aim.getX());
+        for (int i=-n; i<=n; i++) {
+            double angle = base + i*.34 + (first || bursts == 0 ? 0 : .17);
+            kernels.add(new Kernel(SPOUT, new Point2D(Math.cos(angle),Math.sin(angle)).multiply(155)));
+        }
+        if (first) kernels.add(new Kernel(SPOUT, aim.multiply(130), true));
+        begin(Step.VOLLEY, bursts == 0 ? .92 : .48);
+    }
+
     void advance(double dt, Point2D feet) {
         if (step == Step.CLEARED) return;
+        player = feet;
+        for (int i=0; i<dust.length; i++) dust[i] = Math.max(0, dust[i]-dt);
         if (step == Step.WIND_UP && remaining > .45) {
             Point2D toward = feet.add(0, -10).subtract(SPOUT);
             if (toward.magnitude() > 1) aim = toward.normalize();
         }
         remaining -= dt;
-        if (remaining > 0) return;
+        if (remaining > 1e-9) return;
         switch (step) {
-            case WIND_UP, VOLLEY -> {
-                boolean first = step == Step.WIND_UP;
-                if (first) bursts = enraged() ? 3 : 2;
-                if (bursts-- > 0) {
-                    double base = Math.atan2(aim.getY(), aim.getX());
-                    int n = enraged() ? 3 : 2;
-                    for (int i = -n; i <= n; i++) {
-                        double angle = base + i * .34 + (first || bursts == 0 ? 0 : .17);
-                        kernels.add(new Kernel(SPOUT, new Point2D(Math.cos(angle), Math.sin(angle)).multiply(145)));
-                    }
-                    begin(Step.VOLLEY, bursts == 0 ? .92 : .48);
-                } else {
-                    marks.add(feet);
-                    if (enraged()) {
-                        var side = feet.magnitude() > 1 ? new Point2D(-feet.getY(), feet.getX()).normalize() : new Point2D(1,0);
-                        marks.add(feet.add(side.multiply(86)));
-                        marks.add(feet.subtract(side.multiply(86)));
-                    }
-                    begin(Step.MARK, 1.45);
+            case WIND_UP -> {
+                bursts = enraged() ? 2 : 1;
+                volley(true);
+            }
+            case VOLLEY -> {
+                if (bursts > 0) {
+                    bursts--;
+                    volley(false);
+                } else if (opening) mark();
+                else {
+                    if (feet.magnitude() > 1) aim = feet.normalize();
+                    surgeHit = false;
+                    begin(Step.SURGE_WARN, .95);
                 }
             }
-            case MARK -> begin(Step.IMPACT, .32);
+            case SURGE_WARN -> begin(Step.SURGE, 1.1);
+            case SURGE -> begin(Step.SHOCK_WARN, .85);
+            case SHOCK_WARN -> {
+                shockwaveHit = false;
+                begin(Step.SHOCKWAVE, .92);
+            }
+            case SHOCKWAVE -> mark();
+            case MARK -> {
+                dualBrake = gateLocked = false;
+                begin(Step.IMPACT, .32);
+            }
             case IMPACT, STALLED -> {
                 brake = 1 - brake;
                 marks.clear();

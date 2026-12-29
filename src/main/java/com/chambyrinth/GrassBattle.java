@@ -39,6 +39,7 @@ final class GrassBattle {
         }
         default void poisonPlayer(double duration) {}
         default void poisonPlayer(double duration,double damageMultiplier) { poisonPlayer(duration); }
+        default void millSurge(Point2D push) { hurt(1); }
         default void bossZoneDamage(SlimeEncounter.ZoneElement element) { hurt(1); }
         default void bindPlayer(double duration) {}
         default double particleStrength() { return 1; }
