@@ -454,7 +454,7 @@ final class CodexPanel extends PauseSubmenu {
         return y >= 0 && y < mask.length && x >= 0 && x < mask[0].length && mask[y][x];
     }
 
-    private static void drawLock(GraphicsContext g, int x, int y, boolean brass) {
+    static void drawLock(GraphicsContext g, int x, int y, boolean brass) {
         Color shackleHi = Color.web(brass ? "#9CB4CE" : "#8AA4C0");
         Color shackleLo = Color.web(brass ? "#647E9C" : "#5F7996");
         Color bodyTop = Color.web(brass ? "#E6BE68" : "#7894B2");
@@ -483,6 +483,41 @@ final class CodexPanel extends PauseSubmenu {
         g.fillRect(x, y + 10, 10, 2);
         g.setFill(ink);
         g.fillRect(x + 4, y + 6, 2, 4);
+    }
+
+    static void drawTrimmedCrisp(GraphicsContext g, Image image, int boxX, int boxY, int boxW, int boxH, int maxScale) {
+        if (image == null || boxW <= 0 || boxH <= 0) return;
+        PixelReader reader = image.getPixelReader();
+        int iw = (int) Math.round(image.getWidth()), ih = (int) Math.round(image.getHeight());
+        if (iw <= 0 || ih <= 0) return;
+        int minX = 0, minY = 0, maxX = iw - 1, maxY = ih - 1;
+        if (reader != null) {
+            minX = iw; minY = ih; maxX = -1; maxY = -1;
+            for (int y = 0; y < ih; y++) {
+                for (int x = 0; x < iw; x++) {
+                    if ((reader.getArgb(x, y) >>> 24) > 0) {
+                        if (x < minX) minX = x;
+                        if (y < minY) minY = y;
+                        if (x > maxX) maxX = x;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+            if (maxX < minX) return;
+        }
+        int sw = maxX - minX + 1, sh = maxY - minY + 1;
+        int dw, dh;
+        if (sw > boxW || sh > boxH) {
+            double down = Math.min((double) boxW / sw, (double) boxH / sh);
+            dw = Math.max(1, (int) Math.round(sw * down));
+            dh = Math.max(1, (int) Math.round(sh * down));
+        } else {
+            int scale = Math.max(1, Math.min(maxScale, Math.min(boxW / sw, boxH / sh)));
+            dw = sw * scale;
+            dh = sh * scale;
+        }
+        g.setImageSmoothing(false);
+        g.drawImage(image, minX, minY, sw, sh, boxX + (boxW - dw) / 2, boxY + (boxH - dh) / 2, dw, dh);
     }
 
     private static void drawDiamondIcon(GraphicsContext g, Color accent) {
