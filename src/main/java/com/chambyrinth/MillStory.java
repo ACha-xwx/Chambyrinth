@@ -33,6 +33,7 @@ final class MillStory {
             case THUNDER_WIZARD -> new Entry("引雷法师", "脚下出现落雷标记，赶紧跑开。");
             case VINE_PLANT -> new Entry("缠藤花", "藤蔓能缠住你的脚，离远些打。");
             case LILY_ACOLYTE -> new Entry("百合祭司", "它能让身边的怪物变强，先打它。");
+            case VORTEX_PLANT -> new Entry("漩涡花", "定期甩出引力漩涡拉扯角色、怪物和子弹；趁聚怪切穿透或爆炸清场。");
             case NONE -> throw new IllegalArgumentException("Not an elite");
         };
     }

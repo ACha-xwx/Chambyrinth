@@ -1327,6 +1327,16 @@ final class ShotField {
         p.direction=direction;
         ((Rotate)p.sprite.getTransforms().getFirst()).setAngle(Math.toDegrees(Math.atan2(p.direction.getY(),p.direction.getX())));
     }
+    void pullPelletsToward(Point2D center,double radius,double turnRate,double dt) {
+        pullPelletList(pellets,center,radius,turnRate,dt);
+        pullPelletList(spawned,center,radius,turnRate,dt);
+    }
+    private void pullPelletList(List<Pellet> list,Point2D center,double radius,double turnRate,double dt) {
+        for(Pellet p:list) {
+            Point2D curved=GravityVortex.curveDirection(center,radius,p.point,p.direction,turnRate,dt);
+            if(curved.distance(p.direction)>1e-9) orient(p,curved);
+        }
+    }
     private double deal(VolleyBudget volley,Target target,double damage,Point2D direction,boolean critical) {
         if (target.deflects.test(direction)) return 0;
         return deal(volley,target,damage,direction,critical,0);

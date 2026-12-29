@@ -42,6 +42,7 @@ final class GrassBattle {
         default void millSurge(Point2D push) { hurt(1); }
         default void bossZoneDamage(SlimeEncounter.ZoneElement element) { hurt(1); }
         default void bindPlayer(double duration) {}
+        default void vortexPull(Point2D displacement) {}
         default double particleStrength() { return 1; }
         ReflectShield reflector();
         void hazard(FloorHazard.Type type);
@@ -86,6 +87,7 @@ final class GrassBattle {
     private final List<Remnant> remnants=new ArrayList<>();
     private final List<SporePool> spores=new ArrayList<>();
     private final List<ThunderStrike> thunderStrikes=new ArrayList<>();
+    private final List<GravityVortex> vortices=new ArrayList<>();
     private final List<Missile> missiles=new ArrayList<>();
     private final List<AxeMissile> axeMissiles=new ArrayList<>();
     private final List<CannonMissile> cannonMissiles=new ArrayList<>();
@@ -250,6 +252,13 @@ final class GrassBattle {
             enemy.hp=health;
             placeEnemy(active,enemy,player);
         }
+    }
+
+    void spawnTestEnemy(int id, GrassEnemy enemy, Point2D player) {
+        active=rooms.get(id);
+        active.cleared=false;
+        placeEnemy(active,enemy,player);
+        enemy.arrival=0;
     }
 
     void launchTrainingSeed(Point2D start, double speed) {
@@ -461,7 +470,7 @@ final class GrassBattle {
                 a.mob.arrival=0;
                 updateEmergence(a);
                 remnants.add(new Remnant(a));
-                if(!a.mob.isSupportElite() && a.mob.kind.leavesPoisonTrap()) {
+                if(!a.mob.isSupportElite() && !a.mob.vortexElite && a.mob.kind.leavesPoisonTrap()) {
                     spores.add(new SporePool(r, new AcidPool(a.mob.feet, world)));
                 }
                 if (a.mob.isScavenger()) {
@@ -732,10 +741,21 @@ final class GrassBattle {
         blasts.clear();
     }
 
-    void dispose() { clearBlasts(); }
+    private void clearVortices() {
+        for (var vortex : vortices) world.remove(vortex.entity);
+        vortices.clear();
+    }
+
+    int activeVortexCount() { return vortices.size(); }
+
+    void dispose() {
+        clearBlasts();
+        clearVortices();
+    }
 
     void completeRoom(Point2D player) {
         clearBlasts();
+        clearVortices();
         Room room = active;
         if (room == null) return;
         for (Actor actor : room.actors) {
@@ -781,6 +801,7 @@ final class GrassBattle {
         axeMissiles.forEach(m -> world.remove(m.entity));
         axeMissiles.clear();
         thunderStrikes.clear();
+        clearVortices();
     }
 
     private void clearWaveShots() {
@@ -897,6 +918,7 @@ final class GrassBattle {
             if(strike.hits(p)) world.hurt(1, "THUNDER_WIZARD");
             return true;
         });
+        updateVortices(r,dt,p);
         List<GrassEnemy> enemies=r.actors.stream().map(Actor::mob).toList();
         refreshSupportBuffs(enemies);
         Point2D allyCenter=supportAllyCenter(enemies);
@@ -969,6 +991,8 @@ final class GrassBattle {
             }
             if(mob.vineElite) {
                 updateVineAttack(a,p,r.grid,strike);
+            } else if(strike && mob.vortexElite) {
+                launchVortex(r,mob,p);
             } else if(strike && mob.thunderElite) {
                 thunderStrike(mob,p);
             } else if(strike && mob.rangedAttack()) {
@@ -976,7 +1000,7 @@ final class GrassBattle {
                 else if(mob.throwsAxe()) launchAxe(mob);
                 else launch(mob);
             }
-            if(strike && !mob.rangedAttack() && !mob.vineElite) {
+            if(strike && !mob.rangedAttack() && !mob.vineElite && !mob.vortexElite) {
                 if(!mob.thunderElite && (mob.elite || !mob.kind.ranged())) {
                     world.sound(GameSound.ENEMY_SLASH);
                     Point2D blade=mob.feet.add(mob.facing.multiply(mob.kind.reach*.55)).add(0,-9);
@@ -1133,6 +1157,37 @@ final class GrassBattle {
         }
         shots.bodyCues.anchored("lightning/lightning-strike",mob.feet,96,.45,.88);
         if(mob.feet.distance(player)<=radius) world.hurt(mob.attackDamage(), source(mob));
+    }
+
+    private void launchVortex(Room room,GrassEnemy mob,Point2D player) {
+        vortices.removeIf(existing -> {
+            if(existing.owner!=mob) return false;
+            world.remove(existing.entity);
+            return true;
+        });
+        Point2D center=GravityVortex.chooseCenter(mob.feet,player,room.grid);
+        vortices.add(new GravityVortex(mob,center,art.vortexOverlaySheet(),world));
+        world.sound(GameSound.MAGNET_PULSE);
+    }
+
+    private void updateVortices(Room room,double dt,Point2D player) {
+        vortices.removeIf(vortex -> {
+            Point2D playerStep=vortex.playerPull(player,dt);
+            if(playerStep.magnitude()>1e-9 && room.grid.sight(vortex.center,player))
+                world.vortexPull(playerStep);
+            for(Actor actor:room.actors) {
+                GrassEnemy mob=actor.mob;
+                if(mob==vortex.owner || mob.hp<=0 || mob.arrival>0) continue;
+                Point2D mobStep=vortex.enemyPull(mob.feet,mob.elite,dt);
+                if(mobStep.magnitude()>1e-9 && room.grid.sight(vortex.center,mob.feet))
+                    mob.pushMagnetic(mobStep);
+            }
+            shots.pullPelletsToward(vortex.center,vortex.radius,GravityVortex.BULLET_TURN_RATE,dt);
+            for(Missile missile:missiles) vortex.curveSeed(missile.bolt,dt);
+            if(!vortex.advance(dt)) return false;
+            world.remove(vortex.entity);
+            return true;
+        });
     }
 
     private void updateVineAttack(Actor actor,Point2D player,ArenaGrid grid,boolean strike) {
