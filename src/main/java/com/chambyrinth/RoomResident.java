@@ -172,7 +172,9 @@ final class RoomResident {
     }
 
     boolean blocks(double playerX, double playerY) {
-        return Math.abs(x - playerX) < 20 && Math.abs(y - playerY) < 18;
+        return walkingArea != null
+                ? Math.abs(x - playerX) < 12 && Math.abs(y - playerY) < 10
+                : Math.abs(x - playerX) < 20 && Math.abs(y - playerY) < 18;
     }
 
     private void idle() {
@@ -184,14 +186,15 @@ final class RoomResident {
     private void render() {
         view.setSmooth(false);
         if (walkingArea != null) {
-            // Same portrait as the prologue, with a two-beat walk and a fixed foot anchor.
+            // 4-direction animated sprite sheet matching boatwoman.png: row 0=DOWN, 1=LEFT, 2=RIGHT, 3=UP.
             boolean walking = action == Action.WALK;
-            int bob = walking ? (int)(elapsed / .14) % 2 : 0;
-            view.setImage(art.aHe);
+            int col = walking ? (int) (elapsed / 0.16) % 4 : 0;
+            view.setImage(art.aHeSheet);
+            view.setViewport(new Rectangle2D(col * 32, direction * 40, 32, 40));
             view.setFitWidth(32);
             view.setFitHeight(40);
-            if (direction == 1 || direction == 2) view.setScaleX(direction == 1 ? -1 : 1);
-            view.setTranslateY(-bob);
+            view.setScaleX(1);
+            view.setTranslateY(0);
             entity.setPosition(Math.round(x - 16), Math.round(y - 36));
         } else {
             Image sheet = action == Action.WORK ? art.masterWork : art.masterIdle;
