@@ -13,8 +13,8 @@ final class GrassRoster {
             new Pool(List.of(SCOUT), List.of(RED_BUD)),
             new Pool(List.of(SCOUT, AXEMAN), List.of(RED_BUD)),
             new Pool(List.of(SCOUT, AXEMAN), List.of(RED_BUD, BLUE_BUD)),
-            new Pool(List.of(SCOUT, AXEMAN, GUARD), List.of(RED_BUD, BLUE_BUD)),
-            new Pool(List.of(SCOUT, AXEMAN, GUARD), List.of(RED_BUD, BLUE_BUD, VIOLET_BUD)));
+            new Pool(List.of(SCOUT, AXEMAN, GUARD), List.of(RED_BUD, BLUE_BUD, THORN_CANNON)),
+            new Pool(List.of(SCOUT, AXEMAN, GUARD), List.of(RED_BUD, BLUE_BUD, VIOLET_BUD, THORN_CANNON)));
 
     static List<EnemyKind> available(int stage) {
         Pool pool = STAGES.get(stage - 1);
@@ -34,11 +34,23 @@ final class GrassRoster {
         // Scale the number of plants with the size of this wave.
         int minRanged = count <= 6 ? 1 : count <= 9 ? 2 : 3;
         int ranged = random.nextInt(minRanged, minRanged + 2);
+        List<EnemyKind> rangedPool = eliteRoom
+                ? pool.ranged.stream().filter(kind -> kind != THORN_CANNON).toList()
+                : pool.ranged;
         List<EnemyKind> kinds = new ArrayList<>(count);
-        for (int i = 0; i < ranged; i++) kinds.add(pick(pool.ranged,random));
+        int cannons = 0;
+        for (int i = 0; i < ranged; i++) {
+            EnemyKind picked = pick(rangedPool, random);
+            if (picked == THORN_CANNON && cannons >= 2) {
+                var others = rangedPool.stream().filter(kind -> kind != THORN_CANNON).toList();
+                picked = pick(others, random);
+            }
+            if (picked == THORN_CANNON) cannons++;
+            kinds.add(picked);
+        }
         while (kinds.size() < count) kinds.add(pick(pool.frontline, random));
         if (!eliteRoom && stage >= 3) {
-            diversify(kinds.subList(0, ranged), pool.ranged, random);
+            diversify(kinds.subList(0, ranged), rangedPool, random);
             diversify(kinds.subList(ranged, count), pool.frontline, random);
         }
         Collections.shuffle(kinds, random);

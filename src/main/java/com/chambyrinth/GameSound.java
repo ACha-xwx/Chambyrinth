@@ -48,6 +48,8 @@ enum GameSound {
     PLANT_DEATH("plant-death", 140),
     ENEMY_SLASH("enemy-slash", 140),
     AXE_THROW("axe-throw", 180),
+    CANNON_GLINT("cannon-glint", 90),
+    CANNON_RETURN("cannon-return", 90),
     THUNDER_STRIKE("thunder-strike", 200),
     MIMIC_REVEAL("mimic-reveal", 250),
     MIMIC_STUN("mimic-stun", 250),

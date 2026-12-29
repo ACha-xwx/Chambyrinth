@@ -33,13 +33,16 @@ final class GrassEnemy {
         return true;
     }
 
-    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER }
+    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN }
     enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE }
     static final double DOUBLE_SLASH_GAP = .18;
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
     private static final double MELEE_RECOVERY = .13;
     static final double CASTER_RECOVERY = .32;
     static final double HIT_FLASH_SECONDS = .06;
+    static final double CANNON_GLINT_LEAD = .14;
+    static final double CANNON_LOCK_TIME = .48;
+    static final double CANNON_RETURN_DURATION = .32;
     final EnemyKind kind;
     final boolean elite;
     final boolean thunderElite;
@@ -57,6 +60,7 @@ final class GrassEnemy {
     private boolean rangedReleasePending;
     private boolean freezingAttack;
     private boolean doubleSlash;
+    private boolean cannonGlintPlayed;
     private boolean supportBuffed;
     private boolean supportingAllies;
     private double supportDamageRemainder;
@@ -125,16 +129,17 @@ final class GrassEnemy {
     GrassEnemy(EnemyKind kind, EliteType eliteType, Point2D feet, RandomGenerator attackRolls,
                double healthMultiplier, Affix affix) {
         this.kind=kind;
-        this.eliteType=eliteType;
-        this.elite=eliteType!=EliteType.NONE;
-        this.thunderElite=eliteType==EliteType.THUNDER_WIZARD;
-        this.vineElite=eliteType==EliteType.VINE_PLANT;
-        this.supportElite=eliteType==EliteType.LILY_ACOLYTE;
+        // Thorn Cannon Flowers are strictly ordinary ranged specialists; they keep their dedicated Plant6 kit.
+        this.eliteType = kind == EnemyKind.THORN_CANNON ? EliteType.NONE : eliteType;
+        this.elite=this.eliteType!=EliteType.NONE;
+        this.thunderElite=this.eliteType==EliteType.THUNDER_WIZARD;
+        this.vineElite=this.eliteType==EliteType.VINE_PLANT;
+        this.supportElite=this.eliteType==EliteType.LILY_ACOLYTE;
         this.feet=feet;
         this.attackRolls=attackRolls;
-        this.affix = elite && affix != null ? affix : Affix.NONE;
+        this.affix = this.elite && affix != null ? affix : Affix.NONE;
         mirrorShield = this.affix == Affix.MIRROR;
-        hp = maxHp = Math.ceil(kind.hp(elite) * healthMultiplier);
+        hp = maxHp = Math.ceil(kind.hp(this.elite) * healthMultiplier);
     }
     void wake(Point2D entry, double delay) {
         lastKnown=entry;
@@ -149,6 +154,29 @@ final class GrassEnemy {
     boolean isSupportElite() { return supportElite; }
     boolean isSupportBuffed() { return supportBuffed; }
     boolean isSupportingAllies() { return supportingAllies; }
+    boolean isThornCannon() { return kind == EnemyKind.THORN_CANNON; }
+    int cannonOrbDamage() { return (int) Math.round(CannonOrb.BASE_DAMAGE * damageMultiplier()); }
+    boolean cannonGlintActive() {
+        return isThornCannon() && action == Action.WINDUP && rangedAttack
+                && time + 1e-9 >= attackWindup(true) - CANNON_GLINT_LEAD;
+    }
+    double cannonGlintProgress() {
+        if (!cannonGlintActive()) return 0;
+        return Math.clamp((time - (attackWindup(true) - CANNON_GLINT_LEAD)) / CANNON_GLINT_LEAD, 0, 1);
+    }
+    boolean consumeCannonGlint() {
+        if (!cannonGlintActive() || cannonGlintPlayed) return false;
+        cannonGlintPlayed = true;
+        return true;
+    }
+    void beginCannonReturn(Point2D toPlayer) {
+        if (!isThornCannon()) return;
+        if (toPlayer != null && toPlayer.magnitude() > .001) facing = toPlayer.normalize();
+        rangedAttack = true;
+        cannonGlintPlayed = false;
+        cooldown = .95;
+        change(Action.RETURN);
+    }
     void setSupportBuffed(boolean value) {
         if(supportBuffed && !value) supportDamageRemainder=0;
         supportBuffed=value;
@@ -194,20 +222,33 @@ final class GrassEnemy {
         applyRecoil(dt,grid,others);
         if(arrival>0) {arrival=Math.max(0,arrival-dt);return false;}
         double combatDt=dt*attackSpeedMultiplier();
+        if (action == Action.RETURN) {
+            time += dt;
+            cooldown = Math.max(0, cooldown - combatDt);
+            if (time + 1e-9 >= CANNON_RETURN_DURATION) change(Action.WAIT);
+            return false;
+        }
         time+=action==Action.WINDUP || action==Action.BETWEEN_SLASHES || action==Action.RECOVER
                 ? combatDt : dt;
         cooldown-=combatDt;
         if (action==Action.WINDUP) {
             Point2D targetDelta=player.subtract(feet);
+            if (isThornCannon() && rangedAttack && time < CANNON_LOCK_TIME
+                    && targetDelta.magnitude() > .001 && grid.sight(feet, player)) {
+                facing = targetDelta.normalize();
+                lastKnown = player;
+            }
             if (rangedAttack && hasRangedAttack() && targetDelta.magnitude()<=meleeAttackRange()
                     && grid.sight(feet,player)) {
                 rangedAttack=false;
                 freezingAttack=false;
+                cannonGlintPlayed=false;
                 facing=targetDelta.magnitude()>.001?targetDelta.normalize():facing;
                 change(Action.WINDUP);
                 return false;
             }
             if (rangedAttack && grid.flourBlocksAim(feet,player)) {
+                cannonGlintPlayed=false;
                 change(Action.WAIT);
                 sensor=0;
                 return false;
@@ -218,6 +259,7 @@ final class GrassEnemy {
                 return true;
             }
             rangedReleasePending=rangedAttack && throwsAxe();
+            cannonGlintPlayed=false;
             change(Action.RECOVER);
             cooldown=kind.recovery;
             return !rangedReleasePending;
@@ -234,7 +276,7 @@ final class GrassEnemy {
             return true;
         }
         double recoveryDuration=MELEE_RECOVERY;
-        if(rangedAttack) recoveryDuration=.28;
+        if(rangedAttack) recoveryDuration=isThornCannon()?.32:.28;
         if(thunderElite || vineElite) recoveryDuration=CASTER_RECOVERY;
         if(action==Action.RECOVER && time<recoveryDuration) return false;
         sensor-=dt;
@@ -255,6 +297,7 @@ final class GrassEnemy {
                     && rangedAttack && kind.freezesRangedAttack()
                     && freezesOnRoll(attackRolls.nextDouble());
             doubleSlash=!elite && kind==EnemyKind.GUARD && attackRolls.nextBoolean();
+            cannonGlintPlayed=false;
             change(Action.WINDUP);
             return false;
         }
