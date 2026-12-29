@@ -40,19 +40,23 @@ final class CombatManual {
     static String technique(SwitchCombo.Skill skill) { return technique(skill, "Q"); }
 
     static String technique(SwitchCombo.Skill skill, String key) {
-        var normal = new SwitchCombo.Move(skill, false, null, false);
-        var perfect = new SwitchCombo.Move(skill, true, null, false);
-        String timing = "前 0.15 秒为完美，之后至 0.6 秒为普通。"
+        return route(skill, key) + "。\n" + timing(skill) + "\n此方向独立冷却 2 秒。\n\n普通　" + effectText(skill,false)
+                + "\n完美　" + effectText(skill,true) + "\n\n" + attachment(skill);
+    }
+
+    static String timing(SwitchCombo.Skill skill) {
+        return "前 0.15 秒为完美，之后至 0.6 秒为普通。"
                 + (skill.from == null ? "\n完美弹反后 0.6 秒内全程为完美。" : "");
+    }
+
+    static String attachment(SwitchCombo.Skill skill) {
         String attachment = switch (skill) {
             case SHOCK, WAVE, RING -> "范围冲击免费，继承枪机增伤、射程和命中特效。\n每种特效最多一次，不生成分裂或反弹弹丸。";
             case BURST, PURSUIT, EXECUTE, COUNTER -> "自动开火免费，切入枪的弹道与增伤逐发有效。\n每种命中特效整套最多一次。";
-            default -> normal.sustained() ? "手动开火，照常触发配件。" : "强化保留 2 秒，换枪取消。开火照常触发配件。";
+            default -> new SwitchCombo.Move(skill,false,null,false).sustained() ? "手动开火，照常触发配件。" : "强化保留 2 秒，换枪取消。开火照常触发配件。";
         };
-        return route(skill, key) + "。\n" + timing + "\n此方向独立冷却 2 秒。\n\n普通　" + effect(normal)
-                + "\n完美　" + effect(perfect)
-                + (skill == SwitchCombo.Skill.SHOCK ? "\n低能量命中后扩大范围，伤害不变。\n普通 112°、5.5 格，完美 160°、7 格。" : "")
-                + "\n\n" + attachment
+        return (skill == SwitchCombo.Skill.SHOCK ? "低能量命中后扩大范围，伤害不变。\n普通 112°、5.5 格，完美 160°、7 格。\n" : "")
+                + attachment
                 + (skill.to == WeaponState.Profile.SNIPER ? "\n免开镜、无散布，命中回能 10，每轮一次。" : "");
     }
 

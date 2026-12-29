@@ -261,16 +261,14 @@ final class CodexPanel extends PauseSubmenu {
 
     private void addSwitchComboCards(SwitchCombo.Skill skill) {
         var triggerCard = manualCard("触发窗口", "#58E6FF", "#284A66",
-                CombatManual.route(skill,router.keyLabel(InputRouter.Action.SWITCH_WEAPON)) + "。", "0.15s 完美 / 0.6s 普通 / 2s 独立冷却", "#B8E6D0");
+                CombatManual.route(skill,router.keyLabel(InputRouter.Action.SWITCH_WEAPON)) + "。", CombatManual.timing(skill) + " 此方向独立冷却 2 秒。", "#B8E6D0");
         var normalCard = manualCard("普通派生", "#ADC5DA", "#365280",
                 CombatManual.effectText(skill, false), null, null);
         var perfectCard = manualCard("完美派生", GOLD, "#D6A03E",
                 CombatManual.effectText(skill, true), null, null);
         details.getChildren().addAll(triggerCard, normalCard, perfectCard);
-        if (skill.to == WeaponState.Profile.SNIPER) {
-            details.getChildren().add(manualCard("狙击开镜提示", "#58E6FF", "#284A66",
-                    "狙击枪按住右键开镜，消除腰射散布。命中回能 10，每轮一次。", null, null));
-        }
+        details.getChildren().add(manualCard("配件联动", "#58E6FF", "#284A66",
+                CombatManual.attachment(skill), null, null));
         if (skill.from == null) {
             details.getChildren().add(manualCard("弹反时机提示", "#58E6FF", "#284A66",
                     "右键举盾后 0.07s 内完美弹反，0.15s 内普通弹反。盾条不足仍可抢救弹反，破盾后恢复需 7s。", null, null));

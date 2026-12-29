@@ -315,6 +315,24 @@ class AttachmentFieldTest {
         assertEquals(29+5,enemy[0],EPS);
     }
 
+    @Test void echoBurstFiresItsSecondRoundBeforeThePlayersThirdRound() {
+        var f = field();
+        int[] hits = {0,0};
+        f.trackVolleyHit(hits,()->new SolidBounds(34,-30,6,60),()->true,(amount,dir,crit,volley)->{
+            hits[volley.isEcho()?1:0]++;
+            return amount;
+        });
+        var guns = new WeaponState();
+        assertTrue(guns.install(SHORT_BURST));
+        f.dashAction(AFTERIMAGE,SMG,false,FEET,RIGHT,null);
+        f.playerPose(FEET,new Point2D(60,0),PISTOL);
+        f.fire(guns.shoot(false,false,false,false,false),false,FEET,ZERO,0,null);
+        step(f,13);
+        assertEquals(2,hits[1]);
+        step(f,16);
+        assertArrayEquals(new int[]{3,3},hits);
+    }
+
     @Test void echoAndAutomaticBurstCannotMultiplyMarksOrHitStops() {
         var f=field();
         f.dashAction(AFTERIMAGE,PISTOL,false,FEET,RIGHT,null);
@@ -402,6 +420,38 @@ class AttachmentFieldTest {
         assertEquals(0,previous.storedRounds());
     }
 
+    @Test void automaticPistolBurstRefractsOnlyWhenMirrorResonanceIsActive() {
+        for (boolean enabled : new boolean[]{false,true}) {
+            var f = field();
+            var damage = target(f, 24, 18);
+            var move = new SwitchCombo.Move(SwitchCombo.Skill.BURST,false,null,false);
+            f.setMirrorResonance(enabled);
+            var volley = f.automaticVolley(move,ShotSpec.plain(PISTOL),false,new VolleyBudget.AutomaticEffects());
+            assertTrue(f.fireAutomatic(move,volley,FEET,ZERO,0,null));
+            step(f,20);
+            assertEquals(enabled,damage[0] > 0);
+        }
+    }
+
+    @Test void cancelledAutomaticRoundsDoNotConsumeAttachmentProgress() {
+        for (boolean practice : new boolean[]{false,true}) {
+            for (var action : new WeaponMod[]{ALTERNATOR,HIVE_SCHEDULER}) {
+                var w = new WeaponState();
+                assertTrue(w.install(action));
+                assertTrue(w.install(HOMING_BEE));
+                for (int i = 1; i <= 6; i++) {
+                    var cancelled = w.automaticShot(practice,true,false,false);
+                    var launched = w.automaticShot(practice,true,false,false);
+                    assertEquals(cancelled, launched);
+                    assertEquals(i % 3 == 0, launched.homingBee());
+                    assertEquals(action == HIVE_SCHEDULER && i % 4 == 0, launched.scheduledBee());
+                    assertEquals(action == ALTERNATOR && i % 2 == 0, launched.power() == 0);
+                    w.automaticFired(launched,practice);
+                }
+            }
+        }
+    }
+
     @Test void executeWithoutVictimLeavesReservesIntact() {
         var w=new WeaponState();
         w.install(REVERSAL);
@@ -417,7 +467,7 @@ class AttachmentFieldTest {
         assertEquals(3,w.storedRounds());
         f.healthFraction(survivor,()->.3);
         assertTrue(f.fireAutomatic(move,volley,FEET,ZERO,0,null));
-        w.automaticFired(spec);
+        w.automaticFired(spec,false);
         assertEquals(0,w.storedRounds());
         step(f,50);
         assertEquals(6+3*1.6,survivor[0],EPS);

@@ -820,6 +820,12 @@ public final class ChambyrinthApp extends GameApplication {
         shieldAngle.setAngle(Math.toDegrees(Math.atan2(reflect.direction.getY(),reflect.direction.getX())));
     }
 
+    private void syncShotResonances() {
+        shots.setResonances(economy.resonances());
+        shots.setMirrorResonance(economy.resonance(WeaponMod.Theme.MIRROR)
+                && vitals.shield()==vitals.shieldCapacity());
+    }
+
     private void fireAutomatic() {
         if (reflect.raised() || iceFreeze.active() || vineBinding.active() || bossIntroduction != null
                 || training != null && training.step == WorkshopTraining.Step.RANGED) {
@@ -835,10 +841,11 @@ public final class ChambyrinthApp extends GameApplication {
             var spec = weapons.automaticShot(workshop, vitals.shield()==vitals.shieldCapacity(),
                     dash.active() || walkMotion.velocity().magnitude() > 1e-9, economy.power());
             shots.playerPose(new Point2D(playerX,playerY),router.aimPoint(),weapons.equipped());
+            syncShotResonances();
             var volley = shots.automaticVolley(move,spec,inPractice(),automaticEffects);
             if (shots.fireAutomatic(move, volley, new Point2D(playerX, playerY), muzzle,
                     equippedGun.angleRadians(), closedDoor())) {
-                weapons.automaticFired(spec);
+                weapons.automaticFired(spec,workshop);
                 (wide ? GameSound.SHOTGUN : move.skill().to == WeaponState.Profile.SMG
                         ? GameSound.SMG : GameSound.BURST_PISTOL).play();
                 shots.emitMuzzleResidue(wide, muzzle, equippedGun.angleRadians());
@@ -872,9 +879,7 @@ public final class ChambyrinthApp extends GameApplication {
                 chamberPress == weapons.equipped() ? vitals : null);
         if (shot == null) return;
         chamberPress = null;
-        shots.setResonances(economy.resonances());
-        shots.setMirrorResonance(economy.resonance(WeaponMod.Theme.MIRROR)
-                && vitals.shield()==vitals.shieldCapacity());
+        syncShotResonances();
         shots.setLaunchVelocity(launchVelocity);
         boolean wide = shot.profile() == WeaponState.Profile.SHOTGUN;
         var shotSound = switch (shot.profile()) {

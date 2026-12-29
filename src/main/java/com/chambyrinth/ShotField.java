@@ -120,7 +120,8 @@ final class ShotField {
     private final List<Pellet> pellets=new ArrayList<>();
     private final List<Pellet> spawned=new ArrayList<>();
     private Point2D launchVelocity=Point2D.ZERO;
-    private final Deque<BurstRound> burstRounds=new ArrayDeque<>();
+    private final Queue<BurstRound> burstRounds = new PriorityQueue<>(
+            Comparator.comparingDouble(BurstRound::at).thenComparing(r -> r.volley.isEcho()));
     private final Deque<Defeat> defeats=new ArrayDeque<>();
     private final List<SniperTrail> sniperTrails = new ArrayList<>();
     private final List<FirePatch> firePatches = new ArrayList<>();
@@ -638,6 +639,7 @@ final class ShotField {
         }
         Contact barrel=trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),spec.profile());
         Point2D start=barrel.fraction<=1?feet.interpolate(muzzle,barrel.fraction):muzzle;
+        var move = spec.move();
         if (move != null) switch (move.skill()) {
             case FOCUS, MARK, STEADY, PIERCE -> SwitchComboFx.play(bodyCues,move,start,angle);
             default -> { }
@@ -648,8 +650,8 @@ final class ShotField {
                     * spec.directPower() * mainDamageMultiplier * spec.burstShare();
             if (spec.action()==WeaponMod.SHORT_BURST) {
                 launchMainRound(volley,rolledDamage[i],start,angle,barrel,door);
-                burstRounds.addLast(new BurstRound(time+.07,volley,rolledDamage[i],start,angle,barrel));
-                burstRounds.addLast(new BurstRound(time+.14,volley,rolledDamage[i],start,angle,barrel));
+                burstRounds.add(new BurstRound(time+.07,volley,rolledDamage[i],start,angle,barrel));
+                burstRounds.add(new BurstRound(time+.14,volley,rolledDamage[i],start,angle,barrel));
             } else {
                 for (int branch = 0; branch < spec.branches(); branch++) {
                     double dir = angle + Math.toRadians(spec.direction(i, branch));
@@ -695,7 +697,8 @@ final class ShotField {
                                  VolleyBudget.AutomaticEffects effects) {
         double basis = move.skill().to == Profile.SHOTGUN ? (move.perfect() ? 8 : 5)
                 : (move.skill() == SwitchCombo.Skill.EXECUTE ? 6 : spec.profile().damage);
-        var volley = budget(spec, basis * spec.power() * spec.directPower(), practice);
+        var volley = new VolleyBudget(spec, basis * spec.power() * spec.directPower(), practice,
+                mirrorResonance, Point2D.ZERO, overflowRetention);
         volley.automatic = effects;
         return volley;
     }
@@ -972,8 +975,8 @@ final class ShotField {
             layer.getChildren().remove(patch.view);
             return true;
         });
-        while(!burstRounds.isEmpty() && burstRounds.peekFirst().at<=time+1e-9) {
-            BurstRound round=burstRounds.removeFirst();
+        while(!burstRounds.isEmpty() && burstRounds.peek().at<=time+1e-9) {
+            BurstRound round=burstRounds.remove();
             launchMainRound(round.volley,round.damage,round.start,round.angle,round.barrel,door);
             if (!round.volley.isEcho()) burstFire.run();
         }

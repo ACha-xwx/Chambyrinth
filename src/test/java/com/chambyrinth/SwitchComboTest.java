@@ -488,6 +488,7 @@ class SwitchComboTest {
         for(int i=1;i<=3;i++) {
             assertNotNull(guns.combos.takeAutomatic());
             var shot=guns.automaticShot(false,false,false,false);
+            guns.automaticFired(shot,false);
             assertEquals(i==3,shot.launchesHomingBee());
             assertEquals(i==2,shot.power()==0);
             assertFalse(shot.thirdCharge());

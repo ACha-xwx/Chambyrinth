@@ -384,8 +384,26 @@ final class WeaponState {
     }
 
     // Execute can lose its target before it fires. Only spend the reserve after launch.
-    void automaticFired(ShotSpec spec) {
-        if (spec.storedRounds() > 0) carried.get(spec.profile()).releaseRounds();
+    void automaticFired(ShotSpec spec, boolean practice) {
+        var gun = carried.get(spec.profile());
+        if (spec.storedRounds() > 0) gun.releaseRounds();
+        advanceCounters(gun, spec.action(), spec.trajectory(), practice, spec.profile() != Profile.SHOTGUN);
+    }
+
+    private static void advanceCounters(Loadout gun, WeaponMod action, WeaponMod trajectory,
+                                        boolean practice, boolean projectile) {
+        if (action == WeaponMod.ALTERNATOR) {
+            if (practice) gun.alternatingPracticeShots++;
+            else gun.alternatingShots++;
+        }
+        if (projectile && trajectory == WeaponMod.HOMING_BEE) {
+            if (practice) gun.practiceHomingShots++;
+            else gun.homingShots++;
+        }
+        if (projectile && action == WeaponMod.HIVE_SCHEDULER) {
+            if (practice) gun.practiceSchedulerShots++;
+            else gun.schedulerShots++;
+        }
     }
 
     // One attachment snapshot per automatic round. It is free and has no talent or combo round.
@@ -405,7 +423,7 @@ final class WeaponState {
             case CONSTANT -> .20;
             case SHIELD_RESONANCE -> fullShield ? .20 : 0;
             case FULL_CHARGE -> energyQuarters*10>=capacity()*QUARTERS_PER_ENERGY*9 ? .20 : 0;
-            case ALTERNATOR -> (practice ? gun.alternatingPracticeShots++ : gun.alternatingShots++)%2==0 ? 1 : -1;
+            case ALTERNATOR -> (practice ? gun.alternatingPracticeShots : gun.alternatingShots)%2==0 ? 1 : -1;
             case HEAT_LOCK -> 1;
             case null, default -> 0;
         };
@@ -453,9 +471,10 @@ final class WeaponState {
         // Area techniques do not launch projectiles or consume a scheduled bee.
         boolean projectile = !automatic || equipped != Profile.SHOTGUN;
         boolean homingBee=projectile && trajectory==WeaponMod.HOMING_BEE
-                && (practice ? ++gun.practiceHomingShots : ++gun.homingShots)%3==0;
+                && ((practice ? gun.practiceHomingShots : gun.homingShots)+1)%3==0;
         boolean scheduledBee=projectile && action==WeaponMod.HIVE_SCHEDULER
-                && (practice ? ++gun.practiceSchedulerShots : ++gun.schedulerShots)%4==0;
+                && ((practice ? gun.practiceSchedulerShots : gun.schedulerShots)+1)%4==0;
+        if (!automatic) advanceCounters(gun,action,trajectory,practice,projectile);
         return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
                 directPower,action,automatic ? ShootingTalents.Shot.NONE : talents.fire(equipped, rate),round,
                 automatic ? gun.storedRounds : gun.releaseRounds(),burning);

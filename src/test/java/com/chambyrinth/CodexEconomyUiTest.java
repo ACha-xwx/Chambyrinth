@@ -112,7 +112,11 @@ class CodexEconomyUiTest {
                         assertEquals(known,labels.contains(title));
                         if (known && skill != null) {
                             var description = CombatManual.technique(skill);
-                            assertTrue(labels.contains(description));
+                            assertTrue(labels.contains(CombatManual.route(skill) + "。"));
+                            assertTrue(labels.contains(CombatManual.effectText(skill,false)));
+                            assertTrue(labels.contains(CombatManual.effectText(skill,true)));
+                            assertTrue(labels.contains(CombatManual.attachment(skill)));
+                            assertTrue(labels.stream().anyMatch(t -> t.contains(CombatManual.timing(skill)) && t.contains("独立冷却 2 秒")));
                             assertFalse(description.contains("\\n"));
                             assertTrue(description.contains("\n普通　"));
                             assertTrue(description.contains("\n完美　"));
