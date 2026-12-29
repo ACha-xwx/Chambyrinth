@@ -452,6 +452,64 @@ class CodexEconomyUiTest {
         }
     }
 
+    @Test void loadoutReservePreviewBadgeRimAndSandboxMenuStayCrisp() throws Exception {
+        runFx(() -> {
+            String font = pixelFont();
+            ChambyrinthApp.pixelFontFamily = font;
+
+            // 36px reserve badge must keep its 2px theme rim clean at (18, 2) without icon bleed.
+            var smallBadge = (Canvas) PauseSubmenu.partBadge(WeaponMod.POWER, 36);
+            var snap = smallBadge.snapshot(null, null).getPixelReader();
+            assertEquals(Color.web(WeaponMod.POWER.theme.color), snap.getColor(18, 2));
+
+            // CombatManual badges use theme / brass / cyan rims instead of neutral empty-slot grey.
+            var themeBadge = CombatManual.badge(null, WeaponMod.Theme.ARC).snapshot(null, null).getPixelReader();
+            assertEquals(Color.web(WeaponMod.Theme.ARC.color), themeBadge.getColor(30, 2));
+            var parryBadge = CombatManual.badge(SwitchCombo.Skill.COUNTER, null).snapshot(null, null).getPixelReader();
+            assertEquals(Color.web("#58E6FF"), parryBadge.getColor(30, 2));
+            var slotBadge = CombatManual.badge(null, null).snapshot(null, null).getPixelReader();
+            assertEquals(Color.web("#D6A03E"), slotBadge.getColor(30, 2));
+
+            // LoadoutPanel reserve preview strip updates on keyboard focus.
+            var guns = new WeaponState();
+            guns.install(WeaponMod.POWER);
+            guns.acquire(WeaponMod.LIGHT);
+            var loadout = new LoadoutPanel(guns, font, new Button("返回"), null, true, () -> {}, PixelArt::weaponSprite);
+            var root = new StackPane(loadout);
+            new Scene(root, 1280, 720);
+            GameUi.theme(root);
+            root.applyCss();
+            root.layout();
+            var hint = (javafx.scene.control.Label) loadout.lookup("#loadout-reserve-hint");
+            assertNotNull(hint);
+            var lightBtn = (Button) loadout.lookup("#loadout-install-LIGHT");
+            lightBtn.requestFocus();
+            assertTrue(hint.getText().contains(WeaponMod.LIGHT.name), hint.getText());
+            assertTrue(lightBtn.getTooltip() != null && lightBtn.getTooltip().getText().contains(WeaponMod.LIGHT.name));
+
+            // Sandbox menu panel dynamically previews each drill without truncation.
+            var app = new ChambyrinthApp();
+            app.art = new PixelArt();
+            app.sandbox = new TacticalSandbox(app, TacticalSandbox.Drill.SWITCH_COMBO);
+            var menu = app.overlays.sandboxMenuPanel();
+            menu.finish();
+            root.getChildren().setAll(menu);
+            root.resize(1280, 720);
+            root.applyCss();
+            root.layout();
+            assertNoTruncation(menu);
+            var parryBtn = menu.lookupAll(".button").stream().map(Button.class::cast)
+                    .filter(b -> b.getText().equals(TacticalSandbox.Drill.PARRY_RESCUE.title)).findFirst().orElseThrow();
+            parryBtn.requestFocus();
+            root.applyCss();
+            root.layout();
+            assertTrue(((Labeled) menu.lookup("#sandbox-menu-preview-title")).getText().contains(TacticalSandbox.Drill.PARRY_RESCUE.title));
+            assertTrue(((Labeled) menu.lookup("#sandbox-menu-preview-pad")).getText().contains(TacticalSandbox.Drill.PARRY_RESCUE.pad));
+            assertNoTruncation(menu);
+            return null;
+        });
+    }
+
     private static String pixelFont() {
         var loaded = Font.loadFont(CodexEconomyUiTest.class.getResourceAsStream(
                 "/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf"), 12);
