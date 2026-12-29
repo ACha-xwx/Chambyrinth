@@ -33,7 +33,7 @@ final class GrassEnemy {
         return true;
     }
 
-    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN }
+    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW }
     enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE }
     static final double DOUBLE_SLASH_GAP = .18;
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
@@ -43,6 +43,20 @@ final class GrassEnemy {
     static final double CANNON_GLINT_LEAD = .14;
     static final double CANNON_LOCK_TIME = .48;
     static final double CANNON_RETURN_DURATION = .32;
+    static final double SCAVENGER_EVADE_SPEED = 125;
+    static final double SCAVENGER_SPRINT_SPEED = 158;
+    static final double SCAVENGER_PICKUP_RANGE = 22;
+    static final double SCAVENGER_EAT_SECONDS = .34;
+    static final double SCAVENGER_ESCAPE_SECONDS = 5.0;
+    static final double SCAVENGER_FULL_ESCAPE_SECONDS = 1.6;
+    static final double SCAVENGER_LONE_ESCAPE_SECONDS = 2.5;
+    static final double SCAVENGER_BURROW_SECONDS = 1.0;
+    static final double SCAVENGER_HURT_ANIM_SECONDS = .20;
+    static final int SCAVENGER_BASE_COINS = 2;
+    static final int SCAVENGER_BASE_ENERGY = 6;
+    static final int SCAVENGER_MAX_EATEN = 5;
+    static final int SCAVENGER_MAX_BONUS_COINS = 20;
+    static final int SCAVENGER_MAX_BONUS_ENERGY = 40;
     final EnemyKind kind;
     final boolean elite;
     final boolean thunderElite;
@@ -69,6 +83,13 @@ final class GrassEnemy {
     private boolean sees;
     private Point2D recoil = Point2D.ZERO;
     private Point2D magneticPush = Point2D.ZERO;
+    private int stashedCoins;
+    private int stashedEnergy;
+    private int eatenDrops;
+    private double escapeCountdown = -1;
+    private double scavengerHurtAnim;
+    private double scavengerOrbitDir = 1;
+    private boolean escaped;
 
     void pushMagnetic(Point2D displacement) { magneticPush=magneticPush.add(displacement); }
 
@@ -129,14 +150,14 @@ final class GrassEnemy {
     GrassEnemy(EnemyKind kind, EliteType eliteType, Point2D feet, RandomGenerator attackRolls,
                double healthMultiplier, Affix affix) {
         this.kind=kind;
-        // Thorn Cannon Flowers are strictly ordinary ranged specialists; they keep their dedicated Plant6 kit.
-        this.eliteType = kind == EnemyKind.THORN_CANNON ? EliteType.NONE : eliteType;
+        this.eliteType = (kind == EnemyKind.THORN_CANNON || kind == EnemyKind.SCAVENGER) ? EliteType.NONE : eliteType;
         this.elite=this.eliteType!=EliteType.NONE;
         this.thunderElite=this.eliteType==EliteType.THUNDER_WIZARD;
         this.vineElite=this.eliteType==EliteType.VINE_PLANT;
         this.supportElite=this.eliteType==EliteType.LILY_ACOLYTE;
         this.feet=feet;
         this.attackRolls=attackRolls;
+        this.scavengerOrbitDir = kind == EnemyKind.SCAVENGER && attackRolls.nextBoolean() ? -1 : 1;
         this.affix = this.elite && affix != null ? affix : Affix.NONE;
         mirrorShield = this.affix == Affix.MIRROR;
         hp = maxHp = Math.ceil(kind.hp(this.elite) * healthMultiplier);
@@ -149,8 +170,8 @@ final class GrassEnemy {
     }
     // Plant-kind elites share the Orc4 armored-goblin presentation, so use its melee-and-axe kit.
     private boolean armoredGoblin() { return eliteType==EliteType.ARMORED_GOBLIN && kind.ranged(); }
-    boolean hasRangedAttack() { return !supportElite && (thunderElite || vineElite || armoredGoblin() || kind.hasRangedAttack()); }
-    boolean throwsAxe() { return !supportElite && !thunderElite && !vineElite && (armoredGoblin() || kind==EnemyKind.AXEMAN); }
+    boolean hasRangedAttack() { return !isScavenger() && !supportElite && (thunderElite || vineElite || armoredGoblin() || kind.hasRangedAttack()); }
+    boolean throwsAxe() { return !isScavenger() && !supportElite && !thunderElite && !vineElite && (armoredGoblin() || kind==EnemyKind.AXEMAN); }
     boolean isSupportElite() { return supportElite; }
     boolean isSupportBuffed() { return supportBuffed; }
     boolean isSupportingAllies() { return supportingAllies; }
@@ -177,6 +198,47 @@ final class GrassEnemy {
         cooldown = .95;
         change(Action.RETURN);
     }
+    boolean isScavenger() { return kind == EnemyKind.SCAVENGER; }
+    boolean isScavengerStuffed() { return isScavenger() && eatenDrops > 0; }
+    boolean isScavengerHurtAnim() { return isScavenger() && scavengerHurtAnim > 0; }
+    double scavengerHurtProgress() {
+        return isScavengerHurtAnim() ? Math.clamp(1.0 - scavengerHurtAnim / SCAVENGER_HURT_ANIM_SECONDS, 0, 1) : 0;
+    }
+    boolean canScavengerEat() {
+        return isScavenger() && arrival <= 0 && hp > 0
+                && action != Action.BURROW && action != Action.EAT
+                && eatenDrops < SCAVENGER_MAX_EATEN;
+    }
+    int scavengerEatenCount() { return eatenDrops; }
+    int scavengerStashedCoins() { return stashedCoins; }
+    int scavengerStashedEnergy() { return stashedEnergy; }
+    int scavengerRewardCoins() { return SCAVENGER_BASE_COINS + Math.min(SCAVENGER_MAX_BONUS_COINS, stashedCoins * 2); }
+    int scavengerRewardEnergy() { return SCAVENGER_BASE_ENERGY + Math.min(SCAVENGER_MAX_BONUS_ENERGY, stashedEnergy * 2); }
+    double scavengerBurrowProgress() {
+        return isScavenger() && action == Action.BURROW ? Math.clamp(time / SCAVENGER_BURROW_SECONDS, 0, 1) : 0;
+    }
+    double scavengerEscapeRemaining() { return escapeCountdown; }
+    boolean hasEscaped() { return escaped; }
+    double scavengerSpeedMultiplier() { return Math.max(.82, 1.0 - .04 * eatenDrops); }
+    double scavengerScale() {
+        if (!isScavengerStuffed()) return 1.0;
+        return 1.0 + .06 * Math.min(3, eatenDrops - 1);
+    }
+    void triggerScavengerHurt() {
+        // Hits during burrowing simply deal damage without interrupting the burrow timer.
+        if (isScavenger() && action != Action.BURROW && action != Action.EAT) {
+            scavengerHurtAnim = SCAVENGER_HURT_ANIM_SECONDS;
+        }
+    }
+    void consumeLoot(int coins, int energy) {
+        if (!isScavenger() || action == Action.BURROW) return;
+        stashedCoins += Math.max(0, coins);
+        stashedEnergy += Math.max(0, energy);
+        eatenDrops++;
+        if (escapeCountdown < 0) escapeCountdown = SCAVENGER_ESCAPE_SECONDS;
+        if (eatenDrops >= 4) escapeCountdown = Math.min(escapeCountdown, SCAVENGER_FULL_ESCAPE_SECONDS);
+        change(Action.EAT);
+    }
     void setSupportBuffed(boolean value) {
         if(supportBuffed && !value) supportDamageRemainder=0;
         supportBuffed=value;
@@ -197,12 +259,12 @@ final class GrassEnemy {
         return wholeDamage;
     }
     double attackRange() {
-        if(supportElite) return 0;
+        if(supportElite || isScavenger()) return 0;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange()*2.5;
         return armoredGoblin() || thunderElite ? EnemyKind.RED_BUD.reach : kind.attackRange();
     }
     double meleeAttackRange() {
-        if(supportElite) return 0;
+        if(supportElite || isScavenger()) return 0;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange();
         return armoredGoblin() ? EnemyKind.AXEMAN.meleeAttackRange()
                 : thunderElite ? EnemyKind.SCOUT.meleeAttackRange() : kind.meleeAttackRange();
@@ -213,10 +275,18 @@ final class GrassEnemy {
         return armoredGoblin() && ranged ? EnemyKind.AXEMAN.attackWindup(true) : kind.attackWindup(ranged);
     }
     double movementSpeed() {
+        if (isScavenger()) {
+            double base = action == Action.RUN ? SCAVENGER_SPRINT_SPEED : SCAVENGER_EVADE_SPEED;
+            return base * scavengerSpeedMultiplier();
+        }
         return affix.speed * (vineElite || supportElite ? 40 : kind.speed);
     }
     private void change(Action next) { action=next; time=0; }
     boolean update(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {
+        if (isScavenger()) {
+            updateScavenger(dt, grid, player, null, false, separation, others);
+            return false;
+        }
         applyPush(dt,grid,others);
         if(supportElite) return false;
         applyRecoil(dt,grid,others);
@@ -361,6 +431,128 @@ final class GrassEnemy {
             if(action!=Action.WALK) change(Action.WALK);
         } else if(action!=Action.WAIT) change(Action.WAIT);
         return false;
+    }
+
+    /** Advances scavenger slime AI; returns true on the tick it completes burrowing away. */
+    boolean updateScavenger(double dt, ArenaGrid grid, Point2D player, Point2D nearestDrop,
+                            boolean aloneInWave, Point2D separation, java.util.List<SolidBounds> others) {
+        applyPush(dt, grid, others);
+        applyRecoil(dt, grid, others);
+        if (scavengerHurtAnim > 0) scavengerHurtAnim = Math.max(0, scavengerHurtAnim - dt);
+        if (arrival > 0) {
+            arrival = Math.max(0, arrival - dt);
+            return false;
+        }
+        if (action == Action.BURROW) {
+            time += dt;
+            if (time + 1e-9 >= SCAVENGER_BURROW_SECONDS) {
+                escaped = true;
+                return true;
+            }
+            return false;
+        }
+        if (aloneInWave) {
+            if (escapeCountdown < 0 || escapeCountdown > SCAVENGER_LONE_ESCAPE_SECONDS) {
+                escapeCountdown = SCAVENGER_LONE_ESCAPE_SECONDS;
+            }
+        }
+        if (escapeCountdown >= 0) {
+            escapeCountdown = Math.max(0, escapeCountdown - dt);
+        }
+        if (action == Action.EAT) {
+            time += dt;
+            if (time + 1e-9 < SCAVENGER_EAT_SECONDS) return false;
+            if (escapeCountdown == 0) {
+                change(Action.BURROW);
+                return false;
+            }
+            change(Action.WAIT);
+        }
+        if (escapeCountdown == 0) {
+            change(Action.BURROW);
+            return false;
+        }
+        time += dt;
+
+        Point2D desiredDir;
+        boolean sprinting;
+        double distToPlayer = feet.distance(player);
+        Point2D roomCenter = new Point2D(grid.room.centerX() * 16, grid.room.centerY() * 16);
+
+        if (nearestDrop != null && eatenDrops < SCAVENGER_MAX_EATEN) {
+            Point2D target = grid.sight(feet, nearestDrop) ? nearestDrop : grid.waypoint(feet, nearestDrop);
+            desiredDir = target.subtract(feet);
+            sprinting = true;
+        } else if (escapeCountdown >= 0 || distToPlayer < 120) {
+            Point2D away = feet.subtract(player);
+            if (away.magnitude() < 1e-3) away = new Point2D(1, 0);
+            desiredDir = pickEscapeDirection(grid, away.normalize(), roomCenter, others);
+            sprinting = true;
+        } else {
+            // Skitter mischievously around the mid-field until drops appear.
+            Point2D away = feet.subtract(player);
+            if (away.magnitude() < 1e-3) away = new Point2D(1, 0);
+            Point2D normAway = away.normalize();
+            Point2D tangent = new Point2D(-normAway.getY() * scavengerOrbitDir, normAway.getX() * scavengerOrbitDir);
+            Point2D toCenter = roomCenter.subtract(feet);
+            Point2D centerPull = toCenter.magnitude() > 64 ? toCenter.normalize().multiply(.45) : Point2D.ZERO;
+            desiredDir = tangent.add(centerPull);
+            if (distToPlayer > 185) desiredDir = desiredDir.add(normAway.multiply(-.35));
+            sprinting = false;
+        }
+
+        Action moveAction = sprinting ? Action.RUN : Action.WALK;
+        double speed = (sprinting ? SCAVENGER_SPRINT_SPEED : SCAVENGER_EVADE_SPEED) * scavengerSpeedMultiplier();
+        Point2D velocity = desiredDir.magnitude() > 1e-4
+                ? desiredDir.normalize().add(separation.multiply(.55))
+                : separation.multiply(.7);
+        Point2D moved = feet;
+        if (velocity.magnitude() > 1e-4) {
+            double maxStep = speed * dt;
+            if (nearestDrop != null && sprinting && grid.sight(feet, nearestDrop)) {
+                maxStep = Math.min(maxStep, feet.distance(nearestDrop));
+            }
+            Point2D step = velocity.normalize().multiply(maxStep);
+            Point2D candidate = feet.add(step);
+            if (!blocked(grid, candidate, others)) {
+                moved = candidate;
+            } else {
+                Point2D horizontal = feet.add(step.getX(), 0);
+                Point2D vertical = feet.add(0, step.getY());
+                boolean canX = !blocked(grid, horizontal, others);
+                boolean canY = !blocked(grid, vertical, others);
+                if (canX && canY) {
+                    moved = Math.abs(step.getX()) >= Math.abs(step.getY()) ? horizontal : vertical;
+                } else if (canX) moved = horizontal;
+                else if (canY) moved = vertical;
+                else if (nearestDrop == null) {
+                    scavengerOrbitDir = -scavengerOrbitDir;
+                }
+            }
+        }
+        if (moved.distance(feet) > .001) {
+            facing = moved.subtract(feet).normalize();
+            feet = moved;
+            if (action != moveAction) change(moveAction);
+        } else if (action != Action.WAIT) {
+            change(Action.WAIT);
+        }
+        return false;
+    }
+
+    private Point2D pickEscapeDirection(ArenaGrid grid, Point2D away, Point2D roomCenter, java.util.List<SolidBounds> others) {
+        double[] angles = {0, Math.toRadians(50), Math.toRadians(-50), Math.toRadians(95), Math.toRadians(-95)};
+        for (double angle : angles) {
+            Point2D dir = rotate(away, angle);
+            if (!blocked(grid, feet.add(dir.multiply(14)), others)) return dir;
+        }
+        Point2D toCenter = roomCenter.subtract(feet);
+        return toCenter.magnitude() > 1e-3 ? toCenter.normalize() : away;
+    }
+
+    private static Point2D rotate(Point2D v, double radians) {
+        double c = Math.cos(radians), s = Math.sin(radians);
+        return new Point2D(v.getX() * c - v.getY() * s, v.getX() * s + v.getY() * c);
     }
     private boolean blocked(ArenaGrid grid,Point2D point,java.util.List<SolidBounds> others) {
         if(!grid.walkable(point)) return true;

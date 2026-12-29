@@ -56,6 +56,11 @@ class GrassRulesTest {
     }
     @Test void eachEnemyAndEliteHasSpecifiedHealthAndDamage() {
         for (var k:EnemyKind.values()) {
+            if (k == EnemyKind.SCAVENGER) {
+                assertEquals(6, k.hp(false));
+                assertEquals(0, k.damage(false));
+                continue;
+            }
             assertEquals(3,k.hp(false)/WeaponState.Profile.PISTOL.damage);
             assertEquals(2*k.hp(false),k.hp(true)); assertEquals(2*k.damage(false),k.damage(true));
         }

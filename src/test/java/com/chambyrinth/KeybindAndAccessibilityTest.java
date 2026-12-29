@@ -237,7 +237,7 @@ class KeybindAndAccessibilityTest {
             for (String hint : new String[]{"G 冲刺","X 换枪","[B] 摇转机","H 小瓶"})
                 assertTrue(hud.getAccessibleText().contains(hint),hud.getAccessibleText());
             var prompt = new SwitchPrompt("System");
-            weapons.combos.parry(this);
+            weapons.combos.parry(weapons.nextUnlockedWeapon(),this,false);
             prompt.update(weapons,keys.keyLabel(SWITCH_WEAPON));
             assertTrue(prompt.getAccessibleText().startsWith("[X]"));
             var map = new MapGenerator().generate(654184L);

@@ -228,7 +228,7 @@ class PixelFxFusionTest {
             var group = new Group();
             var layer = new PixelFxLayer(group);
             for (boolean perfect : new boolean[]{false,true}) {
-                SwitchComboFx.play(layer,new SwitchCombo.Move(skill,perfect,null,1),javafx.geometry.Point2D.ZERO,0);
+                SwitchComboFx.play(layer,new SwitchCombo.Move(skill,perfect,null,false),javafx.geometry.Point2D.ZERO,0);
                 var view = (ImageView) group.getChildren().getFirst();
                 assertSame(PixelFxLayer.strip(cue.id()).image(),view.getImage());
                 assertEquals(perfect,view.getOpacity() > cue.opacity());
