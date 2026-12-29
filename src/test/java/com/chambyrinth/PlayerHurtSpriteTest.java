@@ -35,6 +35,13 @@ class PlayerHurtSpriteTest {
             0xFFDEB092
     );
 
+    private static final Set<Integer> LEG_COLORS = Set.of(
+            0xFF213430,
+            0xFF152320,
+            0xFF60605F,
+            0xFF424549
+    );
+
     @Test
     void hurtSheetMatchesApprovedPaletteOutlineMirrorMarginAndGroundline() throws IOException {
         URL resource = PlayerHurtSpriteTest.class.getResource("/sprites/player/Unarmed_Hurt_with_shadow.png");
@@ -89,6 +96,53 @@ class PlayerHurtSpriteTest {
                 }
             }
         }
+        for (int row : new int[]{0, 3}) {
+            for (int col = 0; col < COLS; col++) {
+                int x0 = col * CELL;
+                int y0 = row * CELL;
+                boolean sawLeg = false;
+                boolean sawClearSeparation = false;
+                for (int y = 37; y <= 43; y++) {
+                    int minX = CELL, maxX = -1;
+                    for (int x = 0; x < CELL; x++) {
+                        if (LEG_COLORS.contains(sheet.getRGB(x0 + x, y0 + y))) {
+                            minX = Math.min(minX, x);
+                            maxX = Math.max(maxX, x);
+                        }
+                    }
+                    if (maxX >= minX) {
+                        sawLeg = true;
+                        int span = maxX - minX + 1;
+                        assertTrue(span <= 8,
+                                "Hurt up/down leg span too wide at R" + row + "C" + col + " y=" + y + ": " + span);
+                        int airGap = 0;
+                        for (int x = minX; x <= maxX; x++) {
+                            if (!isOpaque(sheet, x0, y0, x, y)) airGap++;
+                        }
+                        assertTrue(airGap <= 2,
+                                "Hurt leg air gap too wide at R" + row + "C" + col + " y=" + y + ": " + airGap);
+                        if (airGap >= 1) sawClearSeparation = true;
+                    }
+                }
+                assertTrue(sawLeg, "Expected hurt leg pixels at R" + row + "C" + col);
+                assertTrue(sawClearSeparation,
+                        "Expected 1..2px clear air separation between hurt legs at R" + row + "C" + col);
+                int w44 = shadowCountOnRow(sheet, x0, y0, 44);
+                int w45 = shadowCountOnRow(sheet, x0, y0, 45);
+                int w46 = shadowCountOnRow(sheet, x0, y0, 46);
+                assertTrue(w44 >= w45 && w45 > w46 && w46 >= 5,
+                        "Hurt rounded ground shadow taper invalid on y=44..46 at R" + row + "C" + col
+                                + ": " + w44 + "," + w45 + "," + w46);
+            }
+        }
+    }
+
+    private static int shadowCountOnRow(BufferedImage sheet, int x0, int y0, int y) {
+        int count = 0;
+        for (int x = 0; x < CELL; x++) {
+            if (sheet.getRGB(x0 + x, y0 + y) == SHADOW) count++;
+        }
+        return count;
     }
 
     private static boolean isOpaque(BufferedImage sheet, int x0, int y0, int x, int y) {
