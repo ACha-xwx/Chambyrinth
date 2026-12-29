@@ -252,10 +252,12 @@ final class WorkshopPanel {
             }, false);
             bet.setId("workshop-overclock");
             bet.setManaged(false);
-            bet.setFont(Font.font(font, 15));
+            bet.setAlignment(Pos.CENTER);
+            bet.setFont(Font.font(font, 14));
             bet.getStyleClass().add("workshop-overclock");
             bet.setAccessibleHelp("消耗两张券，保底两线，顶级权重翻倍");
-            bet.resizeRelocate(472, 586, 106, 44);
+            bet.setTooltip(new Tooltip("消耗 2 张改枪券：保底 2 条连线，顶级配件权重翻倍"));
+            bet.resizeRelocate(472, 586, 94, 44);
             stage.getChildren().add(bet);
         }
         stage.setPrefSize(PANEL_WIDTH,PANEL_HEIGHT);
@@ -464,19 +466,59 @@ final class WorkshopPanel {
     }
 
     private void renderForge() {
-        choices.getChildren().addAll(
-                label("同源染池   同系两件，下一转保底该系连线", 15, BRASS),
-                label("异源提纯   异系两件，下一转升一档。双优秀以上保顶级", 14, PAPER),
-                label("废铁重铸   任意三件，立即获得一张改枪券", 14, PAPER));
         var s = machine.strategy;
-        if (!s.setup().isEmpty()) choices.getChildren().add(label("下转  " + s.setup(), 15, BRASS));
-        var selected = label(materials.isEmpty() ? "点击下方库存选择材料，可重复选择同款" :
-                String.join("  +  ", materials.stream().map(m -> m.name).toList()), 14, PAPER);
-        selected.setWrapText(true);
-        var clear = button("清空", () -> { materials.clear(); renderList(); focusReward(); }, false);
-        clear.setDisable(materials.isEmpty());
+        int activeRecipe = materials.size() == 3 ? 3 : materials.size() == 2
+                ? (materials.getFirst().theme == materials.getLast().theme ? 1 : 2) : 0;
+
+        var guideTitle = label("熔炉配方", 14, BRASS);
+        guideTitle.setMinWidth(Region.USE_PREF_SIZE);
+        var guideHead = new HBox(8, guideTitle, gap());
+        guideHead.setAlignment(Pos.CENTER_LEFT);
+        if (!s.setup().isEmpty()) {
+            var setupPill = label("下转 · " + s.setup().trim(), 12, BRASS);
+            setupPill.getStyleClass().add("workshop-forge-setup");
+            setupPill.setMinWidth(Region.USE_PREF_SIZE);
+            guideHead.getChildren().add(setupPill);
+        }
+        var guide = new VBox(5, guideHead,
+                forgeRecipeRow("同源染池", "#d6a03e", "同系 2 件 → 下转保底该系连线", activeRecipe == 1),
+                forgeRecipeRow("异源提纯", "#58e6ff", "异系 2 件 → 下转升一档 · 双优保顶级", activeRecipe == 2),
+                forgeRecipeRow("废铁重铸", "#7de89a", "任意 3 件 → 立即获得改枪券 +1", activeRecipe == 3));
+        GameUi.card(guide);
+        guide.getStyleClass().add("workshop-forge-panel");
+
+        var slotStrip = new HBox(8);
+        slotStrip.setAlignment(Pos.CENTER_LEFT);
+        for (int i = 0; i < 3; i++) {
+            if (i < materials.size()) {
+                int index = i;
+                var picked = materials.get(i);
+                var slot = button("", () -> {
+                    materials.remove(index);
+                    renderList();
+                    focusReward();
+                }, false);
+                slot.getStyleClass().addAll("workshop-forge-slot", "workshop-forge-slot-filled");
+                slot.setGraphic(crispModBadge(picked, 44));
+                slot.setAlignment(Pos.CENTER);
+                slot.setAccessibleText("移出熔炉材料 " + picked.name);
+                slot.setTooltip(new Tooltip(picked.name + "（点击移出熔炉）"));
+                fixedWidth(slot, 48);
+                fixedHeight(slot, 48);
+                slotStrip.getChildren().add(slot);
+            } else {
+                var pip = label("+", 16, "#4f6d80");
+                var empty = new StackPane(pip);
+                empty.getStyleClass().addAll("workshop-forge-slot", "workshop-forge-slot-empty");
+                fixedWidth(empty, 48);
+                fixedHeight(empty, 48);
+                slotStrip.getChildren().add(empty);
+            }
+        }
+
         String recipe = materials.size() < 2 ? "选择材料" : materials.size() == 3 ? "废铁重铸"
                 : materials.getFirst().theme == materials.getLast().theme ? "同源染池" : "异源提纯";
+        boolean ready = materials.size() >= 2;
         var melt = button(recipe, () -> {
             if (s.forge(weapons, materials)) {
                 materials.clear();
@@ -486,23 +528,122 @@ final class WorkshopPanel {
             } else receipt.setText("请检查库存、已有炉效和锁格位置");
         }, true);
         melt.setId("forge-melt");
-        melt.setDisable(materials.size() < 2);
-        choices.getChildren().addAll(selected, new HBox(8, melt, clear));
-        if (weapons.reserveSize() == 0) choices.getChildren().add(label("暂无库存，可从我的配件卸下改件", 14, MUTED));
+        melt.getStyleClass().add("workshop-card-action");
+        if (ready) melt.getStyleClass().add("workshop-forge-ready");
+        melt.setFont(Font.font(font, 14));
+        melt.setMinWidth(Region.USE_PREF_SIZE);
+        fixedHeight(melt, 32);
+        melt.setDisable(!ready);
+
+        var clear = button("清空", () -> { materials.clear(); renderList(); focusReward(); }, false);
+        clear.getStyleClass().add("workshop-card-secondary");
+        clear.setFont(Font.font(font, 14));
+        clear.setMinWidth(Region.USE_PREF_SIZE);
+        fixedHeight(clear, 32);
+        clear.setDisable(materials.isEmpty());
+
+        var crucibleTop = new HBox(8, slotStrip, gap(), melt, clear);
+        crucibleTop.setAlignment(Pos.CENTER_LEFT);
+        String summaryText = materials.isEmpty()
+                ? "点击下方库存投入 2 或 3 件材料，可重复投入同款"
+                : String.join("  +  ", materials.stream().map(m -> m.name).toList())
+                + (ready ? "  →  " + recipe + "就绪" : "  ·  再选 1~2 件");
+        var summary = label(summaryText, 12, ready ? BRASS : MUTED);
+        summary.setWrapText(true);
+        summary.setMaxWidth(Double.MAX_VALUE);
+        var crucible = new VBox(6, crucibleTop, summary);
+        GameUi.card(crucible);
+        crucible.getStyleClass().add("workshop-forge-crucible");
+        if (ready) crucible.getStyleClass().add("workshop-forge-crucible-ready");
+
+        choices.getChildren().addAll(guide, crucible);
+        if (weapons.reserveSize() == 0) {
+            var emptyNote = label("暂无库存，可从「我的配件」卸下改件", 13, MUTED);
+            emptyNote.setWrapText(true);
+            var emptyBox = new VBox(emptyNote);
+            emptyBox.setAlignment(Pos.CENTER);
+            GameUi.card(emptyBox);
+            emptyBox.getStyleClass().add("workshop-part-card");
+            choices.getChildren().add(emptyBox);
+            return;
+        }
+        choices.getChildren().add(label("库存材料  ·  " + weapons.reserveSize() + " 件", 13, BRASS));
         for (var mod : WeaponMod.values()) {
             int available = weapons.reserveCount(mod);
             if (available == 0) continue;
-            int left = available - java.util.Collections.frequency(materials, mod);
-            var add = button(mod.theme.name + "  ·  " + mod.name + "  ·  " + mod.quality.label + "    ×" + left, () -> {
+            int used = java.util.Collections.frequency(materials, mod);
+            int left = available - used;
+            var iconSlot = crispModBadge(mod, 44);
+            var name = label(mod.name, 15, PAPER);
+            name.setMinWidth(Region.USE_PREF_SIZE);
+            var themePill = label(mod.theme.name, 11, mod.theme.color);
+            themePill.getStyleClass().add("workshop-forge-pill");
+            themePill.setStyle("-fx-text-fill: " + mod.theme.color + "; -fx-border-color: " + mod.theme.color + ";");
+            themePill.setMinWidth(Region.USE_PREF_SIZE);
+            var qualityPill = label(mod.quality.label, 11, qualityColor(mod.quality));
+            qualityPill.getStyleClass().add("workshop-quality");
+            qualityPill.setStyle("-fx-text-fill: " + qualityColor(mod.quality) + "; -fx-border-color: "
+                    + qualityColor(mod.quality) + ";");
+            qualityPill.setMinWidth(Region.USE_PREF_SIZE);
+            var title = new HBox(6, name, themePill, qualityPill);
+            title.setAlignment(Pos.CENTER_LEFT);
+            var stock = label(mod.slot.name + "槽 · 库存 ×" + left + (used > 0 ? " · 已投入 ×" + used : ""),
+                    12, used > 0 ? BRASS : MUTED);
+            stock.setWrapText(true);
+            var details = new VBox(3, title, stock);
+            details.setAlignment(Pos.CENTER_LEFT);
+            details.setMinWidth(0);
+            HBox.setHgrow(details, Priority.ALWAYS);
+
+            boolean exhausted = left <= 0;
+            var add = button(exhausted ? "已投入" : "投入", () -> {
                 materials.add(mod);
                 renderList();
                 focusReward();
-            }, false);
+            }, !exhausted && materials.size() < 3);
             add.setId("forge-" + mod.name());
-            add.setDisable(left <= 0 || materials.size() >= 3);
-            add.setMaxWidth(Double.MAX_VALUE);
-            choices.getChildren().add(add);
+            add.getStyleClass().add(exhausted ? "workshop-card-secondary" : "workshop-card-action");
+            add.setFont(Font.font(font, 14));
+            add.setMinWidth(Region.USE_PREF_SIZE);
+            fixedHeight(add, 30);
+            add.setDisable(exhausted || materials.size() >= 3);
+            add.setAccessibleText((exhausted ? "已投入 " : "投入 ") + mod.name + "，剩余 " + left + " 件");
+            add.setAccessibleHelp(mod.theme.name + "流派 · " + mod.quality.label + " · " + mod.slot.name + "槽");
+
+            var row = new HBox(9, iconSlot, details, add);
+            row.setAlignment(Pos.CENTER_LEFT);
+            GameUi.card(row);
+            row.getStyleClass().addAll("workshop-part-card", "workshop-forge-item");
+            if (used > 0) row.getStyleClass().add("workshop-forge-item-used");
+            choices.getChildren().add(row);
         }
+    }
+
+    private HBox forgeRecipeRow(String name, String accent, String desc, boolean active) {
+        var tag = label(name, 11, active ? BRASS : accent);
+        tag.getStyleClass().add("workshop-forge-pill");
+        tag.setStyle("-fx-text-fill: " + (active ? BRASS : accent) + "; -fx-border-color: "
+                + (active ? BRASS : accent) + ";");
+        tag.setMinWidth(Region.USE_PREF_SIZE);
+        var text = label(desc, 12, active ? PAPER : MUTED);
+        text.setWrapText(true);
+        text.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        var row = new HBox(8, tag, text);
+        row.setAlignment(Pos.CENTER_LEFT);
+        if (active) row.getStyleClass().add("workshop-forge-recipe-active");
+        return row;
+    }
+
+    private static StackPane crispModBadge(WeaponMod mod, int badgeSize) {
+        var icon = new Canvas(32, 32);
+        var g = icon.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        g.drawImage(ModArt.icon(mod), 0, 0, 32, 32);
+        var slot = new StackPane(WorkshopFramePainter.partBadge(Color.web(mod.theme.color), badgeSize), icon);
+        fixedWidth(slot, badgeSize);
+        fixedHeight(slot, badgeSize);
+        return slot;
     }
 
     private void spin() {
@@ -569,9 +710,17 @@ final class WorkshopPanel {
         if (bet != null) {
             forgeTab.setDisable(false);
             if (tickets.getAsInt() < 2 && machine.strategy.overclock()) machine.strategy.toggleOverclock(tickets.getAsInt());
-            bet.setDisable(tickets.getAsInt() < 2);
-            bet.setText(machine.strategy.overclock() ? "已加注 2券" : "过载×2");
-            GameUi.button(bet, machine.strategy.overclock());
+            boolean active = machine.strategy.overclock();
+            boolean disabled = tickets.getAsInt() < 2;
+            bet.setDisable(disabled);
+            bet.setText(active ? "已加注 2券" : "过载×2");
+            GameUi.button(bet, active);
+            bet.getStyleClass().remove("workshop-overclock-active");
+            if (active) bet.getStyleClass().add("workshop-overclock-active");
+            bet.getTooltip().setText(disabled
+                    ? "改枪券不足 2 张，无法开启过载"
+                    : active ? "过载已开启：消耗 2 张改枪券，保底 2 条连线，顶级权重翻倍"
+                    : "消耗 2 张改枪券：保底 2 条连线，顶级配件权重翻倍");
         }
         refreshSpinControls();
         help.setDisable(false);
@@ -787,7 +936,7 @@ final class WorkshopPanel {
             refresh();
             focusReward();
         },false);
-        skip.getStyleClass().add("workshop-card-secondary");
+        skip.getStyleClass().addAll("workshop-card-secondary", "workshop-card-discard");
         skip.setAccessibleText("永久放弃 "+mod.name);
         String context=store?"保留当前配装":required.displayName+" · "+mod.slot.name+"槽"
                 +(previous==null?"":" · 收纳「"+previous.name+"」");
@@ -796,15 +945,21 @@ final class WorkshopPanel {
         position.setWrapText(true);
         var actions=new HBox(8,position,gap(),pick,skip);
         if (machine.strategy != null) {
+            boolean canReroll = machine.strategy.canReroll(prize, weapons);
             var reroll = button("重摇 4G", () -> {
                 if (machine.strategy.reroll(prize, weapons)) {
                     strategyChanged("已重摇  ·  消耗 4 金");
                     focusReward();
                 }
             }, false);
-            reroll.getStyleClass().add("workshop-card-secondary");
+            reroll.getStyleClass().addAll("workshop-card-secondary", "workshop-card-reroll");
             reroll.setAccessibleText("重摇 " + mod.name + " 4 金");
-            reroll.setDisable(!machine.strategy.canReroll(prize, weapons));
+            String rerollReason = canReroll
+                    ? "消耗 4 金重摇一件不降级的未拥有配件（每件限一次）"
+                    : machine.strategy.coins() < 4 ? "金币不足（需要 4G）" : "本件已重摇或暂无可替换配件";
+            reroll.setAccessibleHelp(rerollReason);
+            reroll.setTooltip(new Tooltip(rerollReason));
+            reroll.setDisable(!canReroll);
             actions.getChildren().add(3, reroll);
             position.setText(store ? "收入库存" : required.displayName + " · " + mod.slot.name + "槽");
             for (var control : java.util.List.of(reroll, pick, skip)) {
@@ -867,13 +1022,7 @@ final class WorkshopPanel {
         return card;
     }
     private VBox partCard(WeaponMod mod,WeaponState.Profile target,String meta) {
-        var icon=new ImageView(ModArt.icon(mod));
-        icon.setFitWidth(32);
-        icon.setFitHeight(32);
-        icon.setSmooth(false);
-        var iconSlot=new StackPane(WorkshopFramePainter.partBadge(Color.web(mod.theme.color)),icon);
-        fixedWidth(iconSlot,WorkshopFramePainter.PART_BADGE_SIZE);
-        fixedHeight(iconSlot,WorkshopFramePainter.PART_BADGE_SIZE);
+        var iconSlot=crispModBadge(mod,WorkshopFramePainter.PART_BADGE_SIZE);
 
         var name=label(mod.name,18,PAPER);
         var quality=label(mod.quality.label,12,qualityColor(mod.quality));

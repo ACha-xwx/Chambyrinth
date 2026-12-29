@@ -72,7 +72,8 @@ final class SlotMachine {
     int freeSpinLimit() { return freeSpinLimit; }
     boolean exhausted() { return freeMachine() && spins>=freeSpinLimit; }
     String spinLabel() {
-        return freeMachine()?"免费摇奖（剩余 "+freeSpinsLeft()+" 次）":"投入 1 张券";
+        if (freeMachine()) return "免费摇奖（剩余 "+freeSpinsLeft()+" 次）";
+        return strategy != null && strategy.overclock() ? "投入 2 张券" : "投入 1 张券";
     }
     int cell(int i) { return cells[i]; }
     List<Integer> winningLines() { return winningLines; }
