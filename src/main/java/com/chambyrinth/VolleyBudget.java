@@ -12,7 +12,7 @@ final class VolleyBudget {
     final Point2D launchVelocity;
     private static final class TargetDamage {
         double rawWeaponDamage, weaponDamage;
-        int characterPellets;
+        int characterPellets, comboPellets;
     }
     private final IdentityHashMap<Object,TargetDamage> received=new IdentityHashMap<>();
     private final IdentityHashMap<Object,Integer> pelletMasks=new IdentityHashMap<>();
@@ -20,10 +20,54 @@ final class VolleyBudget {
     final double overflowRetention;
     private double rawTotal, spent;
     private boolean proc;
-    private boolean sniperRefunded;
+    private boolean sniperRefunded, hitStopClaimed;
     private int pendingMainRounds;
     private boolean mainHit, criticalHit;
     boolean arcReady, scoped;
+    Point2D shooter;
+    private int comboTargets;
+
+    // One instance shared by the rounds of a free technique, including delayed impacts.
+    static final class AutomaticEffects {
+        private boolean impact, trajectory, heat, hitStop;
+    }
+    AutomaticEffects automatic;
+
+    // All pellets and later branches from one trigger pull share this pause.
+    boolean claimHitStop() {
+        if (automatic != null) {
+            if (automatic.hitStop) return false;
+            automatic.hitStop = true;
+        } else {
+            if (hitStopClaimed) return false;
+            hitStopClaimed = true;
+        }
+        return true;
+    }
+
+    boolean claimTrajectoryEffect() {
+        if (automatic == null) return true;
+        if (automatic.trajectory) return false;
+        automatic.trajectory = true;
+        return true;
+    }
+
+    boolean claimHeatHit() {
+        if (automatic == null) return true;
+        if (automatic.heat) return false;
+        automatic.heat = true;
+        return true;
+    }
+
+    void comboHit(Object target, int index, boolean critical, Point2D center, double health, boolean boss) {
+        var round = spec.round();
+        if (round == null || !round.current()) return;
+        var hit = received.get(target);
+        if (hit.comboPellets == 0) comboTargets++;
+        hit.comboPellets |= 1 << index;
+        round.hit(new SwitchCombo.Hit(target, shooter.distance(center) / RoomLandscape.TILE,
+                health,boss,critical,scoped,comboTargets,Integer.bitCount(hit.comboPellets)));
+    }
     VolleyBudget(ShotSpec spec,double basis) { this(spec,basis,false); }
     VolleyBudget(ShotSpec spec,double basis,boolean practice) {
         this(spec,basis,practice,false);
@@ -115,7 +159,6 @@ final class VolleyBudget {
         if (!mainHit) {
             mainHit = true;
             if (talents != null) talents.hit(target);
-            if (spec.round() != null) spec.round().hit(spec.profile(), target);
         }
         if (talents != null && critical && !criticalHit) {
             criticalHit = true;
@@ -126,18 +169,18 @@ final class VolleyBudget {
     void finishMainRound() {
         if (--pendingMainRounds == 0 && !mainHit) {
             if (spec.talents().source() != null) spec.talents().source().miss();
-            if (spec.round() != null) spec.round().miss(spec.profile());
         }
     }
     double remaining() {
         return uncapped() ? Double.POSITIVE_INFINITY : Math.max(0, 1.85 * basis - rawTotal);
     }
     boolean claimImpact() {
-        if(proc) return false;
-        proc=true;
+        if (impactClaimed()) return false;
+        if (automatic != null) automatic.impact = true;
+        else proc = true;
         return true;
     }
-    boolean impactClaimed() { return proc; }
+    boolean impactClaimed() { return automatic != null ? automatic.impact : proc; }
     boolean repeatPelletHit(Object target,int pellet) {
         int previous=pelletMasks.getOrDefault(target,0);
         int mask=1<<pellet;

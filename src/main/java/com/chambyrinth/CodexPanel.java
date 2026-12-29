@@ -1,6 +1,5 @@
 package com.chambyrinth;
 
-import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -66,6 +65,10 @@ final class CodexPanel extends PauseSubmenu {
               WeaponMod mod, RunEconomy.Passive passive, WeaponState.Profile weapon) {
             this(key,category,name,description,unlocked,mod,passive,weapon,null,null);
         }
+
+        Entry withDescription(String text) {
+            return new Entry(key,category,name,text,unlocked,mod,passive,weapon,skill,theme);
+        }
     }
 
     CodexPanel(WeaponState weapons, RunEconomy economy, String font, Button back, boolean editor, Button save) {
@@ -81,30 +84,23 @@ final class CodexPanel extends PauseSubmenu {
         setId(editor ? "pause-sub-codex-editor" : "pause-sub-codex");
         allItems = entries();
         place(entries, 42, 86, 300, 434);
-        long unlocked = allItems.stream().filter(Entry::unlocked).count();
-        if (editor) {
-            section("编辑条目 · " + unlocked + "/" + allItems.size(), 42, 58, 300, "#58E6FF");
-            section("条目说明", 366, 58, 512, GOLD);
-        } else {
-            counter.setId("codex-count");
-            place(counter,42,55,132,26);
-            int x = 182;
-            for (String category : new String[]{"全部","配件","能力","枪械","快切战技","流派共鸣","绝境转机"}) {
-                var button = new Button(category);
-                button.setFont(Font.font(font,14));
-                GameUi.bindActionSound(button);
-                button.getStyleClass().add("codex-tab");
-                button.setOnAction(event -> filter(category));
-                filters.add(button);
-                int width = category.length()==2 ? 78 : 112;
-                place(button,x,53,width,28);
-                x += width+8;
-            }
+        counter.setId("codex-count");
+        place(counter,42,55,132,26);
+        int x = 182;
+        for (String category : new String[]{"全部","配件","能力","枪械","快切战技","流派共鸣","绝境转机"}) {
+            var button = new Button(category);
+            button.setFont(Font.font(font,14));
+            GameUi.bindActionSound(button);
+            button.getStyleClass().add("codex-tab");
+            button.setOnAction(event -> filter(category));
+            filters.add(button);
+            int width = category.length()==2 ? 78 : 112;
+            place(button,x,53,width,28);
+            x += width+8;
         }
         recess(366, 86, 512, 434);
         entries.setId("codex-entries");
         entries.getStyleClass().add("codex-list");
-        entries.setItems(FXCollections.observableArrayList(allItems));
         entries.setFixedCellSize(38);
         entries.setCellFactory(view -> new ListCell<>() {
             private final Canvas icon = new Canvas(10, 12);
@@ -139,8 +135,7 @@ final class CodexPanel extends PauseSubmenu {
             if (old != null && next != null && !old.key().equals(next.key())) GameSound.MENU.play();
             show(next);
         });
-        if (editor) entries.getSelectionModel().selectFirst();
-        else filter("全部");
+        filter("全部");
         details.setPadding(new Insets(18,20,18,20));
         details.setAlignment(Pos.TOP_LEFT);
         detailScroll.setContent(details);
@@ -162,7 +157,8 @@ final class CodexPanel extends PauseSubmenu {
 
     private void filter(String category) {
         var rows = allItems.stream().filter(e -> category.equals("全部") || category.equals(e.category)).toList();
-        counter.setText("图鉴 · " + rows.stream().filter(Entry::unlocked).count() + "/" + rows.size());
+        counter.setText(editor ? "可编辑 " + rows.size() + " 项"
+                : "图鉴 · " + rows.stream().filter(Entry::unlocked).count() + "/" + rows.size());
         for (var button : filters) {
             button.getStyleClass().remove("codex-tab-active");
             if (category.equals(button.getText())) button.getStyleClass().add("codex-tab-active");
@@ -181,14 +177,18 @@ final class CodexPanel extends PauseSubmenu {
                 economy.codexDescription(passive),economy.codexUnlocked(passive),null,passive,null));
         for(var weapon:WeaponState.WEAPONS) all.add(new Entry("weapon:"+weapon.name(),"枪械",weapon.displayName,
                 economy.codexDescription(weapon),economy.codexUnlocked(weapon),null,null,weapon));
-        if (editor) return all;
-        for (var skill : SwitchCombo.Skill.values())
-            all.add(new Entry("combo:"+skill.name(),"快切战技",skill.title,CombatManual.technique(skill),
+        for (var skill : SwitchCombo.Skill.values()) {
+            String key = "combo:"+skill.name();
+            all.add(new Entry(key,"快切战技",skill.title,economy.manualDescription(key,CombatManual.technique(skill)),
                     profile != null && profile.switchCombos.contains(skill),null,null,null,skill,null));
-        for (var theme : WeaponMod.Theme.values())
-            all.add(new Entry("theme:"+theme.name(),"流派共鸣",theme.name,CombatManual.resonance(theme),
+        }
+        for (var theme : WeaponMod.Theme.values()) {
+            String key = "theme:"+theme.name();
+            all.add(new Entry(key,"流派共鸣",theme.name,economy.manualDescription(key,CombatManual.resonance(theme)),
                     economy.resonance(theme) || profile != null && profile.resonances.contains(theme),null,null,null,null,theme));
-        all.add(new Entry("turnaround","绝境转机","绝境转机指南",CombatManual.turnaround(),true,null,null,null));
+        }
+        all.add(new Entry("turnaround","绝境转机","绝境转机指南",
+                economy.manualDescription("turnaround",CombatManual.turnaround()),true,null,null,null));
         return all;
     }
 
@@ -242,7 +242,7 @@ final class CodexPanel extends PauseSubmenu {
     private String meta(Entry entry) {
         if(entry.mod!=null) return entry.mod.quality.label + "  ·  " + entry.mod.slot.name;
         if(entry.passive!=null) return "角色被动";
-        if (entry.skill != null) return entry.skill.from == null ? "弹反派生" : "连击派生";
+        if (entry.skill != null) return entry.skill.from == null ? "弹反派生" : "切枪派生";
         if (entry.theme != null) return "三件套";
         return entry.weapon != null ? "可装备枪械" : "战斗手册";
     }
@@ -283,7 +283,7 @@ final class CodexPanel extends PauseSubmenu {
     private static String unlockClue(Entry entry) {
         if (entry.mod != null) return "在工坊改枪机、宝箱或事件房中遭遇后解锁";
         if (entry.passive != null) return "在能力台出现后解锁";
-        if (entry.skill != null) return CombatManual.route(entry.skill)+"触发解锁";
+        if (entry.skill != null) return CombatManual.route(entry.skill)+"即可解锁。";
         if (entry.theme != null) return "单把武器集齐 3 件「"+entry.theme.name+"」流派配件激活共鸣后解锁";
         return "开箱发现该武器后解锁";
     }
@@ -489,12 +489,18 @@ final class CodexPanel extends PauseSubmenu {
 
     void saveDescription() {
         if(!editor || selected==null || editorText==null) return;
-        if(selected.mod!=null) economy.setCodexDescription(selected.mod,editorText.getText());
-        else if(selected.passive!=null) economy.setCodexDescription(selected.passive,editorText.getText());
-        else economy.setCodexDescription(selected.weapon,editorText.getText());
         int index = entries.getSelectionModel().getSelectedIndex();
         if (index < 0) return;
-        entries.getItems().set(index, entries().get(index));
+        String text = editorText.getText();
+        if (selected.mod != null) economy.setCodexDescription(selected.mod,text);
+        else if (selected.passive != null) economy.setCodexDescription(selected.passive,text);
+        else if (selected.weapon != null) economy.setCodexDescription(selected.weapon,text);
+        else economy.setManualDescription(selected.key,text);
+
+        // A category tab has its own row numbers. Keep the master list in sync when saving.
+        var updated = selected.withDescription(text);
+        allItems.set(allItems.indexOf(selected),updated);
+        entries.getItems().set(index,updated);
         entries.getSelectionModel().select(index);
     }
 }

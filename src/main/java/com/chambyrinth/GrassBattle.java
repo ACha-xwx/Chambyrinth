@@ -27,7 +27,7 @@ final class GrassBattle {
         default void sound(GameSound cue) {}
         default void absorbed(Point2D at) {}
         default void reflected(Point2D at, ReflectShield.ContactResult result) {}
-        default void enemyHit(boolean sniper, boolean critical, boolean majorImpact) {}
+        default void enemyHit(VolleyBudget volley, boolean critical, boolean majorImpact) {}
         default double flashStrength() { return 1; }
         default void slamImpact() {}
         default void freeze(double duration) {}
@@ -452,10 +452,8 @@ final class GrassBattle {
                 if(gold>0 || en>0) drop(a.mob.feet,gold,en);
             }
             if (lost > 0) {
-                boolean sniper=volley!=null && !volley.practice
-                        && volley.spec.profile()==WeaponState.Profile.SNIPER;
                 boolean majorImpact=a.mob.hp==0 && (a.mob.elite || roomCleared);
-                world.enemyHit(sniper,critical,majorImpact);
+                world.enemyHit(volley,critical,majorImpact);
             }
             return lost;
         });

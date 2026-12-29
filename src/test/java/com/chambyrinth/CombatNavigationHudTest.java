@@ -37,19 +37,24 @@ class CombatNavigationHudTest {
         return canvas.snapshot(options, null).getPixelReader();
     }
 
-    @Test void switchPromptClearsModHintAndFpsWhenAimingAtUpperLeft() throws Exception {
+    @Test void switchPromptStaysBetweenAttachmentsAndPotionForBothGradesAndActiveEffects() throws Exception {
         onFx(() -> {
             var guns = new WeaponState();
-            guns.unlock(WeaponState.Profile.SHOTGUN);
-            guns.combos.parry(this);
+            guns.unlock(WeaponState.Profile.SNIPER);
+            guns.combos.parry(WeaponState.Profile.SNIPER,this,false);
             var prompt = new SwitchPrompt("System");
-            for (int x : new int[]{4, 200, 400}) {
-                prompt.update(guns, new javafx.geometry.Point2D(x, 180), 1280, 720);
-                assertTrue(prompt.isVisible());
-                assertTrue(prompt.getLayoutY() >= CombatHudLayout.FPS_TOP + 32);
-            }
-            prompt.update(guns, new javafx.geometry.Point2D(640, 180), 1280, 720);
-            assertEquals(204, prompt.getLayoutY(), .01);
+            prompt.update(guns);
+            assertTrue(prompt.isVisible());
+            var bounds = prompt.getBoundsInParent();
+            assertTrue(bounds.getMinX() >= 58 && bounds.getMaxX() <= CombatLoadoutHud.WIDTH);
+            assertTrue(bounds.getMinY() >= 282 && bounds.getMaxY() <= 320);
+            guns.advance(.3);
+            prompt.update(guns);
+            assertEquals(bounds,prompt.getBoundsInParent());
+            guns.switchTo(WeaponState.Profile.SNIPER);
+            prompt.update(guns);
+            assertEquals(bounds,prompt.getBoundsInParent());
+            assertTrue(prompt.getAccessibleText().contains("下一枪"));
         });
     }
 

@@ -30,7 +30,7 @@ class TacticalSandboxTest {
             var prior = app.weapons;
             app.sandbox = new TacticalSandbox(app,drill);
             assertNotSame(prior,app.weapons);
-            assertEquals(0,app.weapons.combos.hits());
+            assertNull(app.weapons.combos.preview(app.weapons.equipped(),app.weapons.nextUnlockedWeapon()));
             assertEquals(app.weapons.capacity(),app.weapons.energy());
             assertEquals(drill == BATTLE_SLOT,app.allowsBattleSlot());
             assertEquals(drill == BATTLE_SLOT,app.weapons.slot.full());
@@ -38,7 +38,7 @@ class TacticalSandboxTest {
             assertEquals(drill == PARRY_RESCUE ? SNIPER : drill == SNIPER_SCOPE ? PISTOL : SHOTGUN,
                     app.weapons.nextUnlockedWeapon());
             if (drill == SWITCH_COMBO) {
-                for (var pair : new WeaponState.Profile[][]{{SMG,SNIPER},{PISTOL,SNIPER},{SHOTGUN,SMG},{PISTOL,SHOTGUN}}) {
+                for (var pair : new WeaponState.Profile[][]{{SMG,SNIPER},{PISTOL,SNIPER},{SHOTGUN,SMG},{PISTOL,SMG},{SHOTGUN,SNIPER},{PISTOL,SHOTGUN}}) {
                     app.sandbox.cyclePair();
                     assertEquals(pair[0],app.weapons.equipped());
                     assertEquals(pair[1],app.weapons.nextUnlockedWeapon());
@@ -48,8 +48,8 @@ class TacticalSandboxTest {
                 app.sandbox.usePad();
                 assertTrue(app.reflect.chargeFraction() < .18);
             }
-            app.weapons.combos.fire().hit(app.weapons.equipped(),new Object());
-            assertEquals(1,app.weapons.combos.hits());
+            app.weapons.combos.parry(app.weapons.nextUnlockedWeapon(),this,false);
+            assertNotNull(app.weapons.combos.preview(app.weapons.equipped(),app.weapons.nextUnlockedWeapon()));
             app.weapons.spendEnergy(10);
         }
     }
@@ -108,7 +108,9 @@ class TacticalSandboxTest {
         var run = Files.readString(dir.resolve("active_run.json"));
         app.sandbox = new TacticalSandbox(app,SWITCH_COMBO);
         assertTrue(app.inPracticeMode());
-        for (int n=0;n<3;n++) app.weapons.combos.fire().hit(PISTOL,new Object());
+        app.weapons.combos.dashEnded();
+        app.weapons.shoot(false,false,false,false,false).round().hit(
+                new SwitchCombo.Hit(this,1,1,false,false,false,1,1));
         assertNotNull(app.weapons.switchTo(SHOTGUN));
         app.saves.visit(MeadowStudyLayout.THRESHING_YARD);
         app.saves.beforeCombat();

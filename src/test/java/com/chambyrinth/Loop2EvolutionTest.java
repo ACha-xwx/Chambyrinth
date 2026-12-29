@@ -77,9 +77,9 @@ class Loop2EvolutionTest {
             assertEquals(10, pierce.allocate(b, 10));
             assertTrue(Double.isInfinite(pierce.remaining()));
 
-            var move = new SwitchCombo.Move(SwitchCombo.Skill.PIERCE, false, null, 0);
+            var move = new SwitchCombo.Move(SwitchCombo.Skill.PIERCE, false, null, false);
             var combo = new ShotSpec(WeaponState.Profile.SNIPER, null, null, 1, 550, false, false,
-                    false, 1, null, ShootingTalents.Shot.NONE, new SwitchCombo.Round(null, 1, move));
+                    false, 1, null, ShootingTalents.Shot.NONE, new SwitchCombo.Round(null, 1, move, null, 0, 0, 0, false));
             var skill = new VolleyBudget(combo, 10, rate);
             assertEquals(15 + 5 * rate, skill.allocate(a, 20), EPS);
             assertEquals(10, skill.allocate(b, 10));

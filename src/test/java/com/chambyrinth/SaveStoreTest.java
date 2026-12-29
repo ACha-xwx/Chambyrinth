@@ -144,7 +144,7 @@ class SaveStoreTest {
                 assertTrue(app.weapons.install(gun, mod));
             }
         }
-        app.weapons.combos.activate(new SwitchCombo.Move(SwitchCombo.Skill.RAPID, false, null, 1));
+        app.weapons.combos.activate(new SwitchCombo.Move(SwitchCombo.Skill.RAPID, false, null, false));
         app.weapons.select(WeaponState.Profile.SMG);
         app.weapons.advance(1);
         app.weapons.fire(false);

@@ -5,6 +5,42 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HitStopTest {
+    @Test void firstEligibleHitStopsOnceAndSimultaneousKillCanUpgradeIt() {
+        var stop = new HitStop();
+        var volley = new VolleyBudget(ShotSpec.plain(WeaponState.Profile.SHOTGUN),5);
+        stop.enemyHit(volley,false,false);
+        assertFalse(stop.active());
+        stop.enemyHit(volley,true,false);
+        assertEquals(.035,stop.remaining(),1e-9);
+        stop.enemyHit(volley,false,true);
+        assertEquals(.065,stop.remaining(),1e-9);
+        stop.advance(.065);
+        stop.enemyHit(volley,true,false);
+        stop.enemyHit(volley,true,true);
+        assertFalse(stop.active());
+        stop.enemyHit(null,false,true);
+        assertEquals(.065,stop.remaining(),1e-9);
+    }
+
+    @Test void piercingSniperAndAutomaticBurstsDoNotRestartThePause() {
+        var stop = new HitStop();
+        var sniper = new VolleyBudget(ShotSpec.plain(WeaponState.Profile.SNIPER),12);
+        stop.enemyHit(sniper,false,false);
+        assertEquals(.035,stop.remaining(),1e-9);
+        stop.advance(.04);
+        stop.enemyHit(sniper,true,false);
+        assertFalse(stop.active());
+
+        var burst = new VolleyBudget.AutomaticEffects();
+        for (int i=0;i<3;i++) {
+            var round = new VolleyBudget(ShotSpec.plain(WeaponState.Profile.PISTOL),4);
+            round.automatic = burst;
+            stop.enemyHit(round,true,false);
+            assertEquals(i == 0,stop.active());
+            stop.advance(.065);
+        }
+    }
+
     @Test void overlappingImpactsKeepTheLongestPauseAndReturnElapsedRemainder() {
         var hitStop=new HitStop();
         hitStop.request(HitStop.Impact.SNIPER_OR_CRITICAL);

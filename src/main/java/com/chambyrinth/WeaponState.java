@@ -307,6 +307,7 @@ final class WeaponState {
     }
     void advance(double dt, boolean continuousFire) {
         if (!Double.isFinite(dt) || dt <= 0) return;
+        if (!continuousFire) combos.stopSpray();
         combos.advance(dt);
         double fixedTime = Math.min(overheat, dt);
         overheat -= fixedTime;
@@ -340,13 +341,23 @@ final class WeaponState {
         if(lock>1e-9 || combos.active() != null && combos.active().automaticRounds() > 0) return null;
         if (practicing != null && practice != practicing) resetShootingStreaks();
         practicing = practice;
-        double passiveFireRate = talents.baseRate();
         int cost=freeFire ? 0 : costQuarters(savingPotion);
         if(!practice && energyQuarters<cost) {
-            lock=Profile.EMERGENCY.interval/passiveFireRate;
+            combos.stopSpray();
+            lock=Profile.EMERGENCY.interval/talents.baseRate();
             return new ShotSpec(Profile.EMERGENCY,null,null,1,440,false,false,false,1,null,
                     talents.fire(Profile.EMERGENCY, 1),null);
         }
+        return buildShot(practice,fullShield,moving,powerPotion,cost,false);
+    }
+
+    // One attachment snapshot per automatic round. It is free and has no talent or combo round.
+    ShotSpec automaticShot(boolean practice, boolean fullShield, boolean moving, boolean powerPotion) {
+        return buildShot(practice,fullShield,moving,powerPotion,0,true);
+    }
+
+    private ShotSpec buildShot(boolean practice, boolean fullShield, boolean moving, boolean powerPotion,
+                               int cost, boolean automatic) {
         WeaponMod action=active(WeaponMod.Slot.ACTION);
         Loadout gun=carried.get(equipped);
         double bonus=switch(action) {
@@ -383,13 +394,16 @@ final class WeaponState {
             case null, default -> 1;
         };
         double velocity=(equipped==Profile.SNIPER ? 550 : 440)*speedMultiplier;
-        overheat = action == WeaponMod.HEAT_LOCK ? .30 : 0;
-        var round = combos.fire();
-        double switchRate = round.move() == null ? 1 : round.move().rate();
-        lock += equipped.interval / (rate * passiveFireRate * switchRate) + overheat;
-        if(!practice) {
-            energyQuarters-=cost;
-            if(cost>0 && action==WeaponMod.ECONOMY && ++gun.economyShots%3==0) restore(2);
+        SwitchCombo.Round round = null;
+        if (!automatic) {
+            overheat = action == WeaponMod.HEAT_LOCK ? .30 : 0;
+            if (!practice) {
+                energyQuarters-=cost;
+                if(cost>0 && action==WeaponMod.ECONOMY && ++gun.economyShots%3==0) restore(2);
+            }
+            round = combos.fire(equipped, nextUnlockedWeapon(), remainingEnergy() < 60);
+            double switchRate = round.move() == null ? 1 : round.move().rate();
+            lock += equipped.interval / (rate * talents.baseRate() * switchRate) + overheat;
         }
         WeaponMod impact=active(WeaponMod.Slot.IMPACT);
         boolean charged=false;
@@ -397,12 +411,14 @@ final class WeaponState {
             int count=practice?++gun.practiceShots:++gun.paidShots;
             charged=count%3==0;
         }
-        boolean homingBee=trajectory==WeaponMod.HOMING_BEE
+        // Area techniques do not launch projectiles or consume a scheduled bee.
+        boolean projectile = !automatic || equipped != Profile.SHOTGUN;
+        boolean homingBee=projectile && trajectory==WeaponMod.HOMING_BEE
                 && (practice ? ++gun.practiceHomingShots : ++gun.homingShots)%3==0;
-        boolean scheduledBee=action==WeaponMod.HIVE_SCHEDULER
+        boolean scheduledBee=projectile && action==WeaponMod.HIVE_SCHEDULER
                 && (practice ? ++gun.practiceSchedulerShots : ++gun.schedulerShots)%4==0;
         return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
-                directPower,action,talents.fire(equipped, rate),round);
+                directPower,action,automatic ? ShootingTalents.Shot.NONE : talents.fire(equipped, rate),round);
     }
 
     java.util.function.Consumer<WeaponMod.Theme> onResonance = theme -> {};

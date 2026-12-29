@@ -23,7 +23,7 @@ final class TacticalSandbox {
                     new RoomTemplate.Point(-156,0), List.of()), new EnumMap<>(DoorSide.class));
 
     enum Drill {
-        SWITCH_COMBO("双枪快切派生靶", "连中亮满刻度后按 Q　0.15s 完美 / 0.35s 普通", "切换枪组"),
+        SWITCH_COMBO("双枪快切派生靶", "达成下方条件按 Q　0.15s 完美 / 0.6s 普通", "切换枪组"),
         PARRY_RESCUE("节奏弹反与空盾救援", "手枪朝右举盾　0.07s 完美 / 0.15s 弹反　空盾仍可抢救后按 Q", "模拟破盾 / 压低盾条"),
         SNIPER_SCOPE("狙击开镜远靶", "按住右键开镜消除散布　每轮命中回能 +10", null),
         BATTLE_SLOT("满充绝境转机演练", "按 R 发动　补充后依次体验电弧、镜面、燃点、蜂巢、混搭", "再次满充转机");
@@ -38,7 +38,7 @@ final class TacticalSandbox {
 
     private record Pair(WeaponState.Profile first, WeaponState.Profile second) {}
     private static final List<Pair> PAIRS = List.of(new Pair(PISTOL,SHOTGUN), new Pair(SMG,SNIPER),
-            new Pair(PISTOL,SNIPER), new Pair(SHOTGUN,SMG));
+            new Pair(PISTOL,SNIPER), new Pair(SHOTGUN,SMG), new Pair(PISTOL,SMG), new Pair(SHOTGUN,SNIPER));
     private static final Point2D LAUNCHER = new Point2D(152,-10);
     private final ChambyrinthApp app;
     final Drill drill;
@@ -106,7 +106,9 @@ final class TacticalSandbox {
                 }
                 return amount;
             });
-            if (wounded) app.shots.healthFraction(target,()->.2);
+            // The red dummy simulates a pistol kill for RAPID and survives sniper hits for EXECUTE.
+            if (wounded) app.shots.healthFraction(target, () ->
+                    app.weapons.equipped()==PISTOL && app.weapons.unlocked(SMG) ? 0 : .2);
         }
         app.shots.onSniperHit(amount -> {
             app.weapons.restore(amount);
@@ -204,8 +206,12 @@ final class TacticalSandbox {
     String telemetry(Point2D feet) {
         var gun = app.weapons.equipped();
         return switch (drill) {
-            case SWITCH_COMBO -> gun.displayName+" → "+app.weapons.nextUnlockedWeapon().displayName
-                    +"　命中 "+app.weapons.combos.hits()+"/"+SwitchCombo.requiredHits(gun)+"　"+lastMove;
+            case SWITCH_COMBO -> {
+                var next = app.weapons.nextUnlockedWeapon();
+                var skill = SwitchCombo.route(gun,next);
+                String hint = skill == SwitchCombo.Skill.RAPID ? "击中红血靶模拟击杀" : CombatManual.condition(skill);
+                yield gun.displayName+" → "+next.displayName+"　"+hint+"　"+lastMove;
+            }
             case PARRY_RESCUE -> {
                 double time = app.battle.trainingSeedTimeToShield(feet);
                 String status = app.reflect.broken() ? "恢复 "+tenths(app.reflect.breakRemaining())
@@ -250,6 +256,6 @@ final class TacticalSandbox {
         g.setFill(Color.WHITE);
         g.fillText(drill.tip,328,48);
         g.setFill(Color.web("#4be0f6"));
-        g.fillText(line,328,72);
+        g.fillText(line,328,72,620);
     }
 }

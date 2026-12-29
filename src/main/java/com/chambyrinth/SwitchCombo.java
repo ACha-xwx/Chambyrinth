@@ -5,15 +5,10 @@ import static com.chambyrinth.WeaponState.Profile.*;
 
 /** Per-run switch windows use gameplay time, including the pause during hit stop. */
 final class SwitchCombo {
-    static final double PERFECT = .15, WINDOW = .35, COOLDOWN = 2;
+    static final double PERFECT = .15, WINDOW = .60, COOLDOWN = 2;
     static final double AUTO_INTERVAL = .065;
-    static final double IDLE_LIMIT = 2;
     private static final double EPS = 1e-9;
-
-    // Count the first hit, then roughly one second of fire at the weapon's base rate.
-    static int requiredHits(Profile profile) {
-        return 1 + (int) Math.round(1.0 / profile.interval);
-    }
+    static final double EXECUTE_HEALTH = .40;
 
     enum Skill {
         FOCUS(PISTOL, SHOTGUN, "收束爆发"),
@@ -42,7 +37,26 @@ final class SwitchCombo {
         }
     }
 
-    record Move(Skill skill, boolean perfect, Object target, int hits) {
+    static Skill route(Profile from, Profile to) {
+        for (var skill : SKILLS) if (skill.from == from && skill.to == to) return skill;
+        return null;
+    }
+
+    record Move(Skill skill, boolean perfect, Object target, boolean lowEnergy) {
+        int angle() {
+            if (skill == Skill.RING) return 360;
+            if (skill == Skill.WAVE || lowEnergy) return perfect ? 160 : 112;
+            return perfect ? 120 : 84;
+        }
+        double radiusTiles() {
+            double radius = switch (skill) {
+                case RING -> 4;
+                case WAVE -> 7;
+                default -> 6;
+            };
+            return radius * (perfect ? 1 : .75) + (lowEnergy ? 1 : 0);
+        }
+
         double duration() {
             return switch (skill) {
                 case RAPID, FREE, FURY -> perfect ? 1.2 : .7;
@@ -60,13 +74,13 @@ final class SwitchCombo {
         double damageMultiplier() {
             return switch (skill) {
                 case FOCUS, PIERCE -> perfect ? 1.5 : 1.25;
-                case FINISHER -> 1 + hits * (perfect ? .25 : .15);
+                case FINISHER -> perfect ? 2.25 : 1.75;
                 case FURY -> perfect ? 1.35 : 1.15;
                 case MARK, RIPOSTE -> perfect ? 1.5 : 1;
                 default -> 1;
             };
         }
-        double critBonus() { return skill == Skill.STEADY ? hits * (perfect ? .12 : .06) : 0; }
+        double critBonus() { return skill == Skill.STEADY ? (perfect ? .60 : .30) : 0; }
         int automaticRounds() {
             return switch (skill) {
                 case BURST, COUNTER -> perfect ? 3 : 2;
@@ -80,31 +94,40 @@ final class SwitchCombo {
         String label() { return grade() + " · " + skill.title; }
     }
 
-    // Discard late impacts from a previously equipped weapon, even after switching back.
-    record Round(SwitchCombo owner, int sequence, Move move) {
-        void hit(Profile profile, Object target) {
-            if (owner != null && owner.sequence == sequence) owner.hit(profile, target);
+    // A round carries its route and firing conditions even if the projectile travels for several frames.
+    record Round(SwitchCombo owner, int sequence, Move move, Skill route, double firedAt,
+                 double sprayTime, int shotNumber, boolean lowEnergy) {
+        boolean current() { return owner != null && owner.sequence == sequence && route != null; }
+        void nearbyOnLaunch(Object target) {
+            if (current() && route == Skill.RING) owner.offer(route,target,false,owner.now);
         }
-        void miss(Profile profile) {
-            if (owner != null && owner.sequence == sequence && profile != EMERGENCY) owner.breakStreak();
+        void hit(Hit hit) {
+            if (current()) owner.hit(this, hit);
         }
     }
 
+    record Hit(Object target, double tiles, double health, boolean boss, boolean critical,
+               boolean scoped, int targets, int pellets) {}
+
     private static final Skill[] SKILLS = Skill.values();
     private final double[] readyAt = new double[SKILLS.length];
-    private double now, opened, expires, nextAuto, feedbackUntil, idleAt;
-    private int sequence, hits, rounds;
-    private boolean window, parried;
+    private double now, opened, expires, nextAuto, feedbackUntil;
+    private double dashUntil = -1, sprayStart = -1, focusedSince;
+    private double shockAt = Double.POSITIVE_INFINITY;
+    private int sequence, rounds, shotNumber, lastFocusedShot = -1;
+    private Object focusedTarget;
+    private Skill window;
+    private boolean perfectParry, lowEnergy;
     private Object target;
     private Move active, feedback;
 
     void advance(double dt) {
         now += dt;
-        if (window && now > opened + WINDOW + EPS) {
-            if (!parried) hits = 0;
-            closeWindow();
+        if (window != null && now > opened + WINDOW + EPS) closeWindow();
+        if (now + EPS >= shockAt) {
+            if (now <= shockAt + WINDOW + EPS) offer(Skill.SHOCK, null, false, shockAt);
+            shockAt = Double.POSITIVE_INFINITY;
         }
-        if (hits > 0 && now + EPS >= idleAt) breakStreak();
         if (now + EPS >= expires) { active = null; rounds = 0; }
         if (now >= feedbackUntil) feedback = null;
     }
@@ -112,43 +135,79 @@ final class SwitchCombo {
     void reset() {
         sequence++;
         closeWindow();
+        dashUntil = -1;
+        focusedTarget = null;
+        stopSpray();
         active = feedback = null;
-        rounds = hits = 0;
+        rounds = 0;
     }
 
-    int hits() { return hits; }
+    void dashEnded() { dashUntil = now + .5; }
+    void stopSpray() {
+        sprayStart = -1;
+        shockAt = Double.POSITIVE_INFINITY;
+    }
+
     private void closeWindow() {
-        window = parried = false;
+        window = null;
         target = null;
     }
-    private void breakStreak() {
-        hits = 0;
-        if (!parried) closeWindow();
+
+    // Count consecutive trigger pulls on one enemy, never branches or late hits from older shots.
+    private boolean focused(Round round, Object victim) {
+        if (round.shotNumber <= lastFocusedShot) return false;
+        if (focusedTarget != victim || round.shotNumber != lastFocusedShot + 1 || round.sprayTime == 0)
+            focusedSince = round.firedAt;
+        focusedTarget = victim;
+        lastFocusedShot = round.shotNumber;
+        return round.firedAt - focusedSince + EPS >= .6 && round.sprayTime + EPS >= .6;
     }
-    private void hit(Profile profile, Object victim) {
-        // Further hits cannot extend an open window or change its target.
-        if (profile == EMERGENCY || window) return;
-        if (++hits == requiredHits(profile)) open(false, victim);
+
+    private void hit(Round round, Hit hit) {
+        boolean eligible = switch (round.route) {
+            case FOCUS -> now <= dashUntil + EPS;
+            case RAPID -> hit.health <= 0 || hit.boss && hit.critical;
+            case MARK -> hit.tiles + EPS >= 6;
+            case BURST -> hit.tiles <= 2 + EPS;
+            case PURSUIT -> hit.targets >= 2 || hit.boss && hit.pellets >= 3;
+            case PIERCE -> hit.pellets >= 4;
+            case FINISHER -> round.sprayTime + EPS >= .8;
+            case SHOCK -> round.lowEnergy;
+            case STEADY -> focused(round,hit.target);
+            case EXECUTE -> hit.health > 0 && hit.health <= EXECUTE_HEALTH;
+            case FREE -> hit.scoped && hit.tiles + EPS >= 8;
+            default -> false;
+        };
+        if (eligible) offer(round.route,hit.target,round.route == Skill.SHOCK,now);
     }
-    void parry(Object attacker) {
-        if (window && !parried) hits = 0;
-        open(true, attacker);
-    }
-    private void open(boolean defense, Object victim) {
-        parried = defense;
+
+    private void offer(Skill skill, Object victim, boolean enhanced, double at) {
+        if (window != null) {
+            // A low-energy hit can widen the ongoing shock without resetting its timing.
+            if (window == Skill.SHOCK && skill == window && enhanced) lowEnergy = true;
+            return;
+        }
+        if (at + EPS < readyAt[skill.ordinal()]) return;
+        window = skill;
         target = victim;
-        opened = now;
-        window = true;
+        opened = at;
+        perfectParry = false;
+        lowEnergy = enhanced;
+    }
+
+    void parry(Profile to, Object attacker, boolean perfect) {
+        var skill = route(null, to);
+        if (skill == null || now + EPS < readyAt[skill.ordinal()]) return;
+        if (window == skill && perfectParry && !perfect) return;
+        closeWindow();
+        offer(skill, attacker, false, now);
+        perfectParry = perfect;
     }
 
     Move preview(Profile from, Profile to) {
-        if (!window || from == to) return null;
-        for (var skill : SKILLS) {
-            if (skill.to == to && skill.from == (parried ? null : from) && now + EPS >= readyAt[skill.ordinal()])
-                return new Move(skill, now <= opened + PERFECT + EPS, target,
-                        skill.from == SMG ? Math.min(5, hits) : 0);
-        }
-        return null;
+        if (window == null || from == to || window.to != to || window.from != null && window.from != from)
+            return null;
+        return new Move(window,perfectParry || now <= opened + PERFECT + EPS,target,lowEnergy);
     }
     java.util.function.Consumer<Skill> onActivated = skill -> {};
 
@@ -173,10 +232,14 @@ final class SwitchCombo {
     }
     Move active() { return active; }
     Move feedback() { return feedback; }
-    Round fire() {
-        idleAt = now + IDLE_LIMIT;
+    Round fire(Profile from, Profile to, boolean lowEnergy) {
         Move move = active;
         if (move != null && !move.sustained()) active = null;
-        return new Round(this, sequence, move);
+        if (from == SMG && sprayStart < 0) {
+            sprayStart = now;
+            if (to == SHOTGUN) shockAt = now + 1;
+        }
+        return new Round(this,sequence,move,route(from,to),now,
+                from == SMG ? now - sprayStart : 0,++shotNumber,lowEnergy);
     }
 }

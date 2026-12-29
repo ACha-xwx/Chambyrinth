@@ -108,15 +108,22 @@ class CodexEconomyUiTest {
                         var skill = count == 16 ? SwitchCombo.Skill.values()[i] : null;
                         var theme = skill == null ? WeaponMod.Theme.values()[i] : null;
                         String title = skill == null ? theme.name : skill.title;
-                        String effect = skill == null ? theme.resonanceEffect : "0.15s 完美 / 0.35s 普通";
+                        String effect = skill == null ? theme.resonanceEffect : "前 0.15 秒为完美，之后至 0.6 秒为普通";
                         assertEquals(known,labels.contains(title));
+                        if (known && skill != null) {
+                            var description = CombatManual.technique(skill);
+                            assertTrue(labels.contains(description));
+                            assertFalse(description.contains("\\n"));
+                            assertTrue(description.contains("\n普通　"));
+                            assertTrue(description.contains("\n完美　"));
+                        }
                         assertEquals(known,labels.stream().anyMatch(t->t.contains(effect)));
                         if (!known) {
                             var badge = (Canvas)panel.lookup("#codex-locked-badge");
                             assertSilhouetteContrast(badge.snapshot(null,null),title);
                             assertNotNull(panel.lookup("#codex-unlock-clue"));
                             if (skill != null) {
-                                assertTrue(labels.contains(CombatManual.route(skill)+"触发解锁"));
+                                assertTrue(labels.contains(CombatManual.route(skill)+"即可解锁。"));
                                 assertFalse(labels.stream().anyMatch(t->t.contains(title)));
                             } else assertTrue(labels.stream().anyMatch(t->t.contains("3 件「"+title+"」")));
                         } else assertNull(panel.lookup("#codex-locked-badge"));
@@ -125,9 +132,60 @@ class CodexEconomyUiTest {
                 }
             }
             var editor = new CodexPanel(guns,economy,pixelFont(),new Button(),true,new Button(),profile);
-            assertEquals(prefix,((ListView<?>)editor.lookup("#codex-entries")).getItems().size());
+            assertEquals(prefix+23,((ListView<?>)editor.lookup("#codex-entries")).getItems().size());
             return null;
         });
+    }
+
+    @Test void developerTabsAllowEditingUndiscoveredEntriesWithoutUnlockingThem() throws Exception {
+        runFx(() -> {
+            var guns = new WeaponState();
+            var economy = new RunEconomy(7,new PlayerVitals(guns),guns,n->{});
+            var profile = new PlayerProfile();
+            var root = new StackPane();
+            new Scene(root,1280,720);
+            GameUi.theme(root);
+            var editor = new CodexPanel(guns,economy,pixelFont(),new Button(),true,new Button(),profile);
+            root.getChildren().setAll(editor);
+            root.applyCss();
+            root.layout();
+            var list = (ListView<?>)editor.lookup("#codex-entries");
+            var skill = SwitchCombo.Skill.SHOCK;
+            selectCategory(editor,"快切战技");
+            assertEquals(16,list.getItems().size());
+            list.getSelectionModel().select(skill.ordinal());
+            var text = (TextArea)editor.lookup("#codex-description-editor");
+            assertEquals(CombatManual.technique(skill),text.getText());
+            text.setText("震荡测试");
+            editor.saveDescription();
+            assertEquals(skill.ordinal(),list.getSelectionModel().getSelectedIndex());
+            selectCategory(editor,"流派共鸣");
+            assertEquals(6,list.getItems().size());
+            selectCategory(editor,"绝境转机");
+            assertEquals(1,list.getItems().size());
+            selectCategory(editor,"快切战技");
+            assertEquals(CombatManual.technique(SwitchCombo.Skill.FOCUS),
+                    ((TextArea)editor.lookup("#codex-description-editor")).getText());
+            list.getSelectionModel().select(skill.ordinal());
+            assertEquals("震荡测试",((TextArea)editor.lookup("#codex-description-editor")).getText());
+            assertTrue(profile.switchCombos.isEmpty());
+            profile.switchCombos.add(skill);
+            var player = new CodexPanel(guns,economy,pixelFont(),new Button(),false,null,profile);
+            root.getChildren().setAll(player);
+            root.applyCss();
+            root.layout();
+            selectCategory(player,"快切战技");
+            assertNotNull(player.lookup("#codex-locked-badge"));
+            ((ListView<?>)player.lookup("#codex-entries")).getSelectionModel().select(skill.ordinal());
+            assertTrue(player.lookup("#codex-details").lookupAll(".label").stream()
+                    .map(Labeled.class::cast).anyMatch(label -> "震荡测试".equals(label.getText())));
+            return null;
+        });
+    }
+
+    private static void selectCategory(CodexPanel panel, String category) {
+        panel.lookupAll(".codex-tab").stream().map(Button.class::cast)
+                .filter(b -> category.equals(b.getText())).findFirst().orElseThrow().fire();
     }
 
     @Test void codexV3CssRulesApplyMidnightSurfacesWithoutNativeGray() throws Exception {

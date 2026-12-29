@@ -36,6 +36,35 @@ class ModifiedShotTest {
         f.fire(s,false,ORIGIN,ORIGIN,0,null);
         for(int i=0;i<60;i++) f.update(1./60,null);
     }
+    @Test void staggeredShotgunCriticalsDealFullDamageButPauseOnlyOncePerShot() {
+        var field = new ShotField(List.of(),new Random() {
+            @Override public double nextDouble() { return 0; }
+        });
+        var stop = new HitStop();
+        int[] hits = {0};
+        double[] damage = {0};
+        for (var box : List.of(new SolidBounds(26,-1,4,2),new SolidBounds(70,-24,8,48))) {
+            field.trackVolleyHit(box,()->box,()->true,(amount,direction,critical,volley)->{
+                assertTrue(critical);
+                hits[0]++;
+                damage[0]+=amount;
+                stop.enemyHit(volley,critical,false);
+                return amount;
+            });
+        }
+        for (int shot=0;shot<2;shot++) {
+            field.fire(WeaponState.Profile.SHOTGUN,false,ORIGIN,ORIGIN,0,null);
+            field.update(.08,null);
+            assertEquals(5*shot+1,hits[0]);
+            assertEquals(.035,stop.remaining(),1e-9);
+            stop.advance(.035);
+            field.update(.14,null);
+            assertEquals(5*(shot+1),hits[0]);
+            assertEquals(20*(shot+1),damage[0],1e-9);
+            assertFalse(stop.active());
+        }
+    }
+
     @Test void unscopedSniperSpreadIsWiderWhileScopedShotRemainsAccurate() {
         var unscoped=field();
         unscoped.fire(ShotSpec.plain(WeaponState.Profile.SNIPER),false,ORIGIN,ORIGIN,0,null,false);

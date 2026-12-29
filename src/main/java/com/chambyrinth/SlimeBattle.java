@@ -124,7 +124,7 @@ final class SlimeBattle extends BossBattle {
             shots.trackVolleyHit(body, () -> worldBox(body), () -> model.total()>=model.maxTotalHealth(),
                     (damage, direction, critical, volley) ->
                     shots.oneHitKill() ? model.defeat() : model.damage(body, damage, volley));
-            shots.healthFraction(body, () -> model.total() / model.maxTotalHealth());
+            shots.trackBossHealth(body, () -> model.total() / model.maxTotalHealth());
         }
         ground.setVisible(true);
         air.setVisible(true);

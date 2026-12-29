@@ -855,7 +855,7 @@ final class OverlayCoordinator {
         var save = submenuButton("保存文案", Tier.PRIMARY, 194, 40, Decoration.NONE, () -> {
             if (codexEditor != null) codexEditor.saveDescription();
         });
-        codexEditor = new CodexPanel(app.weapons, app.economy, ChambyrinthApp.pixelFontFamily, back, true, save);
+        codexEditor = new CodexPanel(app.weapons, app.economy, ChambyrinthApp.pixelFontFamily, back, true, save, app.saves.profile);
         showPauseSubmenu(codexEditor);
     }
 
