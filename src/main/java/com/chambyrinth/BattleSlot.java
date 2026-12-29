@@ -32,7 +32,14 @@ final class BattleSlot {
 
     record Roll(Result left, Result center, Result right) {
         Result prize() { return left == center && left == right ? left : Result.MIXED; }
-        Result reel(int index) { return index == 0 ? left : index == 1 ? center : right; }
+        Result reel(int index) {
+            return switch (index) {
+                case 0 -> left;
+                case 1 -> center;
+                case 2 -> right;
+                default -> throw new IndexOutOfBoundsException("Reel index: " + index);
+            };
+        }
     }
 
     static final java.util.List<Result> SYMBOLS = java.util.List.of(Result.ARC,Result.MIRROR,Result.FIRE,Result.HIVE);
@@ -44,7 +51,7 @@ final class BattleSlot {
     private final double[] remaining = new double[Result.values().length];
     private Roll roll;
 
-    BattleSlot(Random random) { this.random = random; }
+    BattleSlot(Random random) { this.random = java.util.Objects.requireNonNull(random, "random"); }
 
     Roll draw() {
         if (random.nextInt(16) < 4) {
@@ -83,8 +90,8 @@ final class BattleSlot {
     double spinElapsed() { return SPIN_SECONDS - spinRemaining; }
     Roll roll() { return roll; }
     boolean showingResult() { return resultRemaining > 0; }
-    boolean active(Result prize) { return remaining[prize.ordinal()] > 0; }
-    double remaining(Result prize) { return remaining[prize.ordinal()]; }
+    boolean active(Result prize) { return prize != null && remaining[prize.ordinal()] > 0; }
+    double remaining(Result prize) { return prize == null ? 0 : remaining[prize.ordinal()]; }
 
     void enterRoom(int floor, int id) {
         room = new RunEconomy.RoomKey(floor,id);
