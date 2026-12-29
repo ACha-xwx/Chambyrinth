@@ -18,6 +18,7 @@ import java.util.*;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -193,8 +194,10 @@ final class ShotField {
         fireRing(point,radius,.55);
         for (Target target : List.copyOf(targets)) {
             Point2D center = target.center();
-            if (target.enemy && center.distance(point) <= radius && visible(point, center, door))
+            if (target.enemy && center.distance(point) <= radius && visible(point, center, door)) {
+                target.shieldBreak.run();
                 target.apply(damage, center.subtract(point), false, null, DamageSource.TRAP);
+            }
         }
     }
     private Target markedTarget, heatTarget;
@@ -271,7 +274,8 @@ final class ShotField {
         final Object owner;
         final Supplier<SolidBounds> box;
         final VolleyHitReceiver receiver;
-        Predicate<Point2D> deflects = direction -> false;
+        BiPredicate<Point2D, VolleyBudget> deflects = (direction, volley) -> false;
+        Runnable shieldBreak = () -> {};
         final boolean enemy;
         boolean boss;
         Point2D defeatedAt;
@@ -291,21 +295,22 @@ final class ShotField {
             SolidBounds bounds=box.get();
             lastDamageSource=source;
             lastHitDirection=direction;
-            double actual=receiver.hit(oneHitKill?1_000_000:value,direction,critical,volley);
+            boolean effectiveCritical = critical || (owner instanceof GrassEnemy mob && mob.isBackstabHit(direction));
+            double actual=receiver.hit(oneHitKill?1_000_000:value,direction,effectiveCritical,volley);
             if (actual>0 && (!targets.contains(this) || healthFraction.getAsDouble()<=0)) {
                 defeatedAt = new Point2D(bounds.x()+bounds.width()/2,bounds.y()+bounds.height()/2);
                 attachments.death(this,defeatedAt);
             }
             if(enemy && actual>0) {
-                feedback.hit(actual,critical);
-                if(critical) GameSound.CRIT_HIT.play();
+                feedback.hit(actual,effectiveCritical);
+                if(effectiveCritical) GameSound.CRIT_HIT.play();
             }
             if (enemy && actual > 0 && volley != null && !volley.practice
                     && volley.spec.profile() == Profile.SNIPER && volley.claimSniperRefund()) {
                 sniperHitEnergy.accept(10);
                 GameSound.SNIPER_REFUND.play();
             }
-            if (actual > 0) showDamage(new Point2D(bounds.x()+bounds.width()/2,bounds.y()),actual,critical);
+            if (actual > 0) showDamage(new Point2D(bounds.x()+bounds.width()/2,bounds.y()),actual,effectiveCritical);
             return actual;
         }
         Point2D center() {
@@ -339,8 +344,14 @@ final class ShotField {
     }
     void trackVolleyHit(Object owner, Supplier<SolidBounds> box, BooleanSupplier fullHealth,
                         Predicate<Point2D> deflects, VolleyHitReceiver receiver) {
+        trackVolleyHit(owner, box, fullHealth, (direction, volley) -> deflects.test(direction), () -> {}, receiver);
+    }
+    void trackVolleyHit(Object owner, Supplier<SolidBounds> box, BooleanSupplier fullHealth,
+                        BiPredicate<Point2D, VolleyBudget> deflects, Runnable shieldBreak,
+                        VolleyHitReceiver receiver) {
         var target = new Target(owner, box, receiver, true, fullHealth);
         target.deflects = deflects;
+        target.shieldBreak = shieldBreak == null ? () -> {} : shieldBreak;
         targets.add(target);
     }
     void trackPracticeHit(Object owner,Supplier<SolidBounds> box,HitReceiver receiver) {
@@ -777,7 +788,7 @@ final class ShotField {
             if (delta.magnitude() > radius || delta.dotProduct(forward) < delta.magnitude()*Math.cos(halfAngle)
                     || !visible(origin,at,door) || !targets.contains(target)) continue;
             var direction = delta.normalize();
-            if (target.deflects.test(direction)) continue;
+            if (target.deflects.test(direction, volley)) continue;
             // Area damage applies in full to every victim. Only the ancillary effects share a budget.
             if (applyAllocated(volley,target,modifiedDamage(volley,target,damage),direction,false) <= 0) continue;
             onImpact(new Impact(volley,origin,at,direction),target,door);
@@ -1189,8 +1200,12 @@ final class ShotField {
             Target target=hit.target;
             SolidBounds body = target.box.get();
             SolidBounds surface=padded(body,p.radius());
+            if (p.kind != Projectile.BEE && spec.impact() == WeaponMod.FUSE
+                    && p.origin.distance(target.center()) <= 3 * TILE) {
+                target.shieldBreak.run();
+            }
             // Intercept before claiming resonance, character damage or volley headroom.
-            if (target.deflects.test(p.direction)) return false;
+            if (target.deflects.test(p.direction, p.volley)) return false;
             p.struck.add(target.owner);
             double damage=p.damage;
             boolean resonanceCritical=resonance(WeaponMod.Theme.PRISM)
@@ -1328,7 +1343,7 @@ final class ShotField {
         ((Rotate)p.sprite.getTransforms().getFirst()).setAngle(Math.toDegrees(Math.atan2(p.direction.getY(),p.direction.getX())));
     }
     private double deal(VolleyBudget volley,Target target,double damage,Point2D direction,boolean critical) {
-        if (target.deflects.test(direction)) return 0;
+        if (target.deflects.test(direction, volley)) return 0;
         return deal(volley,target,damage,direction,critical,0);
     }
     private double deal(VolleyBudget volley, Target target, double weaponDamage, Point2D direction,
@@ -1349,7 +1364,7 @@ final class ShotField {
     }
 
     void attachmentDamage(VolleyBudget volley, Target target, double damage, Point2D direction) {
-        if (!targets.contains(target) || target.deflects.test(direction)) return;
+        if (!targets.contains(target) || target.deflects.test(direction, volley)) return;
         target.apply(modifiedDamage(volley,target,damage),direction,false,volley,DamageSource.WEAPON);
     }
 
@@ -1440,14 +1455,19 @@ final class ShotField {
         GameSound.FIRE_BURST.play();
         ShotSpec spec=ShotSpec.plain(Profile.PISTOL);
         VolleyBudget volley=budget(spec,spec.baseDamage(),false);
-        for(Target target:nearbyEnemies(at,2*TILE,null)) deal(volley,target,spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
+        for(Target target:nearbyEnemies(at,2*TILE,null)) {
+            target.shieldBreak.run();
+            deal(volley,target,spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
+        }
         fireRing(at,2*TILE,.50);
     }
 
     private void resonanceBlast(Point2D at,VolleyBudget volley,SolidBounds door) {
         GameSound.EXPLOSION.play();
-        for(Target target:nearbyEnemies(at,2*TILE,door))
+        for(Target target:nearbyEnemies(at,2*TILE,door)) {
+            target.shieldBreak.run();
             deal(volley,target,volley.spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
+        }
         bodyCues.anchored("explosions/plasma-explosion",at,76,.42,.80);
     }
 
@@ -1490,8 +1510,10 @@ final class ShotField {
 
     private void blast(Impact p,Target original,double ratio,SolidBounds door) {
         double damage=p.volley.spec.baseDamage()*ratio;
+        original.shieldBreak.run();
         deal(p.volley,original,damage,p.direction,false);
         for(Target t:nearby(p.point,original,2*TILE,door)) {
+            t.shieldBreak.run();
             deal(p.volley,t,damage,t.center().subtract(p.point).normalize(),false);
             spark(t.center(),hitSpark,p.direction);
         }
@@ -1573,7 +1595,7 @@ final class ShotField {
             nearby(from,target,3*TILE,door).stream().filter(t->!visited.contains(t)).findFirst()
                     .ifPresent(t->{visited.add(t);hops.add(new ArcHop(from,t,.20));});
         }
-        hops.removeIf(hop -> hop.to().deflects.test(hop.to().center().subtract(hop.from()).normalize()));
+        hops.removeIf(hop -> hop.to().deflects.test(hop.to().center().subtract(hop.from()).normalize(), p.volley));
         Object[] owners = new Object[hops.size()];
         double[] damage = new double[hops.size()];
         for (int i=0; i<hops.size(); i++) {

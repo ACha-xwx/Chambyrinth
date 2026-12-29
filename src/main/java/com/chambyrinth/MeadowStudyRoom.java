@@ -264,7 +264,7 @@ final class MeadowStudyRoom {
         var scorch = image("crate-scorch");
         world.place(scorch, at.subtract(scorch.getImage().getWidth()/2, scorch.getImage().getHeight()/2), 3);
         shots.effects.play("fire/crate-burst",at.getX(),at.getY(),BLAST_RADIUS*2,.9);
-        battle.damageNearby(roomId,at,BLAST_RADIUS,6);
+        battle.explodeNearby(roomId,at,BLAST_RADIUS,6);
         if (player.distance(at)<=BLAST_RADIUS && visible(at,player)) world.fireBarrelHit(2);
     }
 

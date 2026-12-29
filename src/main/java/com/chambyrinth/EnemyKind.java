@@ -8,7 +8,8 @@ enum EnemyKind {
     SCOUT("orc1", 138, 34, .20, .37, 0),
     AXEMAN("orc2", 111, 41, .30, .51, 0),
     GUARD("orc3", 124, 37, .25, .44, 0),
-    SCAVENGER("slime4", 125, 0, 0, 0, 0);
+    SCAVENGER("slime4", 125, 0, 0, 0, 0),
+    SHIELD_ORC("orc7", 62, 34, .20, .37, 0);
 
     final String sheet;
     final double speed, reach, windup, recovery, turnRate;
@@ -39,6 +40,10 @@ enum EnemyKind {
         return switch (this) { case RED_BUD -> 2; case BLUE_BUD -> 3; case VIOLET_BUD -> 4;
             case THORN_CANNON -> 1; default -> 0; };
     }
-    int hp(boolean elite) { return this == SCAVENGER ? 6 : elite ? 24 : 12; }
+    int hp(boolean elite) {
+        if (this == SCAVENGER) return 6;
+        int base = this == SHIELD_ORC ? 16 : 12;
+        return elite ? base * 2 : base;
+    }
     int damage(boolean elite) { return this == SCAVENGER ? 0 : elite ? 2 : 1; }
 }

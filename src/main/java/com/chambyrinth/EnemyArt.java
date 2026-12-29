@@ -133,6 +133,10 @@ final class EnemyArt {
             drawScavenger(view, mob);
             return;
         }
+        if (mob.isShieldOrc()) {
+            drawShieldOrc(view,mob);
+            return;
+        }
         if (mob.vineElite) {
             drawVine(view,mob);
             return;
@@ -254,6 +258,76 @@ final class EnemyArt {
         column = Math.min(column, (int) sheet.getWidth() / 64 - 1);
         view.setViewport(new Rectangle2D(64 * column, 64 * mob.row(), 64, 64));
     }
+
+    private void drawShieldOrc(ImageView view, GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int column;
+        if (mob.action == GrassEnemy.Action.SHIELD_BREAK) {
+            action = "shield_break";
+            column = Math.min(5, (int)(mob.time / GrassEnemy.SHIELD_BREAK_SECONDS * 6));
+        } else if (mob.shieldIntact()) {
+            switch (mob.action) {
+                case BLOCK -> {
+                    action = "block";
+                    column = Math.min(3, (int)(mob.time / GrassEnemy.SHIELD_BLOCK_SECONDS * 4));
+                }
+                case WALK -> {
+                    if (mob.isHurtAnimating()) {
+                        action = "hurt";
+                        column = Math.min(3, (int)(mob.hurtProgress() * 4));
+                    } else {
+                        action = "walk";
+                        column = (int)(mob.time * 8) % 6;
+                    }
+                }
+                default -> {
+                    if (mob.isHurtAnimating()) {
+                        action = "hurt";
+                        column = Math.min(3, (int)(mob.hurtProgress() * 4));
+                    } else {
+                        action = "idle";
+                        column = (int)(mob.time * 5) % 4;
+                    }
+                }
+            }
+        } else {
+            // Unshielded club form matches Orc1 (SCOUT) timing & 8-frame club swing cadence!
+            switch (mob.action) {
+                case WINDUP -> {
+                    action = "club_attack";
+                    column = Math.min(2, (int)(mob.time / mob.attackWindup(false) * 3));
+                }
+                case RECOVER -> {
+                    action = "club_attack";
+                    column = Math.min(7, 3 + (int)(mob.time / .13 * 5));
+                }
+                case WALK -> {
+                    if (mob.isHurtAnimating()) {
+                        action = "club_hurt";
+                        column = Math.min(3, (int)(mob.hurtProgress() * 4));
+                    } else {
+                        action = "club_walk";
+                        column = (int)(mob.time * 11) % 6;
+                    }
+                }
+                default -> {
+                    if (mob.isHurtAnimating()) {
+                        action = "club_hurt";
+                        column = Math.min(3, (int)(mob.hurtProgress() * 4));
+                    } else {
+                        action = "club_idle";
+                        column = (int)(mob.time * 5) % 4;
+                    }
+                }
+            }
+        }
+        Image sheet = sheets.computeIfAbsent("/art/enemies/Orc7/With_shadow/orc7_" + action + "_with_shadow.png",
+                this::loadSheet);
+        column = Math.clamp(column, 0, (int)sheet.getWidth() / 64 - 1);
+        view.setImage(sheet);
+        view.setViewport(new Rectangle2D(64 * column, 64 * mob.row(), 64, 64));
+    }
     void hitFlash(ImageView view,double strength) {
         double amount=Math.clamp(strength,0,1);
         var flash=hitFlashes.computeIfAbsent(view,key->new javafx.scene.effect.ColorAdjust());
@@ -266,10 +340,12 @@ final class EnemyArt {
         if (view.getEffect()==flash) view.setEffect(null);
     }
     boolean death(ImageView view,GrassEnemy mob,double age) {
-        if (mob.isThornCannon() || mob.isScavenger()) {
+        if (mob.isThornCannon() || mob.isScavenger() || mob.isShieldOrc()) {
             String path = mob.isThornCannon()
                     ? "/art/enemies/Plant6/With_shadow/plant6_death_with_shadow.png"
-                    : "/art/enemies/Slime4/With_shadow/slime4_death_with_shadow.png";
+                    : mob.isScavenger()
+                    ? "/art/enemies/Slime4/With_shadow/slime4_death_with_shadow.png"
+                    : "/art/enemies/Orc7/With_shadow/orc7_" + (mob.shieldIntact() ? "death" : "club_death") + "_with_shadow.png";
             Image sheet = sheets.computeIfAbsent(path, this::loadSheet);
             view.setImage(sheet);
             view.setRotate(0);
