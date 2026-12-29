@@ -207,16 +207,17 @@ class Loop2EvolutionTest {
         public void cleared(int room, Point2D chest) {}
 
         GrassEnemy target(Affix affix) {
-            var target = enemies.stream().filter(e -> e.affix == affix).findFirst().orElseThrow();
+            var target = enemies.stream().filter(e -> e.affix == affix && !e.isTwinElite()).findFirst().orElseThrow();
             target.feet = ZERO;
             return target;
         }
     }
 
     private static Arena arena(Affix affix) {
-        for (int seed=0; seed<16; seed++) {
+        for (int seed=0; seed<64; seed++) {
             var arena = new Arena(seed);
-            if (arena.enemies.stream().anyMatch(e -> e.affix == affix)) return arena;
+            if (arena.enemies.stream().noneMatch(GrassEnemy::isTwinElite)
+                    && arena.enemies.stream().anyMatch(e -> e.affix == affix)) return arena;
         }
         throw new AssertionError(affix);
     }

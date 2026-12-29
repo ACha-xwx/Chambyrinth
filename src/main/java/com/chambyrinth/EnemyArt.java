@@ -145,6 +145,10 @@ final class EnemyArt {
             drawThunder(view,mob);
             return;
         }
+        if (mob.twinElite) {
+            drawTwin(view,mob);
+            return;
+        }
         if (mob.elite) {
             drawElite(view,mob);
             return;
@@ -309,6 +313,14 @@ final class EnemyArt {
             view.setCache(true);
             return true;
         }
+        if (mob.twinElite) {
+            twinFrame(view,mob,"death",(int)(age*14));
+            if ((int)(age*14)<7) return false;
+            view.setEffect(CORPSE_TINT);
+            view.setOpacity(.78);
+            view.setCache(true);
+            return true;
+        }
         if (mob.elite) {
             frame(view,mob,"Death",(int)(age*14));
             if ((int)(age*14)<7) return false;
@@ -363,6 +375,39 @@ final class EnemyArt {
             default -> { action="idle"; column=(int)(mob.time*5)%4; }
         }
         thunderFrame(view,mob,action,column);
+    }
+    private void drawTwin(ImageView view,GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int column;
+        switch (mob.action) {
+            case DOWNED -> { action="downed"; column=(int)(mob.time*7)%4; }
+            case REVIVE -> {
+                action="revive";
+                column=Math.min(5,(int)(mob.time/GrassEnemy.TWIN_REVIVE_ANIM_SECONDS*6));
+            }
+            case WALK -> { action="walk"; column=(int)(mob.time*11)%6; }
+            case WINDUP -> {
+                action="attack";
+                column=Math.min(3,(int)(mob.time/mob.attackWindup(mob.rangedAttack())*4));
+            }
+            case RECOVER -> {
+                action="attack";
+                double recovery=mob.rangedAttack()?.28:GrassEnemy.TWIN_RECOVERY;
+                column=Math.min(7,4+(int)(mob.time/recovery*4));
+            }
+            default -> { action="idle"; column=(int)(mob.time*5)%4; }
+        }
+        twinFrame(view,mob,action,column);
+    }
+    private void twinFrame(ImageView view,GrassEnemy mob,String action,int column) {
+        String stem=mob.isTwinAzure()?"twin1b":"twin1a";
+        String path="/art/enemies/Twin1/With_shadow/"+stem+"_"+action+"_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
+        view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setRotate(0);
+        column=Math.min(column,(int)sheet.getWidth()/64-1);
+        view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
     }
     private void drawVine(ImageView view,GrassEnemy mob) {
         String action;

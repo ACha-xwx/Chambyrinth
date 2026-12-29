@@ -33,8 +33,8 @@ final class GrassEnemy {
         return true;
     }
 
-    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW }
-    enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE }
+    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW, DOWNED, REVIVE }
+    enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE, TWIN_HEART }
     static final double DOUBLE_SLASH_GAP = .18;
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
     private static final double MELEE_RECOVERY = .13;
@@ -43,6 +43,17 @@ final class GrassEnemy {
     static final double CANNON_GLINT_LEAD = .14;
     static final double CANNON_LOCK_TIME = .48;
     static final double CANNON_RETURN_DURATION = .32;
+    static final double TWIN_REVIVE_SECONDS = 4.0;
+    static final double TWIN_REVIVE_ANIM_SECONDS = .42;
+    static final double TWIN_TETHER_COOLDOWN = .60;
+    static final int TWIN_TETHER_DAMAGE = 1;
+    static final double TWIN_SPEED = 128;
+    static final double TWIN_RANGED_SPEED = 112;
+    static final double TWIN_MELEE_REACH = 46;
+    static final double TWIN_WINDUP = .34;
+    static final double TWIN_RANGED_WINDUP = .52;
+    static final double TWIN_RECOVERY = .20;
+    static final double TWIN_RANGED_COOLDOWN = 1.25;
     static final double SCAVENGER_EVADE_SPEED = 125;
     static final double SCAVENGER_SPRINT_SPEED = 158;
     static final double SCAVENGER_PICKUP_RANGE = 22;
@@ -62,7 +73,11 @@ final class GrassEnemy {
     final boolean thunderElite;
     final boolean vineElite;
     final boolean supportElite;
+    final boolean twinElite;
     final EliteType eliteType;
+    private boolean twinAzure;
+    private GrassEnemy twinPartner;
+    private double twinReviveRemaining;
     private final RandomGenerator attackRolls;
     Point2D feet, facing = new Point2D(0,1);
     double hp;
@@ -155,6 +170,7 @@ final class GrassEnemy {
         this.thunderElite=this.eliteType==EliteType.THUNDER_WIZARD;
         this.vineElite=this.eliteType==EliteType.VINE_PLANT;
         this.supportElite=this.eliteType==EliteType.LILY_ACOLYTE;
+        this.twinElite=this.eliteType==EliteType.TWIN_HEART;
         this.feet=feet;
         this.attackRolls=attackRolls;
         this.scavengerOrbitDir = kind == EnemyKind.SCAVENGER && attackRolls.nextBoolean() ? -1 : 1;
@@ -170,9 +186,66 @@ final class GrassEnemy {
     }
     // Plant-kind elites share the Orc4 armored-goblin presentation, so use its melee-and-axe kit.
     private boolean armoredGoblin() { return eliteType==EliteType.ARMORED_GOBLIN && kind.ranged(); }
-    boolean hasRangedAttack() { return !isScavenger() && !supportElite && (thunderElite || vineElite || armoredGoblin() || kind.hasRangedAttack()); }
-    boolean throwsAxe() { return !isScavenger() && !supportElite && !thunderElite && !vineElite && (armoredGoblin() || kind==EnemyKind.AXEMAN); }
+    boolean hasRangedAttack() {
+        if (twinElite) return twinAzure;
+        return !isScavenger() && !supportElite && (thunderElite || vineElite || armoredGoblin() || kind.hasRangedAttack());
+    }
+    boolean throwsAxe() { return !isScavenger() && !supportElite && !twinElite && !thunderElite && !vineElite && (armoredGoblin() || kind==EnemyKind.AXEMAN); }
+    boolean throwsCrescent() { return twinElite && twinAzure; }
     boolean isSupportElite() { return supportElite; }
+    boolean isTwinElite() { return twinElite; }
+    boolean isTwinAzure() { return twinElite && twinAzure; }
+    GrassEnemy twinPartner() { return twinPartner; }
+    boolean isTwinDowned() { return twinElite && action == Action.DOWNED; }
+    boolean isTwinReviving() { return twinElite && action == Action.REVIVE; }
+    double twinReviveRemaining() { return isTwinDowned() ? twinReviveRemaining : 0; }
+    double twinReviveFraction() {
+        return isTwinDowned() ? Math.clamp(twinReviveRemaining / TWIN_REVIVE_SECONDS, 0, 1) : 0;
+    }
+    boolean hasLivingTwinPartner() {
+        return twinElite && twinPartner != null && twinPartner.hp > 0 && !twinPartner.isTwinDowned();
+    }
+    boolean isTwinChannelingRevive() {
+        return twinElite && hp > 0 && !isTwinDowned() && twinPartner != null && twinPartner.isTwinDowned();
+    }
+    static void bindTwins(GrassEnemy crimson, GrassEnemy azure) {
+        crimson.twinAzure = false;
+        azure.twinAzure = true;
+        crimson.twinPartner = azure;
+        azure.twinPartner = crimson;
+    }
+    Point2D heartAnchor() {
+        if (isTwinDowned()) return feet.add(0, -13.5);
+        return switch (row()) {
+            case 2 -> feet.add(-6, -18);
+            case 3 -> feet.add(6, -18);
+            default -> feet.add(0, -18);
+        };
+    }
+    void enterTwinDowned() {
+        if (!twinElite) return;
+        hp = 0;
+        twinReviveRemaining = TWIN_REVIVE_SECONDS;
+        rangedAttack = false;
+        rangedReleasePending = false;
+        doubleSlash = false;
+        recoil = Point2D.ZERO;
+        magneticPush = Point2D.ZERO;
+        change(Action.DOWNED);
+    }
+    boolean advanceTwinDowned(double dt) {
+        if (!isTwinDowned()) return false;
+        time += dt;
+        twinReviveRemaining = Math.max(0, twinReviveRemaining - dt);
+        return twinReviveRemaining <= 0 && hasLivingTwinPartner();
+    }
+    void reviveFromTwinDowned() {
+        if (!isTwinDowned()) return;
+        hp = Math.ceil(maxHp * .5);
+        twinReviveRemaining = 0;
+        cooldown = .50;
+        change(Action.REVIVE);
+    }
     boolean isSupportBuffed() { return supportBuffed; }
     boolean isSupportingAllies() { return supportingAllies; }
     boolean isThornCannon() { return kind == EnemyKind.THORN_CANNON; }
@@ -260,16 +333,19 @@ final class GrassEnemy {
     }
     double attackRange() {
         if(supportElite || isScavenger()) return 0;
+        if(twinElite) return twinAzure ? EnemyKind.RED_BUD.reach : TWIN_MELEE_REACH;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange()*2.5;
         return armoredGoblin() || thunderElite ? EnemyKind.RED_BUD.reach : kind.attackRange();
     }
     double meleeAttackRange() {
         if(supportElite || isScavenger()) return 0;
+        if(twinElite) return TWIN_MELEE_REACH;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange();
         return armoredGoblin() ? EnemyKind.AXEMAN.meleeAttackRange()
                 : thunderElite ? EnemyKind.SCOUT.meleeAttackRange() : kind.meleeAttackRange();
     }
     double attackWindup(boolean ranged) {
+        if(twinElite) return ranged ? TWIN_RANGED_WINDUP : TWIN_WINDUP;
         if(vineElite) return ranged?.55:.35;
         if(thunderElite && ranged) return kind.attackWindup(true)+.1;
         return armoredGoblin() && ranged ? EnemyKind.AXEMAN.attackWindup(true) : kind.attackWindup(ranged);
@@ -278,6 +354,10 @@ final class GrassEnemy {
         if (isScavenger()) {
             double base = action == Action.RUN ? SCAVENGER_SPRINT_SPEED : SCAVENGER_EVADE_SPEED;
             return base * scavengerSpeedMultiplier();
+        }
+        if (twinElite) {
+            double base = twinAzure ? TWIN_RANGED_SPEED : TWIN_SPEED;
+            return affix.speed * (isTwinChannelingRevive() ? base * 1.12 : base);
         }
         return affix.speed * (vineElite || supportElite ? 40 : kind.speed);
     }
@@ -288,10 +368,16 @@ final class GrassEnemy {
             return false;
         }
         applyPush(dt,grid,others);
-        if(supportElite) return false;
+        if(supportElite || isTwinDowned()) return false;
         applyRecoil(dt,grid,others);
         if(arrival>0) {arrival=Math.max(0,arrival-dt);return false;}
         double combatDt=dt*attackSpeedMultiplier();
+        if (action == Action.REVIVE) {
+            time += dt;
+            cooldown = Math.max(0, cooldown - combatDt);
+            if (time + 1e-9 >= TWIN_REVIVE_ANIM_SECONDS) change(Action.WAIT);
+            return false;
+        }
         if (action == Action.RETURN) {
             time += dt;
             cooldown = Math.max(0, cooldown - combatDt);
@@ -331,7 +417,7 @@ final class GrassEnemy {
             rangedReleasePending=rangedAttack && throwsAxe();
             cannonGlintPlayed=false;
             change(Action.RECOVER);
-            cooldown=kind.recovery;
+            cooldown=twinElite ? (rangedAttack ? TWIN_RANGED_COOLDOWN : TWIN_RECOVERY + .22) : kind.recovery;
             return !rangedReleasePending;
         }
         if (action==Action.BETWEEN_SLASHES) {
@@ -345,7 +431,7 @@ final class GrassEnemy {
             rangedReleasePending=false;
             return true;
         }
-        double recoveryDuration=MELEE_RECOVERY;
+        double recoveryDuration=twinElite ? TWIN_RECOVERY : MELEE_RECOVERY;
         if(rangedAttack) recoveryDuration=isThornCannon()?.32:.28;
         if(thunderElite || vineElite) recoveryDuration=CASTER_RECOVERY;
         if(action==Action.RECOVER && time<recoveryDuration) return false;
@@ -363,7 +449,7 @@ final class GrassEnemy {
         if (inRange && cooldown<=0) {
             if (aim.magnitude()>.001) facing=aim.normalize();
             rangedAttack=hasRangedAttack() && aim.magnitude()>meleeAttackRange();
-            freezingAttack=!armoredGoblin() && !thunderElite && !vineElite
+            freezingAttack=!armoredGoblin() && !thunderElite && !vineElite && !twinElite
                     && rangedAttack && kind.freezesRangedAttack()
                     && freezesOnRoll(attackRolls.nextDouble());
             doubleSlash=!elite && kind==EnemyKind.GUARD && attackRolls.nextBoolean();
@@ -371,11 +457,16 @@ final class GrassEnemy {
             change(Action.WINDUP);
             return false;
         }
-        Point2D direction=sees && (!kind.ranged() || armoredGoblin() || thunderElite)?aim:waypoint.subtract(feet);
+        Point2D direction=sees && (!kind.ranged() || armoredGoblin() || thunderElite || twinElite)?aim:waypoint.subtract(feet);
         if (inRange) {
             direction=Point2D.ZERO;
             if (hasRangedAttack() && aim.magnitude()>meleeAttackRange()
                     && aim.magnitude()<attackRange()*.55) direction=aim.multiply(-1);
+        } else if (twinElite && sees && hasLivingTwinPartner()
+                && aim.magnitude() > 70 && feet.distance(twinPartner.feet) < 160) {
+            // Fan out to opposite flanks so the glowing umbilical tether sweeps across the arena.
+            Point2D flank = rotate(aim.normalize(), Math.toRadians(twinAzure ? -42 : 42));
+            if (!blocked(grid, feet.add(flank.multiply(12)), others)) direction = flank.multiply(aim.magnitude());
         } else if (sees && aim.magnitude()<24) direction=aim;
         Point2D velocity=direction.normalize().add(separation.multiply(.7));
         Point2D step=velocity.normalize().multiply(Math.min(movementSpeed()*dt, Math.max(direction.magnitude(),separation.magnitude()*8)));
