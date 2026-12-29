@@ -22,7 +22,9 @@ import javafx.scene.layout.BorderStroke;
 import javafx.scene.layout.BorderStrokeStyle;
 import javafx.scene.layout.BorderWidths;
 import javafx.scene.layout.CornerRadii;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
@@ -186,7 +188,7 @@ final class CodexPanel extends PauseSubmenu {
                 economy.codexDescription(weapon),economy.codexUnlocked(weapon),null,null,weapon));
         for (var skill : SwitchCombo.Skill.values()) {
             String key = "combo:"+skill.name();
-            all.add(new Entry(key,"快切战技",skill.title,economy.manualDescription(key,CombatManual.technique(skill)),
+            all.add(new Entry(key,"快切战技",skill.title,economy.manualDescription(key,CombatManual.technique(skill,router.keyLabel(InputRouter.Action.SWITCH_WEAPON))),
                     profile != null && profile.switchCombos.contains(skill),null,null,null,skill,null));
         }
         for (var theme : WeaponMod.Theme.values()) {
@@ -235,6 +237,14 @@ final class CodexPanel extends PauseSubmenu {
             editorText.setMaxWidth(448);
             editorText.setFont(Font.font(font,16));
             details.getChildren().add(editorText);
+        } else if (economy.manualDescription(entry.key, null) != null) {
+            details.getChildren().add(manualCard(entry.category, GOLD, "#D6A03E", entry.description, null, null));
+        } else if (entry.skill != null) {
+            addSwitchComboCards(entry.skill);
+        } else if (entry.theme != null) {
+            addResonanceCards(entry.theme);
+        } else if ("turnaround".equals(entry.key)) {
+            addTurnaroundCards();
         } else {
             var effect=label(entry.description,17,PAPER);
             effect.setWrapText(true);
@@ -243,7 +253,118 @@ final class CodexPanel extends PauseSubmenu {
             effect.setMinHeight(Label.USE_PREF_SIZE);
             details.getChildren().add(effect);
         }
-        details.getChildren().add(label(entry.unlocked ? "已解锁" : "开发者预览",14,entry.unlocked?"#B0F8E0":GOLD));
+        details.getChildren().add(statusPill(entry.unlocked ? "已解锁" : "开发者预览",
+                entry.unlocked ? "#B0F8E0" : GOLD,
+                entry.unlocked ? "#102822" : "#292112",
+                entry.unlocked ? "#3C8870" : "#D6A03E"));
+    }
+
+    private void addSwitchComboCards(SwitchCombo.Skill skill) {
+        var triggerCard = manualCard("触发窗口", "#58E6FF", "#284A66",
+                CombatManual.route(skill,router.keyLabel(InputRouter.Action.SWITCH_WEAPON)) + "。", "0.15s 完美 / 0.6s 普通 / 2s 独立冷却", "#B8E6D0");
+        var normalCard = manualCard("普通派生", "#ADC5DA", "#365280",
+                CombatManual.effectText(skill, false), null, null);
+        var perfectCard = manualCard("完美派生", GOLD, "#D6A03E",
+                CombatManual.effectText(skill, true), null, null);
+        details.getChildren().addAll(triggerCard, normalCard, perfectCard);
+        if (skill.to == WeaponState.Profile.SNIPER) {
+            details.getChildren().add(manualCard("狙击开镜提示", "#58E6FF", "#284A66",
+                    "狙击枪按住右键开镜，消除腰射散布。命中回能 10，每轮一次。", null, null));
+        }
+        if (skill.from == null) {
+            details.getChildren().add(manualCard("弹反时机提示", "#58E6FF", "#284A66",
+                    "右键举盾后 0.07s 内完美弹反，0.15s 内普通弹反。盾条不足仍可抢救弹反，破盾后恢复需 7s。", null, null));
+        }
+    }
+
+    private void addResonanceCards(WeaponMod.Theme theme) {
+        var mods = CombatManual.resonanceMods(theme);
+        details.getChildren().addAll(
+                manualCard("激活条件", GOLD, "#845A20", "单把武器集齐 3 件同流派配件即可激活。", null, null),
+                manualCard("共鸣效果", theme.color, theme.color, theme.resonanceEffect, null, null));
+        var chips = new FlowPane(6, 6);
+        chips.setPrefWrapLength(416);
+        for (var mod : mods) {
+            var chip = label(mod.name, 13, PAPER);
+            chip.setMinWidth(Region.USE_PREF_SIZE);
+            chip.setPadding(new Insets(2, 7, 2, 7));
+            chip.setStyle("-fx-background-color: #0E1B28; -fx-border-color: " + theme.color + "; -fx-border-width: 2;"
+                    + " -fx-effect: dropshadow(one-pass-box, #050a14, 0, 1, 1, 1);");
+            chips.getChildren().add(chip);
+        }
+        var poolHead = label("可用配件 · " + mods.size() + " 件", 13, theme.color);
+        var poolCard = new VBox(8, poolHead, chips);
+        poolCard.setPadding(new Insets(10, 12, 10, 12));
+        poolCard.setMaxWidth(448);
+        poolCard.setPrefWidth(448);
+        poolCard.setStyle("-fx-background-color: #0A1522; -fx-border-color: #243A56; -fx-border-width: 2;");
+        details.getChildren().add(poolCard);
+    }
+
+    private void addTurnaroundCards() {
+        String slotKey = router.bracketKey(InputRouter.Action.BATTLE_SLOT);
+        details.getChildren().add(manualCard("充能与发动", GOLD, "#D6A03E",
+                "1 血 0 盾击杀 +20，其他 ≤2 血击杀 +5。完美弹反 +10（每房最多 2 次），5 秒内机关连杀 +10。",
+                "满 100 后战斗中按 " + slotKey + " 发动，受击降至 1 血时自动触发。", "#FFE6B2"));
+        var resultsBox = new VBox(6);
+        resultsBox.setMaxWidth(448);
+        resultsBox.setPrefWidth(448);
+        for (var result : BattleSlot.Result.values()) {
+            String color = result == BattleSlot.Result.MIXED ? "#ADC5DA" : result.theme.color;
+            var title = label(result.title, 14, color);
+            title.setMinWidth(Region.USE_PREF_SIZE);
+            var dur = statusPill(result.seconds == 0 ? "保底" : (int) result.seconds + "s",
+                    color, "#0D1A25", color);
+            var head = new HBox(8, title, dur);
+            head.setAlignment(Pos.CENTER_LEFT);
+            var body = label(result.effect, 14, PAPER);
+            body.setWrapText(true);
+            body.setLineSpacing(2);
+            body.setMaxWidth(416);
+            body.setMinHeight(Label.USE_PREF_SIZE);
+            var row = new VBox(4, head, body);
+            row.setPadding(new Insets(7, 10, 7, 12));
+            row.setMaxWidth(448);
+            row.setPrefWidth(448);
+            row.setStyle("-fx-background-color: #0B1624; -fx-border-color: #243A56 #243A56 #243A56 " + color
+                    + "; -fx-border-width: 2 2 2 4;");
+            resultsBox.getChildren().add(row);
+        }
+        details.getChildren().add(resultsBox);
+    }
+
+    private VBox manualCard(String heading, String titleColor, String leftAccent,
+                            String body, String subline, String subColor) {
+        var tag = label(heading, 12, titleColor);
+        tag.setMinWidth(Region.USE_PREF_SIZE);
+        var copy = label(body, 15, PAPER);
+        copy.setWrapText(true);
+        copy.setLineSpacing(3);
+        copy.setMaxWidth(416);
+        copy.setMinHeight(Label.USE_PREF_SIZE);
+        var card = new VBox(5, tag, copy);
+        if (subline != null) {
+            var sub = label(subline, 13, subColor);
+            sub.setWrapText(true);
+            sub.setMaxWidth(416);
+            sub.setMinHeight(Label.USE_PREF_SIZE);
+            card.getChildren().add(sub);
+        }
+        card.setPadding(new Insets(9, 12, 9, 12));
+        card.setMaxWidth(448);
+        card.setPrefWidth(448);
+        card.setStyle("-fx-background-color: #0A1522; -fx-border-color: #243A56 #243A56 #243A56 " + leftAccent
+                + "; -fx-border-width: 2 2 2 4;");
+        return card;
+    }
+
+    private Label statusPill(String text, String textColor, String bg, String border) {
+        var pill = label(text, 12, textColor);
+        pill.setMinWidth(Region.USE_PREF_SIZE);
+        pill.setPadding(new Insets(1, 7, 1, 7));
+        pill.setStyle("-fx-background-color: " + bg + "; -fx-border-color: " + border + "; -fx-border-width: 2;"
+                + " -fx-effect: dropshadow(one-pass-box, #050a14, 0, 1, 1, 1);");
+        return pill;
     }
 
     private String meta(Entry entry) {
@@ -287,10 +408,10 @@ final class CodexPanel extends PauseSubmenu {
         return card;
     }
 
-    private static String unlockClue(Entry entry) {
+    private String unlockClue(Entry entry) {
         if (entry.mod != null) return "在工坊改枪机、宝箱或事件房中遭遇后解锁";
         if (entry.passive != null) return "在能力台出现后解锁";
-        if (entry.skill != null) return CombatManual.route(entry.skill)+"即可解锁。";
+        if (entry.skill != null) return CombatManual.route(entry.skill,router.keyLabel(InputRouter.Action.SWITCH_WEAPON))+"即可解锁。";
         if (entry.theme != null) return "单把武器集齐 3 件「"+entry.theme.name+"」流派配件激活共鸣后解锁";
         return "开箱发现该武器后解锁";
     }

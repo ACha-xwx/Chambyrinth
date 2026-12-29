@@ -485,8 +485,8 @@
     -fx-cursor: hand;
     -fx-padding: 0;
     -fx-border-width: 2;
-    -fx-background-radius: 3;
-    -fx-border-radius: 3;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
     -fx-background-color: #122334;
     -fx-text-fill: #CEE2F2;
     -fx-border-color: #365280;
@@ -642,4 +642,22 @@
 .codex-editor:disabled {
     -fx-opacity: .78;
     -fx-text-fill: #70859A;
+}
+
+.game-action.loadout-action {
+    -fx-padding: 2 10;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+}
+.game-action.loadout-action-remove {
+    -fx-background-color: #241b24;
+    -fx-border-color: #825868;
+    -fx-text-fill: #f0dce4;
+}
+.game-action.loadout-action-remove:hover {
+    -fx-background-color: #382230;
+    -fx-border-color: #ff869c;
+}
+.game-action.loadout-action-remove:focused {
+    -fx-border-color: #ffe080;
 }

@@ -89,8 +89,11 @@ class PauseSubmenu extends Pane {
     static Node partBadge(WeaponMod mod, int size) {
         var badge = WorkshopFramePainter.partBadge(mod == null ? null : Color.web(mod.theme.color), size);
         if (mod != null) {
-            int inset = (size - 32) / 2;
-            badge.getGraphicsContext2D().drawImage(ModArt.icon(mod), inset, inset, 32, 32);
+            var gc = badge.getGraphicsContext2D();
+            gc.setImageSmoothing(false);
+            int iconSize = size - 12 >= 32 ? 32 : 16;
+            int inset = (size - iconSize) / 2;
+            gc.drawImage(ModArt.icon(mod), inset, inset, iconSize, iconSize);
         }
         return badge;
     }
