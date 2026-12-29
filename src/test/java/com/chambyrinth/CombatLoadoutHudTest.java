@@ -22,32 +22,34 @@ class CombatLoadoutHudTest {
         try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) { }
     }
 
-    @Test void comboPipsTrackEachGunWithoutOpeningThePromptEarly() throws Exception {
+    @Test void conditionsShowTheRouteInTheLoadoutWithoutHitPips() throws Exception {
         onFx(options -> {
             var hud = new CombatLoadoutHud("System",new PixelArt());
             var prompt = new SwitchPrompt("System");
-            for (var gun : WeaponState.WEAPONS) {
-                var guns = new WeaponState();
-                guns.unlock(gun == WeaponState.Profile.PISTOL ? WeaponState.Profile.SHOTGUN : gun);
-                guns.select(gun);
-                var vitals = new PlayerVitals(guns);
-                var economy = new RunEconomy(42,vitals,guns,n->{});
-                var shield = new ReflectShield(guns);
-                var dash = new DashState();
-                int count = SwitchCombo.requiredHits(gun);
-                for (int hits=0;hits<=count;hits++) {
-                    if (hits > 0) guns.combos.fire().hit(gun,new Object());
-                    hud.update(0,guns,shield,dash,economy,vitals,false,false,options);
-                    prompt.update(guns,Point2D.ZERO,1280,720);
-                    assertEquals(hits == count,prompt.isVisible());
-                    if (hits < count) assertNull(prompt.getAccessibleText());
-                    var pixels = dashFace(hud).getPixelReader();
-                    for (int i=0;i<count;i++) {
-                        var fill = hits == count ? "#FFE49A" : i<hits ? "#4BE0F6" : "#16415A";
-                        assertEquals(Color.web(fill),pixels.getColor(93+i*(96/count),272));
-                    }
-                }
-            }
+            var guns = new WeaponState();
+            guns.unlock(WeaponState.Profile.SHOTGUN);
+            var vitals = new PlayerVitals(guns);
+            var economy = new RunEconomy(42,vitals,guns,n->{});
+            var shield = new ReflectShield(guns);
+            var dash = new DashState();
+            hud.update(0,guns,shield,dash,economy,vitals,false,false,options);
+            prompt.update(guns);
+            assertFalse(prompt.isVisible());
+            var before = dashFace(hud).getPixelReader();
+            guns.combos.dashEnded();
+            guns.shoot(false,false,false,false,false).round().hit(new SwitchCombo.Hit(this,1,1,false,false,false,1,1));
+            hud.update(0,guns,shield,dash,economy,vitals,false,false,options);
+            var after = dashFace(hud).getPixelReader();
+            for (int x=90; x<186; x++) assertEquals(before.getArgb(x,272),after.getArgb(x,272));
+            prompt.update(guns);
+            assertTrue(prompt.isVisible());
+            assertEquals("[Q] 完美切枪 · 收束爆发",prompt.getAccessibleText());
+            guns.advance(.55);
+            prompt.update(guns);
+            assertEquals("[Q] 普通快切 · 收束爆发",prompt.getAccessibleText());
+            guns.advance(.051);
+            prompt.update(guns);
+            assertFalse(prompt.isVisible());
         });
     }
 

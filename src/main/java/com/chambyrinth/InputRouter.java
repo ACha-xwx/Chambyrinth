@@ -179,7 +179,7 @@ final class InputRouter {
                     app.fireWeapon();
                 }
             }
-            @Override protected void onActionEnd() { app.triggerHeld = false; }
+            @Override protected void onActionEnd() { app.triggerHeld = false; app.weapons.combos.stopSpray(); }
         }, javafx.scene.input.MouseButton.PRIMARY);
         input.addAction(new UserAction("右键防御/开镜") {
             @Override protected void onActionBegin() {

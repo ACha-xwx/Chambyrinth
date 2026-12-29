@@ -238,7 +238,7 @@ class KeybindAndAccessibilityTest {
                 assertTrue(hud.getAccessibleText().contains(hint),hud.getAccessibleText());
             var prompt = new SwitchPrompt("System");
             weapons.combos.parry(this);
-            prompt.update(weapons,Point2D.ZERO,1280,720,keys.keyLabel(SWITCH_WEAPON));
+            prompt.update(weapons,keys.keyLabel(SWITCH_WEAPON));
             assertTrue(prompt.getAccessibleText().startsWith("[X]"));
             var map = new MapGenerator().generate(654184L);
             var exploration = new ExplorationState(map);

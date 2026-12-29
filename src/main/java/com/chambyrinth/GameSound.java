@@ -21,6 +21,7 @@ enum GameSound {
     SNIPER_REFUND("sniper-refund", 120),
     SWITCH("weapon-switch", 140),
     SWITCH_COMBO("switch-combo", 140),
+    PERFECT_SWITCH("perfect-switch", 140),
 
     BULLET_WALL("bullet-wall", 60),
     CRIT_HIT("crit-hit", 80),

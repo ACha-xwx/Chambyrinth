@@ -79,7 +79,7 @@ final class MillBattle extends BossBattle {
             if (!wasEnraged && model.halfPhaseTriggered) armMark();
             return actual;
         });
-        shots.healthFraction(model, () -> model.hp / model.maxHp);
+        shots.trackBossHealth(model, () -> model.hp / model.maxHp);
         panel.setVisible(true);
         drawHud();
         return true;

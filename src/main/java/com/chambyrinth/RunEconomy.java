@@ -122,6 +122,7 @@ final class RunEconomy {
     private final EnumMap<WeaponMod,String> modDescriptionOverrides = new EnumMap<>(WeaponMod.class);
     private final EnumMap<Passive,String> passiveDescriptionOverrides = new EnumMap<>(Passive.class);
     private final EnumMap<WeaponState.Profile,String> weaponDescriptionOverrides = new EnumMap<>(WeaponState.Profile.class);
+    private final Map<String,String> manualDescriptionOverrides = new HashMap<>();
     private int harvestKills;
     private Potion carried;
     private final EnumMap<Potion,Integer> doses=new EnumMap<>(Potion.class);
@@ -155,6 +156,12 @@ final class RunEconomy {
     void setCodexDescription(WeaponMod mod,String text) { if(mod!=null) modDescriptionOverrides.put(mod,text==null?"":text); }
     void setCodexDescription(Passive passive,String text) { if(passive!=null) passiveDescriptionOverrides.put(passive,text==null?"":text); }
     void setCodexDescription(WeaponState.Profile profile,String text) { if(profile!=null) weaponDescriptionOverrides.put(profile,text==null?"":text); }
+    String manualDescription(String key, String fallback) {
+        return manualDescriptionOverrides.getOrDefault(key,fallback);
+    }
+    void setManualDescription(String key, String text) {
+        manualDescriptionOverrides.put(key,text);
+    }
     private static String profileDescription(WeaponState.Profile profile) {
         return switch(profile) {
             case PISTOL -> "单发手枪，射速稳定，适合精准点射。";

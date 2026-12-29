@@ -155,7 +155,6 @@ final class CombatLoadoutHud extends Group {
         String slotText = drawTurnaround(weapons.slot, inBattle, flash);
         String dashText = drawDash(dash.cooldownProgress(), frozen);
         String potionText = drawEquipment(weapons, economy, vitals);
-        drawComboProgress(weapons, flash);
         String resonanceText = drawResonances(economy);
         String summary = "能量 " + amount + " " + cost + "，" + secondary + "，" + slotText + "，" + router.keyLabel(InputRouter.Action.DASH) + " "
                 + dashText + "，" + weapons.equipped().displayName
@@ -377,21 +376,6 @@ final class CombatLoadoutHud extends Group {
             g.fillRect(x + 2, y - 4, CELL, CELL);
             g.fillRect(x + 4, y - 2, CELL, CELL);
             g.fillRect(x + 2, y, CELL, CELL);
-        }
-    }
-
-    private void drawComboProgress(WeaponState weapons, double flash) {
-        var gun = weapons.equipped();
-        if (!weapons.canSwitchWeapon() || gun == WeaponState.Profile.EMERGENCY) return;
-        int count = SwitchCombo.requiredHits(gun);
-        int filled = Math.min(count, weapons.combos.hits());
-        boolean ready = weapons.combos.preview(gun, weapons.nextUnlockedWeapon()) != null;
-        int stride = 96 / count;
-        for (int i=0; i<count; i++) {
-            int x = 90 + i*stride;
-            rect(x,268,stride-2,8,INK);
-            rect(x+2,270,stride-6,4,ready ? GOLD_LIGHT : i < filled ? CYAN : CYAN_DARK);
-            if (ready && flash > 0) rect(x+2,270,stride-6,2,GOLD_LIGHT.interpolate(WHITE,pulse()*flash));
         }
     }
 

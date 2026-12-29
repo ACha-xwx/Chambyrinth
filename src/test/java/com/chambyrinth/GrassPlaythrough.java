@@ -464,7 +464,15 @@ public class GrassPlaythrough {
     private static void verifySwitchControls() throws Exception {
         var guns=(WeaponState)field(app,"weapons");
         var shield=(ReflectShield)field(app,"reflect");
-        esc(); button("开发者选项"); button("选择武器"); button("获取狙击枪");
+        esc(); button("开发者选项"); button("图鉴编辑"); button("快切战技");
+        var editor = getPrimaryStage().getScene().getRoot().lookup("#pause-sub-codex-editor");
+        var skills = (javafx.scene.control.ListView<?>)editor.lookup("#codex-entries");
+        check(skills.getItems().size()==16,"all switch skills accessible to developers");
+        skills.getSelectionModel().select(SwitchCombo.Skill.SHOCK.ordinal());
+        snapshot("switch-developer");
+        var description = (javafx.scene.control.TextArea)editor.lookup("#codex-description-editor");
+        check(description.getText().equals(CombatManual.technique(SwitchCombo.Skill.SHOCK)),"editor shows current skill rules");
+        button("返回开发者选项"); button("选择武器"); button("获取狙击枪");
         button("选择武器"); button("获取冲锋枪"); button("放弃新枪");
         check(guns.unlocked(WeaponState.Profile.SNIPER) && !guns.unlocked(WeaponState.Profile.SMG), "decline");
         button("选择武器"); button("获取霰弹枪"); button("换下手枪");
@@ -506,41 +514,40 @@ public class GrassPlaythrough {
         tick(60);
         var prompt=(SwitchPrompt)field(app,"switchPrompt");
         var dummy=new Object();
-        guns.shoot(false,false,false,false,false).round().hit(guns.equipped(),dummy);
+        guns.shoot(false,false,false,false,false).round().hit(new SwitchCombo.Hit(dummy,2,1,false,false,false,1,1));
         tick(1);
-        check(!prompt.isVisible() && prompt.getAccessibleText()==null,"streak stays hidden before Q unlock");
+        check(!prompt.isVisible() && prompt.getAccessibleText()==null,"one pellet does not unlock Q");
         snapshot("switch-streak");
         press(KeyCode.Q);
-        check(guns.equipped()==WeaponState.Profile.SNIPER && guns.combos.active()==null
-                && guns.combos.hits()==0,"early Q switches normally");
+        check(guns.equipped()==WeaponState.Profile.SNIPER && guns.combos.active()==null,"early Q switches normally");
         press(KeyCode.DIGIT2);
-        for(int i=0;i<3;i++) {
-            tick(31);
-            guns.shoot(false,false,false,false,false).round().hit(guns.equipped(),dummy);
-        }
+        tick(31);
+        guns.shoot(false,false,false,false,false).round().hit(new SwitchCombo.Hit(dummy,2,1,false,false,false,1,4));
         tick(1);
-        check(prompt.isVisible() && "[Q] 完美切枪".equals(prompt.getAccessibleText()),"charged Q prompt");
-        var vitals=(javafx.scene.Node)field(app,"combatVitals");
-        check(!prompt.getBoundsInParent().intersects(vitals.getBoundsInParent()),"prompt avoids health HUD");
+        check(prompt.isVisible() && "[Q] 完美切枪 · 贯穿重击".equals(prompt.getAccessibleText()),"focused volley prompt");
+        check(prompt.getParent()==field(app,"combatLoadout"),"prompt belongs to the weapon HUD");
+        var fixedPosition=prompt.localToScene(prompt.getBoundsInLocal());
         snapshot("switch-edge");
         mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,player().getX()+56,player().getY()-36);
         tick(1);
+        check(fixedPosition.equals(prompt.localToScene(prompt.getBoundsInLocal())),"aiming never moves the prompt");
         snapshot("switch-charged");
         press(KeyCode.Q);
         check(guns.combos.active().skill()==SwitchCombo.Skill.PIERCE,"charged Q activates gun combo");
         check(prompt.getAccessibleText().contains("贯穿重击"),"skill name revealed after Q");
         press(KeyCode.DIGIT2);
-        guns.combos.parry(new Object());
+        guns.combos.parry(guns.nextUnlockedWeapon(),new Object(),false);
         press(KeyCode.DIGIT4);
         check(guns.equipped()==WeaponState.Profile.SNIPER && guns.combos.active()==null,
                 "number keys never activate a combo");
         press(KeyCode.DIGIT2);
-        guns.combos.parry(new Object());
-        tick(2);
+        guns.combos.parry(guns.nextUnlockedWeapon(),new Object(),false);
+        nextGameplayFrame();
         check(prompt.isVisible() && prompt.getAccessibleText().contains("完美切枪"),"perfect prompt");
         snapshot("switch-perfect");
-        tick(10);
+        tick(31);
         check(prompt.getAccessibleText().contains("普通快切"),"normal prompt");
+        snapshot("switch-normal");
         press(KeyCode.Q);
         check(guns.combos.active().skill()==SwitchCombo.Skill.RIPOSTE,"Q activates parry without gun hits");
         tick(1);

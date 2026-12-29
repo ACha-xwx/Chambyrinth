@@ -98,6 +98,7 @@ public final class ChambyrinthApp extends GameApplication {
     private final ImageView dashTrail = new ImageView();
     WeaponState weapons = new WeaponState();
     ShotField shots;
+    private VolleyBudget.AutomaticEffects automaticEffects;
     PixelFxLayer chestEffects;
     static final boolean ROOM_STUDY = Boolean.getBoolean("demo.roomStudy");
     final List<MeadowStudyRoom> studyRooms = new ArrayList<>();
@@ -332,13 +333,21 @@ public final class ChambyrinthApp extends GameApplication {
         if (move != null && sandbox != null) sandbox.lastMove = move.label();
         if (move != null && move.sustained() && shots != null)
             SwitchComboFx.play(shots.bodyCues,move,new Point2D(playerX,playerY),0);
-        if (move != null) GameSound.SWITCH_COMBO.play();
+        if (move != null && move.perfect()) {
+            GameSound.PERFECT_SWITCH.play();
+            hitStop.request(HitStop.Impact.PERFECT_SWITCH);
+            shots.switchAfterimage(equippedGun.muzzleInFrame().add(player.getX(),player.getY()),
+                    equippedGun.angleRadians());
+        } else if (move != null) GameSound.SWITCH_COMBO.play();
         else if (changed) GameSound.SWITCH.play();
         vitals.clampShield();
         if (profile != WeaponState.Profile.SNIPER) scoped = false;
         updateDepthOfField();
         equippedGun.equip(art.weapon(profile), profile, WEAPON_SCALE);
-        if (move != null && move.automaticRounds() > 0) fireAutomatic();
+        if (move != null && move.automaticRounds() > 0) {
+            automaticEffects = new VolleyBudget.AutomaticEffects();
+            fireAutomatic();
+        }
         updateLoadoutHud(0);
         if (mode == RunMode.PLAYING) updateSwitchPrompt();
         if (training!=null) {
@@ -632,6 +641,7 @@ public final class ChambyrinthApp extends GameApplication {
         poseClock+=dt;
         updatePose(dashing || playerX != initialX || playerY != initialY);
         weapons.advance(dt, triggerHeld && !reflect.raised() && !iceFreeze.active() && !bound && !introducingBoss);
+        if (dashing && !dash.active()) weapons.combos.dashEnded();
         vitals.clampShield();
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
         shots.setOneHitKill(developer.oneHitKill);
@@ -810,6 +820,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (reflect.raised() || iceFreeze.active() || vineBinding.active() || bossIntroduction != null
                 || training != null && training.step == WorkshopTraining.Step.RANGED) {
             weapons.combos.cancelAutomatic();
+            automaticEffects = null;
             return;
         }
         SwitchCombo.Move move;
@@ -817,7 +828,10 @@ public final class ChambyrinthApp extends GameApplication {
             updatePose(dash.active() || router.inputX()!=0 || router.inputY()!=0);
             Point2D muzzle = equippedGun.muzzleInFrame().add(player.getX(), player.getY());
             boolean wide = move.skill().to == WeaponState.Profile.SHOTGUN;
-            if (shots.fireAutomatic(move, inPractice(), new Point2D(playerX, playerY), muzzle,
+            var spec = weapons.automaticShot(workshop, vitals.shield()==vitals.shieldCapacity(),
+                    dash.active() || walkMotion.velocity().magnitude() > 1e-9, economy.power());
+            var volley = shots.automaticVolley(move,spec,inPractice(),automaticEffects);
+            if (shots.fireAutomatic(move, volley, new Point2D(playerX, playerY), muzzle,
                     equippedGun.angleRadians(), closedDoor())) {
                 (wide ? GameSound.SHOTGUN : move.skill().to == WeaponState.Profile.SMG
                         ? GameSound.SMG : GameSound.BURST_PISTOL).play();
@@ -825,6 +839,7 @@ public final class ChambyrinthApp extends GameApplication {
                 equippedGun.showFlash(wide);
             }
         }
+        if (weapons.combos.active() == null) automaticEffects = null;
     }
 
     void fireWeapon() {
@@ -881,7 +896,7 @@ public final class ChambyrinthApp extends GameApplication {
             switchPrompt.setVisible(false);
             return;
         }
-        switchPrompt.update(weapons, router.screenAimPoint(), getAppWidth(), getAppHeight(),router.keyLabel(InputRouter.Action.SWITCH_WEAPON));
+        switchPrompt.update(weapons, router.keyLabel(InputRouter.Action.SWITCH_WEAPON));
     }
 
     private boolean tryMove(double dx, double dy) {
@@ -1094,7 +1109,9 @@ public final class ChambyrinthApp extends GameApplication {
             }
             public void reflected(Point2D at, ReflectShield.ContactResult result) {
                 if (sandbox != null) sandbox.parried(result);
-                weapons.combos.parry(result.attacker() == null && sandbox != null ? sandbox.launcherTarget() : result.attacker());
+                weapons.combos.parry(weapons.nextUnlockedWeapon(),
+                        result.attacker() == null && sandbox != null ? sandbox.launcherTarget() : result.attacker(),
+                        result.perfect());
                 updateSwitchPrompt();
                 updateLoadoutHud(0);
                 if (!inPracticeMode()) {
@@ -1243,9 +1260,8 @@ public final class ChambyrinthApp extends GameApplication {
                 stages.placeRewardChest(roomId, p,"清房宝箱","战斗奖励");
                 saves.cleared(roomId);
             }
-            public void enemyHit(boolean sniper,boolean critical,boolean majorImpact) {
-                if (majorImpact) hitStop.request(HitStop.Impact.ELITE_DEFEAT_OR_ROOM_CLEAR);
-                else if (sniper || critical) hitStop.request(HitStop.Impact.SNIPER_OR_CRITICAL);
+            public void enemyHit(VolleyBudget volley, boolean critical, boolean majorImpact) {
+                hitStop.enemyHit(volley,critical,majorImpact);
             }
             public double flashStrength() {
                 return settingsStore.visuals().get(VisualOptions.Channel.FLASH);
@@ -1384,7 +1400,7 @@ public final class ChambyrinthApp extends GameApplication {
         combatHud = new CombatHudLayout(getAppWidth(), getAppHeight(), combatVitals, combatLoadout,
                 miniMap, combatNavigation.wallet(), combatModHint, notices, battleSlotHud);
         switchPrompt = new SwitchPrompt(pixelFontFamily);
-        combatHud.getChildren().add(switchPrompt);
+        combatLoadout.getChildren().add(switchPrompt);
         uiLayer.getChildren().add(combatHud);
         if (boss != null) boss.aimEnergyTrailAt(combatLoadout.energyAnchor());
         updateCombatHud(0);
