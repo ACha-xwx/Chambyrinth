@@ -200,7 +200,7 @@ final class OverlayCoordinator {
         var catalog = new RunEconomy(0, new PlayerVitals(guns), guns, ignored -> {});
         app.saves.profile.seed(catalog);
         var back = submenuButton("返回战绩", Tier.STANDARD, 194, 40, Decoration.ESC, home ? this::showHomeRecords : this::showRecords);
-        showPauseSubmenu(new CodexPanel(guns, catalog, ChambyrinthApp.pixelFontFamily, back, false, null));
+        showPauseSubmenu(new CodexPanel(guns, catalog, ChambyrinthApp.pixelFontFamily, back, false, null, app.saves.profile));
         if (home) app.modalOverlay = app.menuOverlay;
     }
 
@@ -235,11 +235,34 @@ final class OverlayCoordinator {
         route.line("1 配枪  →  2 改枪  →  3 冲刺  →  4 弹反  →  5 补给", 12, "#829EB8");
         showOverlay(route, List.of(
                 overlayButton(ChambyrinthApp.BEGIN_TRAINING, Tier.PRIMARY, Decoration.NONE, ()->transferTo("配枪坪",app.session::enterTraining)),
+                sandboxButton(),
                 overlayButton(ChambyrinthApp.SKIP_TRAINING, Tier.STANDARD, Decoration.NONE, ()->{
                     app.settingsStore.markTrainingSeen();
                     closeInteraction();
                     requestWorkshopDeparture();
                 })));
+    }
+
+    private PauseButton sandboxButton() {
+        return overlayButton(ChambyrinthApp.ENTER_SANDBOX, Tier.BRASS, Decoration.NONE,
+                () -> transferTo(ChambyrinthApp.ENTER_SANDBOX, app.session::enterSandbox));
+    }
+
+    void practiceRange() {
+        setMode(RunMode.INTERACTION);
+        showOverlay("试射位", "工坊内左键免费试射，DPS 为最近一秒伤害。也可进入演武场练习战术。", List.of(
+                overlayButton("关闭", Tier.PRIMARY, Decoration.ESC, this::closeInteraction), sandboxButton()));
+    }
+
+    void sandboxMenu() {
+        setMode(RunMode.INTERACTION);
+        var choices = new java.util.ArrayList<PauseButton>();
+        for (var drill : TacticalSandbox.Drill.values()) {
+            choices.add(overlayButton(drill.title, drill == app.sandbox.drill ? Tier.BRASS : Tier.STANDARD,
+                    Decoration.NONE, () -> transferTo(drill.title, () -> app.session.loadDrill(drill))));
+        }
+        choices.add(overlayButton("继续演练", Tier.PRIMARY, Decoration.ESC, this::closeInteraction));
+        showOverlay("切换演练项目", "切换项目会重置靶场，工坊装备与进度保持不变。", choices);
     }
 
     void showTrainingFightBriefing() {
@@ -767,6 +790,13 @@ final class OverlayCoordinator {
 
     private void showPause() {
         setMode(RunMode.PAUSED);
+        if (app.sandbox != null) {
+            showPauseMenu(PauseMenu.Kind.TRAINING, app.sandbox.drill.title, List.of(), List.of(
+                    pauseButton("继续演练", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
+                    pauseButton("切换演练项目", Tier.BRASS, PauseMenu.CONTENT_WIDTH, 44, Decoration.NONE, this::sandboxMenu),
+                    pauseButton("返回工坊", Tier.DANGER, PauseMenu.CONTENT_WIDTH, 42, Decoration.NONE, app.session::leaveSandbox)));
+            return;
+        }
         if (app.training != null) {
             showPauseMenu(PauseMenu.Kind.TRAINING, "返回工坊将结束本次练习", List.of(), List.of(
                     pauseButton("继续练习", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
@@ -802,14 +832,21 @@ final class OverlayCoordinator {
         setMode(RunMode.LOADOUT);
         var back = submenuButton("返回暂停菜单", Tier.STANDARD, 194, 40, Decoration.ESC, this::showPause);
         var codex = submenuButton("图鉴", Tier.DEV, 194, 40, Decoration.NONE, this::showCodex);
-        showPauseSubmenu(new LoadoutPanel(app.weapons, ChambyrinthApp.pixelFontFamily, back, codex,
-                !app.inBattle(), app::refreshLoadout, app.art::weaponIcon));
+        var panel = new LoadoutPanel(app.weapons, ChambyrinthApp.pixelFontFamily, back, codex,
+                !app.inBattle(), app::refreshLoadout, app.art::weaponIcon);
+        panel.place(submenuButton("绝境转机", Tier.BRASS, 116, 28, Decoration.NONE,
+                () -> showCodex(true)), 362, 66, 116, 28);
+        showPauseSubmenu(panel);
     }
 
-    private void showCodex() {
+    private void showCodex() { showCodex(false); }
+
+    private void showCodex(boolean turnaround) {
         setMode(RunMode.LOADOUT);
         var back = submenuButton("返回已安装配件", Tier.STANDARD, 194, 40, Decoration.ESC, this::showLoadout);
-        showPauseSubmenu(new CodexPanel(app.weapons, app.economy, ChambyrinthApp.pixelFontFamily, back, false, null));
+        var catalog = new CodexPanel(app.weapons, app.economy, ChambyrinthApp.pixelFontFamily, back, false, null, app.saves.profile);
+        if (turnaround) catalog.showTurnaround();
+        showPauseSubmenu(catalog);
     }
 
     private void showCodexEditor() {

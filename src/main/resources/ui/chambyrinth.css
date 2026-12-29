@@ -297,6 +297,29 @@
 .workshop-panel .game-action.workshop-tab:focused { -fx-border-color: #ffe080; }
 
 /* Codex V3 list and multiline description editor. */
+.codex-tab {
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-border-width: 2;
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+    -fx-background-color: #122334;
+    -fx-text-fill: #CEE2F2;
+    -fx-border-color: #365280;
+}
+
+.codex-tab-active {
+    -fx-background-color: #49331C;
+    -fx-text-fill: #FFE49A;
+    -fx-border-color: #D9A852;
+}
+
+.codex-tab:hover,
+.codex-tab:focused {
+    -fx-border-color: #FFE080;
+    -fx-text-fill: #FFF8E0;
+}
+
 .codex-list {
     -fx-background-color: #08111B;
     -fx-background-insets: 0;

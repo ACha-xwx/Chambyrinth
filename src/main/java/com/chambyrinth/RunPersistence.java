@@ -100,6 +100,7 @@ final class RunPersistence {
     private void watch(SlotMachine machine) {
         if (machine.strategy != null) machine.strategy.bind(app.vitals, amount -> app.tickets += amount);
         machine.onSpin = () -> {
+            if (app.inPracticeMode()) return;
             if (machine.isJackpot()) {
                 jackpotHit = true;
                 profile.recordJackpot();
@@ -111,19 +112,20 @@ final class RunPersistence {
     void beforeCombat() { beforeCombat(app.playerX, app.playerY); }
 
     void beforeCombat(double x, double y) {
-        if (!active || app.training != null || app.vitals.health() <= 0 || preCombatSnapshot != null) return;
+        if (!active || app.inPracticeMode() || app.vitals.health() <= 0 || preCombatSnapshot != null) return;
         // Capture before doors, potion consumption, bounty timers and per-room parry counters change.
         preCombatSnapshot = RunSaveData.capture(app, x, y);
     }
 
     void cleared(int id) {
+        if (app.inPracticeMode()) return;
         clearedRoomIds.add(id);
         preCombatSnapshot = null;
         checkpoint();
     }
 
     void checkpoint() {
-        if (!active || app.training != null || restoring != null || app.vitals.health() <= 0) return;
+        if (!active || app.inPracticeMode() || restoring != null || app.vitals.health() <= 0) return;
         boolean fighting = app.inBattle() || app.economy.inBattle();
         if (!fighting) preCombatSnapshot = null;
         saveProfile(!fighting);
@@ -154,14 +156,14 @@ final class RunPersistence {
     }
 
     void suspend() {
-        if (!active) return;
-        if (app.training == null && app.vitals.health() <= 0) settle(false);
+        if (!active || app.inPracticeMode()) return;
+        if (app.vitals.health() <= 0) settle(false);
         else checkpoint();
         active = false;
     }
 
     void settle(boolean won) {
-        if (!active) return;
+        if (!active || app.inPracticeMode()) return;
         active = false;
         preCombatSnapshot = null;
         var outcome = !won ? Outcome.DEFEAT : app.loop == CampaignLoop.FIRST ? Outcome.WIN_LOOP1 : Outcome.WIN_LOOP2;
@@ -173,13 +175,13 @@ final class RunPersistence {
     }
 
     void visit(MeadowStudyLayout layout) {
-        if (layout == null || !active) return;
+        if (layout == null || !active || app.inPracticeMode()) return;
         profile.rooms.add(layout.name());
         if (layout == MeadowStudyLayout.THRESHING_YARD) profile.keepsakes.add(Keepsake.FLATBREAD);
     }
 
     void encountered(GrassEnemy enemy) {
-        if (!active || app.training != null) return;
+        if (!active || app.inPracticeMode()) return;
         profile.enemies.add(enemy.kind.name());
         if (enemy.elite) profile.enemies.add(enemy.eliteType.name());
     }

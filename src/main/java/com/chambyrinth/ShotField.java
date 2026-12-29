@@ -490,6 +490,7 @@ final class ShotField {
         weaponBasis *= mainDamageMultiplier * spec.burstCount() * spec.burstShare();
         VolleyBudget volley = new VolleyBudget(spec, weaponBasis, practice, mirrorResonance,
                 sniperMove ? Point2D.ZERO : launchVelocity, overflowRetention);
+        volley.scoped = sniperScoped && spec.profile() == Profile.SNIPER;
         if (!practice && battleSlot != null && spec.profile() != Profile.EMERGENCY) {
             volley.arcReady = battleSlot.active(BattleSlot.Result.ARC);
             if (battleSlot.launchBee()) launchHivePrize(feet,muzzle,angle,spec,door);

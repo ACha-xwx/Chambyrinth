@@ -32,6 +32,104 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CodexEconomyUiTest {
+    @Test void codexOpensWithKeyboardFocusOnEntriesBeforeTabs() throws Exception {
+        var scene = new java.util.concurrent.atomic.AtomicReference<Scene>();
+        runFx(() -> {
+            var guns = new WeaponState();
+            var economy = new RunEconomy(7,new PlayerVitals(guns),guns,n->{});
+            var panel = new CodexPanel(guns,economy,pixelFont(),new Button("返回"),false,null);
+            scene.set(new Scene(new StackPane(panel),1280,720));
+            scene.get().getRoot().applyCss();
+            scene.get().getRoot().layout();
+            GameUi.focusFirst(panel);
+            return null;
+        });
+        // focusFirst posts its request to the next FX turn.
+        runFx(() -> {
+            assertSame(scene.get().lookup("#codex-entries"),scene.get().getFocusOwner());
+            assertEquals(7,scene.get().getRoot().lookupAll(".codex-tab").size());
+            assertEquals("全部",((Button)scene.get().lookup(".codex-tab-active")).getText());
+            return null;
+        });
+    }
+
+    @Test void combatManualFiltersPreservePrefixAndRevealOnlyDiscoveredEffects() throws Exception {
+        runFx(() -> {
+            var guns = new WeaponState();
+            var economy = new RunEconomy(7,new PlayerVitals(guns),guns,n->{});
+            var profile = new PlayerProfile();
+            int mods = WeaponMod.values().length, passives = RunEconomy.Passive.values().length;
+            int prefix = mods+passives+4;
+            var root = new StackPane();
+            new Scene(root,1280,720);
+            GameUi.theme(root);
+            for (boolean known : new boolean[]{false,true}) {
+                if (known) {
+                    profile.switchCombos.addAll(List.of(SwitchCombo.Skill.values()));
+                    profile.resonances.addAll(List.of(WeaponMod.Theme.values()));
+                }
+                var panel = new CodexPanel(guns,economy,pixelFont(),new Button("返回"),false,null,profile);
+                root.getChildren().setAll(panel);
+                root.applyCss();
+                root.layout();
+                var list = (ListView<?>)panel.lookup("#codex-entries");
+                var all = List.copyOf(list.getItems());
+                assertEquals(prefix+23,all.size());
+                int offset = 0;
+                for (var category : List.of("配件","能力","枪械","快切战技","流派共鸣","绝境转机","全部")) {
+                    var tab = panel.lookupAll(".button").stream().filter(Button.class::isInstance)
+                            .map(Button.class::cast).filter(b->category.equals(b.getText())).findFirst().orElseThrow();
+                    tab.fire();
+                    int count = switch (category) {
+                        case "配件" -> mods;
+                        case "能力" -> passives;
+                        case "枪械" -> 4;
+                        case "快切战技" -> 16;
+                        case "流派共鸣" -> 6;
+                        case "绝境转机" -> 1;
+                        default -> all.size();
+                    };
+                    if (category.equals("全部")) offset = 0;
+                    assertEquals(all.subList(offset,offset+count),list.getItems());
+                    assertTrue(((Labeled)panel.lookup("#codex-count")).getText().endsWith("/"+count));
+                    if (offset >= prefix) for (int i=0;i<count;i++) {
+                        list.getSelectionModel().select(i);
+                        root.applyCss();
+                        root.layout();
+                        assertNoTruncation(panel);
+                        var labels = panel.lookup("#codex-details").lookupAll(".label").stream()
+                                .map(Labeled.class::cast).map(Labeled::getText).toList();
+                        if (count == 1) {
+                            assertTrue(labels.contains("绝境转机指南"));
+                            for (var result : BattleSlot.Result.values())
+                                assertTrue(labels.stream().anyMatch(t->t.contains(result.effect)));
+                            continue;
+                        }
+                        var skill = count == 16 ? SwitchCombo.Skill.values()[i] : null;
+                        var theme = skill == null ? WeaponMod.Theme.values()[i] : null;
+                        String title = skill == null ? theme.name : skill.title;
+                        String effect = skill == null ? theme.resonanceEffect : "0.15s 完美 / 0.35s 普通";
+                        assertEquals(known,labels.contains(title));
+                        assertEquals(known,labels.stream().anyMatch(t->t.contains(effect)));
+                        if (!known) {
+                            var badge = (Canvas)panel.lookup("#codex-locked-badge");
+                            assertSilhouetteContrast(badge.snapshot(null,null),title);
+                            assertNotNull(panel.lookup("#codex-unlock-clue"));
+                            if (skill != null) {
+                                assertTrue(labels.contains(CombatManual.route(skill)+"触发解锁"));
+                                assertFalse(labels.stream().anyMatch(t->t.contains(title)));
+                            } else assertTrue(labels.stream().anyMatch(t->t.contains("3 件「"+title+"」")));
+                        } else assertNull(panel.lookup("#codex-locked-badge"));
+                    }
+                    offset += count;
+                }
+            }
+            var editor = new CodexPanel(guns,economy,pixelFont(),new Button(),true,new Button(),profile);
+            assertEquals(prefix,((ListView<?>)editor.lookup("#codex-entries")).getItems().size());
+            return null;
+        });
+    }
+
     @Test void codexV3CssRulesApplyMidnightSurfacesWithoutNativeGray() throws Exception {
         runFx(() -> {
             var list = new ListView<String>();

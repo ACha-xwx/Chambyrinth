@@ -30,6 +30,7 @@ import javafx.scene.text.Font;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -49,27 +50,61 @@ final class CodexPanel extends PauseSubmenu {
     private final WeaponState weapons;
     private final RunEconomy economy;
     private final boolean editor;
+    private final PlayerProfile profile;
+    private final List<Entry> allItems;
+    private final Label counter = label("", 14, GOLD);
+    private final ArrayList<Button> filters = new ArrayList<>();
+    private final ScrollPane detailScroll = new ScrollPane();
     private final ListView<Entry> entries = new ListView<>();
     private final VBox details = new VBox(12);
     private Entry selected;
     private TextArea editorText;
 
     private record Entry(String key, String category, String name, String description, boolean unlocked,
-                         WeaponMod mod, RunEconomy.Passive passive, WeaponState.Profile weapon) {}
+                         WeaponMod mod, RunEconomy.Passive passive, WeaponState.Profile weapon, SwitchCombo.Skill skill, WeaponMod.Theme theme) {
+        Entry(String key, String category, String name, String description, boolean unlocked,
+              WeaponMod mod, RunEconomy.Passive passive, WeaponState.Profile weapon) {
+            this(key,category,name,description,unlocked,mod,passive,weapon,null,null);
+        }
+    }
 
     CodexPanel(WeaponState weapons, RunEconomy economy, String font, Button back, boolean editor, Button save) {
+        this(weapons,economy,font,back,editor,save,null);
+    }
+
+    CodexPanel(WeaponState weapons, RunEconomy economy, String font, Button back, boolean editor, Button save,
+               PlayerProfile profile) {
         super(920, 608, 100, editor ? "图鉴文案" : "图鉴", font);
         GameUi.theme(this);
+        this.profile=profile;
         this.weapons=weapons; this.economy=economy; this.editor=editor;
         setId(editor ? "pause-sub-codex-editor" : "pause-sub-codex");
-        var items = entries();
-        long unlocked = items.stream().filter(Entry::unlocked).count();
-        section((editor ? "编辑条目" : "图鉴") + " · " + unlocked + "/" + items.size(), 42, 58, 300, editor ? "#58E6FF" : GOLD);
-        section("条目说明", 366, 58, 512, GOLD);
+        allItems = entries();
+        place(entries, 42, 86, 300, 434);
+        long unlocked = allItems.stream().filter(Entry::unlocked).count();
+        if (editor) {
+            section("编辑条目 · " + unlocked + "/" + allItems.size(), 42, 58, 300, "#58E6FF");
+            section("条目说明", 366, 58, 512, GOLD);
+        } else {
+            counter.setId("codex-count");
+            place(counter,42,55,132,26);
+            int x = 182;
+            for (String category : new String[]{"全部","配件","能力","枪械","快切战技","流派共鸣","绝境转机"}) {
+                var button = new Button(category);
+                button.setFont(Font.font(font,14));
+                GameUi.bindActionSound(button);
+                button.getStyleClass().add("codex-tab");
+                button.setOnAction(event -> filter(category));
+                filters.add(button);
+                int width = category.length()==2 ? 78 : 112;
+                place(button,x,53,width,28);
+                x += width+8;
+            }
+        }
         recess(366, 86, 512, 434);
         entries.setId("codex-entries");
         entries.getStyleClass().add("codex-list");
-        entries.setItems(FXCollections.observableArrayList(items));
+        entries.setItems(FXCollections.observableArrayList(allItems));
         entries.setFixedCellSize(38);
         entries.setCellFactory(view -> new ListCell<>() {
             private final Canvas icon = new Canvas(10, 12);
@@ -104,11 +139,11 @@ final class CodexPanel extends PauseSubmenu {
             if (old != null && next != null && !old.key().equals(next.key())) GameSound.MENU.play();
             show(next);
         });
-        entries.getSelectionModel().selectFirst();
-        place(entries, 42, 86, 300, 434);
+        if (editor) entries.getSelectionModel().selectFirst();
+        else filter("全部");
         details.setPadding(new Insets(18,20,18,20));
         details.setAlignment(Pos.TOP_LEFT);
-        var detailScroll=new ScrollPane(details);
+        detailScroll.setContent(details);
         detailScroll.setId("codex-details");
         detailScroll.getStyleClass().add("codex-detail-scroll");
         detailScroll.setFitToWidth(true);
@@ -123,6 +158,21 @@ final class CodexPanel extends PauseSubmenu {
         // Let the list and the multiline editor handle their own arrow keys.
     }
 
+    void showTurnaround() { filter("绝境转机"); }
+
+    private void filter(String category) {
+        var rows = allItems.stream().filter(e -> category.equals("全部") || category.equals(e.category)).toList();
+        counter.setText("图鉴 · " + rows.stream().filter(Entry::unlocked).count() + "/" + rows.size());
+        for (var button : filters) {
+            button.getStyleClass().remove("codex-tab-active");
+            if (category.equals(button.getText())) button.getStyleClass().add("codex-tab-active");
+        }
+        entries.getSelectionModel().clearSelection();
+        entries.getItems().setAll(rows);
+        entries.getSelectionModel().selectFirst();
+        entries.scrollTo(0);
+    }
+
     private ArrayList<Entry> entries() {
         var all=new ArrayList<Entry>();
         for(var mod:WeaponMod.values()) all.add(new Entry("mod:"+mod.name(),"配件",mod.name,
@@ -131,10 +181,19 @@ final class CodexPanel extends PauseSubmenu {
                 economy.codexDescription(passive),economy.codexUnlocked(passive),null,passive,null));
         for(var weapon:WeaponState.WEAPONS) all.add(new Entry("weapon:"+weapon.name(),"枪械",weapon.displayName,
                 economy.codexDescription(weapon),economy.codexUnlocked(weapon),null,null,weapon));
+        if (editor) return all;
+        for (var skill : SwitchCombo.Skill.values())
+            all.add(new Entry("combo:"+skill.name(),"快切战技",skill.title,CombatManual.technique(skill),
+                    profile != null && profile.switchCombos.contains(skill),null,null,null,skill,null));
+        for (var theme : WeaponMod.Theme.values())
+            all.add(new Entry("theme:"+theme.name(),"流派共鸣",theme.name,CombatManual.resonance(theme),
+                    economy.resonance(theme) || profile != null && profile.resonances.contains(theme),null,null,null,null,theme));
+        all.add(new Entry("turnaround","绝境转机","绝境转机指南",CombatManual.turnaround(),true,null,null,null));
         return all;
     }
 
     private void show(Entry entry) {
+        detailScroll.setVvalue(0);
         selected=entry;
         editorText=null;
         details.getChildren().clear();
@@ -151,7 +210,8 @@ final class CodexPanel extends PauseSubmenu {
         }
         Node badge = entry.mod != null ? partBadge(entry.mod, 60)
                 : entry.passive != null ? EconomyPanel.passiveBadge(entry.passive, 60)
-                : EconomyPanel.weaponBadge(entry.weapon, 60);
+                : entry.weapon != null ? EconomyPanel.weaponBadge(entry.weapon, 60)
+                : CombatManual.badge(entry.skill,entry.theme);
         String accent = accent(entry);
         var head = new HBox(14, badge,
                 new VBox(6, label(entry.name, 23, "#FFF8E0"),
@@ -182,13 +242,15 @@ final class CodexPanel extends PauseSubmenu {
     private String meta(Entry entry) {
         if(entry.mod!=null) return entry.mod.quality.label + "  ·  " + entry.mod.slot.name;
         if(entry.passive!=null) return "角色被动";
-        return "可装备枪械";
+        if (entry.skill != null) return entry.skill.from == null ? "弹反派生" : "连击派生";
+        if (entry.theme != null) return "三件套";
+        return entry.weapon != null ? "可装备枪械" : "战斗手册";
     }
 
     private static String accent(Entry entry) {
         return entry.mod != null ? entry.mod.theme.color
                 : entry.passive != null ? EconomyPanel.passiveColor(entry.passive)
-                : GOLD;
+                : entry.theme != null ? entry.theme.color : GOLD;
     }
 
     private static Canvas divider() {
@@ -221,6 +283,8 @@ final class CodexPanel extends PauseSubmenu {
     private static String unlockClue(Entry entry) {
         if (entry.mod != null) return "在工坊改枪机、宝箱或事件房中遭遇后解锁";
         if (entry.passive != null) return "在能力台出现后解锁";
+        if (entry.skill != null) return CombatManual.route(entry.skill)+"触发解锁";
+        if (entry.theme != null) return "单把武器集齐 3 件「"+entry.theme.name+"」流派配件激活共鸣后解锁";
         return "开箱发现该武器后解锁";
     }
 
@@ -237,7 +301,7 @@ final class CodexPanel extends PauseSubmenu {
         int sw = (int) Math.round(sil.getWidth()), sh = (int) Math.round(sil.getHeight());
         if (sw > 1 || sh > 1) {
             int max = size - 12;
-            int maxScale = entry.weapon != null ? 4 : 2;
+            int maxScale = entry.weapon != null || entry.skill != null ? 4 : 2;
             int w, h;
             if (sw > max || sh > max) {
                 double down = Math.min((double) max / sw, (double) max / sh);
@@ -250,6 +314,7 @@ final class CodexPanel extends PauseSubmenu {
             }
             g.drawImage(sil, (size - w) / 2, (size - h) / 2, w, h);
         }
+        if (entry.skill != null && entry.skill.from == null) CombatManual.shield(g, SIL_RIM);
         drawLock(g, size - 16, size - 18, true);
         return badge;
     }
@@ -265,8 +330,9 @@ final class CodexPanel extends PauseSubmenu {
             return SILHOUETTES.computeIfAbsent("passive:" + entry.passive.icon,
                     k -> silhouette(STOCK, entry.passive.icon * 24, 0, 24, 24));
         }
-        return SILHOUETTES.computeIfAbsent("weapon:" + entry.weapon.name(), k -> {
-            Image sprite = PixelArt.weaponSprite(entry.weapon);
+        return SILHOUETTES.computeIfAbsent(entry.key, k -> {
+            Image sprite = entry.theme != null ? ModArt.themeIcon(entry.theme)
+                    : PixelArt.weaponSprite(entry.skill == null ? entry.weapon : entry.skill.to);
             return silhouette(sprite, 0, 0, (int) Math.round(sprite.getWidth()), (int) Math.round(sprite.getHeight()));
         });
     }

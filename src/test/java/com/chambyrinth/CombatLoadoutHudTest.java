@@ -22,6 +22,35 @@ class CombatLoadoutHudTest {
         try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) { }
     }
 
+    @Test void comboPipsTrackEachGunWithoutOpeningThePromptEarly() throws Exception {
+        onFx(options -> {
+            var hud = new CombatLoadoutHud("System",new PixelArt());
+            var prompt = new SwitchPrompt("System");
+            for (var gun : WeaponState.WEAPONS) {
+                var guns = new WeaponState();
+                guns.unlock(gun == WeaponState.Profile.PISTOL ? WeaponState.Profile.SHOTGUN : gun);
+                guns.select(gun);
+                var vitals = new PlayerVitals(guns);
+                var economy = new RunEconomy(42,vitals,guns,n->{});
+                var shield = new ReflectShield(guns);
+                var dash = new DashState();
+                int count = SwitchCombo.requiredHits(gun);
+                for (int hits=0;hits<=count;hits++) {
+                    if (hits > 0) guns.combos.fire().hit(gun,new Object());
+                    hud.update(0,guns,shield,dash,economy,vitals,false,false,options);
+                    prompt.update(guns,Point2D.ZERO,1280,720);
+                    assertEquals(hits == count,prompt.isVisible());
+                    if (hits < count) assertNull(prompt.getAccessibleText());
+                    var pixels = dashFace(hud).getPixelReader();
+                    for (int i=0;i<count;i++) {
+                        var fill = hits == count ? "#FFE49A" : i<hits ? "#4BE0F6" : "#16415A";
+                        assertEquals(Color.web(fill),pixels.getColor(93+i*(96/count),272));
+                    }
+                }
+            }
+        });
+    }
+
     @Test void smgIconUsesTheHorizontalWeaponSprite() throws Exception {
         onFx(options -> {
             var art = new PixelArt();

@@ -59,6 +59,24 @@ final class BattleSlot {
         } while (mixed.prize() != Result.MIXED);
         return mixed;
     }
+    private int practiceIndex = -1;
+
+    void fillForPractice() {
+        if (spinning()) return;
+        charge = CAPACITY;
+        if (practiceIndex < 0) practiceIndex = 0;
+        java.util.Arrays.fill(remaining, 0);
+        resultRemaining = 0;
+    }
+
+    // Demonstrate all outcomes in order, without advancing the campaign RNG.
+    private Roll practiceRoll() {
+        Result[] outcomes = Result.values();
+        var prize = outcomes[practiceIndex];
+        practiceIndex = (practiceIndex + 1) % outcomes.length;
+        return prize == Result.MIXED ? new Roll(Result.ARC, Result.FIRE, Result.HIVE) : new Roll(prize,prize,prize);
+    }
+
     int charge() { return charge; }
     boolean full() { return charge == CAPACITY; }
     boolean spinning() { return spinRemaining > 0 || resultHoldRemaining > 0; }
@@ -94,7 +112,7 @@ final class BattleSlot {
         charge = 0;
         resultRemaining = 0;
         resultHoldRemaining = 0;
-        roll = draw();
+        roll = practiceIndex < 0 ? draw() : practiceRoll();
         spinRemaining = SPIN_SECONDS;
         return true;
     }

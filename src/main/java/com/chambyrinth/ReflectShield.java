@@ -58,6 +58,12 @@ final class ReflectShield {
 
     static double returnedDamage(double incoming) { return incoming; }
 
+    void lowerForPractice() {
+        reset();
+        charge = 8;
+        regenDelay = REGEN_DELAY;
+    }
+
     void enterRoom(int stage, int roomId) {
         room = new RunEconomy.RoomKey(stage, roomId);
         breakStreak();
@@ -113,6 +119,8 @@ final class ReflectShield {
         releaseCooldown = parried ? 0 : RELEASE_COOLDOWN;
         regenDelay = REGEN_DELAY;
     }
+
+    void breakForPractice() { breakShield(); }
 
     private void breakShield() {
         raised = false;

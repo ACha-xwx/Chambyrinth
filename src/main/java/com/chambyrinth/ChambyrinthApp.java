@@ -109,7 +109,13 @@ public final class ChambyrinthApp extends GameApplication {
     private Cursor lastDepthCursor;
     boolean workshop;
     WorkshopTraining training;
+    TacticalSandbox sandbox;
+    boolean inPracticeMode() { return training != null || sandbox != null; }
+    boolean allowsBattleSlot() {
+        return sandbox != null ? sandbox.drill == TacticalSandbox.Drill.BATTLE_SLOT : training == null && inBattle();
+    }
     TrainingRoomSweep trainingRoomSweep;
+    static final String ENTER_SANDBOX = "进阶战术演武场";
     static final String BEGIN_TRAINING="进入新手教程";
     static final String SKIP_TRAINING="跳过教程，进入 1-1";
     Label trainingHint, trainingFeedback, trainingMarker, trainingMeterText;
@@ -320,6 +326,7 @@ public final class ChambyrinthApp extends GameApplication {
         SwitchCombo.Move move = null;
         if (quickSwitch) move = weapons.switchTo(profile);
         else weapons.select(profile);
+        if (move != null && sandbox != null) sandbox.lastMove = move.label();
         if (move != null) GameSound.SWITCH_COMBO.play();
         else if (changed) GameSound.SWITCH.play();
         vitals.clampShield();
@@ -388,7 +395,7 @@ public final class ChambyrinthApp extends GameApplication {
         GameMusic.Location location;
         if (onTitle) location = GameMusic.Location.TITLE;
         else if (player == null) location = GameMusic.Location.SILENT;
-        else if (training != null || workshop) location = GameMusic.Location.WORKSHOP;
+        else if (inPracticeMode() || workshop) location = GameMusic.Location.WORKSHOP;
         else if (gameMap != null) location = GameMusic.Location.GRASS;
         else location = GameMusic.Location.HOME;
         // Home is built behind the closed transfer curtain. Start its intro when the curtain opens.
@@ -422,7 +429,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     void startBattleSlot() {
-        if (!inBattle() || training!=null || !weapons.slot.start()) return;
+        if (!allowsBattleSlot() || !weapons.slot.start()) return;
         GameSound.BATTLE_SLOT_START.play();
         triggerHeld=false;
         reflect.release();
@@ -488,7 +495,7 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         weapons.slot.advance(dt);
-        session.runElapsed += dt;
+        if (!inPracticeMode()) session.runElapsed += dt;
         if (session.activeBounty!=null) session.activeBounty.advance(dt);
         var ferry = studyFerries.get(currentRoomId);
         if (ferry!=null) {
@@ -659,6 +666,7 @@ public final class ChambyrinthApp extends GameApplication {
             if (training.step==WorkshopTraining.Step.PASSAGE) battleDoors.open();
             training.drawGuide(feet,dash,trainingMarker);
         }
+        if (sandbox != null) sandbox.update(dt,feet);
         reflect.advance(dt);
         if (trainingHud != null) trainingHud.update(training, feet, dash, reflect);
         updateScopePosition();
@@ -708,7 +716,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     void beginDying(double dt) {
         // Close the save before the death animation, even if the process stops during it.
-        if (training == null) saves.settle(false);
+        if (!inPracticeMode()) saves.settle(false);
         updateCombatHud(dt);
         overlays.setMode(RunMode.DYING);
         deathTime = 0;
@@ -841,7 +849,7 @@ public final class ChambyrinthApp extends GameApplication {
     void updateLoadoutHud(double dt) {
         if (combatLoadout == null) return;
         combatLoadout.update(dt, weapons, reflect, dash, economy, vitals,
-                dash.frozen() || iceFreeze.active(), workshop, settingsStore.visuals(), inBattle() && training == null);
+                dash.frozen() || iceFreeze.active(), workshop, settingsStore.visuals(), allowsBattleSlot());
     }
     private void updateSwitchPrompt() {
         if (switchPrompt == null) return;
@@ -874,6 +882,7 @@ public final class ChambyrinthApp extends GameApplication {
         int healthBefore=vitals.health();
         boolean lastStandReady=vitals.lastStandAvailable();
         developer.applyDamage(vitals,damage);
+        if (sandbox != null && vitals.health() < 1) vitals.setHealth(1);
         reportPlayerDamage(shieldBefore,healthBefore,cause,source);
         if(lastStandReady && !vitals.lastStandAvailable() && vitals.health()>0) announceLastStand();
     }
@@ -895,7 +904,7 @@ public final class ChambyrinthApp extends GameApplication {
         int shieldLost=Math.max(0,shieldBefore-vitals.shield());
         int healthLost=Math.max(0,healthBefore-vitals.health());
         if(shieldLost+healthLost==0) return;
-        if (training == null) {
+        if (!inPracticeMode()) {
             saves.lastDamageCause = cause;
             saves.lastDamageSource = source;
         }
@@ -1024,6 +1033,7 @@ public final class ChambyrinthApp extends GameApplication {
             public void absorbed(Point2D at) {
                 GameSound.SHIELD_BLOCK.play();
                 if (particleStrength() > 0) shots.effects.play("impacts/parry", at.getX(), at.getY(), 28, .25);
+                if (sandbox != null) sandbox.blocked();
                 if (training != null) {
                     training.absorbed();
                     if (!reflect.broken()) {
@@ -1033,14 +1043,15 @@ public final class ChambyrinthApp extends GameApplication {
                 }
             }
             public void reflected(Point2D at, ReflectShield.ContactResult result) {
-                weapons.combos.parry(result.attacker());
+                if (sandbox != null) sandbox.parried(result);
+                weapons.combos.parry(result.attacker() == null && sandbox != null ? sandbox.launcherTarget() : result.attacker());
                 updateSwitchPrompt();
                 updateLoadoutHud(0);
-                if (training == null) {
+                if (!inPracticeMode()) {
                     session.parryCount++;
                     if (result.perfect()) session.perfectParryCount++;
                 }
-                if (result.perfect() && !reflect.mirror() && training==null) {
+                if (result.perfect() && !reflect.mirror() && !inPracticeMode()) {
                     weapons.slot.perfectParry();
                     if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
                 }
@@ -1216,7 +1227,9 @@ public final class ChambyrinthApp extends GameApplication {
     private final javafx.scene.effect.ColorAdjust frostTint=new javafx.scene.effect.ColorAdjust(.40,-.4,.3,.1);
     private final javafx.scene.effect.ColorAdjust vineBindTint=new javafx.scene.effect.ColorAdjust(.28,.45,-.12,.05);
 
-    void attachPlayer() {
+    void attachPlayer() { attachPlayer(false); }
+
+    void attachPlayer(boolean preserveKit) {
         bladePush.clear();
         resetWalkMotion();
         dash = new DashState();
@@ -1233,10 +1246,12 @@ public final class ChambyrinthApp extends GameApplication {
         equippedGun.flashOpacityProperty().bind(settingsStore.visuals().flashProperty());
         equippedGun.setLighting(settingsStore.visuals());
         equip(weapons.equipped());
-        reflect.release();
-        reflect.aimAt(new Point2D(1,0));
-        reflect.enterRoom(loop.floorId(stageNumber),currentRoomId);
-        weapons.slot.enterRoom(loop.floorId(stageNumber),currentRoomId);
+        if (!preserveKit) {
+            reflect.release();
+            reflect.aimAt(new Point2D(1,0));
+            reflect.enterRoom(loop.floorId(stageNumber),currentRoomId);
+            weapons.slot.enterRoom(loop.floorId(stageNumber),currentRoomId);
+        }
         shieldView.getTransforms().setAll(shieldAngle);
         shieldView.setTranslateX(PLAYER_FRAME_SIZE/2-30);
         shieldView.setTranslateY(PLAYER_FRAME_SIZE*.625-40);
@@ -1393,7 +1408,7 @@ public final class ChambyrinthApp extends GameApplication {
     void drawRoomMap() {
         if (combatNavigation == null) return;
         var visuals = settingsStore.visuals();
-        combatNavigation.drawMap(training==null ? session.floorCaption() : "", gameMap, exploration, currentRoomId,
+        combatNavigation.drawMap(!inPracticeMode() ? session.floorCaption() : "", gameMap, exploration, currentRoomId,
                 developer.showFullMap, mapExpanded, inBattle(), hudClock, visuals.get(VisualOptions.Channel.LIGHT));
     }
 
@@ -1433,6 +1448,8 @@ public final class ChambyrinthApp extends GameApplication {
                 if (training!=null && training.step!=WorkshopTraining.Step.CHEST && fixture.id().equals("trainingChest")) continue;
                 double distance = Math.hypot(fixture.x() - playerX, fixture.y() - playerY);
                 double reach = switch (fixture.id()) {
+                    case "sandbox-pad" -> 46;
+                    case "sandbox-console" -> 64;
                     case "trainingChest", "trainingExit" -> 43;
                     case "harvest-mark", "river-paper", "cellar" -> 51;
                     case "miller" -> 66;
@@ -1494,6 +1511,11 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         Fixture closest = target.fixture();
+        if (sandbox != null && mode == RunMode.PLAYING && floorTransfer == null) {
+            if (closest != null && closest.id().equals("sandbox-pad")) sandbox.usePad();
+            else overlays.sandboxMenu();
+            return;
+        }
         if (closest == null) return;
         switch (closest.id()) {
             case "宝箱", "首领宝箱" -> {
@@ -1557,7 +1579,7 @@ public final class ChambyrinthApp extends GameApplication {
             case "event-altar", "event-trial", "event-forge" -> overlays.openEventRoom(EventRoom.Type.fromFixtureId(closest.id()));
             case "拟态箱" -> startMimic(closest);
             case "home-note" -> overlays.showInteraction(closest.title(),closest.description(),"#FFE6A8","收好");
-            case "试射靶" -> overlays.showInteraction(closest.title(), closest.description());
+            case "试射靶" -> overlays.practiceRange();
             case "miller" -> overlays.startDialogue();
             case "master" -> overlays.showWorkshopStory();
             case "harvest-mark" -> overlays.readPaper(MillStory.Paper.PACKING);

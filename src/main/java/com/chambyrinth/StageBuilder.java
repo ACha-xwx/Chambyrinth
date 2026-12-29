@@ -100,12 +100,13 @@ final class StageBuilder {
     }
 
     void showWorkshop(boolean returning) {
-        app.saves.beginFloor(returning, 0);
+        boolean fromSandbox = app.sandbox != null;
+        if (!fromSandbox) app.saves.beginFloor(returning, 0);
         app.gameMap=null; app.exploration=null;
         app.activeFloor = "安全工坊";
         app.currentRoomId = -1;
         app.uiLayer.getChildren().clear();
-        prepareFloor();
+        prepareFloor(fromSandbox);
         app.workshop = true;
         if (!returning && app.saves.restoring == null) app.machine=SlotMachine.workshopStrategy(app.loop.isOpening(app.stageNumber),app.loop.seed(app.runSeed)+37L*app.stageNumber);
         if(app.economy.passivePending(app.stageNumber)) {
@@ -123,11 +124,12 @@ final class StageBuilder {
         addResident(-84, 96, null);
         addSolidShape(-119, 80, 70, 16, Color.TRANSPARENT);
         addFixture("改枪老虎机", -70, -42, "转机 · 改枪老虎机", "投入一张改枪券，三个相同图案连成一线就能铸出配件。", Color.web("#e1b45e"));
-        addFixture("试射靶", 73, -101, "试射位", "工坊内左键免费试射\nDPS 为最近一秒伤害", Color.web("#d07852"));
+        addFixture("试射靶", 73, -101, "试射位 · 演武场", "工坊内左键免费试射\nDPS 为最近一秒伤害", Color.web("#d07852"));
         addFixture("workshopExit", 152, 20, "进入 "+app.loop.label(app.stageNumber), "离开工坊，进入草坪。", Color.web("#79d5ac"));
         app.playerX = returning ? 146 : -140;
         app.playerY = returning ? 43 : 0;
-        app.saves.attachPlayer();
+        if (fromSandbox) app.attachPlayer(true);
+        else app.saves.attachPlayer();
         app.showHud();
         if (app.loop.isOpening(app.stageNumber) && !app.settingsStore.trainingSeen())
             app.showTutorialHint("右侧出口 [E]    练习或出发");
@@ -136,7 +138,38 @@ final class StageBuilder {
         app.overlays.setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         app.drawRoomMap();
-        app.saves.checkpoint();
+        if (!fromSandbox) app.saves.checkpoint();
+    }
+
+    void loadTacticalSandbox(TacticalSandbox sandbox) {
+        app.uiLayer.getChildren().clear();
+        prepareFloor();
+        app.sandbox = sandbox;
+        var room = TacticalSandbox.ROOM;
+        app.currentRoomId = room.id();
+        app.activeFloor = sandbox.drill.title;
+        var doors = room.doorSides();
+        var ground = RoomLandscape.meadow(544,288,false,doors,app.art.grass,73,List.of());
+        addWorldNode(ground,null,-272,-144,false);
+        buildWalls(-272,-144,34,18,false,doors);
+        addFixture("sandbox-console",-192,-46,"切换演练项目","",Color.GOLD);
+        if (sandbox.drill.pad != null)
+            addFixture("sandbox-pad",-138,76,sandbox.drill.pad,"",Color.GOLD);
+        app.combatWorld = app.createCombatWorld();
+        app.battleDoors = new BattleDoors(app.solidBounds,app.combatWorld,app.art.paving);
+        app.battle = new GrassBattle(room,app.solidBounds,app.shots,app.combatWorld,app.battleDoors);
+        app.playerX = -156;
+        app.playerY = 0;
+        app.attachPlayer();
+        app.showHud();
+        sandbox.attach(getAppWidth());
+        setFloorZoom();
+        app.overlays.setMode(RunMode.PLAYING);
+        var viewport = getGameScene().getViewport();
+        int width = Math.max(288,(int)Math.ceil(getAppWidth()/viewport.getZoom()/2));
+        int height = Math.max(160,(int)Math.ceil(getAppHeight()/viewport.getZoom()/2));
+        viewport.setBounds(-width,-height,width,height);
+        bindCameraToPlayer();
     }
 
     void loadTrainingArea(WorkshopTraining.Area area) {
@@ -357,9 +390,15 @@ final class StageBuilder {
     }
 
     private void prepareFloor() {
-        app.reflect.reset();
-        app.weapons.combos.reset();
-        app.weapons.resetShootingStreaks();
+        prepareFloor(false);
+    }
+
+    private void prepareFloor(boolean preserveKit) {
+        if (!preserveKit) {
+            app.reflect.reset();
+            app.weapons.combos.reset();
+            app.weapons.resetShootingStreaks();
+        }
         app.dash.thaw();app.playerSprite.setEffect(null);
         removeWorldEntities();
         app.solidBounds.clear();
@@ -409,6 +448,7 @@ final class StageBuilder {
         if (app.trainingHud != null) app.uiLayer.getChildren().remove(app.trainingHud);
         app.trainingHud = null;
         app.training=null;
+        app.sandbox=null;
         app.session.eventRooms.clear();
         app.tutorialCue=null;
         if (app.trainingGuide != null) {
@@ -729,6 +769,7 @@ final class StageBuilder {
         ImageView object = id.equals("cellar") ? StoryArt.cellarEntrance() :
                 id.equals("能力选择") ? StoryArt.abilityMachine(app.economy.passives(app.stageNumber)) :
                 paper != null ? app.art.paper(paper) : app.art.fixture(portal ? "传送门" : switch(id){
+            case "sandbox-console" -> "home-note"; case "sandbox-pad" -> "weapon-rack";
             case "trainingExit"->"传送门";case "trainingChest","拟态箱"->"宝箱";case "主题机"->"改枪老虎机";default->id;});
         Label caption = app.overlays.label(title, 12, "#E2EEF8", true);
         // World fixtures render at WORLD_ZOOM (2x), so 1px world border/shadow maps to the V3 2px grid.
@@ -816,7 +857,7 @@ final class StageBuilder {
             practiceMeter = new PracticeDamageMeter();
             practiceReadout = caption;
             practiceTarget = entity;
-            caption.setText("试射靶");
+            caption.setText("试射靶 · 演武场");
             caption.setId("practice-readout");
             caption.setTranslateY(object.getFitHeight()-23);
             caption.setMouseTransparent(true);
@@ -835,7 +876,7 @@ final class StageBuilder {
             });
             addSolidShape(x - 27, top + 37, 54, 6, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 43));
-        } else if (id.equals("miller") || id.equals("river-paper") || id.equals("能力选择")) {
+        } else if (id.startsWith("sandbox-") || id.equals("miller") || id.equals("river-paper") || id.equals("能力选择")) {
             entity.setZIndex(depth(y));
             caption.setTextFill(Color.web("#FFE080"));
         } else if (id.equals("harvest-mark")) {

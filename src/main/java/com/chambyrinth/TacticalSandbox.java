@@ -1,0 +1,255 @@
+package com.chambyrinth;
+
+import com.chambyrinth.map.DoorSide;
+import com.chambyrinth.map.RoomKind;
+import com.chambyrinth.map.RoomNode;
+import com.chambyrinth.map.RoomShape;
+import com.chambyrinth.map.RoomTemplate;
+import javafx.geometry.Point2D;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.TextAlignment;
+
+import java.util.EnumMap;
+import java.util.List;
+
+import static com.chambyrinth.WeaponState.Profile.*;
+
+/** A fresh kit and fresh targets per drill. Only the workshop kit survives departure. */
+final class TacticalSandbox {
+    static final RoomNode ROOM = new RoomNode(-10, RoomKind.COMBAT, 0, 0,
+            new RoomTemplate("tactical-sandbox", RoomShape.RECTANGLE, 34, 18, List.of(),
+                    new RoomTemplate.Point(-156,0), List.of()), new EnumMap<>(DoorSide.class));
+
+    enum Drill {
+        SWITCH_COMBO("双枪快切派生靶", "连中亮满刻度后按 Q　0.15s 完美 / 0.35s 普通", "切换枪组"),
+        PARRY_RESCUE("节奏弹反与空盾救援", "手枪朝右举盾　0.07s 完美 / 0.15s 弹反　空盾仍可抢救后按 Q", "模拟破盾 / 压低盾条"),
+        SNIPER_SCOPE("狙击开镜远靶", "按住右键开镜消除散布　每轮命中回能 +10", null),
+        BATTLE_SLOT("满充绝境转机演练", "按 R 发动　补充后依次体验电弧、镜面、燃点、蜂巢、混搭", "再次满充转机");
+
+        final String title, tip, pad;
+        Drill(String title, String tip, String pad) {
+            this.title = title;
+            this.tip = tip;
+            this.pad = pad;
+        }
+    }
+
+    private record Pair(WeaponState.Profile first, WeaponState.Profile second) {}
+    private static final List<Pair> PAIRS = List.of(new Pair(PISTOL,SHOTGUN), new Pair(SMG,SNIPER),
+            new Pair(PISTOL,SNIPER), new Pair(SHOTGUN,SMG));
+    private static final Point2D LAUNCHER = new Point2D(152,-10);
+    private final ChambyrinthApp app;
+    final Drill drill;
+    String lastMove = "等待快切";
+    private int pairIndex, scopedHits, crits, refunds;
+    private double elapsed, countdown = .45;
+    private boolean simulateBreak;
+    private String defense = "等待来弹";
+    private Canvas field, banner;
+
+    private static final class Dummy {
+        final double x;
+        double y, flash;
+        Dummy(double x, double y) { this.x = x; this.y = y; }
+        SolidBounds box() { return new SolidBounds(x-15,y-16,30,32); }
+    }
+    private final List<Dummy> targets;
+
+    TacticalSandbox(ChambyrinthApp app, Drill drill) {
+        this.app = app;
+        this.drill = drill;
+        app.weapons = new WeaponState();
+        app.weapons.setLoop(app.loop);
+        app.vitals = new PlayerVitals(app.weapons);
+        app.reflect = new ReflectShield(app.weapons, app::shieldBroken, app::shieldReady);
+        app.economy = new RunEconomy(app.runSeed,app.vitals,app.weapons,n -> {});
+        app.machine = SlotMachine.training(app.runSeed);
+        app.tickets = 0;
+        app.weapons.unlock(drill == Drill.PARRY_RESCUE || drill == Drill.SNIPER_SCOPE ? SNIPER : SHOTGUN);
+        if (drill == Drill.SNIPER_SCOPE) app.weapons.select(SNIPER);
+        if (drill == Drill.BATTLE_SLOT) app.weapons.slot.fillForPractice();
+        app.weapons.refill();
+        targets = switch (drill) {
+            case SNIPER_SCOPE -> List.of(new Dummy(176,-38),new Dummy(224,40));
+            case PARRY_RESCUE -> List.of(new Dummy(LAUNCHER.getX(),LAUNCHER.getY()));
+            case SWITCH_COMBO, BATTLE_SLOT -> List.of(new Dummy(-68,-19),new Dummy(-68,19));
+        };
+    }
+
+    Object launcherTarget() { return targets.getFirst(); }
+    void blocked() { defense = "格挡"; }
+    void parried(ReflectShield.ContactResult result) { defense = result.perfect() ? "完美弹反" : "普通弹反"; }
+
+    void attach(int width) {
+        field = new Canvas(544,288);
+        app.stages.addWorldNode(field,null,-272,-144,false).setZIndex(5);
+        banner = new Canvas(656,86);
+        banner.setId("sandbox-hud");
+        banner.setMouseTransparent(true);
+        banner.relocate((width-banner.getWidth())/2,8);
+        app.uiLayer.getChildren().addFirst(banner);
+        attachTargets();
+        update(0,new Point2D(app.playerX,app.playerY));
+    }
+
+    void attachTargets() {
+        for (var target : targets) {
+            // A permanently wounded second dummy also gives EXECUTE a valid target.
+            boolean wounded = drill == Drill.SWITCH_COMBO && target == targets.getLast();
+            app.shots.trackVolleyHit(target,target::box,()->!wounded,(amount,direction,critical,volley)->{
+                target.flash = .1;
+                if (volley != null && volley.scoped) {
+                    scopedHits++;
+                    if (critical) crits++;
+                }
+                return amount;
+            });
+            if (wounded) app.shots.healthFraction(target,()->.2);
+        }
+        app.shots.onSniperHit(amount -> {
+            app.weapons.restore(amount);
+            refunds++;
+        });
+    }
+
+    long flashingTargets() {
+        return targets.stream().filter(target -> target.flash > 0).count();
+    }
+
+    void cyclePair() {
+        var old = PAIRS.get(pairIndex);
+        pairIndex = (pairIndex+1)%PAIRS.size();
+        var next = PAIRS.get(pairIndex);
+        for (var gun : List.of(old.first,old.second)) {
+            if (gun != next.first && gun != next.second)
+                app.weapons.replaceForTesting(gun,app.weapons.unlocked(next.first) ? next.second : next.first);
+        }
+        app.weapons.select(next.first);
+        lastMove = "等待快切";
+    }
+
+    void usePad() {
+        switch (drill) {
+            case SWITCH_COMBO -> {
+                app.shots.clearPellets();
+                app.reflect.release();
+                cyclePair();
+                GameSound.SWITCH.play();
+                app.equip(app.weapons.equipped());
+            }
+            case PARRY_RESCUE -> {
+                if (simulateBreak) app.reflect.breakForPractice();
+                else {
+                    app.reflect.lowerForPractice();
+                    GameSound.INTERACT.play();
+                }
+                simulateBreak = !simulateBreak;
+            }
+            case BATTLE_SLOT -> {
+                app.weapons.slot.fillForPractice();
+                GameSound.INTERACT.play();
+            }
+            case SNIPER_SCOPE -> { }
+        }
+    }
+
+    void update(double dt, Point2D feet) {
+        elapsed += dt;
+        if (app.weapons.energy() < 30) app.weapons.refill();
+        var g = field.getGraphicsContext2D();
+        g.clearRect(0,0,544,288);
+        if (drill == Drill.SNIPER_SCOPE) targets.getLast().y = 40 + 36*Math.sin(elapsed);
+        if (drill == Drill.PARRY_RESCUE || drill == Drill.BATTLE_SLOT) {
+            boolean parry = drill == Drill.PARRY_RESCUE;
+            countdown -= dt;
+            if (countdown <= 0) {
+                app.battle.launchTrainingSeed(LAUNCHER,parry ? 180 : 125);
+                countdown += parry ? 2.6 : 3.6;
+            }
+            app.battle.updateTrainingSeeds(ROOM.id(),dt,feet);
+            g.setFill(Color.web("#24374a"));
+            g.fillRect(409,125,36,18);
+            g.setFill(Color.web("#ffdb82"));
+            for (int x=20;x<410;x+=8) g.fillRect(x,134,4,1);
+            double edge = feet.getX()+272+ReflectShield.RADIUS;
+            g.fillRect(edge,126,2,17);
+            if (parry) {
+                g.setFill(Color.web("#4be0f6"));
+                g.fillRect(edge+13,129,2,11);
+                g.fillRect(edge+27,129,2,11);
+            }
+        }
+        for (var t : targets) {
+            t.flash = Math.max(0,t.flash-dt);
+            double x = t.x+272, y = Math.round(t.y)+144;
+            g.setFill(Color.web("#563933"));
+            g.fillRect(x-3,y,6,26);
+            g.fillRect(x-13,y+23,26,4);
+            if (drill == Drill.SWITCH_COMBO && t == targets.getLast()) {
+                g.fillRect(x-15,y-23,30,4);
+                g.setFill(Color.web("#ff785a"));
+                g.fillRect(x-15,y-23,6,4);
+            }
+            for (int r=16;r>0;r-=4) {
+                g.setFill(r==16 ? Color.web("#202c42") : t.flash>0 ? Color.GOLD :
+                        r==8 ? Color.web("#fff1c5") : Color.web("#ce523c"));
+                g.fillOval(x-r,y-r,r*2,r*2);
+            }
+        }
+        renderBanner(feet);
+    }
+
+    String telemetry(Point2D feet) {
+        var gun = app.weapons.equipped();
+        return switch (drill) {
+            case SWITCH_COMBO -> gun.displayName+" → "+app.weapons.nextUnlockedWeapon().displayName
+                    +"　命中 "+app.weapons.combos.hits()+"/"+SwitchCombo.requiredHits(gun)+"　"+lastMove;
+            case PARRY_RESCUE -> {
+                double time = app.battle.trainingSeedTimeToShield(feet);
+                String status = app.reflect.broken() ? "恢复 "+tenths(app.reflect.breakRemaining())
+                        : "盾条 "+Math.round(100*app.reflect.chargeFraction())+"%";
+                yield status+"　"+(Double.isFinite(time) ? "碰盾 "+Math.round(time*1000)+"ms" : "沿线站位")
+                        +"　"+defense+"　"+lastMove+"　下次"+(simulateBreak ? "破盾" : "压低");
+            }
+            case SNIPER_SCOPE -> "靶距 "+distance(feet,targets.getFirst())+" / "+distance(feet,targets.getLast())
+                    +" px　开镜命中 "+scopedHits+"　暴击 "+crits+"　回能 +10 × "+refunds;
+            case BATTLE_SLOT -> {
+                var slot = app.weapons.slot;
+                var prize = slot.roll() == null ? null : slot.roll().prize();
+                String status;
+                if (slot.full()) status = "按 R 发动";
+                else if (prize == BattleSlot.Result.MIXED) status = prize.title+" 保底　"+prize.effect;
+                else if (prize != null && slot.active(prize))
+                    status = prize.title+" "+tenths(slot.remaining(prize))+"　"+prize.effect;
+                else status = "效果结束　踩垫再次满充";
+                yield "充能 "+slot.charge()+"/100　"+status;
+            }
+        };
+    }
+
+    private static long distance(Point2D feet, Dummy target) {
+        return Math.round(feet.distance(target.x,target.y+10));
+    }
+
+    private static String tenths(double seconds) { return Math.ceil(seconds*10)/10+"s"; }
+
+    private void renderBanner(Point2D feet) {
+        String heading = drill.title+"　　 按 [E] 切换演练 / Esc 返回工坊";
+        String line = telemetry(feet);
+        String text = heading+"\n"+drill.tip+"\n"+line;
+        if (text.equals(banner.getAccessibleText())) return;
+        banner.setAccessibleText(text);
+        var g = banner.getGraphicsContext2D();
+        PauseFramePainter.drawRecessedBox(g,0,0,656,86);
+        g.setTextAlign(TextAlignment.CENTER);
+        g.setFont(Font.font(ChambyrinthApp.pixelFontFamily,16));
+        g.setFill(Color.web("#ffe49a"));
+        g.fillText(heading,328,24);
+        g.setFill(Color.WHITE);
+        g.fillText(drill.tip,328,48);
+        g.setFill(Color.web("#4be0f6"));
+        g.fillText(line,328,72);
+    }
+}

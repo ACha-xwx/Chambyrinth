@@ -188,9 +188,31 @@ final class RunSession {
         }
     }
 
-    void enterTraining() {
+    void enterSandbox() {
+        if (app.inPracticeMode()) return;
+        storeWorkshopKit();
+        loadDrill(TacticalSandbox.Drill.SWITCH_COMBO);
+    }
+
+    void storeWorkshopKit() {
         app.saves.checkpoint();
-        savedKit=new WorkshopKit(app.weapons,app.vitals,app.economy,app.reflect,app.machine,app.tickets);
+        savedKit = new WorkshopKit(app.weapons,app.vitals,app.economy,app.reflect,app.machine,app.tickets);
+    }
+
+    void loadDrill(TacticalSandbox.Drill drill) {
+        var sandbox = new TacticalSandbox(app, drill);
+        app.stages.loadTacticalSandbox(sandbox);
+    }
+
+    void leaveSandbox() {
+        app.overlays.transferTo("安全工坊", () -> {
+            restoreTrainingKit();
+            app.stages.showWorkshop(true);
+        });
+    }
+
+    void enterTraining() {
+        storeWorkshopKit();
         app.weapons=new WeaponState();
         app.vitals=new PlayerVitals(app.weapons);
         app.reflect=new ReflectShield(app.weapons, app::shieldBroken, app::shieldReady);
