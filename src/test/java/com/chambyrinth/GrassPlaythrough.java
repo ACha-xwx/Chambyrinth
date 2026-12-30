@@ -161,6 +161,42 @@ public class GrassPlaythrough {
             return;
         }
         app=FXGL.getAppCast();snapshot("title-campaign");button("开始游戏");finishTransfer();
+        if (Boolean.getBoolean("play.codexEquip")) {
+            esc(); button("开发者选项"); button("图鉴编辑"); button("联动");
+            var editor=getPrimaryStage().getScene().getRoot().lookup("#pause-sub-codex-editor");
+            var list=(javafx.scene.control.ListView<?>)editor.lookup("#codex-entries");
+            list.getSelectionModel().select(ModLink.FLOWER.ordinal());
+            button("一键装配");
+            check(app.weapons.installed(WeaponMod.Slot.ACTION)==WeaponMod.FULL_CHARGE,"main part");
+            check(app.weapons.installed(app.weapons.nextUnlockedWeapon(),WeaponMod.Slot.IMPACT)==WeaponMod.COLLAPSE_CORE,"spare part");
+            snapshot("codex-equip-pair");
+            list.getSelectionModel().select(ModLink.CIRCUIT.ordinal());
+            button("一键装配");
+            check(ModLink.CIRCUIT.matches(app.weapons,app.weapons.equipped()),"triple");
+            button("快切战技");
+            list.getSelectionModel().select(SwitchCombo.Skill.BURST.ordinal());
+            button("一键装配");
+            var preview=(Label)editor.lookup("#codex-loadout-preview");
+            check(preview.getText().contains("霰弹枪") && preview.getText().contains("手枪"),"skill preview");
+            // Let the scroll pane render the new editor before taking another snapshot.
+            Object pulse=new Object();
+            var delay=new javafx.animation.PauseTransition(javafx.util.Duration.millis(100));
+            delay.setOnFinished(e -> Platform.exitNestedEventLoop(pulse,null));
+            delay.play();
+            Platform.enterNestedEventLoop(pulse);
+            snapshot("codex-equip-switch");
+            button("返回开发者选项"); button("返回暂停菜单"); button("继续游戏"); tick(20);
+            check(app.weapons.equipped()==WeaponState.Profile.SHOTGUN,"start with shotgun");
+            press(KeyCode.Q);
+            check(app.weapons.equipped()==WeaponState.Profile.PISTOL && app.weapons.combos.active()==null,
+                    "ordinary switch before fulfilling the skill condition");
+            System.out.println("CODEX EQUIP PASS");
+            return;
+        }
+        if (Boolean.getBoolean("play.modLinks")) {
+            verifyModLinks();
+            return;
+        }
         if (Boolean.getBoolean("play.attachments")) {
             verifyAttachments();
             return;
@@ -491,6 +527,48 @@ public class GrassPlaythrough {
                 +" enemies="+battle.enemyFeet().size());
         System.out.println("LIVE CLEAR through movement and fire, health="+vitals.health()+" ticks="+ticks);
     }
+    private static void verifyModLinks() {
+        var guns=app.weapons;
+        var start=new Point2D(app.playerX,app.playerY-10);
+        var at=start.add(85,0);
+        Object dummy=new Object();
+        app.shots.trackPrecise(dummy,()->new SolidBounds(at.getX()-4,at.getY()-8,8,16),d->{});
+        mouse(javafx.scene.input.MouseEvent.MOUSE_MOVED,at.getX(),at.getY());
+        check(guns.install(WeaponMod.ION_TRAIL) && guns.install(WeaponMod.FOCUS_HEAT)
+                && guns.install(WeaponMod.HEAT_LOCK),"equip circuit");
+        hold(at.getX(),at.getY());
+        tick(1);
+        release(at.getX(),at.getY());
+        tick(37);
+        snapshot("mod-circuit");
+        check(app.saves.profile.modLinks.contains(ModLink.CIRCUIT),"discover circuit");
+        check(app.combatLoadout.getAccessibleText().contains(ModLink.CIRCUIT.title),"discovery in weapon bar");
+        tick(120);
+        check(guns.install(WeaponMod.THIRD) && guns.install(WeaponMod.SHIELD_RESONANCE),"charge strike");
+        hold(at.getX(),at.getY());
+        tick(64);
+        release(at.getX(),at.getY());
+        tick(21);
+        snapshot("mod-strike");
+        tick(100);
+        check(guns.install(WeaponMod.COLLAPSE_CORE) && guns.install(WeaponMod.FULL_CHARGE)
+                && guns.install(WeaponMod.MAGNET_NOZZLE),"equip core");
+        guns.shoot(false,true,false,false,false);
+        guns.advance(.51,true);
+        guns.shoot(false,true,false,false,false);
+        guns.advance(.51,true);
+        hold(at.getX(),at.getY());
+        tick(1);
+        release(at.getX(),at.getY());
+        tick(26);
+        snapshot("mod-core");
+        check(app.saves.profile.modLinks.contains(ModLink.FLOWER),"discover needles");
+        tick(48);
+        snapshot("mod-needles");
+        app.shots.untrack(dummy);
+        System.out.println("MOD LINKS PASS");
+    }
+
     private static void verifyAttachments() {
         var guns = app.weapons;
         check(guns.install(WeaponMod.AFTERIMAGE),"install projector");

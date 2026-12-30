@@ -47,7 +47,12 @@ class Loop2EvolutionTest {
                 guns.install(mod);
                 guns.spendEnergy(200);
                 var shot = guns.shoot(false, false, false, true, false);
-                assertEquals(loop == FIRST ? 1.925 : 2.2125, shot.power(), EPS);
+                double expected = switch (mod) {
+                    case HEAT_LOCK -> loop==FIRST ? 1.55 : 1.65;
+                    case ALTERNATOR -> loop==FIRST ? 2.85 : 2.925;
+                    default -> loop==FIRST ? 1.925 : 2.2125;
+                };
+                assertEquals(expected, shot.power(), EPS);
                 assertEquals(1, shot.directPower());
             }
         }
@@ -207,16 +212,17 @@ class Loop2EvolutionTest {
         public void cleared(int room, Point2D chest) {}
 
         GrassEnemy target(Affix affix) {
-            var target = enemies.stream().filter(e -> e.affix == affix).findFirst().orElseThrow();
+            var target = enemies.stream().filter(e -> e.affix == affix && !e.isTwinElite()).findFirst().orElseThrow();
             target.feet = ZERO;
             return target;
         }
     }
 
     private static Arena arena(Affix affix) {
-        for (int seed=0; seed<16; seed++) {
+        for (int seed=0; seed<64; seed++) {
             var arena = new Arena(seed);
-            if (arena.enemies.stream().anyMatch(e -> e.affix == affix)) return arena;
+            if (arena.enemies.stream().noneMatch(GrassEnemy::isTwinElite)
+                    && arena.enemies.stream().anyMatch(e -> e.affix == affix)) return arena;
         }
         throw new AssertionError(affix);
     }

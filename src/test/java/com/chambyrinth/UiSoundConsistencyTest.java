@@ -454,4 +454,155 @@ class UiSoundConsistencyTest {
             assertTicks(0);
         });
     }
+
+    @Test void sharedControlsDeveloperPanelAndModTestFiltersBehaveCleanly() throws Exception {
+        onFx(() -> {
+            var pixelFont = Font.loadFont(getClass().getResourceAsStream(
+                    "/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf"), 14);
+            assertNotNull(pixelFont);
+            String family = pixelFont.getFamily();
+
+            // 1. PauseToggle keeps constant left padding on focus/unfocus and handles disabled; compact PauseButtons don't truncate.
+            var check = new CheckBox("无敌模式");
+            PauseToggle.style(check, family, 322, 40);
+            var compactUninstall = new PauseButton("卸下", family, PauseButton.Tier.STANDARD, 64, 32,
+                    PauseButton.Decoration.NONE, null, NOOP);
+            compactUninstall.setFont(Font.font(family, 14));
+            var compactEsc = new PauseButton("返回已安装配件", family, PauseButton.Tier.PRIMARY, 194, 42,
+                    PauseButton.Decoration.ESC, null, NOOP);
+            compactEsc.setFont(Font.font(family, 14));
+            var box = new VBox(check, compactUninstall, compactEsc);
+            new Scene(box);
+            box.applyCss();
+            box.layout();
+            double unfocusedLeft = check.getPadding().getLeft();
+            check.requestFocus();
+            box.applyCss();
+            assertEquals(unfocusedLeft, check.getPadding().getLeft(), .01);
+            check.setDisable(true);
+            compactUninstall.requestFocus();
+            compactEsc.arm();
+            box.applyCss();
+            assertFalse(compactUninstall.isTextTruncated());
+            assertFalse(compactEsc.isTextTruncated());
+
+            // 2. PauseMenu passive chips are 22px tall V3 badges and Kind.NORMAL height scales 418 -> 458 with long stage unclipped.
+            var chips = PauseMenu.passiveChips(List.of("快枪手", "蓄势待发"), Font.font(family, 12));
+            assertEquals(2, chips.getChildren().size());
+            assertEquals(22, ((javafx.scene.control.Label) chips.getChildren().getFirst()).getPrefHeight(), .01);
+            java.util.function.Supplier<List<PauseButton>> makeButtons = () -> List.of(
+                    new PauseButton("继续游戏", family, PauseButton.Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, PauseButton.Decoration.ESC, null, NOOP),
+                    new PauseButton("已安装配件", family, PauseButton.Tier.STANDARD, PauseMenu.CONTENT_WIDTH, 44, PauseButton.Decoration.NONE, null, NOOP),
+                    new PauseButton("设置", family, PauseButton.Tier.STANDARD, PauseMenu.CONTENT_WIDTH, 44, PauseButton.Decoration.NONE, null, NOOP),
+                    new PauseButton("开发者选项", family, PauseButton.Tier.DEV, PauseMenu.CONTENT_WIDTH, 40, PauseButton.Decoration.DEV, null, NOOP),
+                    new PauseButton("返回标题", family, PauseButton.Tier.DANGER, PauseMenu.HALF_WIDTH, 44, PauseButton.Decoration.NONE, null, NOOP),
+                    new PauseButton("退出游戏", family, PauseButton.Tier.DANGER, PauseMenu.HALF_WIDTH, 44, PauseButton.Decoration.NONE, null, NOOP));
+            var plainPause = new PauseMenu(1280, 720, family, PauseMenu.Kind.NORMAL, "运粮河 2-5 · 失形之心", List.of(), makeButtons.get());
+            new Scene(plainPause, 1280, 720);
+            plainPause.applyCss();
+            plainPause.layout();
+            assertEquals(418, plainPause.lookup("#pause-menu-panel").getLayoutBounds().getHeight(), .01);
+            var passivePause = new PauseMenu(1280, 720, family, PauseMenu.Kind.NORMAL, "运粮河 2-5 · 失形之心", List.of("快枪手"), makeButtons.get());
+            new Scene(passivePause, 1280, 720);
+            passivePause.applyCss();
+            passivePause.layout();
+            assertEquals(458, passivePause.lookup("#pause-menu-panel").getLayoutBounds().getHeight(), .01);
+            for (var node : passivePause.lookupAll(".label")) {
+                var lbl = (javafx.scene.control.Label) node;
+                assertFalse(lbl.isTextTruncated(), lbl.getText());
+            }
+
+            // 3. DeveloperPanel fits Long.MIN_VALUE seed without truncation and clears teleport recess (y>=500).
+            var back = new PauseButton("返回暂停菜单", family, PauseButton.Tier.STANDARD, 194, 42,
+                    PauseButton.Decoration.ESC, null, NOOP);
+            back.setFont(Font.font(family, 14));
+            var dev = new DeveloperPanel(family, Long.MIN_VALUE, List.of(new CheckBox("调试A")), List.of(button()),
+                    List.of(new PauseButton("1-1", family, PauseButton.Tier.DEV, 94, 40,
+                            PauseButton.Decoration.NONE, null, NOOP)), back);
+            new Scene(dev);
+            dev.applyCss();
+            dev.layout();
+            var seedLbl = (javafx.scene.control.Label) dev.lookup("#devtools-seed");
+            assertTrue(seedLbl.getLayoutY() >= 498);
+            assertFalse(seedLbl.isTextTruncated(), seedLbl.getText());
+            assertTrue(back.getLayoutY() >= 498);
+            var devHint = (javafx.scene.control.Label) dev.lookup("#keyboard-hint");
+            assertFalse(devHint.isVisible());
+            dev.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.DOWN, false, false, false, false));
+            dev.applyCss();
+            dev.layout();
+            assertTrue(devHint.isVisible());
+            assertFalse(devHint.isTextTruncated(), devHint.getText());
+
+            // 4. ModTestPanel slot filters partition demo mods, ignore redundant active clicks, recover focus on install,
+            //    and mark secondary-weapon installed exclusive mods as "已安装" (never "武器未获得").
+            var weapons = new WeaponState();
+            assertTrue(weapons.unlock(WeaponState.Profile.SHOTGUN));
+            assertTrue(weapons.install(WeaponState.Profile.SHOTGUN, WeaponMod.FOCUS));
+            assertTrue(weapons.install(WeaponState.Profile.PISTOL, WeaponMod.POWER));
+            assertSame(WeaponState.Profile.PISTOL, weapons.equipped());
+            var modPanel = new ModTestPanel(weapons, family, NOOP, new Button("返回"), new Button("继续"), Cursor.HAND);
+            var modScene = new Scene(modPanel);
+            modPanel.applyCss();
+            modPanel.layout();
+            var modHint = (javafx.scene.control.Label) modPanel.lookup("#keyboard-hint");
+            assertFalse(modHint.isVisible());
+            modPanel.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.DOWN, false, false, false, false));
+            modPanel.applyCss();
+            modPanel.layout();
+            assertTrue(modHint.isVisible());
+            assertFalse(modHint.isTextTruncated(), modHint.getText());
+
+            var focusBtn = modPanel.lookupAll("#pause-action").stream().map(Button.class::cast)
+                    .filter(b -> b.getAccessibleText() != null && b.getAccessibleText().endsWith(WeaponMod.FOCUS.name))
+                    .findFirst().orElseThrow();
+            assertEquals("已安装", focusBtn.getText());
+            assertTrue(focusBtn.isDisabled());
+            assertFalse(focusBtn.isTextTruncated());
+
+            var scroll = (ScrollPane) modPanel.lookup(".pause-mod-library");
+            int allCount = ((VBox) scroll.getContent()).getChildren().size();
+            ((Button) modPanel.lookup("#modtest-filter-ALL")).fire();
+            assertTicks(0);
+            int slotSum = 0;
+            for (var slot : WeaponMod.Slot.values()) {
+                var tab = (Button) modPanel.lookup("#modtest-filter-" + slot.name());
+                tab.fire();
+                assertTicks(1);
+                tab.fire();
+                assertTicks(0);
+                int count = ((VBox) scroll.getContent()).getChildren().size();
+                assertTrue(count > 0 && count < allCount);
+                slotSum += count;
+            }
+            assertEquals(allCount, slotSum);
+            ((Button) modPanel.lookup("#modtest-filter-ALL")).fire();
+            assertTicks(1);
+            assertEquals(allCount, ((VBox) scroll.getContent()).getChildren().size());
+
+            // Live install on single-gun compatible mod transitions button to disabled "已安装" and moves focus safely.
+            var singleGun = new WeaponState();
+            var livePanel = new ModTestPanel(singleGun, family, NOOP, new Button("返回"), new Button("继续"), Cursor.HAND);
+            var liveScene = new Scene(livePanel);
+            livePanel.applyCss();
+            livePanel.layout();
+            var splitterBtn = livePanel.lookupAll("#pause-action").stream().map(Button.class::cast)
+                    .filter(b -> "安装".equals(b.getText()) && !b.isDisabled())
+                    .findFirst().orElseThrow();
+            splitterBtn.requestFocus();
+            splitterBtn.fire();
+            assertTicks(1);
+            assertEquals("已安装", splitterBtn.getText());
+            assertTrue(splitterBtn.isDisabled());
+            assertNotNull(liveScene.getFocusOwner());
+            assertFalse(liveScene.getFocusOwner().isDisabled());
+            var uninstallBtn = livePanel.lookupAll("#pause-action").stream().map(Button.class::cast)
+                    .filter(b -> "卸下".equals(b.getText()) && !b.isDisabled())
+                    .findFirst().orElseThrow();
+            uninstallBtn.fire();
+            assertTicks(1);
+            assertEquals("安装", splitterBtn.getText());
+            assertFalse(splitterBtn.isDisabled());
+        });
+    }
 }

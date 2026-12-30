@@ -152,6 +152,10 @@ class DocumentationAuditTest {
         checkRule(style, css, ".game-primary", "-fx-border-color", "#D6A03E");
         checkRule(style, css, ".game-action:focused", "-fx-border-color", "#FFE080");
         assertTrue(style.contains("2px border") && rule(css, ".game-action:focused").contains("-fx-border-width: 2;"));
+        assertTrue(rule(css, ".pause-mod-library .scroll-bar:vertical").contains("-fx-pref-width: 16;"),
+                "mod library vertical scrollbar should remain wide enough to drag");
+        assertTrue(rule(css, ".pause-mod-library .scroll-bar:vertical .thumb").contains("-fx-background-insets: 0;"),
+                "mod library thumb clears default Modena insets");
 
         String source = "src/main/java/com/chambyrinth/";
         String vitals = read(source + "CombatVitalsHud.java");
@@ -202,7 +206,8 @@ class DocumentationAuditTest {
     void readmeCoversCurrentCoreSystems() throws IOException {
         String doc = read("README.md");
         var missing = List.of("每日挑战", "事件房", "房间悬赏", "拟态箱", "共鸣", "主题改枪机",
-                "22 种被动能力", "7 项射击天赋", "三色首领终局", "五阶段草坪光影")
+                "22 种被动能力", "7 项射击天赋", "三色首领终局", "五阶段草坪光影",
+                "逆水磨偶", "二周目", "快切派生技", "战斗老虎机", "图鉴")
                 .stream().filter(s -> !doc.contains(s)).toList();
         assertEquals(List.of(), missing);
     }

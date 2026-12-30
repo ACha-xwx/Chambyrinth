@@ -49,7 +49,14 @@ final class WeaponState {
         final EnumMap<WeaponMod.Slot,WeaponMod> mods = new EnumMap<>(WeaponMod.Slot.class);
         int storedRounds;
         double chamberTime;
+        double charge, idle, graze, repair;
+        Set<ModLink> links;
+        boolean primed, wings, shieldReady, hiveReady;
+        int mirrors;
         void resetAction() {
+            charge=idle=graze=repair=0;
+            primed=wings=shieldReady=hiveReady=false;
+            mirrors=0;
             storedRounds = 0;
             chamberTime = 0;
         }
@@ -70,7 +77,7 @@ final class WeaponState {
 
     private Profile equipped = Profile.PISTOL;
     private int energyQuarters = CAPACITY * QUARTERS_PER_ENERGY, baseCapacity = CAPACITY;
-    private double lock, overheat;
+    private double lock;
     private ShootingTalents talents = new ShootingTalents(Set.of());
     final SwitchCombo combos = new SwitchCombo();
     final BattleSlot slot;
@@ -124,6 +131,7 @@ final class WeaponState {
         if (!unlocked(old) || !WEAPONS.contains(next) || unlocked(next) || carried.size()!=CARRY_LIMIT)
             return false;
         carried.remove(old).mods.values().forEach(this::store);
+        invalidateLinks();
         carried.put(next, new Loadout());
         collected.add(next);
         if (equipped == old) select(next);
@@ -151,6 +159,49 @@ final class WeaponState {
     WeaponMod installed(Profile profile,WeaponMod.Slot slot) {
         var gun = carried.get(profile);
         return gun == null ? null : gun.mods.get(slot);
+    }
+    private void invalidateLinks() {
+        for (var gun:carried.values()) gun.links=null;
+    }
+    boolean mounted(WeaponMod mod) {
+        for (var gun:carried.values()) if (gun.mods.get(mod.slot)==mod) return true;
+        return false;
+    }
+    private Loadout prismSource;
+    private ModLink prismLink;
+    private Loadout current() { return carried.get(equipped); }
+    int prisms() { return active(WeaponMod.Slot.ACTION)==WeaponMod.CONSTANT ? (int)current().charge : 0; }
+    void dashMods() {
+        if (active(WeaponMod.Slot.ACTION)==WeaponMod.LIGHT && current().primed) {
+            current().wings=true;
+            current().primed=false;
+        }
+    }
+    boolean graze() {
+        if (active(WeaponMod.Slot.ACTION)!=WeaponMod.MOBILE) return false;
+        current().graze=1.5;
+        return true;
+    }
+    int mirrors() { return active(WeaponMod.Slot.ACTION)==WeaponMod.SHIELD_RESONANCE ? current().mirrors : 0; }
+    void shieldFull(boolean full) {
+        var g=current();
+        if (!full) return;
+        if (active(WeaponMod.Slot.ACTION)==WeaponMod.HIVE_CELL) g.hiveReady=true;
+        if (active(WeaponMod.Slot.ACTION)==WeaponMod.SHIELD_RESONANCE && !g.shieldReady) refillMirrors();
+    }
+    void breakMirror() {
+        if (mirrors()>0) current().mirrors--;
+    }
+    private void refillMirrors() {
+        var g=current();
+        g.shieldReady=true;
+        g.mirrors=2;
+        g.repair=0;
+    }
+    boolean shieldBroken() {
+        if (active(WeaponMod.Slot.ACTION)!=WeaponMod.HIVE_CELL || !current().hiveReady) return false;
+        current().hiveReady=false;
+        return true;
     }
     boolean owns(WeaponMod mod) {
         return reserve.containsKey(mod) || carried.values().stream().anyMatch(g -> g.mods.get(mod.slot)==mod);
@@ -227,6 +278,7 @@ final class WeaponState {
         Loadout gun = carried.get(target);
         collectedMods.add(mod);
         WeaponMod replaced=gun.mods.put(mod.slot,mod);
+        invalidateLinks();
         if (gun.mods.size() == RESONANCE_PARTS && gun.mods.values().stream().allMatch(m -> m.theme == mod.theme))
             onResonance.accept(mod.theme);
         if (mod.slot==WeaponMod.Slot.ACTION) gun.resetAction();
@@ -245,6 +297,7 @@ final class WeaponState {
         if (!unlocked(target)) return false;
         WeaponMod removed = carried.get(target).mods.remove(slot);
         if (removed==null) return false;
+        invalidateLinks();
         if (slot==WeaponMod.Slot.ACTION) carried.get(target).resetAction();
         store(removed);
         return true;
@@ -298,6 +351,7 @@ final class WeaponState {
     }
     void select(Profile next) {
         if (equipped == next || !unlocked(next)) return;
+        prismSource=null;
         equipped = next;
         combos.reset();
         resetShootingStreaks();
@@ -306,10 +360,16 @@ final class WeaponState {
     SwitchCombo.Move switchTo(Profile next) {
         if (equipped == next || !unlocked(next)) return null;
         var move = combos.preview(equipped, next);
+        var source=current();
+        int count=prisms();
+        boolean matrix=ModLink.MATRIX.matches(this,equipped);
         select(next);
         if (move != null) {
+            if (count>0) {
+                prismSource=source;
+                prismLink=matrix ? ModLink.MATRIX : mounted(WeaponMod.SPLITTER) ? ModLink.KALEIDOSCOPE : null;
+            }
             combos.activate(move);
-            overheat = 0;
             lock = move.perfect() ? 0 : Math.min(lock, .09);
             lock += move.automaticRounds() * SwitchCombo.AUTO_INTERVAL;
         }
@@ -322,15 +382,28 @@ final class WeaponState {
         if (!Double.isFinite(dt) || dt <= 0) return;
         if (!continuousFire) combos.stopSpray();
         combos.advance(dt);
-        for (var gun : carried.values()) gun.chamberTime = Math.max(0,gun.chamberTime-dt);
-        double fixedTime = Math.min(overheat, dt);
-        overheat -= fixedTime;
-        double progress = talents.advance(dt, continuousFire, fixedTime);
+        for (var entry : carried.entrySet()) {
+            var gun=entry.getValue();
+            gun.chamberTime=Math.max(0,gun.chamberTime-dt);
+            gun.graze=Math.max(0,gun.graze-dt);
+            gun.idle+=dt;
+            if (gun.shieldReady && gun.mirrors<2 && (gun.repair+=dt)>=5) {
+                gun.mirrors++;
+                gun.repair=gun.mirrors==2 ? 0 : gun.repair-5;
+            }
+            var action=gun.mods.get(WeaponMod.Slot.ACTION);
+            if (gun.idle>entry.getKey().interval+.12) {
+                if (action==WeaponMod.AIR_FUEL) gun.charge=Math.max(0,gun.charge-dt);
+                if (action==WeaponMod.CONSTANT) gun.charge=Math.floor(gun.charge);
+            }
+        }
+        double progress = talents.advance(dt, continuousFire, 0);
         // Carry the fractional frame into the next rapid shot while the trigger is held.
         lock = continuousFire && (equipped == Profile.SMG || equipped == Profile.SNIPER) && lock > 0
                 ? lock - progress : Math.max(0, lock - progress);
     }
     void storeParry(boolean perfect) {
+        if (perfect && active(WeaponMod.Slot.ACTION)==WeaponMod.SHIELD_RESONANCE) refillMirrors();
         if (active(WeaponMod.Slot.ACTION) != WeaponMod.REVERSAL) return;
         Loadout gun = carried.get(equipped);
         gun.storedRounds = Math.min(6,gun.storedRounds + (perfect ? 3 : 1));
@@ -386,6 +459,7 @@ final class WeaponState {
     // Execute can lose its target before it fires. Only spend the reserve after launch.
     void automaticFired(ShotSpec spec, boolean practice) {
         var gun = carried.get(spec.profile());
+        commit(gun,spec,remainingEnergy()>capacity()*.8);
         if (spec.storedRounds() > 0) gun.releaseRounds();
         advanceCounters(gun, spec.action(), spec.trajectory(), practice, spec.profile() != Profile.SHOTGUN);
     }
@@ -416,51 +490,43 @@ final class WeaponState {
         WeaponMod action=active(WeaponMod.Slot.ACTION);
         Loadout gun=carried.get(equipped);
         double bonus=switch(action) {
-            case POWER -> .20;
-            case LIGHT -> -.05;
-            case INTERLOCK -> fullShield ? .15 : 0;
+            case POWER, CONSTANT -> .10;
             case LOW_ENERGY -> energyQuarters<60*QUARTERS_PER_ENERGY ? 1 : 0;
-            case CONSTANT -> .20;
-            case SHIELD_RESONANCE -> fullShield ? .20 : 0;
-            case FULL_CHARGE -> energyQuarters*10>=capacity()*QUARTERS_PER_ENERGY*9 ? .20 : 0;
-            case ALTERNATOR -> (practice ? gun.alternatingPracticeShots : gun.alternatingShots)%2==0 ? 1 : -1;
-            case HEAT_LOCK -> 1;
+            case HEAT_LOCK -> .25;
             case null, default -> 0;
         };
         double rate=switch(action) {
-            case POWER -> .90;
-            case LIGHT, HIGH_FREQUENCY -> 1.20;
-            case MOBILE -> fullShield && !moving ? 1.35 : 1;
-            case CONSTANT, AIR_FUEL -> 1.10;
-            case SHIELD_RESONANCE -> fullShield ? 1.20 : 1;
-            case ELECTROMAGNETIC -> 1.12;
+            case LIGHT, HIGH_FREQUENCY -> 1.10;
+            case MOBILE -> gun.graze>0 ? 1.35 : 1.10;
+            case CONSTANT, AIR_FUEL -> 1.05;
+            case ELECTROMAGNETIC -> 1.06;
             case null, default -> 1;
         };
-        double rawPower = 1 + bonus + (powerPotion ? .5 : 0);
-        double power = bonus == -1 ? 0 : VolleyBudget.softCap(rawPower, 1.35, overflowRetention);
+        double power = VolleyBudget.softCap(1+bonus+(powerPotion ? .5 : 0),1.35,overflowRetention);
+        if (action==WeaponMod.ALTERNATOR)
+            power*=(practice ? gun.alternatingPracticeShots : gun.alternatingShots)%2==0 ? 2 : .2;
+        boolean high=energyQuarters*5>capacity()*QUARTERS_PER_ENERGY*4;
         boolean burning = gun.chamberTime > 1e-9;
         if (burning) power *= 1.5;
         double directPower = bonus == 1 ? Math.max(1.0, 1.60 / power) : 1;
         WeaponMod trajectory=active(WeaponMod.Slot.TRAJECTORY);
         double speedMultiplier=switch(trajectory) {
-            case HEAVY, TRACER -> 1.15;
+            case TRACER -> 1.15;
             case FOCUS -> .90;
             case SEEK -> .70;
             case RAIL -> 1.30;
-            case MAGNET_NOZZLE -> 1.20;
             case null, default -> 1;
         };
         double velocity=(equipped==Profile.SNIPER ? 550 : 440)*speedMultiplier;
         SwitchCombo.Round round = null;
         if (!automatic) {
-            overheat = action == WeaponMod.HEAT_LOCK ? .30 : 0;
             if (!practice) {
                 energyQuarters-=cost;
                 if(cost>0 && action==WeaponMod.ECONOMY && ++gun.economyShots%3==0) restore(1);
             }
             round = combos.fire(equipped, nextUnlockedWeapon(), remainingEnergy() < 60);
             double switchRate = round.move() == null ? 1 : round.move().rate();
-            lock += equipped.interval / (rate * talents.baseRate() * switchRate) + overheat;
+            lock += equipped.interval / (rate * talents.baseRate() * switchRate);
         }
         WeaponMod impact=active(WeaponMod.Slot.IMPACT);
         boolean charged=false;
@@ -475,24 +541,80 @@ final class WeaponState {
         boolean scheduledBee=projectile && action==WeaponMod.HIVE_SCHEDULER
                 && ((practice ? gun.practiceSchedulerShots : gun.schedulerShots)+1)%4==0;
         if (!automatic) advanceCounters(gun,action,trajectory,practice,projectile);
-        return new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
+        double next=gun.charge+equipped.interval+1e-9;
+        boolean hot=action==WeaponMod.AIR_FUEL && next>=1.5;
+        for (var other:carried.values()) if (other!=gun && other.mods.get(WeaponMod.Slot.ACTION)==WeaponMod.AIR_FUEL
+                && other.charge>=1.5) hot=true;
+        int prisms=prismSource!=null && (automatic || round.move()!=null) ? (int)prismSource.charge : 0;
+        if (gun.links==null) gun.links=ModLink.active(this,equipped);
+        var extras=new ShotSpec.Extras(gun.links,fullShield,hot,
+                action==WeaponMod.ELECTROMAGNETIC && next>=1.5,
+                action==WeaponMod.FULL_CHARGE && high && next>=1.5,
+                action==WeaponMod.HIGH_FREQUENCY && next>=1.2,gun.wings,prisms,prismLink);
+        var shot=new ShotSpec(equipped,trajectory,impact,power,velocity,charged,homingBee,scheduledBee,
                 directPower,action,automatic ? ShootingTalents.Shot.NONE : talents.fire(equipped, rate),round,
-                automatic ? gun.storedRounds : gun.releaseRounds(),burning);
+                automatic ? gun.storedRounds : gun.releaseRounds(),burning,extras);
+        if (!automatic) {
+            if (action==WeaponMod.LIGHT && moving) gun.primed=true;
+            commit(gun,shot,high);
+        }
+        return shot;
+    }
+
+    private void consumePrisms(ShotSpec spec) {
+        if (prismSource!=null && spec.extras().prisms()>0) {
+            prismSource.charge-=spec.extras().prisms();
+            prismSource=null;
+        }
+    }
+    private void commit(Loadout gun,ShotSpec spec,boolean high) {
+        consumePrisms(spec);
+        gun.idle=0;
+        gun.wings=false;
+        double next=gun.charge+spec.profile().interval;
+        var e=spec.extras();
+        gun.charge=switch (spec.action()) {
+            case CONSTANT -> Math.min(3,next);
+            case AIR_FUEL -> Math.min(1.5,next);
+            case FULL_CHARGE -> !high
+                    ? gun.charge : Math.max(0,next-(e.needles()?1.5:0));
+            case ELECTROMAGNETIC -> Math.max(0,next-(e.pulse()?1.5:0));
+            case HIGH_FREQUENCY -> Math.max(0,next-(e.bees()?1.2:0));
+            case null, default -> 0;
+        };
     }
 
     java.util.function.Consumer<WeaponMod.Theme> onResonance = theme -> {};
 
+    record ModProgress(double charge,double idle,double graze,double repair,int mirrors,boolean shieldReady,
+                       boolean hiveReady,boolean primed,boolean wings) {
+        ModProgress(Loadout g) {
+            this(g.charge,g.idle,g.graze,g.repair,g.mirrors,g.shieldReady,g.hiveReady,g.primed,g.wings);
+        }
+        void restore(Loadout g) {
+            g.charge=Math.clamp(charge,0,3);
+            g.idle=Math.max(0,idle);
+            g.graze=Math.clamp(graze,0,1.5);
+            g.repair=Math.clamp(repair,0,5);
+            g.mirrors=Math.clamp(mirrors,0,2);
+            g.shieldReady=shieldReady;
+            g.hiveReady=hiveReady;
+            g.primed=primed;
+            g.wings=wings;
+        }
+    }
     record Gun(Map<WeaponMod.Slot,WeaponMod> mods, int paidShots, int practiceShots, int alternatingShots,
                int alternatingPracticeShots, int economyShots, int homingShots, int practiceHomingShots,
-               int schedulerShots, int practiceSchedulerShots, int storedRounds, double chamberTime) {
+               int schedulerShots, int practiceSchedulerShots, int storedRounds, double chamberTime, ModProgress progress) {
         Gun(Loadout g) {
             this(Map.copyOf(g.mods), g.paidShots, g.practiceShots, g.alternatingShots, g.alternatingPracticeShots,
-                    g.economyShots, g.homingShots, g.practiceHomingShots, g.schedulerShots, g.practiceSchedulerShots, g.storedRounds, g.chamberTime);
+                    g.economyShots, g.homingShots, g.practiceHomingShots, g.schedulerShots, g.practiceSchedulerShots, g.storedRounds, g.chamberTime,new ModProgress(g));
         }
 
         Loadout loadout() {
             var g = new Loadout();
             g.mods.putAll(mods);
+            if (progress!=null) progress.restore(g);
             g.storedRounds = Math.clamp(storedRounds,0,6);
             g.chamberTime = Math.clamp(chamberTime,0,3);
             g.paidShots = paidShots;

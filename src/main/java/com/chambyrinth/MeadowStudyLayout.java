@@ -108,7 +108,10 @@ enum MeadowStudyLayout {
                     new Point2D(-51,-60), new Point2D(69,-72))),
     CROSS_WALL_COURT(19, "meadow-cross-wall-court", "十字垣庭", "cross-wall-floor", 22, 18, DoorSide.SOUTH,
             List.of(tree(-9,-6), tree(8,6)),
-            List.of(new Prop(BLUE_WALL,0,0), new Prop(BLUE_WALL_SIDE,0,-32), new Prop(BLUE_WALL_SIDE,0,32)),
+            List.of(new Prop(WEATHERED_WALL_LONG,0,0),
+                    new Prop(WEATHERED_WALL_SIDE,0,-38), new Prop(WEATHERED_WALL_SIDE,0,36),
+                    new Prop(FIRE,-36,-36), new Prop(FIRE,36,32),
+                    new Prop(FLOUR,36,-36), new Prop(FLOUR,-36,32)),
             new Point2D(102,-72), List.of(new Point2D(-79,51), new Point2D(75,58), new Point2D(-57,-72),
                     new Point2D(62,-105), new Point2D(-114,-24))),
     CRATE_LANES(20, "meadow-crate-lanes", "箱阵货场", "crate-lanes-floor", 22, 18, DoorSide.NORTH,
@@ -116,7 +119,7 @@ enum MeadowStudyLayout {
             new Point2D(11,103), List.of(new Point2D(-41,-86), new Point2D(41,-80), new Point2D(-49,5),
                     new Point2D(57,8), new Point2D(-46,91)));
 
-    enum Kind { ICE, STONE, FLOUR, CRATE, FIRE, POISON, BLADE, WALL, SPIKE, TEMPLE_WALL, BLUE_WALL, BLUE_WALL_SIDE, WEATHERED_WALL, MUSHROOM }
+    enum Kind { ICE, STONE, FLOUR, CRATE, FIRE, POISON, BLADE, WALL, SPIKE, TEMPLE_WALL, BLUE_WALL, BLUE_WALL_SIDE, WEATHERED_WALL, WEATHERED_WALL_LONG, WEATHERED_WALL_SIDE, MUSHROOM }
     record Prop(Kind kind, int x, int y, int spikeGroup) {
         Prop(Kind kind,int x,int y) { this(kind,x,y,0); }
     }

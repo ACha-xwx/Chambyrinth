@@ -24,6 +24,8 @@ final class MillStory {
             case VIOLET_BUD -> new Entry("紫芽", "它连吐四颗种子，死后留下毒液。");
             case THORN_CANNON -> new Entry("荆棘重炮花", "蓄力叮响闪光后发射高伤重核弹：完美弹反直接炸死；普通格挡或弹反会引发拍回，需完美弹反终结。");
             case SCAVENGER -> new Entry("拾荒史莱姆", "专偷地上金币和能量豆，越吃越鼓越闪金光，吃饱会钻地逃跑，趁早打爆可双倍吐出。");
+            case BOAR -> new Entry("狂暴冲锋猪", "蓄力扬起尘土路径后高速冲撞，引它撞墙或弹反即可眩晕破防。");
+            case SHIELD_ORC -> new Entry("木门盾兽人", "正面木盾挡普通子弹，转向慢；绕背双倍伤，开镜狙击、穿透或爆炸可破盾。");
         };
     }
 
@@ -33,6 +35,9 @@ final class MillStory {
             case THUNDER_WIZARD -> new Entry("引雷法师", "脚下出现落雷标记，赶紧跑开。");
             case VINE_PLANT -> new Entry("缠藤花", "藤蔓能缠住你的脚，离远些打。");
             case LILY_ACOLYTE -> new Entry("百合祭司", "它能让身边的怪物变强，先打它。");
+            case TWIN_HEART -> new Entry("连心双子", "一近一远成对现身（绯心近斩、苍心掷弯月刃），心核脐带碰触会受伤；击倒一只后 4 秒内不击杀另一只，它会半血复活。");
+            case VORTEX_PLANT -> new Entry("漩涡花", "定期甩出引力漩涡拉扯角色、怪物和子弹；趁聚怪切穿透或爆炸清场。");
+            case BOMB_ORC -> new Entry("炸药背包兽人", "常抛炸弹炸箱破菇；残血冒烟追人3秒自爆，可借它炸怪！");
             case NONE -> throw new IllegalArgumentException("Not an elite");
         };
     }

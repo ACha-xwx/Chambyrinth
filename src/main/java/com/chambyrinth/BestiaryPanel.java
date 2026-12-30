@@ -38,6 +38,31 @@ final class BestiaryPanel extends FieldGuidePanel {
     }
 
     static void drawEnemy(GraphicsContext g, EnemyArt art, EnemyKind kind, EliteType type, int x,int y,int size) {
+        if (type == EliteType.TWIN_HEART) {
+            var crimson = new GrassEnemy(kind, type, Point2D.ZERO, new Random(0));
+            var azure = new GrassEnemy(kind, type, Point2D.ZERO, new Random(0));
+            GrassEnemy.bindTwins(crimson, azure);
+            var leftSprite = art.createSprite(crimson);
+            var rightSprite = art.createSprite(azure);
+            var lc = leftSprite.getViewport();
+            var rc = rightSprite.getViewport();
+            double twinSize = size * .72;
+            double top = y + (size - twinSize) * .62;
+            g.drawImage(leftSprite.getImage(), lc.getMinX() + 8, lc.getMinY(), 48, 48, x - 2, top, twinSize, twinSize);
+            g.drawImage(rightSprite.getImage(), rc.getMinX() + 8, rc.getMinY(), 48, 48, x + size - twinSize + 2, top, twinSize, twinSize);
+            double hy = top + twinSize * (29.0 / 48.0);
+            double hx1 = x - 2 + twinSize * (24.0 / 48.0);
+            double hx2 = x + size - twinSize + 2 + twinSize * (24.0 / 48.0);
+            g.setStroke(javafx.scene.paint.Color.web("#ff5284", .85));
+            g.setLineWidth(3.0);
+            g.strokeLine(hx1, hy - 1.2, hx2, hy - 1.2);
+            g.setStroke(javafx.scene.paint.Color.web("#38deff", .85));
+            g.strokeLine(hx1, hy + 1.2, hx2, hy + 1.2);
+            g.setStroke(javafx.scene.paint.Color.web("#fffdf4", .95));
+            g.setLineWidth(1.4);
+            g.strokeLine(hx1, hy, hx2, hy);
+            return;
+        }
         var mob = new GrassEnemy(kind,type,Point2D.ZERO,new Random(0));
         var sprite = art.createSprite(mob);
         var clip = sprite.getViewport();
@@ -45,7 +70,7 @@ final class BestiaryPanel extends FieldGuidePanel {
             g.drawImage(sprite.getImage(), clip.getMinX() + 16, clip.getMinY() + 13, 32, 32, x, y, size, size);
             return;
         }
-        int crop = mob.vineElite || mob.supportElite ? 64 : mob.elite ? 48 : 40;
+        int crop = mob.vineElite || mob.supportElite || mob.vortexElite ? 64 : mob.elite ? 48 : 40;
         g.drawImage(sprite.getImage(),clip.getMinX()+(64-crop)/2,clip.getMinY()+(crop==40 ? 6 : 0),crop,crop,x,y,size,size);
     }
 

@@ -81,6 +81,8 @@ public final class ChambyrinthApp extends GameApplication {
     final DeveloperOptions developer = new DeveloperOptions();
     RoomResident resident;
     IndoorDoor indoorDoor;
+    record BridgeRail(SolidBounds bounds, boolean horizontal) {}
+    final List<BridgeRail> bridgeRails = new ArrayList<>();
     final List<SolidBounds> solidBounds = new ArrayList<>();
     final Pane uiLayer = new Pane();
     Canvas miniMap;
@@ -159,6 +161,7 @@ public final class ChambyrinthApp extends GameApplication {
     double playerY;
     private Point2D playerVelocity=Point2D.ZERO;
     private final BladePush bladePush = new BladePush();
+    private Point2D vortexPull = Point2D.ZERO;
     private final WalkMotion walkMotion = new WalkMotion();
     private int frame;
     private double strideDistance;
@@ -439,6 +442,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (!reflect.raised() && dash.start(x, y,economy.dashDistanceMultiplier() * sniperDistance * arenaDash,
                 economy.dashCooldownMultiplier() * sniperCooldown)) {
             GameSound.DASH.play();
+            weapons.dashMods();
             shots.dashAction(weapons.active(WeaponMod.Slot.ACTION), weapons.equipped(), inPractice(),
                     new Point2D(playerX,playerY), new Point2D(x,y).normalize(), idleSheet);
             if (training!=null) training.dashStarted(new Point2D(playerX,playerY));
@@ -552,7 +556,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (indoorDoor != null) indoorDoor.update(dt, playerX, playerY);
         if (resident != null) {
             resident.update(dt, (x, y) -> overlapsSolid(x, y)
-                    || Math.abs(x - playerX) < 20 && Math.abs(y - playerY) < 18);
+                    || Math.abs(x - playerX) < 12 && Math.abs(y - playerY) < 10);
             resident.updateBubble(dt, playerX, playerY);
         }
         iceFreeze.advance(dt);
@@ -583,6 +587,10 @@ public final class ChambyrinthApp extends GameApplication {
             if (dashing) bladePush.clear();
             else travel=travel.add(bladePush.advance(dt));
         }
+        if (!vortexPull.equals(Point2D.ZERO)) {
+            if (!dashing && !bound && !introducingBoss) travel=travel.add(vortexPull);
+            vortexPull=Point2D.ZERO;
+        }
         double length = travel.magnitude();
         if (length > 1e-9) {
             int steps = Math.max(1, (int) Math.ceil(length / 4));
@@ -594,6 +602,10 @@ public final class ChambyrinthApp extends GameApplication {
                 }
                 boolean freeX = tryMove(dx, 0);
                 boolean freeY = tryMove(0, dy);
+                if (!dashing && (!freeX || !freeY)) {
+                    if (!freeX && dy == 0 && tryBridgeEntrySlide(dx, 0)) freeX = true;
+                    else if (!freeY && dx == 0 && tryBridgeEntrySlide(0, dy)) freeY = true;
+                }
                 if (!dashing && (!freeX || !freeY)) {
                     // Finish this frame's remaining substeps along the wall.
                     walkMotion.blockAxes(!freeX, !freeY);
@@ -646,7 +658,9 @@ public final class ChambyrinthApp extends GameApplication {
         weapons.advance(dt, triggerHeld && !reflect.raised() && !iceFreeze.active() && !bound && !introducingBoss);
         if (dashing && !dash.active()) weapons.combos.dashEnded();
         vitals.clampShield();
+        weapons.shieldFull(vitals.shield()==vitals.shieldCapacity());
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
+        shots.mods.weapons=weapons;
         shots.setOneHitKill(developer.oneHitKill);
         updateDormantMimic(dt);
         updatePlayerCues();
@@ -919,6 +933,38 @@ public final class ChambyrinthApp extends GameApplication {
         switchPrompt.update(weapons, router.keyLabel(InputRouter.Action.SWITCH_WEAPON));
     }
 
+    /** Gently funnels single-axis doorway movement past a bridge rail end cap so entering bridges never snags. */
+    private boolean tryBridgeEntrySlide(double dx, double dy) {
+        if (bridgeRails.isEmpty()) return false;
+        boolean horizontalMove = dx != 0 && dy == 0;
+        SolidBounds nextFeet = playerFootprint(playerX + dx, playerY + dy);
+        boolean hitRailEnd = false;
+        for (BridgeRail rail : bridgeRails) {
+            if (rail.horizontal() == horizontalMove && nextFeet.overlaps(rail.bounds())) {
+                hitRailEnd = true;
+                break;
+            }
+        }
+        if (!hitRailEnd) return false;
+        int maxSearch = horizontalMove ? 16 : 12;
+        double step = Math.abs(horizontalMove ? dx : dy);
+        for (int dist = 1; dist <= maxSearch; dist++) {
+            for (int sign : new int[]{-1, 1}) {
+                double offX = horizontalMove ? 0 : sign * dist;
+                double offY = horizontalMove ? sign * dist : 0;
+                if (!overlapsSolid(playerX + dx + offX, playerY + dy + offY)) {
+                    double slide = sign * Math.min(step, dist);
+                    boolean nudged = horizontalMove ? tryMove(0, slide) : tryMove(slide, 0);
+                    if (nudged) {
+                        tryMove(dx, dy);
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean tryMove(double dx, double dy) {
         if (dx == 0 && dy == 0) return true;
         var ferry = studyFerries.get(currentRoomId);
@@ -961,6 +1007,14 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void reportPlayerDamage(int shieldBefore,int healthBefore, PlayerProfile.Cause cause, String source) {
         int shieldLost=Math.max(0,shieldBefore-vitals.shield());
+        boolean enemyHit=cause==PlayerProfile.Cause.ENEMY || cause==PlayerProfile.Cause.BOSS
+                || cause==PlayerProfile.Cause.MIMIC;
+        if (shieldLost>0 && vitals.shield()==0 && weapons.shieldBroken() && enemyHit && shots!=null) {
+            var spec=ShotSpec.plain(weapons.equipped());
+            var volley=new VolleyBudget(spec,spec.baseDamage(),inPractice());
+            volley.suppressRefund();
+            shots.mods.bees(volley,new Point2D(playerX,playerY-10),4,.30,WeaponMod.HIVE_CELL,closedDoor());
+        }
         int healthLost=Math.max(0,healthBefore-vitals.health());
         if(shieldLost+healthLost==0) return;
         if (!inPracticeMode()) {
@@ -1198,6 +1252,10 @@ public final class ChambyrinthApp extends GameApplication {
                 noticeTime=duration;
                 updatePlayerCues();
             }
+            public void vortexPull(Point2D displacement) {
+                if (!dash.active() && !vineBinding.active() && bossIntroduction == null)
+                    vortexPull = vortexPull.add(displacement);
+            }
             public double particleStrength() { return settingsStore.visuals().get(VisualOptions.Channel.PARTICLES); }
             public boolean bladeHit(Point2D push) {
                 if (developer.ignoreDamage || dash.immuneToDirectHit() || economy.trapImmune() || vitals.recentlyHit()) return false;
@@ -1239,6 +1297,20 @@ public final class ChambyrinthApp extends GameApplication {
                 if (developer.ignoreDamage || dash.immuneToDirectHit() || vitals.recentlyHit()) return;
                 damageEnemy(1);
                 bladePush.start(push);
+            }
+            public void knockback(Point2D direction,double distance) {
+                if(developer.ignoreDamage || dash.immuneToDirectHit() || direction.magnitude()<.001) return;
+                Point2D unit=direction.normalize();
+                double moved=0;
+                while(moved<distance) {
+                    double step=Math.min(4,distance-moved);
+                    double beforeX=playerX,beforeY=playerY;
+                    if(!tryMove(unit.getX()*step,unit.getY()*step)) break;
+                    double actual=Math.hypot(playerX-beforeX,playerY-beforeY);
+                    if(actual<.001) break;
+                    moved+=actual;
+                }
+                player.setZIndex(StageBuilder.depth(playerY));
             }
             public void bossZoneDamage(SlimeEncounter.ZoneElement element) {
                 if(dash.immuneToDirectHit() || element==SlimeEncounter.ZoneElement.POISON && economy.poisonImmune()
@@ -1318,6 +1390,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     void attachPlayer(boolean preserveKit) {
         bladePush.clear();
+        vortexPull = Point2D.ZERO;
         resetWalkMotion();
         dash = new DashState();
         iceFreeze.clear();
@@ -1778,6 +1851,7 @@ public final class ChambyrinthApp extends GameApplication {
             shots.enemyDefeated(center,false);
             shots.clearPellets();
             bossDefeated=true;economy.clearBattle();clearedRooms++;
+            stages.purifyStageWater();
             uiLayer.getChildren().remove(bossHud);
             stages.placeRewardChest(room.id(), center.add(48,32),"首领宝箱","草坪战利品");
             battleDoors.open();

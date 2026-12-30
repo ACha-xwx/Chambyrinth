@@ -19,10 +19,13 @@ final class EnemyArt {
     private final Map<Image,Image> hats=new HashMap<>();
     private final Map<Image,Image> flowers=new HashMap<>();
     private final Map<Image,Image> halfFlowerCrowns=new HashMap<>();
+    private final Map<Image,Image> vortexCrowns=new HashMap<>();
     private final Map<ImageView,javafx.scene.effect.ColorAdjust> hitFlashes=new java.util.IdentityHashMap<>();
     private Image supportMarker;
     private Image cannonGlint;
     private Image cannonOrbSheet;
+    private Image vortexOverlay;
+    private Image thrownBombSheet;
 
     private Image loadSheet(String path) {
         var resource=getClass().getResource(path);
@@ -32,11 +35,12 @@ final class EnemyArt {
     }
 
     ImageView createSprite(GrassEnemy mob) {
-        // Plant4 and Plant5 fill about 60 rows, matching Orc5's 38 rows at 1.5x.
-        double scale = mob.vineElite || mob.supportElite ? (38 * 1.5 / 60)
+        // Plant4, Plant5 and Plant7 fill about 60 rows, matching Orc5's 38 rows at 1.5x.
+        boolean plantElite = mob.vineElite || mob.supportElite || mob.vortexElite;
+        double scale = plantElite ? (38 * 1.5 / 60)
                 : mob.isScavenger() ? mob.scavengerScale()
                 : (mob.elite ? 1.5 : 1);
-        int feetRow = mob.vineElite || mob.supportElite ? 62 : mob.isScavenger() ? 41 : 44;
+        int feetRow = plantElite ? 62 : mob.isScavenger() ? 41 : 44;
         var view = new ImageView();
         view.setSmooth(false);
         view.setFitWidth(64 * scale);
@@ -88,7 +92,7 @@ final class EnemyArt {
         view.setFitHeight(7.5);
         view.setX(-15);
         double scale=sprite.getFitHeight()/64;
-        double sourceTop=mob.supportElite || mob.vineElite || mob.kind.ranged() ? 1 : 5;
+        double sourceTop=mob.supportElite || mob.vineElite || mob.vortexElite || mob.kind.ranged() ? 1 : 5;
         view.setY(sprite.getY()+sourceTop*scale-view.getFitHeight()-4);
         view.setVisible(false);
         return view;
@@ -103,6 +107,17 @@ final class EnemyArt {
         view.setX(-12);
         view.setY(-12);
         view.setMouseTransparent(true);
+        view.setVisible(false);
+        return view;
+    }
+
+    ImageView createBoarChargeLine() {
+        var view=new ImageView(loadSheet("/art/enemies/Orc6/Overlay/orc6_charge_line.png"));
+        view.setSmooth(false);
+        view.setFitWidth(260);
+        view.setFitHeight(8);
+        view.setX(0);
+        view.setY(-4);
         view.setVisible(false);
         return view;
     }
@@ -124,6 +139,31 @@ final class EnemyArt {
         view.setViewport(new Rectangle2D(22 * stage.ordinal(), 0, 22, 22));
     }
 
+    Image vortexOverlaySheet() {
+        if(vortexOverlay==null) {
+            vortexOverlay=loadSheet("/art/enemies/Plant7/Overlay/plant7_vortex_overlay.png");
+        }
+        return vortexOverlay;
+    }
+
+    ImageView createThrownBombSprite() {
+        if (thrownBombSheet == null) thrownBombSheet = loadSheet("/art/enemies/Orc8/thrown_bomb.png");
+        var view = new ImageView(thrownBombSheet);
+        view.setSmooth(false);
+        view.setFitWidth(18);
+        view.setFitHeight(18);
+        view.setX(-9);
+        view.setY(-9);
+        view.setMouseTransparent(true);
+        setThrownBombFrame(view, 0);
+        return view;
+    }
+
+    void setThrownBombFrame(ImageView view, int frame) {
+        int col = Math.floorMod(frame, 4);
+        view.setViewport(new Rectangle2D(16 * col, 0, 16, 16));
+    }
+
     void draw(ImageView view, GrassEnemy mob) {
         if (mob.isThornCannon()) {
             drawThornCannon(view, mob);
@@ -131,6 +171,14 @@ final class EnemyArt {
         }
         if (mob.isScavenger()) {
             drawScavenger(view, mob);
+            return;
+        }
+        if (mob.isBoar()) {
+            drawBoar(view,mob);
+            return;
+        }
+        if (mob.isShieldOrc()) {
+            drawShieldOrc(view,mob);
             return;
         }
         if (mob.vineElite) {
@@ -141,8 +189,20 @@ final class EnemyArt {
             drawSupport(view,mob);
             return;
         }
+        if (mob.vortexElite) {
+            drawVortex(view,mob);
+            return;
+        }
         if (mob.thunderElite) {
             drawThunder(view,mob);
+            return;
+        }
+        if (mob.twinElite) {
+            drawTwin(view,mob);
+            return;
+        }
+        if (mob.bombElite) {
+            drawBombOrc(view,mob);
             return;
         }
         if (mob.elite) {
@@ -254,6 +314,105 @@ final class EnemyArt {
         column = Math.min(column, (int) sheet.getWidth() / 64 - 1);
         view.setViewport(new Rectangle2D(64 * column, 64 * mob.row(), 64, 64));
     }
+
+    private void drawBoar(ImageView view, GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int frames;
+        switch (mob.action) {
+            case WALK -> { action="walk"; frames=6; }
+            case WINDUP, CHARGE -> { action="charge"; frames=8; }
+            case STUN -> { action="stun"; frames=8; }
+            case RECOVER -> { action="hurt"; frames=6; }
+            default -> { action="idle"; frames=4; }
+        }
+        Image sheet=sheets.computeIfAbsent("/art/enemies/Orc6/With_shadow/orc6_"+action+"_with_shadow.png",
+                this::loadSheet);
+        int column;
+        if (mob.action==GrassEnemy.Action.WINDUP)
+            column=Math.min(2,(int)(mob.time/GrassEnemy.BOAR_WINDUP*3));
+        else if (mob.action==GrassEnemy.Action.CHARGE)
+            column=3+((int)(mob.time*16)%5);
+        else if (mob.action==GrassEnemy.Action.STUN)
+            column=mob.time<.14 ? 0 : 1+((int)((mob.time-.14)*10)%7);
+        else if (mob.action==GrassEnemy.Action.RECOVER)
+            column=Math.min(frames-1,(int)(mob.time/.08));
+        else if (mob.action==GrassEnemy.Action.WALK)
+            column=(int)(mob.time*11)%frames;
+        else column=(int)(mob.time*5)%frames;
+        view.setImage(sheet);
+        view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
+
+    private void drawShieldOrc(ImageView view, GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int column;
+        if (mob.action == GrassEnemy.Action.SHIELD_BREAK) {
+            action = "shield_break";
+            column = Math.min(5, (int)(mob.time / GrassEnemy.SHIELD_BREAK_SECONDS * 6));
+        } else if (mob.shieldIntact()) {
+            switch (mob.action) {
+                case BLOCK -> {
+                    action = "block";
+                    column = Math.min(3, (int)(mob.time / GrassEnemy.SHIELD_BLOCK_SECONDS * 4));
+                }
+                case WALK -> {
+                    if (mob.isHurtAnimating()) {
+                        action = "hurt";
+                        column = Math.min(3, (int)(mob.hurtProgress() * 4));
+                    } else {
+                        action = "walk";
+                        column = (int)(mob.time * 8) % 6;
+                    }
+                }
+                default -> {
+                    if (mob.isHurtAnimating()) {
+                        action = "hurt";
+                        column = Math.min(3, (int)(mob.hurtProgress() * 4));
+                    } else {
+                        action = "idle";
+                        column = (int)(mob.time * 5) % 4;
+                    }
+                }
+            }
+        } else {
+            // Unshielded club form matches Orc1 (SCOUT) timing & 8-frame club swing cadence!
+            switch (mob.action) {
+                case WINDUP -> {
+                    action = "club_attack";
+                    column = Math.min(2, (int)(mob.time / mob.attackWindup(false) * 3));
+                }
+                case RECOVER -> {
+                    action = "club_attack";
+                    column = Math.min(7, 3 + (int)(mob.time / .13 * 5));
+                }
+                case WALK -> {
+                    if (mob.isHurtAnimating()) {
+                        action = "club_hurt";
+                        column = Math.min(3, (int)(mob.hurtProgress() * 4));
+                    } else {
+                        action = "club_walk";
+                        column = (int)(mob.time * 11) % 6;
+                    }
+                }
+                default -> {
+                    if (mob.isHurtAnimating()) {
+                        action = "club_hurt";
+                        column = Math.min(3, (int)(mob.hurtProgress() * 4));
+                    } else {
+                        action = "club_idle";
+                        column = (int)(mob.time * 5) % 4;
+                    }
+                }
+            }
+        }
+        Image sheet = sheets.computeIfAbsent("/art/enemies/Orc7/With_shadow/orc7_" + action + "_with_shadow.png",
+                this::loadSheet);
+        column = Math.clamp(column, 0, (int)sheet.getWidth() / 64 - 1);
+        view.setImage(sheet);
+        view.setViewport(new Rectangle2D(64 * column, 64 * mob.row(), 64, 64));
+    }
     void hitFlash(ImageView view,double strength) {
         double amount=Math.clamp(strength,0,1);
         var flash=hitFlashes.computeIfAbsent(view,key->new javafx.scene.effect.ColorAdjust());
@@ -266,10 +425,13 @@ final class EnemyArt {
         if (view.getEffect()==flash) view.setEffect(null);
     }
     boolean death(ImageView view,GrassEnemy mob,double age) {
-        if (mob.isThornCannon() || mob.isScavenger()) {
+        if (mob.isThornCannon() || mob.isScavenger() || mob.isBoar() || mob.isShieldOrc()) {
             String path = mob.isThornCannon()
                     ? "/art/enemies/Plant6/With_shadow/plant6_death_with_shadow.png"
-                    : "/art/enemies/Slime4/With_shadow/slime4_death_with_shadow.png";
+                    : mob.isScavenger()
+                    ? "/art/enemies/Slime4/With_shadow/slime4_death_with_shadow.png"
+                    : mob.isBoar() ? "/art/enemies/Orc6/With_shadow/orc6_death_with_shadow.png"
+                    : "/art/enemies/Orc7/With_shadow/orc7_" + (mob.shieldIntact() ? "death" : "club_death") + "_with_shadow.png";
             Image sheet = sheets.computeIfAbsent(path, this::loadSheet);
             view.setImage(sheet);
             view.setRotate(0);
@@ -300,10 +462,28 @@ final class EnemyArt {
             view.setCache(true);
             return true;
         }
+        if(mob.vortexElite) {
+            double progress=Math.clamp(age/.58,0,1);
+            buriedVortexFrame(view,mob,progress);
+            if(progress<1) return false;
+            view.setEffect(CORPSE_TINT);
+            view.setOpacity(.78);
+            view.setCache(true);
+            return true;
+        }
         if (mob.thunderElite) {
             double progress=Math.clamp(age/.5,0,1);
             buriedThunderFrame(view,mob,progress);
             if(progress<1) return false;
+            view.setEffect(CORPSE_TINT);
+            view.setOpacity(.78);
+            view.setCache(true);
+            return true;
+        }
+        if (mob.twinElite || mob.bombElite) {
+            if (mob.twinElite) twinFrame(view,mob,"death",(int)(age*14));
+            else bombOrcFrame(view,mob,"death",(int)(age*14));
+            if ((int)(age*14)<7) return false;
             view.setEffect(CORPSE_TINT);
             view.setOpacity(.78);
             view.setCache(true);
@@ -364,6 +544,64 @@ final class EnemyArt {
         }
         thunderFrame(view,mob,action,column);
     }
+    private void drawTwin(ImageView view,GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int column;
+        switch (mob.action) {
+            case DOWNED -> { action="downed"; column=(int)(mob.time*7)%4; }
+            case REVIVE -> {
+                action="revive";
+                column=Math.min(5,(int)(mob.time/GrassEnemy.TWIN_REVIVE_ANIM_SECONDS*6));
+            }
+            case WALK -> { action="walk"; column=(int)(mob.time*11)%6; }
+            case WINDUP -> {
+                action="attack";
+                column=Math.min(3,(int)(mob.time/mob.attackWindup(mob.rangedAttack())*4));
+            }
+            case RECOVER -> {
+                action="attack";
+                double recovery=mob.rangedAttack()?.28:GrassEnemy.TWIN_RECOVERY;
+                column=Math.min(7,4+(int)(mob.time/recovery*4));
+            }
+            default -> { action="idle"; column=(int)(mob.time*5)%4; }
+        }
+        twinFrame(view,mob,action,column);
+    }
+    private void twinFrame(ImageView view,GrassEnemy mob,String action,int column) {
+        String stem=mob.isTwinAzure()?"twin1b":"twin1a";
+        String path="/art/enemies/Twin1/With_shadow/"+stem+"_"+action+"_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
+        view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setRotate(0);
+        column=Math.min(column,(int)sheet.getWidth()/64-1);
+        view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
+
+    private void drawBombOrc(ImageView view,GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int column;
+        if (mob.isFuseLit()) {
+            action = "fuse_run";
+            double fps = 13 + 9 * mob.fuseProgress();
+            column = (int)(mob.time * fps) % 8;
+        } else {
+            switch (mob.action) {
+                case WALK -> { action="walk"; column=(int)(mob.time*10)%6; }
+                case WINDUP -> {
+                    action="throw";
+                    column=Math.min(2,(int)(mob.time/mob.attackWindup(true)*3));
+                }
+                case RECOVER -> {
+                    action="throw";
+                    column=Math.min(7,3+(int)(mob.time/GrassEnemy.BOMB_ORC_RECOVERY*5));
+                }
+                default -> { action="idle"; column=(int)(mob.time*5)%4; }
+            }
+        }
+        bombOrcFrame(view,mob,action,column);
+    }
     private void drawVine(ImageView view,GrassEnemy mob) {
         String action;
         int column;
@@ -396,6 +634,23 @@ final class EnemyArt {
         }
         frameSupport(view,mob,action,column);
     }
+    private void drawVortex(ImageView view,GrassEnemy mob) {
+        String action;
+        int column;
+        switch(mob.action) {
+            case WALK -> { action="walk"; column=(int)(mob.time*11)%6; }
+            case WINDUP -> {
+                action="cast";
+                column=Math.min(4,(int)(mob.time/mob.attackWindup(true)*5));
+            }
+            case RECOVER -> {
+                action="cast";
+                column=Math.min(7,4+(int)(mob.time/GrassEnemy.CASTER_RECOVERY*4));
+            }
+            default -> { action="idle"; column=(int)(mob.time*5)%4; }
+        }
+        frameVortex(view,mob,action,column);
+    }
     private static final javafx.scene.effect.ColorAdjust CORPSE_TINT =
             new javafx.scene.effect.ColorAdjust(0,-1,-.13,-.08);
     private static final javafx.scene.effect.ColorAdjust SUPPORT_CORPSE_TINT =
@@ -423,6 +678,15 @@ final class EnemyArt {
 
     private void thunderFrame(ImageView view,GrassEnemy mob,String action,int column) {
         String path="/art/enemies/Orc5/With_shadow/orc5_"+action+"_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
+        view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setRotate(0);
+        column=Math.min(column,(int)view.getImage().getWidth()/64-1);
+        view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
+
+    private void bombOrcFrame(ImageView view,GrassEnemy mob,String action,int column) {
+        String path="/art/enemies/Orc8/With_shadow/orc8_"+action+"_with_shadow.png";
         Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
         view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
         view.setRotate(0);
@@ -462,6 +726,51 @@ final class EnemyArt {
         view.setRotate(0);
         column=Math.min(column,(int)view.getImage().getWidth()/64-1);
         view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
+
+    private void frameVortex(ImageView view,GrassEnemy mob,String action,int column) {
+        String path="/art/enemies/Plant7/With_shadow/plant7_"+action+"_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
+        view.setImage(gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setRotate(0);
+        column=Math.min(column,(int)view.getImage().getWidth()/64-1);
+        view.setViewport(new Rectangle2D(64*column,64*mob.row(),64,64));
+    }
+
+    private void buriedVortexFrame(ImageView view,GrassEnemy mob,double progress) {
+        String path="/art/enemies/Plant7/With_shadow/plant7_idle_with_shadow.png";
+        Image sheet=sheets.computeIfAbsent(path,this::loadSheet);
+        int row=mob.row();
+        int crownHeight=new int[]{28,25,28,28}[row];
+        double visibleHeight=62-(62-crownHeight)*progress;
+        view.setImage(progress>=1
+                ? vortexCrowns.computeIfAbsent(sheet,EnemyArt::vortexCrownOnly)
+                : gilded.computeIfAbsent(sheet,EnemyArt::eliteOutline));
+        view.setViewport(new Rectangle2D(0,64*row,64,visibleHeight));
+        double scale=view.getFitWidth()/64;
+        view.setFitWidth(64*scale);
+        view.setFitHeight(visibleHeight*scale);
+        view.setX(-32*scale);
+        view.setY(-visibleHeight*scale);
+        view.setRotate(0);
+    }
+
+    private static Image vortexCrownOnly(Image sheet) {
+        var result=new WritableImage(64,(int)sheet.getHeight());
+        var source=sheet.getPixelReader();
+        var output=result.getPixelWriter();
+        int[] heights={28,25,28,28};
+        for(int row=0;row<4;row++) {
+            for(int y=0;y<heights[row];y++) {
+                for(int x=0;x<64;x++) {
+                    int argb=source.getArgb(x,64*row+y);
+                    int red=(argb>>>16)&255, green=(argb>>>8)&255, blue=argb&255;
+                    boolean foliage=green>red*1.04 && green>blue*1.05;
+                    if((argb>>>24)>=192 && !foliage) output.setArgb(x,64*row+y,argb);
+                }
+            }
+        }
+        return eliteOutline(result);
     }
 
     private void buriedSupportFrame(ImageView view,GrassEnemy mob,double progress) {

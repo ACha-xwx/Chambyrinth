@@ -427,15 +427,14 @@ class ModifiedShotTest {
         var f=field();
         f.fire(spec,false,ORIGIN,ORIGIN,0,null);
         assertEquals(8,f.layer.getChildren().size());
-        var tracer=PixelFxLayer.strip("projectiles/bullet-tracer");
         var bees=f.layer.getChildren().stream().filter(ImageView.class::isInstance).map(ImageView.class::cast)
-                .filter(v->v.getFitWidth()==tracer.frames()[0].getWidth()*.5*.75).count();
+                .filter(v->v.getImage()==AttachmentIcons.BEE).count();
         assertEquals(3,bees);
     }
     @Test void expandedRangeAndBoreRemainExplicitInTheShotSnapshot() {
         assertEquals(192,new ShotSpec(WeaponState.Profile.PISTOL,LONG_BARREL,null,1,440,false).range(),1e-8);
         assertEquals(249.6,new ShotSpec(WeaponState.Profile.PISTOL,RAIL,null,1,440,false).range(),1e-8);
-        assertEquals(1.15,new ShotSpec(WeaponState.Profile.PISTOL,MAGNET_NOZZLE,null,1,440,false).radius(),1e-8);
+        assertEquals(1,new ShotSpec(WeaponState.Profile.PISTOL,MAGNET_NOZZLE,null,1,440,false).radius(),1e-8);
         assertEquals(1.5,new ShotSpec(WeaponState.Profile.PISTOL,null,PRECISION,1,440,false).radius(),1e-8);
     }
     @Test void seekIsLimitedAndHonorsCoverAndFocusAltersRange() {
@@ -459,7 +458,7 @@ class ModifiedShotTest {
         var normal=field();var clip=target(normal,new Object(),20,1.2,8,5);
         fire(normal,null,null,WeaponState.Profile.PISTOL,false);assertEquals(0,clip[0]);
         var heavy=field();var heavyClip=target(heavy,new Object(),20,1.2,8,5);
-        fire(heavy,HEAVY,THIRD,WeaponState.Profile.PISTOL,true);assertEquals(6,heavyClip[0]);
+        fire(heavy,HEAVY,THIRD,WeaponState.Profile.PISTOL,true);assertEquals(5+4*(.15+.35),heavyClip[0],1e-8);
     }
     @Test void coilAndProximityBlastRespectCover() {
         var f=field(new SolidBounds(28,4,20,2));
@@ -557,8 +556,8 @@ class ModifiedShotTest {
             field.fire(shot, false, ORIGIN, ORIGIN, 0, null, true);
             field.update(.2, null);
             double base = profile.damage * profile.pellets;
-            assertEquals(base * 1.20 * .90 + base * .50 + profile.pellets, hit[0], 1e-8, profile.name());
-            guns.advance(profile.interval / (.9 * .75) - .001);
+            assertEquals(base * 1.10 + base * .50 + profile.pellets, hit[0], 1e-8, profile.name());
+            guns.advance(profile.interval / .75 - .001);
             assertNull(guns.fire(false));
             guns.advance(.002);
             assertEquals(profile, guns.fire(false));
@@ -593,23 +592,23 @@ class ModifiedShotTest {
         var second = target(field, new Object(), 45, -4, 6, 8);
         field.fire(shot, false, ORIGIN, ORIGIN, 0, null);
         field.update(.2, null);
-        assertEquals(8 * 1.675 + 6, first[0], 1e-8);
-        assertEquals(8 * 1.675 * .50 + 6, second[0], 1e-8);
+        assertEquals(8 * 1.25 + 6, first[0], 1e-8);
+        assertEquals(8 * 1.25 * .50 + 6, second[0], 1e-8);
     }
 
-    @Test void characterDamageSurvivesAnEmptyWeaponBudget() {
+    @Test void characterDamageUnaffectedByWeakAlternatingRound() {
         var guns = new WeaponState();
         guns.install(ALTERNATOR);
         guns.fire(false);
         guns.advance(1);
         guns.setPassives(Set.of(RunEconomy.Passive.SLOW_DRAW));
         var shot = guns.shoot(false, false, false, false, false);
-        assertEquals(0, shot.baseDamage());
+        assertEquals(.8, shot.baseDamage(),1e-8);
         var field = field();
         var hit = target(field, new Object(), 20, -4, 6, 8);
         field.fire(shot, false, ORIGIN, ORIGIN, 0, null);
         field.update(.2, null);
-        assertEquals(3, hit[0], 1e-8);
+        assertEquals(3.8, hit[0], 1e-8);
     }
 
     @Test void burstAndDelayedSplitShareCharacterDamageAcrossTheirBranches() {
@@ -651,24 +650,24 @@ class ModifiedShotTest {
         first[0] = 0;
         field.fire(piercing, false, ORIGIN, ORIGIN, 0, null, true);
         field.update(.3, null);
-        for (var hit : List.of(first, second, third)) assertEquals(12 * 1.20 + 7, hit[0], 1e-8);
+        for (var hit : List.of(first, second, third)) assertEquals(12 + 7, hit[0], 1e-8);
     }
 
     @Test void highDamageActionAddsCharacterDamageWithCappedVolleyBasis() {
         var w=new WeaponState();w.install(HEAT_LOCK);
         var shot=w.shoot(false,false,false,true,false);
-        assertEquals(7.7,shot.baseDamage(),1e-8);
+        assertEquals(6.2,shot.baseDamage(),1e-8);
         var f=field();var hit=target(f,new Object(),40,-4,8,8);
         f.fire(shot,false,ORIGIN,ORIGIN,0,null);
         f.update(.2,null);
-        assertEquals(7.7 + 1,hit[0],1e-8);
+        assertEquals(6.2 + 1,hit[0],1e-8);
     }
 
     @Test void magneticHomingSteersWithinRangeAndResonanceStacksWithIt() {
         var f=field();
         var side=target(f,new Object(),75,20,6,8);
         fire(f,MAGNET_STORM,RESONANCE,WeaponState.Profile.PISTOL,false);
-        assertEquals(3.24 + 1,side[0],1e-8);
+        assertEquals(3.6 + 1,side[0],1e-8);
         var far=field();var unreachable=target(far,new Object(),75,34,6,8);
         fire(far,MAGNET_STORM,null,WeaponState.Profile.PISTOL,false);
         assertEquals(0,unreachable[0]);
@@ -737,9 +736,9 @@ class ModifiedShotTest {
         hunt.trackHit(new Object(),()->new SolidBounds(65,12,5,4),()->total[0]==0,
                 (damage,direction,critical)->{total[0]+=damage;return damage;});
         fire(hunt,SWARM_VOLLEY,PREDATORY,WeaponState.Profile.PISTOL,false);
-        assertEquals(1.44,total[0],1e-8);
+        assertEquals(1.2,total[0],1e-8);
         fire(hunt,SWARM_VOLLEY,PREDATORY,WeaponState.Profile.PISTOL,false);
-        assertEquals(2.64,total[0],1e-8);
+        assertEquals(2.4,total[0],1e-8);
     }
 
     @Test void onlyTheTrajectoryChoosesTracerColor() {
@@ -755,7 +754,8 @@ class ModifiedShotTest {
             assertNotSame(PixelFxLayer.strip("projectiles/bullet-tracer").image(),expected);
             f.clearPellets();
             f.fire(new ShotSpec(pistol,trajectory,PREDATORY,1,440,false),false,ORIGIN,ORIGIN,0,null);
-            assertTrue(f.layer.getChildren().stream().allMatch(v->((ImageView)v).getImage()==expected));
+            assertTrue(f.layer.getChildren().stream().allMatch(v->((ImageView)v).getImage()==expected
+                    || trajectory==SWARM_VOLLEY && ((ImageView)v).getImage()==AttachmentIcons.BEE));
         }
     }
 

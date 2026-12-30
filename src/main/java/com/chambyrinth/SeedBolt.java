@@ -9,7 +9,9 @@ final class SeedBolt {
     final int damage;
     final boolean freezes;
     Point2D position;
-    boolean reflected;
+    boolean reflected, grazed;
+    long pulse;
+    WeaponState.Profile nest;
     double angle, life=2.6, homing=2;
     SeedBolt(Point2D start, Point2D facing, double turn, int damage) {
         this(start, facing, turn, damage, false);

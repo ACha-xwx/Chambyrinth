@@ -78,10 +78,10 @@ final class PauseMenu extends StackPane {
         int archiveCenter = ARCHIVE_Y + archiveHeight / 2;
         if (kind == Kind.NORMAL) {
             var floor = text(context, body, "#E2EEF8");
-            int floorHalf = evenCeil(textWidth(context, body) / 2);
+            int floorHalf = Math.min(evenCeil(textWidth(context, body) / 2), CONTENT_WIDTH / 2 - 22);
             WorkshopFramePainter.drawDiamond(g, WIDTH / 2 - floorHalf - 10, ARCHIVE_Y + 18, BRASS);
             WorkshopFramePainter.drawDiamond(g, WIDTH / 2 + floorHalf + 10, ARCHIVE_Y + 18, BRASS);
-            place(panel, floor, CONTENT_X, ARCHIVE_Y + 8, CONTENT_WIDTH, 20);
+            place(panel, floor, CONTENT_X + 20, ARCHIVE_Y + 8, CONTENT_WIDTH - 40, 20);
             if (chips != null) {
                 rect(g, CONTENT_X + 20, ARCHIVE_Y + 34, CHIP_WIDTH, 2, Color.web("#243C54"));
                 place(panel, chips, CONTENT_X + 20, ARCHIVE_Y + 42, CHIP_WIDTH, chipHeight);
@@ -146,17 +146,19 @@ final class PauseMenu extends StackPane {
     }
 
     static FlowPane passiveChips(List<String> names, Font font) {
-        var pane = new FlowPane(12, 6);
+        var pane = new FlowPane(8, 6);
         pane.setId("pause-passives");
         pane.setAlignment(Pos.CENTER);
         pane.setPrefWrapLength(CHIP_WIDTH);
         for (String name : names) {
             Label chip = text(name, font, "#FFE080");
-            int width = evenCeil(textWidth(name, font) + 12);
-            chip.setMinSize(width, 16);
-            chip.setPrefSize(width, 16);
-            chip.setMaxSize(width, 16);
-            chip.setStyle("-fx-background-color: #1A1D18; -fx-border-color: #765C2A; -fx-border-width: 2;");
+            int width = evenCeil(textWidth(name, font) + 16);
+            chip.setMinSize(width, 22);
+            chip.setPrefSize(width, 22);
+            chip.setMaxSize(width, 22);
+            chip.setStyle("-fx-background-color: #0E1B28; -fx-background-insets: 2;"
+                    + " -fx-border-color: #050A14, #BC803B; -fx-border-insets: 0, 2; -fx-border-width: 2;"
+                    + " -fx-effect: dropshadow(one-pass-box, #050a14, 0, 1, 1, 1);");
             pane.getChildren().add(chip);
         }
         return pane;

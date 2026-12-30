@@ -19,6 +19,13 @@ final class PixelArt {
     private static final Map<WeaponState.Profile, Image> WEAPON_SPRITES = new EnumMap<>(WeaponState.Profile.class);
     private final Image bush = load("bush/Bush_blue_flowers1.png");
     private final Image tree = load("tree/Tree1.png");
+    private final Image witheredTree1 = load("tree/Burned_tree1.png");
+    private final Image witheredTree2 = load("tree/Burned_tree2.png");
+    private final Image witheredTree3 = load("tree/Burned_tree3.png");
+    private final Image witheredStump1 = load("tree/Broken_tree2.png");
+    private final Image witheredStump2 = load("tree/Broken_tree5.png");
+    private final Image witheredLogSmall = load("tree/Broken_tree4.png");
+    private final Image witheredLogLarge = load("tree/Broken_tree7.png");
     private final Image mossTree = load("meadow/Moss_tree1.png");
     private final Image stump = load("meadow/Broken_tree1.png");
     private final Image fern = load("meadow/Fern1_1.png");
@@ -56,18 +63,21 @@ final class PixelArt {
     private final Image plant = load("plant/Plant1_Idle_with_shadow.png");
     private final Image orc = load("orc/orc1_idle_with_shadow.png");
     private final Image slime = load("slime/Slime1_Idle_with_shadow.png");
-    private final Image masonry = load("home/walls_floor.png");
+    final Image masonry = load("home/walls_floor.png");
     private final Image furniture = load("home/Interior.png");
     private final Image vendingMachine = load("meadow/vending-machine.png");
     final Image grass = load("home/ground_grass_details.png");
+    final Image exterior = load("home/exterior.png");
     final Image paving = load("workshop/Walls_interior.png");
     private final Image forge = load("workshop/Forge.png");
     private final Image tools = load("workshop/Interior_objects.png");
     final Image aHe = load("story/boatwoman.png");
+    final Image aHeSheet = load("story/boatwoman-sheet.png");
     final Image masterIdle = load("workshop/Master_Idle.png");
     final Image masterWork = load("workshop/Master.png");
-    private final Image bridge = load("bridges/Bridges.png");
+    final Image bridge = load("bridges/Bridges.png");
     private final Image nearRailTile = extractNearRail();
+    private final Image suspensionNearRailTile = extractSuspensionNearRail();
     private final Image stone = load("meadow/moss-rock.png");
     private final Image chest = load("meadow/reward-chests.png");
     private final Image portal = load("portal/portal_idle_transparent.gif");
@@ -170,11 +180,120 @@ final class PixelArt {
         return canvas;
     }
 
+    /** Rope suspension bridge from Bridges.png (Style 4) for water crossings. */
+    Canvas suspensionBridge(int length, boolean horizontal) {
+        Canvas canvas = new Canvas(horizontal ? length : 64, horizontal ? 64 : length);
+        GraphicsContext g = canvas.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        if (horizontal) {
+            // Stone doorway sills spanning the walkable deck height (y=16..56), flush under the wall jamb.
+            for (int end : new int[]{0, length - 16}) {
+                g.drawImage(masonry, 112, 64, 16, 16, end, 16, 16, 16);
+                g.drawImage(masonry, 112, 64, 16, 16, end, 32, 16, 16);
+                g.drawImage(masonry, 112, 64, 16, 10, end, 48, 16, 10);
+                g.setFill(Color.web("#25312c", 0.35));
+                g.fillRect(end, 56, 16, 2);
+            }
+            // Tuck 2px into doorway wall footprints (x=14..length-14) so end posts anchor seamlessly into walls.
+            int start = 14, end = length - 14;
+            int span = Math.max(0, end - start);
+            // Source Style 4 flat rope bridge (y=214..242, 29px -> 58px at exact 2x vertical scale):
+            // planks land on dstY=24..56, matching HORIZONTAL_BRIDGE_DECK_TOP=23 and south rail y=56.
+            int leftCap = Math.min(19, span / 2);
+            int rightCap = Math.min(20, span - leftCap);
+            if (leftCap > 0) g.drawImage(bridge, 293, 214, leftCap, 29, start, 0, leftCap, 58);
+            int midStart = start + leftCap;
+            int midEnd = end - rightCap;
+            for (int x = midStart; x < midEnd; x += 48) {
+                int w = Math.min(48, midEnd - x);
+                g.drawImage(bridge, 312, 214, w, 29, x, 0, w, 58);
+            }
+            if (rightCap > 0) g.drawImage(bridge, 396 - rightCap, 214, rightCap, 29, midEnd, 0, rightCap, 58);
+        } else {
+            for (int end : new int[]{0, length - 16}) {
+                for (int cross = 0; cross < 64; cross += 16)
+                    g.drawImage(masonry, 112, 64, 16, 16, cross, end, 16, 16);
+            }
+            // Exact 2x vertical pixel scaling (16px plank pitch) prevents aspect-ratio squash
+            // and high-frequency horizontal-slat strobing while walking vertically across water.
+            int deckStart = Math.min(16, length / 2);
+            int deckEnd = Math.max(deckStart, length - 16);
+            int deckSpan = deckEnd - deckStart;
+            if (deckStart >= 6) {
+                g.drawImage(bridge, 227, 182, 26, 3, 0, deckStart - 6, 64, 6);
+            }
+            int botCap = Math.min(16, deckSpan);
+            int bodyEnd = deckEnd - botCap;
+            for (int y = deckStart; y < bodyEnd; y += 128) {
+                int dstH = Math.min(128, bodyEnd - y);
+                g.drawImage(bridge, 227, 193, 26, dstH / 2.0, 0, y, 64, dstH);
+            }
+            if (botCap > 0) {
+                g.drawImage(bridge, 227, 281 - botCap / 2.0, 26, botCap / 2.0, 0, bodyEnd, 64, botCap);
+            }
+            if (length - deckEnd >= 6) {
+                g.drawImage(bridge, 227, 297, 26, 3, 0, deckEnd, 64, 6);
+            }
+        }
+        return canvas;
+    }
+
+    private Image extractSuspensionNearRail() {
+        var pixels = bridge.getPixelReader();
+        var tile = new WritableImage(103, 29);
+        var writer = tile.getPixelWriter();
+        for (int y = 0; y < 29; y++) {
+            for (int x = 0; x < 103; x++) {
+                int back = pixels.getArgb(293 + x, 214 + y);
+                int front = pixels.getArgb(293 + x, 294 + y);
+                if (front != back && ((front >>> 24) & 0xff) > 0) writer.setArgb(x, y, front);
+            }
+        }
+        return tile;
+    }
+
+    Canvas suspensionNearRail(int length) {
+        Canvas rail = new Canvas(length, 64);
+        var g = rail.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        int start = 14, end = length - 14;
+        int span = Math.max(0, end - start);
+        int leftCap = Math.min(19, span / 2);
+        int rightCap = Math.min(20, span - leftCap);
+        if (leftCap > 0) g.drawImage(suspensionNearRailTile, 0, 0, leftCap, 29, start, 0, leftCap, 58);
+        int midStart = start + leftCap;
+        int midEnd = end - rightCap;
+        for (int x = midStart; x < midEnd; x += 48) {
+            int w = Math.min(48, midEnd - x);
+            g.drawImage(suspensionNearRailTile, 19, 0, w, 29, x, 0, w, 58);
+        }
+        if (rightCap > 0) g.drawImage(suspensionNearRailTile, 103 - rightCap, 0, rightCap, 29, midEnd, 0, rightCap, 58);
+        return rail;
+    }
+
     void drawBridgeSection(GraphicsContext g,int x,int y) {
         g.drawImage(bridge,312,354,32,40,x,y,32,32);
     }
 
     ImageView meadowObstacle(com.chambyrinth.map.RoomTemplate.Obstacle obstacle) {
+        return meadowObstacle(obstacle, 1);
+    }
+
+    ImageView meadowObstacle(com.chambyrinth.map.RoomTemplate.Obstacle obstacle, int stage) {
+        if (stage >= 5) {
+            int variant = Math.floorMod(obstacle.x() * 31 ^ obstacle.y() * 17, 3);
+            return switch (obstacle.kind()) {
+                case TREE -> variant == 0 ? crop(witheredTree1, 37, 32, 56, 64, 56, 64)
+                        : variant == 1 ? crop(witheredTree2, 7, 0, 49, 60, 49, 60)
+                        : crop(witheredTree1, 37, 32, 56, 64, 52, 60);
+                case STUMP -> (variant & 1) == 0 ? crop(witheredStump1, 4, 3, 24, 25, 24, 25)
+                        : crop(witheredStump2, 3, 6, 24, 19, 24, 19);
+                case ROCK -> {
+                    int width = obstacle.width() * 16 + 6;
+                    yield crop(stone, 0, 0, 38, 26, width, (width * 7) / 10);
+                }
+            };
+        }
         return switch (obstacle.kind()) {
             case TREE -> ((obstacle.x() ^ obstacle.y()) & 1) == 0 ? fixture("tree")
                     : crop(mossTree,33,26,61,71,61,71);
@@ -187,6 +306,18 @@ final class PixelArt {
     }
 
     ImageView meadowShrub(int variant) {
+        return meadowShrub(variant, 1);
+    }
+
+    ImageView meadowShrub(int variant, int stage) {
+        if (stage >= 5) {
+            return switch (Math.floorMod(variant, 4)) {
+                case 0 -> crop(witheredTree3, 17, 11, 28, 37, 28, 37);
+                case 1 -> crop(witheredLogSmall, 17, 22, 34, 20, 32, 19);
+                case 2 -> crop(witheredStump2, 3, 6, 24, 19, 22, 18);
+                default -> crop(witheredLogLarge, 26, 44, 77, 35, 54, 25);
+            };
+        }
         return switch (variant) {
             case 0 -> crop(fern,12,14,40,34,30,26);
             case 1 -> crop(lowBush,6,5,21,22,21,22);

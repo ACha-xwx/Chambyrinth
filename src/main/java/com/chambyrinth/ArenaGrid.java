@@ -58,6 +58,34 @@ final class ArenaGrid {
         for (var b:walls) if (x+7>b.x() && x-7<b.x()+b.width() && y+7>b.y() && y-7<b.y()+b.height()) return false;
         return true;
     }
+    List<SolidBounds> wallsBlocking(Point2D p) {
+        double x=p.getX(), y=p.getY();
+        var hits=new ArrayList<SolidBounds>();
+        for (var b:walls)
+            if (x+7>b.x() && x-7<b.x()+b.width() && y+7>b.y() && y-7<b.y()+b.height()) hits.add(b);
+        return hits;
+    }
+    double roomBoundaryDistance(Point2D from, Point2D dir, double maxDistance) {
+        if (dir.magnitude() < 1e-6) return 0;
+        Point2D unit = dir.normalize();
+        double cx = room.centerX()*16, cy = room.centerY()*16;
+        double best = maxDistance;
+        double minX = cx - (width*8 - 8), maxX = cx + (width*8 - 8);
+        double minY = cy - (height*8 - 8), maxY = cy + (height*8 - 8);
+        if (unit.getX() > 1e-6) best = Math.min(best, (maxX - from.getX()) / unit.getX());
+        else if (unit.getX() < -1e-6) best = Math.min(best, (minX - from.getX()) / unit.getX());
+        if (unit.getY() > 1e-6) best = Math.min(best, (maxY - from.getY()) / unit.getY());
+        else if (unit.getY() < -1e-6) best = Math.min(best, (minY - from.getY()) / unit.getY());
+        if (room.template().shape() == RoomShape.CIRCLE) {
+            double r = width*8 - 10;
+            double ox = from.getX() - cx, oy = from.getY() - cy;
+            double b = ox * unit.getX() + oy * unit.getY();
+            double c = ox * ox + oy * oy - r * r;
+            double disc = b * b - c;
+            if (disc >= 0) best = Math.min(best, -b + Math.sqrt(disc));
+        }
+        return Math.max(0, best);
+    }
     double bankPosition(Point2D p) {
         return crosswise ? centerX-p.getX() : p.getY()-centerY;
     }

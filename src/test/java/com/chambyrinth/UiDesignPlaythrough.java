@@ -1203,7 +1203,7 @@ public final class UiDesignPlaythrough {
             esc();
         });
         step(() -> {
-            checkPausePanel(452, "暂停", "继续游戏", "已安装配件", "设置", "开发者选项", "返回标题", "退出游戏");
+            checkPausePanel(458, "暂停", "继续游戏", "已安装配件", "设置", "开发者选项", "返回标题", "退出游戏");
             checkFocused("继续游戏");
             var chips = visibleUi().lookup("#pause-passives");
             check(chips != null, "acquired passives shown");
@@ -1267,7 +1267,7 @@ public final class UiDesignPlaythrough {
         scene().getRoot().applyCss();
         scene().getRoot().layout();
         var bounds = panel.getLayoutBounds();
-        boolean expectedHeight = height == 0 ? bounds.getHeight() > 452 && bounds.getHeight() <= HEIGHT
+        boolean expectedHeight = height == 0 ? bounds.getHeight() > 458 && bounds.getHeight() <= HEIGHT
                 : bounds.getHeight() == height;
         check(bounds.getWidth() == 448 && expectedHeight,
                 "pause frame expected 448x" + (height == 0 ? "expanded" : height) + ", got " + bounds);
@@ -1535,6 +1535,7 @@ public final class UiDesignPlaythrough {
         step(()->check(actionMatching("购买 · 8 金币"::equals)!=null,"stage 1-3 energy bottle on potion shelf"));
         step(GrassPlaythrough::esc);
         step(()->call("result",new Class<?>[]{boolean.class},true));
+        step(GrassPlaythrough::esc);
         capture("result",true);
         click("返回标题");
         step(()->check(actionMatching("开始游戏"::equals)!=null,"return to title"));

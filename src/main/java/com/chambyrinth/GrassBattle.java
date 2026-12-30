@@ -42,6 +42,8 @@ final class GrassBattle {
         default void millSurge(Point2D push) { hurt(1); }
         default void bossZoneDamage(SlimeEncounter.ZoneElement element) { hurt(1); }
         default void bindPlayer(double duration) {}
+        default void vortexPull(Point2D displacement) {}
+        default void knockback(Point2D direction,double distance) {}
         default double particleStrength() { return 1; }
         ReflectShield reflector();
         void hazard(FloorHazard.Type type);
@@ -53,10 +55,44 @@ final class GrassBattle {
     record TrialProgress(int kills, int total, double remaining) { }
     private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, ImageView buffMarker,
                          Rectangle cue, Rectangle health, VineWhip whip, Node mirrorRing,
-                         ImageView cannonGlint, Circle burrowRing) {}
+                         ImageView cannonGlint, Circle burrowRing, TwinTether.ReviveGauge reviveGauge, BombFuseVisual bombFuse,
+                         ImageView chargeLine, javafx.scene.shape.Ellipse weakpoint) {}
+    private record TwinLink(TwinTether tether, Entity entity) {}
+    private static final class BombFuseVisual {
+        final Group floor = new Group();
+        final Circle ring = new Circle(GrassEnemy.BOMB_ORC_BLAST_RADIUS, Color.web("#FF4A281A"));
+        final Circle fill = new Circle(1, Color.web("#FF683834"));
+        final javafx.scene.text.Text label = new javafx.scene.text.Text("3");
+        final Entity floorEntity;
+
+        BombFuseVisual(Point2D at, World world) {
+            ring.setStroke(Color.web("#FF5A36"));
+            ring.setStrokeWidth(2);
+            ring.getStrokeDashArray().addAll(6.0, 4.0);
+            ring.setMouseTransparent(true);
+            fill.setMouseTransparent(true);
+            floor.getChildren().addAll(ring, fill);
+            floor.setMouseTransparent(true);
+            floor.setVisible(false);
+            floorEntity = world.place(floor, at, 4);
+
+            label.setFont(javafx.scene.text.Font.font(ChambyrinthApp.pixelFontFamily, 14));
+            label.setFill(Color.web("#FFE47A"));
+            label.setStroke(Color.web("#2B110B"));
+            label.setStrokeWidth(1.2);
+            label.setMouseTransparent(true);
+            label.setVisible(false);
+            label.setX(-5);
+            label.setY(-90);
+        }
+    }
     private record Missile(SeedBolt bolt, Entity entity, ImageView sprite, GrassEnemy owner) {}
     private record AxeMissile(AxeFlight flight, GrassEnemy owner, Entity entity, ThrownAxeSprite sprite) {}
+    private record CrescentMissile(CrescentBlade blade, GrassEnemy owner, Entity entity, CrescentBlade.Sprite sprite) {}
     private record CannonMissile(CannonOrb orb, GrassEnemy owner, Entity entity, ImageView sprite) {}
+    private record BombMissile(ThrownBomb bomb, GrassEnemy owner, Entity bombEntity, ImageView sprite,
+                               Entity shadowEntity, Circle shadow, Entity warningEntity,
+                               Circle outerRing, Circle fillRing) {}
     private static final class Drop {
         Point2D at;
         final Entity entity;
@@ -86,18 +122,23 @@ final class GrassBattle {
     private final List<Remnant> remnants=new ArrayList<>();
     private final List<SporePool> spores=new ArrayList<>();
     private final List<ThunderStrike> thunderStrikes=new ArrayList<>();
+    private final List<GravityVortex> vortices=new ArrayList<>();
     private final List<Missile> missiles=new ArrayList<>();
     private final List<AxeMissile> axeMissiles=new ArrayList<>();
+    private final List<CrescentMissile> crescentMissiles=new ArrayList<>();
     private final List<CannonMissile> cannonMissiles=new ArrayList<>();
+    private final List<BombMissile> bombMissiles=new ArrayList<>();
     private final List<Drop> drops=new ArrayList<>();
     private final BattleDoors doors;
     private static final double WARNING_START = 1;
     private static final double NEXT_WAVE_AT = 3;
     private static final double EMERGENCE_SECONDS = .30;
     static final double SUPPORT_AURA_RANGE = EnemyKind.RED_BUD.reach;
+    static final double SHIELD_SUPPORT_PAIR_CHANCE = .05;
     private static final String SUMMON_FX = "spawn/summon-rise";
     private final List<Entity> marks=new ArrayList<>();
     private Room active;
+    private Point2D lastPlayer = Point2D.ZERO;
 
     enum CountUnit { PER_WAVE, PER_ROOM }
     interface WaveSizes { int size(int wave); }
@@ -172,6 +213,7 @@ final class GrassBattle {
         final Random spawn,loot;
         final Random attackRolls;
         final List<Actor> actors=new ArrayList<>();
+        final List<TwinLink> tethers=new ArrayList<>();
         final List<SpikeGroup> spikeGroups;
         double spikeTime;
         final int total,stage;
@@ -245,11 +287,47 @@ final class GrassBattle {
     void startTrainingFight(int id, EnemyKind kind, List<Point2D> sites, Point2D player, int health) {
         active=rooms.get(id);
         active.cleared=false;
+        lastPlayer=player;
         for (Point2D site : sites) {
             var enemy=new GrassEnemy(kind,false,site);
             enemy.hp=health;
             placeEnemy(active,enemy,player);
         }
+    }
+
+    void startTwinFight(int id, Point2D crimsonAt, Point2D azureAt, Point2D player) {
+        active = rooms.get(id);
+        active.cleared = false;
+        var crimson = new GrassEnemy(EnemyKind.SCOUT, GrassEnemy.EliteType.TWIN_HEART, crimsonAt, active.attackRolls,
+                loop.enemyHealthMultiplier(), GrassEnemy.Affix.NONE);
+        var azure = new GrassEnemy(EnemyKind.SCOUT, GrassEnemy.EliteType.TWIN_HEART, azureAt, active.attackRolls,
+                loop.enemyHealthMultiplier(), GrassEnemy.Affix.NONE);
+        GrassEnemy.bindTwins(crimson, azure);
+        placeEnemy(active, crimson, player);
+        placeEnemy(active, azure, player);
+        addTwinTether(active, crimson, azure);
+    }
+
+    List<GrassEnemy> activeEnemies() {
+        return active == null ? List.of() : active.actors.stream().map(Actor::mob).toList();
+    }
+
+    int activeTetherCount() {
+        return active == null ? 0 : active.tethers.size();
+    }
+
+    void spawnTestEnemy(int id, GrassEnemy enemy, Point2D player) {
+        active=rooms.get(id);
+        active.cleared=false;
+        placeEnemy(active,enemy,player);
+        enemy.arrival=0;
+    }
+
+    void addTrainingEnemy(int id, GrassEnemy enemy, Point2D player) {
+        active = rooms.get(id);
+        active.cleared = false;
+        lastPlayer = player;
+        placeEnemy(active, enemy, player);
     }
 
     void launchTrainingSeed(Point2D start, double speed) {
@@ -274,19 +352,111 @@ final class GrassBattle {
     private static Rectangle rect(double x,double y,double w,double h,String color) {
         var r=new Rectangle(x,y,w,h);r.setFill(Color.web(color));return r;
     }
+    record WaveRoll(List<EnemyKind> kinds, GrassEnemy.EliteType[] elites) {}
+
+    static WaveRoll rollWave(int stage, int count, boolean eliteRoom, Random random) {
+        return rollWave(stage, count, eliteRoom, 1, random);
+    }
+
+    static WaveRoll rollWave(int stage, int count, boolean eliteRoom, int waveNumber, Random random) {
+        return rollWave(stage, count, eliteRoom, waveNumber, false, random);
+    }
+
+    static WaveRoll rollWave(int stage, int count, boolean eliteRoom, int waveNumber, boolean rotor, Random random) {
+        int guaranteedBoars = !eliteRoom && stage == 3 ? (rotor ? 2 : 1) : -1;
+        boolean shieldSupportPair = !eliteRoom && stage >= 2 && count >= 2
+                && random.nextDouble() < SHIELD_SUPPORT_PAIR_CHANCE;
+        int guaranteedShields = shieldSupportPair ? 1 : (!eliteRoom && stage == 2 ? 1 : -1);
+        List<EnemyKind> kinds = GrassRoster.wave(stage, count, eliteRoom, waveNumber, guaranteedBoars, guaranteedShields, random);
+        GrassEnemy.EliteType[] elites = rollEliteTypes(eliteRoom, kinds, shieldSupportPair, random);
+        return new WaveRoll(kinds, elites);
+    }
+
     private void spawnWave(Room r,Point2D player) {
         var layout = r.wave==1 ? MeadowStudyLayout.forRoom(r.grid.room) : null;
         boolean preview = layout!=null && r.grid.room.template().meadow()==null;
-        List<EnemyKind> kinds=preview ? GrassRoster.studyOpening(r.sites.size(),r.spawn)
-                : GrassRoster.wave(r.stage,r.sites.size(),r.eliteRoom,r.wave,r.spawn);
-        GrassEnemy.EliteType[] eliteTypes=eliteTypes(r,kinds);
+        List<EnemyKind> kinds;
+        GrassEnemy.EliteType[] eliteTypes;
+        if (preview) {
+            kinds = GrassRoster.studyOpening(r.sites.size(), r.spawn);
+            eliteTypes = rollEliteTypes(r.eliteRoom, kinds, false, r.spawn);
+        } else {
+            var rolled = rollWave(r.stage, r.sites.size(), r.eliteRoom, r.wave, layout == MeadowStudyLayout.ROTOR_YARD, r.spawn);
+            kinds = rolled.kinds();
+            eliteTypes = rolled.elites();
+        }
         if (layout!=null) r.sites = layout.opening(r.grid,kinds,r.sites,r.spawn,preview);
+        r.sites = pairShieldNearSupport(kinds, eliteTypes, r.sites);
+        GrassEnemy pendingTwin = null;
         for (int i=0;i<r.sites.size();i++) {
             var affix = GrassEnemy.Affix.roll(loop, eliteTypes[i], r.spawn);
             GrassEnemy m = new GrassEnemy(kinds.get(i), eliteTypes[i], r.sites.get(i), r.attackRolls,
                     loop.enemyHealthMultiplier(), affix);
-            placeEnemy(r,m,player);
+            if (m.isTwinElite()) {
+                if (pendingTwin == null) {
+                    pendingTwin = m;
+                    placeEnemy(r, m, player);
+                } else {
+                    GrassEnemy.bindTwins(pendingTwin, m);
+                    placeEnemy(r, m, player);
+                    addTwinTether(r, pendingTwin, m);
+                    pendingTwin = null;
+                }
+            } else {
+                placeEnemy(r,m,player);
+            }
         }
+    }
+
+    private void addTwinTether(Room r, GrassEnemy crimson, GrassEnemy azure) {
+        var tether = new TwinTether(crimson, azure);
+        boolean visible = crimson.arrival <= 0 && azure.arrival <= 0;
+        tether.updateVisual(0, crimson.heartAnchor(), azure.heartAnchor(), visible, false, 0);
+        int z = Math.min(depth(crimson.feet), depth(azure.feet)) - 1;
+        Entity entity = world.place(tether.view, Point2D.ZERO, z);
+        r.tethers.add(new TwinLink(tether, entity));
+    }
+
+    private void clearTethers(Room r) {
+        for (var link : r.tethers) world.remove(link.entity);
+        r.tethers.clear();
+    }
+
+    private void pruneDeadTethers(Room r) {
+        r.tethers.removeIf(link -> {
+            boolean hasCrimson = findActor(r, link.tether.crimson) != null;
+            boolean hasAzure = findActor(r, link.tether.azure) != null;
+            if (!hasCrimson || !hasAzure) {
+                world.remove(link.entity);
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private static List<Point2D> pairShieldNearSupport(List<EnemyKind> kinds, GrassEnemy.EliteType[] elites,
+                                                       List<Point2D> sites) {
+        int supportIndex = -1, shieldIndex = -1;
+        for (int i = 0; i < kinds.size(); i++) {
+            if (elites[i] == GrassEnemy.EliteType.LILY_ACOLYTE) supportIndex = i;
+            if (kinds.get(i) == EnemyKind.SHIELD_ORC) shieldIndex = i;
+        }
+        if (supportIndex < 0 || shieldIndex < 0) return sites;
+        Point2D supportSite = sites.get(supportIndex);
+        int nearest = shieldIndex;
+        double bestDist = sites.get(shieldIndex).distance(supportSite);
+        for (int i = 0; i < sites.size(); i++) {
+            if (i == supportIndex) continue;
+            double d = sites.get(i).distance(supportSite);
+            if (d < bestDist) {
+                bestDist = d;
+                nearest = i;
+            }
+        }
+        if (nearest == shieldIndex) return sites;
+        var mutable = new ArrayList<>(sites);
+        Collections.swap(mutable, shieldIndex, nearest);
+        return mutable;
     }
 
     private void placeEnemy(Room r, GrassEnemy m, Point2D player) {
@@ -299,26 +469,40 @@ final class GrassBattle {
             burrowRing.setMouseTransparent(true);
             burrowRing.setVisible(false);
         }
+        var chargeLine=m.isBoar() ? art.createBoarChargeLine() : null;
+        var weakpoint=m.isBoar() ? new javafx.scene.shape.Ellipse(0,-19,15,7) : null;
+        if(weakpoint!=null) {
+            weakpoint.setFill(Color.TRANSPARENT);
+            weakpoint.setStroke(Color.web("#fff08b"));
+            weakpoint.setStrokeWidth(2);
+            weakpoint.setVisible(false);
+        }
         var group=new Group();
         if (burrowRing != null) group.getChildren().add(burrowRing);
+        if(chargeLine!=null) group.getChildren().add(chargeLine);
         group.getChildren().addAll(sprite,buffMarker);
+        if(weakpoint!=null) group.getChildren().add(weakpoint);
         var whip=m.vineElite ? new VineWhip() : null;
         if(whip!=null) group.getChildren().add(whip);
         var cannonGlint=m.isThornCannon() ? art.createCannonGlint() : null;
         if(cannonGlint!=null) group.getChildren().add(cannonGlint);
+        var reviveGauge = m.isTwinElite() ? new TwinTether.ReviveGauge(m.isTwinAzure()) : null;
         var cue=rect(m.isScavenger()?-8:-5,m.isScavenger()?-33:(m.elite?-78:-37),
                 m.isScavenger()?16:10,2,m.isScavenger()?"#ffd859":"#ffac66");
         cue.setVisible(false);
-        var hp=rect(-8,m.isScavenger()?-29:(m.elite?-84:-33),16,2,
+        var hp=rect(-8,m.isScavenger()?-29:(m.isBoar()?-40:(m.elite?-84:-33)),16,2,
                 m.isScavenger()?"#74e888":(m.elite?"#ffd067":"#a9d28d"));
         hp.setVisible(m.elite);
         Node mirrorRing = m.affix == GrassEnemy.Affix.MIRROR ? EnemyArt.mirrorRing() : null;
         if (mirrorRing != null) group.getChildren().add(mirrorRing);
         if (m.affix != GrassEnemy.Affix.NONE)
             group.getChildren().add(EnemyArt.affixBadge(m.affix, buffMarker.getY()));
+        BombFuseVisual bombFuse = m.isBombElite() ? new BombFuseVisual(m.feet, world) : null;
+        if (bombFuse != null) group.getChildren().add(bombFuse.label);
         group.getChildren().addAll(hp,cue);
+        if (reviveGauge != null) group.getChildren().add(reviveGauge);
         Entity e=world.place(group,m.feet,depth(m.feet));
-        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip,mirrorRing,cannonGlint,burrowRing);
+        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip,mirrorRing,cannonGlint,burrowRing,reviveGauge,bombFuse,chargeLine,weakpoint);
         r.actors.add(a);
         if(player!=null) {
             m.arrival=EMERGENCE_SECONDS;
@@ -327,41 +511,127 @@ final class GrassBattle {
         }
     }
 
-    private GrassEnemy.EliteType[] eliteTypes(Room room, List<EnemyKind> kinds) {
-        var types=GrassEnemy.EliteType.values();
-        var selected=new GrassEnemy.EliteType[room.sites.size()];
-        if(room.eliteRoom) {
-            for(int i=0;i<selected.length;i++)
-                selected[i]=(kinds.get(i)==EnemyKind.THORN_CANNON || kinds.get(i)==EnemyKind.SCAVENGER) ? GrassEnemy.EliteType.NONE
-                        : types[1+room.spawn.nextInt(types.length-1)];
+    private static boolean canBeElite(EnemyKind kind) {
+        return kind != EnemyKind.THORN_CANNON && kind != EnemyKind.SCAVENGER && kind != EnemyKind.BOAR && kind != EnemyKind.SHIELD_ORC;
+    }
+
+    static GrassEnemy.EliteType[] selectEliteTypes(boolean eliteRoom, List<EnemyKind> kinds, Random spawn) {
+        return rollEliteTypes(eliteRoom, kinds, false, spawn);
+    }
+
+    private static GrassEnemy.EliteType[] rollEliteTypes(boolean eliteRoom, List<EnemyKind> kinds,
+                                                         boolean forceSupportPair, Random spawn) {
+        var types = GrassEnemy.EliteType.values();
+        var selected = new GrassEnemy.EliteType[kinds.size()];
+        if (eliteRoom) {
+            var soloTypes = Arrays.stream(types)
+                    .filter(t -> t != GrassEnemy.EliteType.NONE && t != GrassEnemy.EliteType.TWIN_HEART)
+                    .toArray(GrassEnemy.EliteType[]::new);
+            var nonLilySoloTypes = Arrays.stream(soloTypes)
+                    .filter(t -> t != GrassEnemy.EliteType.LILY_ACOLYTE)
+                    .toArray(GrassEnemy.EliteType[]::new);
+            boolean twinPlaced = false;
+            boolean lilyPlaced = false;
+            for (int i = 0; i < selected.length; i++) {
+                if (selected[i] != null) continue;
+                if (!canBeElite(kinds.get(i))) {
+                    selected[i] = GrassEnemy.EliteType.NONE;
+                    continue;
+                }
+                var pick = types[1 + spawn.nextInt(types.length - 1)];
+                if (pick == GrassEnemy.EliteType.TWIN_HEART) {
+                    int partner = -1;
+                    if (!twinPlaced) {
+                        for (int j = i + 1; j < selected.length; j++) {
+                            if (selected[j] == null && canBeElite(kinds.get(j))) {
+                                partner = j;
+                                break;
+                            }
+                        }
+                    }
+                    if (partner >= 0) {
+                        selected[i] = GrassEnemy.EliteType.TWIN_HEART;
+                        selected[partner] = GrassEnemy.EliteType.TWIN_HEART;
+                        twinPlaced = true;
+                    } else {
+                        var pool = lilyPlaced ? nonLilySoloTypes : soloTypes;
+                        var fallback = pool[spawn.nextInt(pool.length)];
+                        if (fallback == GrassEnemy.EliteType.LILY_ACOLYTE) lilyPlaced = true;
+                        selected[i] = fallback;
+                    }
+                } else if (pick == GrassEnemy.EliteType.LILY_ACOLYTE) {
+                    if (!lilyPlaced) {
+                        selected[i] = GrassEnemy.EliteType.LILY_ACOLYTE;
+                        lilyPlaced = true;
+                    } else {
+                        selected[i] = nonLilySoloTypes[spawn.nextInt(nonLilySoloTypes.length)];
+                    }
+                } else {
+                    selected[i] = pick;
+                }
+            }
             return selected;
         }
 
-        for(int typeIndex=1;typeIndex<types.length;typeIndex++) {
-            if(room.spawn.nextDouble()>=.03) continue;
-            int start=room.spawn.nextInt(selected.length);
-            for(int offset=0;offset<selected.length;offset++) {
-                int index=(start+offset)%selected.length;
-                if(selected[index]==null && kinds.get(index)!=EnemyKind.THORN_CANNON && kinds.get(index)!=EnemyKind.SCAVENGER) {
-                    selected[index]=types[typeIndex];
+        boolean hasShieldOrc = kinds.contains(EnemyKind.SHIELD_ORC);
+        if (forceSupportPair && hasShieldOrc) {
+            placeEliteType(selected, kinds, GrassEnemy.EliteType.LILY_ACOLYTE, spawn);
+        }
+        for (int typeIndex = 1; typeIndex < types.length; typeIndex++) {
+            if (hasShieldOrc && types[typeIndex] == GrassEnemy.EliteType.LILY_ACOLYTE) continue;
+            if (spawn.nextDouble() >= .03) continue;
+            if (selected.length == 0) continue;
+            int start = spawn.nextInt(selected.length);
+            if (types[typeIndex] == GrassEnemy.EliteType.TWIN_HEART) {
+                int first = -1, second = -1;
+                for (int offset = 0; offset < selected.length; offset++) {
+                    int index = (start + offset) % selected.length;
+                    if (selected[index] == null && canBeElite(kinds.get(index))) {
+                        if (first < 0) first = index;
+                        else { second = index; break; }
+                    }
+                }
+                if (first >= 0 && second >= 0) {
+                    selected[first] = GrassEnemy.EliteType.TWIN_HEART;
+                    selected[second] = GrassEnemy.EliteType.TWIN_HEART;
+                }
+                continue;
+            }
+            for (int offset = 0; offset < selected.length; offset++) {
+                int index = (start + offset) % selected.length;
+                if (selected[index] == null && canBeElite(kinds.get(index))) {
+                    selected[index] = types[typeIndex];
                     break;
                 }
             }
         }
-        for(int i=0;i<selected.length;i++) if(selected[i]==null) selected[i]=GrassEnemy.EliteType.NONE;
+        for (int i = 0; i < selected.length; i++) if (selected[i] == null) selected[i] = GrassEnemy.EliteType.NONE;
         return selected;
+    }
+
+    private static void placeEliteType(GrassEnemy.EliteType[] selected, List<EnemyKind> kinds,
+                                       GrassEnemy.EliteType type, Random random) {
+        int start = random.nextInt(selected.length);
+        for (int offset = 0; offset < selected.length; offset++) {
+            int index = (start + offset) % selected.length;
+            if (selected[index] == null && canBeElite(kinds.get(index))) {
+                selected[index] = type;
+                return;
+            }
+        }
     }
     private static int depth(Point2D p) { return 20000+(int)Math.round(p.getY()); }
 
     static void refreshSupportBuffs(List<GrassEnemy> enemies) {
         List<GrassEnemy> supports=enemies.stream().filter(GrassEnemy::isSupportElite).toList();
         for(GrassEnemy enemy:enemies) {
-            boolean buffed=!enemy.isSupportElite() && !enemy.isScavenger() && supports.stream()
+            boolean buffed=!enemy.isSupportElite() && !enemy.isScavenger() && !enemy.isTwinDowned() && supports.stream()
                     .anyMatch(support->support.feet.distance(enemy.feet)<=SUPPORT_AURA_RANGE);
             enemy.setSupportBuffed(buffed);
         }
         for(GrassEnemy support:supports) {
             boolean hasAlly=enemies.stream().anyMatch(enemy->!enemy.isSupportElite() && !enemy.isScavenger()
+                    && !enemy.isTwinDowned()
                     && support.feet.distance(enemy.feet)<=SUPPORT_AURA_RANGE);
             support.setSupportingAllies(hasAlly);
         }
@@ -370,12 +640,27 @@ final class GrassBattle {
     private static Point2D supportAllyCenter(List<GrassEnemy> enemies) {
         double x=0,y=0;
         int count=0;
-        for(GrassEnemy enemy:enemies) if(!enemy.isSupportElite() && !enemy.isScavenger()) {
+        for(GrassEnemy enemy:enemies) if(!enemy.isSupportElite() && !enemy.isScavenger() && !enemy.isTwinDowned()) {
             x+=enemy.feet.getX();
             y+=enemy.feet.getY();
             count++;
         }
         return count==0 ? null : new Point2D(x/count,y/count);
+    }
+
+    private static Point2D nearestSupportAlly(GrassEnemy mob, List<GrassEnemy> enemies) {
+        if (!mob.isShieldOrc() || !mob.shieldIntact()) return null;
+        Point2D best = null;
+        double bestDist = Double.POSITIVE_INFINITY;
+        for (GrassEnemy other : enemies) {
+            if (!other.isSupportElite() || other.hp <= 0) continue;
+            double d = mob.feet.distance(other.feet);
+            if (d < bestDist) {
+                bestDist = d;
+                best = other.feet;
+            }
+        }
+        return best;
     }
 
     private static void updateEmergence(Actor actor) {
@@ -421,74 +706,208 @@ final class GrassBattle {
         return enemy.elite ? enemy.eliteType.name() : enemy.kind.name();
     }
 
+    static boolean breaksWoodenShield(VolleyBudget volley) {
+        if (volley == null) return false;
+        var spec = volley.spec;
+        return volley.scoped
+                || spec.penetrations() > 0
+                || spec.trajectory() == WeaponMod.FIRE_BURST
+                || spec.uses(SwitchCombo.Skill.RIPOSTE);
+    }
+
+    private void shatterOrcShield(GrassEnemy mob) {
+        if (!mob.breakShield()) return;
+        world.sound(GameSound.SHIELD_BREAK);
+        world.sound(GameSound.CRATE_BREAK);
+        Point2D front = mob.feet.add(mob.facing.multiply(10)).add(0, -12);
+        shots.effects.play("impacts/wood-crate-break", front.getX(), front.getY(), 52, .45);
+    }
+
+    private void blockOrcShield(GrassEnemy mob) {
+        mob.onShieldBlock();
+        world.sound(GameSound.SHIELD_BLOCK);
+        Point2D front = mob.feet.add(mob.facing.multiply(12)).add(0, -12);
+        shots.effects.play("impacts/bullet-impact", front.getX(), front.getY(), 28, .22);
+    }
+
     private void wake(Actor a,Room r,Point2D p) {
         world.encountered(a.mob);
         a.mob.wake(p,r.spawn.nextDouble()*.24);
+        trackActor(a, r);
+    }
+
+    private void trackActor(Actor a, Room r) {
         shots.trackVolleyHit(a.mob,a.mob::hurtbox,()->a.mob.hp>=a.mob.maxHp(),
-                direction -> {
-                    if (!a.mob.consumeMirrorShield()) return false;
-                    a.mirrorRing.setVisible(false);
-                    var at = a.mob.feet.add(0, -10);
-                    world.sound(GameSound.REFLECT);
-                    shots.effects.play("impacts/parry", at.getX(), at.getY(), 42, .28);
-                    placeSeed(new SeedBolt(at, direction.multiply(-1), 0, 1, false, 340), a.mob);
-                    return true;
-                }, (damage,direction,critical,volley)->{
-            double lost=Math.min(a.mob.hp,damage);
-            a.mob.pushFromHit(direction,critical);
-            if (damage > 0) world.sound(a.mob.isScavenger() ? GameSound.BOSS_PULSE
-                    : (a.mob.kind.ranged() ? GameSound.PLANT_HURT : GameSound.ORC_HURT));
-            a.mob.hp=Math.max(0,a.mob.hp-damage);
+                (direction, volley) -> {
+                    if (a.mob.consumeMirrorShield()) {
+                        a.mirrorRing.setVisible(false);
+                        var at = a.mob.feet.add(0, -10);
+                        world.sound(GameSound.REFLECT);
+                        shots.effects.play("impacts/parry", at.getX(), at.getY(), 42, .28);
+                        placeSeed(new SeedBolt(at, direction.multiply(-1), 0, 1, false, 340), a.mob);
+                        return true;
+                    }
+                    if (a.mob.blocksFrontHit(direction)) {
+                        if (breaksWoodenShield(volley)) {
+                            shatterOrcShield(a.mob);
+                            return false;
+                        }
+                        blockOrcShield(a.mob);
+                        return true;
+                    }
+                    return false;
+                }, () -> shatterOrcShield(a.mob), (damage,direction,critical,volley)->{
+            if (a.mob.isTwinDowned()) return 0;
+            boolean backstab = a.mob.isBackstabHit(direction);
+            double effectiveDamage = backstab ? damage * 2 : damage;
+            if (backstab && volley != null && volley.spec.impact() == WeaponMod.BACKSTAB) {
+                effectiveDamage += volley.spec.baseDamage() * .15;
+            }
+            effectiveDamage *= a.mob.vulnerabilityMultiplier();
+            double lost=Math.min(a.mob.hp,effectiveDamage);
+            a.mob.pushFromHit(direction,critical || backstab);
+            if (effectiveDamage > 0) world.sound(a.mob.isScavenger() ? GameSound.BOSS_PULSE
+                    : (a.mob.kind.ranged() && !a.mob.isTwinElite() ? GameSound.PLANT_HURT : GameSound.ORC_HURT));
+            a.mob.hp=Math.max(0,a.mob.hp-effectiveDamage);
             if (lost > 0) {
                 a.mob.hitFlash=GrassEnemy.HIT_FLASH_SECONDS;
                 a.mob.triggerScavengerHurt();
                 art.hitFlash(a.sprite,world.flashStrength());
+                if (a.mob.hp > 0) a.mob.triggerHurtVisual();
+                if (backstab) {
+                    shots.effects.play("impacts/crit-hit", a.mob.feet.getX(), a.mob.feet.getY() - 12, 34, .24);
+                }
             }
             a.health.setVisible(true);
             a.health.setWidth(16.0*a.mob.hp/a.mob.maxHp());
+            if (a.mob.hp > 0 && a.mob.igniteBombFuseIfLow()) {
+                world.sound(GameSound.WARNING);
+                shots.effects.play("impacts/hit-spark", a.mob.feet.getX(), a.mob.feet.getY() - 28, 42, .35);
+                updateBombFuseVisual(a);
+            }
             boolean roomCleared=false;
-            if (a.mob.hp==0 && a.mob.claimDefeatSettlement()) {
-                world.sound(a.mob.isScavenger()
-                        ? (a.mob.isScavengerStuffed() ? GameSound.SLOT_JACKPOT : GameSound.CHEST)
-                        : (a.mob.kind.ranged() ? GameSound.PLANT_DEATH : GameSound.ORC_DEATH));
-                boolean trapKill=shots.damageSource(a.mob)==ShotField.DamageSource.TRAP;
-                boolean burning=shots.burning(a.mob);
-                shots.untrack(a.mob);
-                r.actors.remove(a);
-                roomCleared=r.wave==r.total && r.actors.isEmpty();
-                world.enemyDefeated(a.mob.feet,burning,trapKill);
-                ((Group)a.sprite.getParent()).getChildren().setAll(a.sprite);
-                a.mob.arrival=0;
-                updateEmergence(a);
-                remnants.add(new Remnant(a));
-                if(!a.mob.isSupportElite() && a.mob.kind.leavesPoisonTrap()) {
-                    spores.add(new SporePool(r, new AcidPool(a.mob.feet, world)));
-                }
-                if (a.mob.isScavenger()) {
-                    int totalCoins = a.mob.scavengerRewardCoins() + (trapKill ? 2 : 0);
-                    int totalEnergy = a.mob.scavengerRewardEnergy();
-                    shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY() - 8, 56, .65);
-                    if (trapKill) shots.trapKillReward(a.mob.feet);
-                    dropScavengerPinata(r, a.mob.feet, totalCoins, totalEnergy);
+            boolean twinEnteredDowned = false;
+            if (a.mob.hp == 0) {
+                if (a.mob.isTwinElite() && a.mob.hasLivingTwinPartner()) {
+                    // Partner is still standing: drop into 4-second crystal stasis instead of dying!
+                    a.mob.enterTwinDowned();
+                    shots.untrack(a.mob);
+                    a.health.setVisible(false);
+                    a.cue.setVisible(false);
+                    a.buffMarker.setVisible(false);
+                    if (a.reviveGauge != null) a.reviveGauge.update(a.mob);
+                    art.draw(a.sprite, a.mob);
+                    world.sound(GameSound.TWIN_DOWNED);
+                    shots.effects.play("impacts/parry", a.mob.feet.getX(), a.mob.feet.getY() - 14, 48, .34);
+                    twinEnteredDowned = true;
                 } else {
-                    int gold=coins(a.mob.elite,r.loot.nextDouble(),trapKill), en=energy(r.loot.nextDouble());
-                    if (a.mob.affix == GrassEnemy.Affix.EXPLOSIVE) warnBlast(a.mob.feet);
-                    if (a.mob.affix == GrassEnemy.Affix.FRENZIED) {
-                        gold += 4;
-                        en += 12;
-                        shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY(), 48, .65);
+                    boolean trapKill = shots.damageSource(a.mob) == ShotField.DamageSource.TRAP;
+                    boolean burning = shots.burning(a.mob);
+                    Actor downedPartner = a.mob.isTwinElite() ? findActor(r, a.mob.twinPartner()) : null;
+                    if (killActor(r, a, trapKill, burning)) {
+                        if (downedPartner != null && downedPartner.mob.isTwinDowned()) {
+                            killActor(r, downedPartner, trapKill, false);
+                        }
+                        roomCleared = r.wave == r.total && r.actors.isEmpty();
                     }
-                    if(trapKill) shots.trapKillReward(a.mob.feet);
-                    if(gold>0 || en>0) drop(a.mob.feet,gold,en);
                 }
             }
             if (lost > 0) {
-                boolean majorImpact=a.mob.hp==0 && (a.mob.elite || a.mob.isScavengerStuffed() || roomCleared);
-                world.enemyHit(volley,critical,majorImpact);
+                boolean majorImpact = twinEnteredDowned
+                        || (a.mob.hp == 0 && (a.mob.elite || a.mob.isScavengerStuffed() || roomCleared));
+                world.enemyHit(volley,critical || backstab,majorImpact);
             }
             return lost;
         });
         shots.healthFraction(a.mob, () -> a.mob.hp / a.mob.maxHp());
+    }
+
+    private Actor findActor(Room r, GrassEnemy mob) {
+        if (mob == null) return null;
+        for (Actor actor : r.actors) if (actor.mob == mob) return actor;
+        return null;
+    }
+
+    private boolean killActor(Room r, Actor a, boolean trapKill, boolean burning) {
+        if (!a.mob.claimDefeatSettlement()) return false;
+        boolean explode = a.mob.isBombElite() && a.mob.isFuseLit();
+        if (!explode) world.sound(a.mob.isTwinElite() ? GameSound.TWIN_SHATTER
+                : a.mob.isScavenger()
+                ? (a.mob.isScavengerStuffed() ? GameSound.SLOT_JACKPOT : GameSound.CHEST)
+                : (a.mob.kind.ranged() ? GameSound.PLANT_DEATH : GameSound.ORC_DEATH));
+        shots.untrack(a.mob);
+        r.actors.remove(a);
+        if (a.mob.isTwinElite()) pruneDeadTethers(r);
+        if (a.bombFuse != null) world.remove(a.bombFuse.floorEntity);
+        world.enemyDefeated(a.mob.feet, burning, trapKill);
+        ((Group) a.sprite.getParent()).getChildren().setAll(a.sprite);
+        a.mob.arrival = 0;
+        updateEmergence(a);
+        remnants.add(new Remnant(a));
+        if (a.mob.isTwinElite()) {
+            shots.effects.play("impacts/crit-hit", a.mob.feet.getX(), a.mob.feet.getY() - 14, 52, .36);
+        }
+        if (!a.mob.isSupportElite() && !a.mob.isTwinElite() && !a.mob.vortexElite && a.mob.kind.leavesPoisonTrap()) {
+            spores.add(new SporePool(r, new AcidPool(a.mob.feet, world)));
+        }
+        if (a.mob.isScavenger()) {
+            int totalCoins = a.mob.scavengerRewardCoins() + (trapKill ? 2 : 0);
+            int totalEnergy = a.mob.scavengerRewardEnergy();
+            shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY() - 8, 56, .65);
+            if (trapKill) shots.trapKillReward(a.mob.feet);
+            dropScavengerPinata(r, a.mob.feet, totalCoins, totalEnergy);
+        } else {
+            int gold = coins(a.mob.elite, r.loot.nextDouble(), trapKill), en = energy(r.loot.nextDouble());
+            if (a.mob.affix == GrassEnemy.Affix.EXPLOSIVE) warnBlast(a.mob.feet);
+            if (a.mob.affix == GrassEnemy.Affix.FRENZIED) {
+                gold += 4;
+                en += 12;
+                shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY(), 48, .65);
+            }
+            if (trapKill) shots.trapKillReward(a.mob.feet);
+            if (gold > 0 || en > 0) drop(a.mob.feet, gold, en);
+        }
+        if (explode && a.mob.claimBombDetonation()) detonateBombOrc(r, a.mob, lastPlayer);
+        return true;
+    }
+
+    private void detonateBombOrc(Room r, GrassEnemy mob, Point2D player) {
+        Point2D at = mob.feet;
+        double radius = GrassEnemy.BOMB_ORC_BLAST_RADIUS;
+        world.sound(GameSound.EXPLOSION);
+        world.slamImpact();
+        shots.effects.play("fire/crate-burst", at.getX(), at.getY(), radius * 2.2, .95);
+        shots.effects.play("fire/fire-ring", at.getX(), at.getY(), radius * 2.1, .65);
+        shots.effects.play("impacts/heavy-landing", at.getX(), at.getY(), radius * 1.8, .55);
+        damageNearby(r.grid.room.id(), at, radius, GrassEnemy.BOMB_ORC_BLAST_ENEMY_DAMAGE);
+        if (player != null && at.distance(player) <= radius && r.grid.sight(at, player)) {
+            world.hurt(GrassEnemy.BOMB_ORC_BLAST_PLAYER_DAMAGE, "BOMB_ORC");
+        }
+        if (shots.triggerBlastProps(at, radius)) {
+            refreshRoomWalls(r.grid.room.id(), solids);
+        }
+    }
+
+    private void updateBombFuseVisual(Actor a) {
+        if (a.bombFuse == null) return;
+        GrassEnemy mob = a.mob;
+        boolean lit = mob.isFuseLit();
+        a.bombFuse.floor.setVisible(lit);
+        a.bombFuse.label.setVisible(lit);
+        if (!lit) return;
+        a.bombFuse.floorEntity.setPosition(mob.feet);
+        double progress = mob.fuseProgress();
+        a.bombFuse.fill.setRadius(Math.max(1, GrassEnemy.BOMB_ORC_BLAST_RADIUS * progress));
+        double pulse = .55 + .45 * Math.abs(Math.sin(mob.time * (8 + 18 * progress)));
+        a.bombFuse.ring.setOpacity(pulse);
+        a.bombFuse.ring.setStroke(mob.fuseRemaining() <= 1.0 && pulse > .80
+                ? Color.web("#FFE47A") : Color.web("#FF5A36"));
+        int secs = Math.max(1, (int) Math.ceil(mob.fuseRemaining()));
+        a.bombFuse.label.setText(Integer.toString(secs));
+        a.bombFuse.label.setFill(secs == 1 ? Color.web("#FF5A36") : Color.web("#FFE47A"));
+        a.cue.setVisible(true);
+        a.cue.setFill(Color.web("#FF5A36"));
+        a.cue.setWidth(Math.max(2, 16 * (1.0 - progress)));
     }
     private static final int COIN_CROP_X = 16, COIN_CROP_Y = 19, COIN_CROP_SIZE = 24;
     private static final double COIN_DRAW_SIZE = 18;
@@ -608,6 +1027,7 @@ final class GrassBattle {
     boolean startEventTrial(int id,Point2D player) {
         Room room=rooms.get(id);
         if (active != null || room == null || !room.trialRoom || room.cleared) return false;
+        lastPlayer = player;
         room.sites=room.grid.spawnPoints(room.spawn,player,room.groupSize());
         room.trialLeft = EventRoom.TRIAL_SECONDS;
         active=room;
@@ -627,13 +1047,24 @@ final class GrassBattle {
     void bladeStrike(Point2D center,double distance,Map<GrassEnemy,Double> damageReadyAt,double time) {
         for (Actor actor : List.copyOf(active.actors)) {
             var mob = actor.mob;
+            if (mob.isTwinDowned() || mob.hp <= 0) continue;
             Point2D delta = mob.feet.subtract(center);
             if (mob.arrival>0 || delta.magnitude()>MeadowStudyRoom.BLADE_RADIUS
                     || !active.grid.sight(center,mob.feet)) continue;
             if (delta.equals(Point2D.ZERO)) delta=mob.facing.multiply(-1);
             if (damageReadyAt.putIfAbsent(mob,time+.60)!=null) continue;
+            shatterOrcShield(mob);
             mob.pushFromBlade(delta,distance);
             shots.damageOwner(mob,3,ShotField.DamageSource.TRAP);
+        }
+    }
+    void explodeNearby(int roomId, Point2D center, double radius, double amount) {
+        if (active == null || active.grid.room.id()!=roomId) return;
+        for (Actor actor : List.copyOf(active.actors)) {
+            if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet)) {
+                shatterOrcShield(actor.mob);
+                shots.damageOwner(actor.mob,amount,ShotField.DamageSource.TRAP);
+            }
         }
     }
     void damageNearby(int roomId, Point2D center, double radius, double amount) {
@@ -643,6 +1074,7 @@ final class GrassBattle {
     void damageNearby(int roomId, Point2D center, double radius, double amount,java.util.Set<GrassEnemy> alreadyHit) {
         if (active == null || active.grid.room.id()!=roomId) return;
         for (Actor actor : List.copyOf(active.actors)) {
+            if (actor.mob.isTwinDowned() || actor.mob.hp <= 0) continue;
             if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet)
                     && (alreadyHit==null || alreadyHit.add(actor.mob)))
                 shots.damageOwner(actor.mob,amount,ShotField.DamageSource.TRAP);
@@ -659,6 +1091,15 @@ final class GrassBattle {
             bolt.reflect(away);
             shots.effects.play("impacts/parry",bolt.position.getX(),bolt.position.getY(),28,.26);
             missile.sprite.setImage(returnedSeed);
+        }
+        for (var missile : crescentMissiles) {
+            CrescentBlade blade = missile.blade;
+            if (blade.reflected || blade.position.distance(center) > MeadowStudyRoom.BLADE_RADIUS + 5) continue;
+            Point2D away = blade.position.subtract(player);
+            if (away.magnitude() < 1e-6) away = blade.position.subtract(center);
+            if (away.magnitude() < 1e-6) away = new Point2D(1, 0);
+            blade.reflect(away);
+            shots.effects.play("impacts/parry", blade.position.getX(), blade.position.getY(), 30, .26);
         }
         for (int i = cannonMissiles.size() - 1; i >= 0; i--) {
             var missile = cannonMissiles.get(i);
@@ -721,7 +1162,7 @@ final class GrassBattle {
             var at = blast.center;
             world.sound(GameSound.EXPLOSION);
             shots.effects.play("fire/crate-burst", at.getX(), at.getY(), BLAST_RADIUS*2, .9);
-            damageNearby(room.grid.room.id(), at, BLAST_RADIUS, 10);
+            explodeNearby(room.grid.room.id(), at, BLAST_RADIUS, 10);
             if (at.distance(player) <= BLAST_RADIUS && room.grid.sight(at, player))
                 world.explosiveHit();
         }
@@ -732,15 +1173,44 @@ final class GrassBattle {
         blasts.clear();
     }
 
-    void dispose() { clearBlasts(); }
+    private void clearVortices() {
+        for (var vortex : vortices) world.remove(vortex.entity);
+        vortices.clear();
+    }
+
+    int activeVortexCount() { return vortices.size(); }
+
+    private void clearBombs() {
+        for (var m : bombMissiles) {
+            world.remove(m.bombEntity);
+            world.remove(m.shadowEntity);
+            world.remove(m.warningEntity);
+        }
+        bombMissiles.clear();
+    }
+
+    void dispose() {
+        clearBlasts();
+        clearBombs();
+        clearVortices();
+        for (Room room : rooms.values()) {
+            clearTethers(room);
+            for (Actor actor : room.actors) {
+                if (actor.bombFuse != null) world.remove(actor.bombFuse.floorEntity);
+            }
+        }
+    }
 
     void completeRoom(Point2D player) {
         clearBlasts();
+        clearVortices();
         Room room = active;
         if (room == null) return;
+        clearTethers(room);
         for (Actor actor : room.actors) {
             shots.untrack(actor.mob);
             world.remove(actor.entity);
+            if (actor.bombFuse != null) world.remove(actor.bombFuse.floorEntity);
         }
         room.actors.clear();
         spores.forEach(spore -> world.remove(spore.pool.entity));
@@ -769,18 +1239,28 @@ final class GrassBattle {
             world.remove(m.entity);
             return true;
         });
+        crescentMissiles.removeIf(m -> {
+            if (m.blade.reflected) return false;
+            world.remove(m.entity);
+            return true;
+        });
         cannonMissiles.removeIf(m -> {
             if (m.orb.friendlyToPlayer()) return false;
             world.remove(m.entity);
             return true;
         });
+        clearBombs();
     }
 
     private void clearWaveHazards() {
         clearSeeds();
         axeMissiles.forEach(m -> world.remove(m.entity));
         axeMissiles.clear();
+        crescentMissiles.forEach(m -> world.remove(m.entity));
+        crescentMissiles.clear();
+        clearBombs();
         thunderStrikes.clear();
+        clearVortices();
     }
 
     private void clearWaveShots() {
@@ -808,9 +1288,11 @@ final class GrassBattle {
         for (int id : clearedIds) {
             Room room = rooms.get(id);
             if (room == null || room.cleared) continue;
+            clearTethers(room);
             for (Actor actor : room.actors) {
                 shots.untrack(actor.mob);
                 world.remove(actor.entity);
+                if (actor.bombFuse != null) world.remove(actor.bombFuse.floorEntity);
             }
             room.actors.clear();
             room.cleared = true;
@@ -821,11 +1303,13 @@ final class GrassBattle {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;
         if (r.trialRoom) return;
+        lastPlayer = p;
         active=r;
         doors.close(r.grid.room);
         for(var actor:r.actors) wake(actor,r,p);
     }
     void update(double dt,Point2D p,int currentRoomId) {
+        lastPlayer = p;
         drops.removeIf(d->{
             var step=PickupMagnet.advance(d.at,p,dt,d.attracted);
             d.at=step.position();d.attracted=step.attracted();
@@ -877,6 +1361,7 @@ final class GrassBattle {
             return;
         }
         if(r.actors.isEmpty()) {
+            clearTethers(r);
             if (!blasts.isEmpty()) {
                 clearWaveHazards();
                 return;
@@ -897,16 +1382,39 @@ final class GrassBattle {
             if(strike.hits(p)) world.hurt(1, "THUNDER_WIZARD");
             return true;
         });
+        updateVortices(r,dt,p);
         List<GrassEnemy> enemies=r.actors.stream().map(Actor::mob).toList();
         refreshSupportBuffs(enemies);
         Point2D allyCenter=supportAllyCenter(enemies);
         // Breaking a prop can remove actors immediately, even mid-turn.
         for(Actor a:List.copyOf(r.actors)) {
             GrassEnemy mob=a.mob;
+            if (mob.isTwinDowned()) {
+                if (!mob.hasLivingTwinPartner()) {
+                    killActor(r, a, false, false);
+                    continue;
+                }
+                if (mob.advanceTwinDowned(dt)) {
+                    mob.reviveFromTwinDowned();
+                    trackActor(a, r);
+                    a.health.setVisible(true);
+                    a.health.setWidth(16.0 * mob.hp / mob.maxHp());
+                    world.sound(GameSound.TWIN_REVIVE);
+                    shots.effects.playRing(mob.feet.getX(), mob.feet.getY() - 12, 34, .35);
+                    shots.effects.play("pickups/collect-burst", mob.feet.getX(), mob.feet.getY() - 14, 48, .55);
+                }
+                art.draw(a.sprite, mob);
+                if (a.reviveGauge != null) a.reviveGauge.update(mob);
+                a.buffMarker.setVisible(false);
+                a.cue.setVisible(false);
+                a.entity.setPosition(mob.feet);
+                a.entity.setZIndex(depth(mob.feet));
+                continue;
+            }
             if (mob.hp<=0) continue;
             Point2D push=Point2D.ZERO;
             List<SolidBounds> occupied=new ArrayList<>();
-            for(Actor other:r.actors) if(other!=a){
+            for(Actor other:r.actors) if(other!=a && !other.mob.isTwinDowned()){
                 Point2D delta=mob.feet.subtract(other.mob.feet);
                 if(delta.magnitude()<19) push=push.add(delta.normalize().multiply(1-delta.magnitude()/19));
                 occupied.add(other.mob.collisionbox());
@@ -961,22 +1469,80 @@ final class GrassBattle {
                 a.entity.setZIndex(depth(mob.feet));
                 continue;
             }
+            if (mob.isBombElite() && mob.isFuseLit()) {
+                boolean explode = mob.updateBombFuse(dt, r.grid, p, push, occupied);
+                if (explode) {
+                    mob.hp = 0;
+                    killActor(r, a, false, shots.burning(mob));
+                    continue;
+                }
+                if (mob.consumeFuseSecondTick()) {
+                    world.sound(GameSound.WARNING);
+                }
+                art.draw(a.sprite, mob);
+                if (a.mirrorRing != null && a.mirrorRing.isVisible())
+                    a.mirrorRing.setOpacity(.75 + .25 * Math.sin(mob.time * 8));
+                a.buffMarker.setVisible(mob.isSupportBuffed());
+                a.buffMarker.setOpacity(.65 + .35 * (.5 + .5 * Math.sin(mob.time * 8)));
+                updateEmergence(a);
+                updateBombFuseVisual(a);
+                a.entity.setPosition(mob.feet);
+                a.entity.setZIndex(depth(mob.feet));
+                continue;
+            }
+            if (mob.isBoar() && mob.action == GrassEnemy.Action.CHARGE) {
+                smashBoarChargeProps(r, mob, dt);
+            }
+            Point2D escortTarget = nearestSupportAlly(mob, enemies);
             boolean strike=mob.isSupportElite()
                     ? mob.updateSupport(dt,r.grid,allyCenter,push,occupied)
-                    : mob.update(dt,r.grid,p,push,occupied);
+                    : mob.update(dt,r.grid,p,push,occupied,escortTarget);
             if (mob.isThornCannon() && mob.consumeCannonGlint()) {
                 world.sound(GameSound.CANNON_GLINT);
             }
+            if (mob.isBoar() && mob.action == GrassEnemy.Action.CHARGE) {
+                shots.triggerPlateAt(mob.collisionbox());
+                ramBoarAllies(r, mob);
+            }
+            boolean boarEvent=mob.isBoar() && (mob.chargeHitPlayer() || mob.chargeHitWall());
+            if (mob.isBoar() && mob.chargeHitPlayer()) {
+                var shieldContact=new ReflectShield.ContactResult(ReflectShield.Interception.MISS,0,0);
+                if (world.reflector().raised() && world.reflector().direction.dotProduct(mob.facing)<-.35)
+                    shieldContact=world.reflector().intercept(0,true);
+                var shieldResult=shieldContact.type();
+                mob.resolveChargePlayer(shieldResult);
+                if (shieldResult==ReflectShield.Interception.PARRIED || shieldResult==ReflectShield.Interception.PERFECT) {
+                    world.reflected(p,shieldContact.from(mob));
+                    shots.effects.play("impacts/parry",p.getX(),p.getY()-10,32,.28);
+                } else if (shieldResult==ReflectShield.Interception.ABSORBED) {
+                    world.absorbed(p);
+                    shots.effects.play("impacts/parry",p.getX(),p.getY()-10,32,.28);
+                } else {
+                    world.hurt(1, source(mob));
+                    world.knockback(mob.facing,26);
+                    shots.effects.play("impacts/hit-spark",p.getX(),p.getY()-10,30,.22);
+                }
+                mob.clearChargeEvents();
+            } else if (mob.isBoar() && mob.chargeHitWall()) {
+                world.sound(GameSound.ORC_HURT);
+                world.slamImpact();
+                shots.effects.play("impacts/wood-crate-break",mob.feet.getX(),mob.feet.getY()-8,40,.35);
+                mob.clearChargeEvents();
+            }
             if(mob.vineElite) {
                 updateVineAttack(a,p,r.grid,strike);
+            } else if(strike && mob.vortexElite) {
+                launchVortex(r,mob,p);
             } else if(strike && mob.thunderElite) {
                 thunderStrike(mob,p);
             } else if(strike && mob.rangedAttack()) {
-                if(mob.isThornCannon()) launchCannonOrb(mob);
+                if(mob.throwsBomb()) launchBomb(mob,p);
+                else if(mob.isThornCannon()) launchCannonOrb(mob);
+                else if(mob.throwsCrescent()) launchCrescent(mob);
                 else if(mob.throwsAxe()) launchAxe(mob);
                 else launch(mob);
             }
-            if(strike && !mob.rangedAttack() && !mob.vineElite) {
+            if(strike && !mob.rangedAttack() && !mob.vineElite && !mob.vortexElite && !boarEvent) {
                 if(!mob.thunderElite && (mob.elite || !mob.kind.ranged())) {
                     world.sound(GameSound.ENEMY_SLASH);
                     Point2D blade=mob.feet.add(mob.facing.multiply(mob.kind.reach*.55)).add(0,-9);
@@ -988,19 +1554,70 @@ final class GrassBattle {
             }
             art.draw(a.sprite,mob);
             if (a.cannonGlint != null) updateCannonGlint(a.cannonGlint, mob);
+            if (a.reviveGauge != null) a.reviveGauge.update(mob);
             if (a.mirrorRing != null && a.mirrorRing.isVisible())
                 a.mirrorRing.setOpacity(.75 + .25 * Math.sin(mob.time * 8));
             a.buffMarker.setVisible(mob.isSupportBuffed());
             a.buffMarker.setOpacity(.65+.35*(.5+.5*Math.sin(mob.time*8)));
             updateEmergence(a);
-            a.cue.setVisible(mob.action==GrassEnemy.Action.WINDUP);
+            a.cue.setVisible(!mob.isBoar() && mob.action==GrassEnemy.Action.WINDUP);
             a.cue.setWidth(2+12*Math.min(1,mob.time/mob.attackWindup(mob.rangedAttack())));
+            if(a.chargeLine!=null) {
+                boolean warning=mob.action==GrassEnemy.Action.WINDUP;
+                a.chargeLine.setVisible(warning);
+                if (warning) {
+                    double length=boarChargePreviewLength(r,mob);
+                    boolean locked=mob.time>=GrassEnemy.BOAR_LOCK_TIME;
+                    a.chargeLine.setFitWidth(length);
+                    a.chargeLine.setFitHeight(locked ? 10 : 8);
+                    a.chargeLine.setY(locked ? -5 : -4);
+                    double angle=Math.toDegrees(Math.atan2(mob.facing.getY(),mob.facing.getX()));
+                    a.chargeLine.getTransforms().setAll(new javafx.scene.transform.Rotate(angle,0,0));
+                    a.chargeLine.setOpacity(locked ? .96 : .62+.22*Math.min(1,mob.time/GrassEnemy.BOAR_LOCK_TIME));
+                } else {
+                    a.chargeLine.setOpacity(0);
+                }
+            }
+            if(a.weakpoint!=null) {
+                a.weakpoint.setVisible(mob.isVulnerable());
+                a.weakpoint.setOpacity(.7+.3*Math.abs(Math.sin(mob.time*8)));
+            }
             a.entity.setPosition(mob.feet);a.entity.setZIndex(depth(mob.feet));
         }
+        updateTwinTethers(r, dt, p);
         Point2D chest=p.add(0,-10);
         updateSeeds(r,dt,chest);
         updateCannonOrbs(r,dt,chest);
+        updateBombs(r,dt,p);
         axeMissiles.removeIf(m->advanceAxe(m,dt,chest,r));
+        crescentMissiles.removeIf(m->advanceCrescent(m,dt,chest,r));
+    }
+
+    private void updateTwinTethers(Room r, double dt, Point2D player) {
+        r.tethers.removeIf(link -> {
+            TwinTether tether = link.tether;
+            boolean hasCrimson = findActor(r, tether.crimson) != null;
+            boolean hasAzure = findActor(r, tether.azure) != null;
+            if (!hasCrimson || !hasAzure) {
+                world.remove(link.entity);
+                return true;
+            }
+            boolean live = tether.crimson.arrival <= 0 && tether.azure.arrival <= 0;
+            boolean urgent = tether.crimson.isTwinDowned() || tether.azure.isTwinDowned();
+            int channelDir = tether.azure.isTwinDowned() ? 1 : tether.crimson.isTwinDowned() ? -1 : 0;
+            Point2D a = tether.crimson.heartAnchor();
+            Point2D b = tether.azure.heartAnchor();
+            tether.updateVisual(dt, a, b, live, urgent, channelDir);
+            link.entity.setZIndex(Math.min(depth(tether.crimson.feet), depth(tether.azure.feet)) - 1);
+            tether.cooldown = Math.max(0, tether.cooldown - dt);
+            if (live && tether.cooldown <= 0 && TwinTether.touchesPlayer(player, a, b)) {
+                tether.cooldown = GrassEnemy.TWIN_TETHER_COOLDOWN;
+                world.sound(GameSound.TWIN_TETHER);
+                shots.effects.play("lightning/zap-hit", player.getX(), player.getY() - 12, 44, .28);
+                world.hurt(GrassEnemy.TWIN_TETHER_DAMAGE, "TWIN_HEART");
+            }
+            return false;
+        });
     }
 
     void advanceHitFlashes(double elapsed) {
@@ -1046,14 +1663,32 @@ final class GrassBattle {
                     }
                 }
             }
+            if (!b.reflected) {
+                if (shots.mods.intercept(b,chest,step,wall,hit,null)) {
+                    world.remove(m.entity);
+                    return true;
+                }
+                if (b.reflected) {
+                    m.sprite.setImage(returnedSeed);
+                    return false;
+                }
+            }
             if (b.reflected) {
                 hit=Double.POSITIVE_INFINITY;
                 Actor target=null;
                 for (var a:r.actors) {
+                    if (a.mob.isTwinDowned() || a.mob.hp <= 0) continue;
                     double t=a.mob.hurtbox().hit(b.position.getX(),b.position.getY(),step.getX(),step.getY());
                     if(t<hit && t<wall) {hit=t;target=a;}
                 }
-                if(target!=null) shots.damageOwner(target.mob,ReflectShield.returnedDamage(b.damage),step.normalize());
+                if(target!=null) {
+                    if (target.mob.blocksFrontHit(step)) {
+                        blockOrcShield(target.mob);
+                    } else {
+                        shots.mods.reflectedHit(b.nest,target.mob,null);
+                        shots.damageOwner(target.mob,ReflectShield.returnedDamage(b.damage),step.normalize());
+                    }
+                }
             } else if(hit<wall && hit<=1) {
                 world.hurt(b.damage, m.owner == null ? "SEED" : source(m.owner));
                 if(b.freezes) world.freezePlayerFromSeed();
@@ -1083,7 +1718,8 @@ final class GrassBattle {
             }
             if (room != active) continue;
             for (var actor : List.copyOf(room.actors)) {
-                if (actor.mob.arrival<=0 && group.spikes.stream().anyMatch(spike -> spike.hits(actor.mob.feet))
+                if (actor.mob.arrival<=0 && !actor.mob.isTwinDowned() && actor.mob.hp > 0
+                        && group.spikes.stream().anyMatch(spike -> spike.hits(actor.mob.feet))
                         && group.victims.add(actor.mob))
                     shots.damageOwner(actor.mob,4,ShotField.DamageSource.TRAP);
             }
@@ -1116,6 +1752,52 @@ final class GrassBattle {
         if (shots.breakEnemyHitCrate(barrier.bounds())) refreshRoomWalls(room.grid.room.id(),solids);
     }
 
+    private void smashBoarChargeProps(Room room, GrassEnemy mob, double dt) {
+        double reach = GrassEnemy.BOAR_CHARGE_SPEED * dt + 6;
+        int steps = Math.max(1, (int) Math.ceil(reach / 6));
+        boolean refreshed = false;
+        for (int i = 1; i <= steps; i++) {
+            Point2D probe = mob.feet.add(mob.facing.multiply(reach * i / steps));
+            for (SolidBounds wall : room.grid.wallsBlocking(probe)) {
+                if (shots.triggerReactiveWall(wall)) refreshed = true;
+            }
+        }
+        if (refreshed) refreshRoomWalls(room.grid.room.id(), solids);
+    }
+
+    private void ramBoarAllies(Room room, GrassEnemy boar) {
+        for (Actor other : List.copyOf(room.actors)) {
+            if (boar.hp <= 0) break;
+            GrassEnemy victim = other.mob;
+            if (victim == boar || victim.hp <= 0 || victim.arrival > 0) continue;
+            if (victim.feet.distance(boar.feet) > 22) continue;
+            if (!boar.claimChargeAllyHit(victim)) continue;
+            Point2D side = victim.feet.subtract(boar.feet);
+            Point2D knockDir = side.magnitude() > .001
+                    ? side.normalize().add(boar.facing.multiply(.65)).normalize()
+                    : boar.facing;
+            victim.pushFromBlade(knockDir, 44);
+            world.sound(victim.kind.ranged() ? GameSound.PLANT_HURT : GameSound.ORC_HURT);
+            shots.effects.play("impacts/hit-spark", victim.feet.getX(), victim.feet.getY() - 10, 30, .24);
+            shots.damageOwner(victim, 4, boar.facing, ShotField.DamageSource.TRAP);
+        }
+    }
+
+    private double boarChargePreviewLength(Room room, GrassEnemy mob) {
+        Point2D step = mob.facing.multiply(GrassEnemy.BOAR_MAX_CHARGE);
+        double best = room.grid.roomBoundaryDistance(mob.feet, mob.facing, GrassEnemy.BOAR_MAX_CHARGE);
+        for (SolidBounds wall : room.grid.walls) {
+            if (shots.isReactiveWall(wall)) continue;
+            double hit = wall.hit(mob.feet.getX(), mob.feet.getY(), step.getX(), step.getY());
+            if (hit <= 1) best = Math.min(best, Math.max(0, hit * GrassEnemy.BOAR_MAX_CHARGE - 7));
+        }
+        for (SolidBounds gate : doors.bars) {
+            double hit = gate.hit(mob.feet.getX(), mob.feet.getY(), step.getX(), step.getY());
+            if (hit <= 1) best = Math.min(best, Math.max(0, hit * GrassEnemy.BOAR_MAX_CHARGE - 7));
+        }
+        return Math.clamp(best, 16, GrassEnemy.BOAR_MAX_CHARGE);
+    }
+
     private void thunderStrike(GrassEnemy mob,Point2D player) {
         if(mob.rangedAttack()) {
             shots.effects.play("lightning/zap-hit",player.getX(),player.getY()-10,72,.38);
@@ -1133,6 +1815,37 @@ final class GrassBattle {
         }
         shots.bodyCues.anchored("lightning/lightning-strike",mob.feet,96,.45,.88);
         if(mob.feet.distance(player)<=radius) world.hurt(mob.attackDamage(), source(mob));
+    }
+
+    private void launchVortex(Room room,GrassEnemy mob,Point2D player) {
+        vortices.removeIf(existing -> {
+            if(existing.owner!=mob) return false;
+            world.remove(existing.entity);
+            return true;
+        });
+        Point2D center=GravityVortex.chooseCenter(mob.feet,player,room.grid);
+        vortices.add(new GravityVortex(mob,center,art.vortexOverlaySheet(),world));
+        world.sound(GameSound.MAGNET_PULSE);
+    }
+
+    private void updateVortices(Room room,double dt,Point2D player) {
+        vortices.removeIf(vortex -> {
+            Point2D playerStep=vortex.playerPull(player,dt);
+            if(playerStep.magnitude()>1e-9 && room.grid.sight(vortex.center,player))
+                world.vortexPull(playerStep);
+            for(Actor actor:room.actors) {
+                GrassEnemy mob=actor.mob;
+                if(mob==vortex.owner || mob.hp<=0 || mob.arrival>0) continue;
+                Point2D mobStep=vortex.enemyPull(mob.feet,mob.elite,dt);
+                if(mobStep.magnitude()>1e-9 && room.grid.sight(vortex.center,mob.feet))
+                    mob.pushMagnetic(mobStep);
+            }
+            shots.pullPelletsToward(vortex.center,vortex.radius,GravityVortex.BULLET_TURN_RATE,dt);
+            for(Missile missile:missiles) vortex.curveSeed(missile.bolt,dt);
+            if(!vortex.advance(dt)) return false;
+            world.remove(vortex.entity);
+            return true;
+        });
     }
 
     private void updateVineAttack(Actor actor,Point2D player,ArenaGrid grid,boolean strike) {
@@ -1189,9 +1902,11 @@ final class GrassBattle {
 
         if(axe.reflected && !axe.returning) {
             for(Actor target:room.actors) {
+                if (target.mob.isTwinDowned() || target.mob.hp <= 0) continue;
                 double hit=target.mob.hurtbox().hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY());
                 if(hit<=1 && hit<wall) {
-                    shots.damageOwner(target.mob,ReflectShield.returnedDamage(axe.damage),step.normalize());
+                    if (target.mob.blocksFrontHit(step)) blockOrcShield(target.mob);
+                    else shots.damageOwner(target.mob,ReflectShield.returnedDamage(axe.damage),step.normalize());
                     axe.returnToOwner();
                     break;
                 }
@@ -1230,6 +1945,158 @@ final class GrassBattle {
         var entity=world.place(sprite,start,39000+(int)start.getY());
         axeMissiles.add(new AxeMissile(flight,owner,entity,sprite));
         world.sound(GameSound.AXE_THROW);
+    }
+
+    private void launchCrescent(GrassEnemy owner) {
+        Point2D start = owner.feet.add(0, -14).add(owner.facing.multiply(9));
+        var blade = new CrescentBlade(start, owner.facing, owner.attackDamage());
+        var sprite = new CrescentBlade.Sprite();
+        var entity = world.place(sprite, start, 39000 + (int) start.getY());
+        crescentMissiles.add(new CrescentMissile(blade, owner, entity, sprite));
+        world.sound(GameSound.AXE_THROW);
+    }
+
+    int crescentBladeCount() { return crescentMissiles.size(); }
+
+    Point2D firstCrescentPosition() {
+        return crescentMissiles.isEmpty() ? null : crescentMissiles.getFirst().blade.position;
+    }
+
+    private boolean advanceCrescent(CrescentMissile missile, double dt, Point2D chest, Room room) {
+        CrescentBlade blade = missile.blade;
+        Point2D step = blade.step(dt);
+        var barrier = firstBarrier(room, blade.position, step);
+        double wall = barrier.fraction();
+        double playerHit = new SolidBounds(chest.getX() - 8, chest.getY() - 10, 16, 20)
+                .hit(blade.position.getX(), blade.position.getY(), step.getX(), step.getY());
+
+        if (!blade.reflected) {
+            var shield = world.reflector();
+            double contact = shield.contact(blade.position.subtract(chest), step);
+            if (contact <= 1 && contact < wall && contact <= playerHit) {
+                var result = shield.intercept(dt * contact, true);
+                if (result.type() == ReflectShield.Interception.ABSORBED) {
+                    world.absorbed(blade.position.add(step.multiply(contact)));
+                    world.remove(missile.entity);
+                    return true;
+                }
+                if (result.reflected()) {
+                    blade.position = blade.position.add(step.multiply(contact));
+                    blade.reflect(shield.returnDirection(step));
+                    world.reflected(blade.position, result.from(missile.owner));
+                    missile.entity.setPosition(blade.position);
+                    missile.sprite.advance(dt);
+                    return false;
+                }
+            }
+        }
+
+        if (blade.reflected) {
+            double hit = Double.POSITIVE_INFINITY;
+            Actor target = null;
+            for (Actor actor : room.actors) {
+                if (actor.mob.isTwinDowned() || actor.mob.hp <= 0) continue;
+                double t = actor.mob.hurtbox().hit(blade.position.getX(), blade.position.getY(), step.getX(), step.getY());
+                if (t < hit && t < wall) {
+                    hit = t;
+                    target = actor;
+                }
+            }
+            if (target != null && hit <= 1) {
+                Point2D impact = blade.position.add(step.multiply(hit));
+                Point2D dir = step.magnitude() > 1e-6 ? step.normalize() : new Point2D(1, 0);
+                shots.effects.play("impacts/hit-spark", impact.getX(), impact.getY(), 32, .24);
+                shots.damageOwner(target.mob, ReflectShield.returnedDamage(blade.damage), dir);
+                world.remove(missile.entity);
+                return true;
+            }
+        } else if (playerHit < wall && playerHit <= 1) {
+            Point2D impact = blade.position.add(step.multiply(playerHit));
+            shots.effects.play("impacts/hit-spark", impact.getX(), impact.getY(), 32, .24);
+            world.hurt(blade.damage, missile.owner == null ? "TWIN_HEART" : source(missile.owner));
+            world.remove(missile.entity);
+            return true;
+        }
+
+        if (wall <= 1) {
+            breakCrate(room, barrier);
+            world.remove(missile.entity);
+            return true;
+        }
+        if (blade.life <= 0) {
+            world.remove(missile.entity);
+            return true;
+        }
+        blade.position = blade.position.add(step);
+        missile.sprite.advance(dt);
+        missile.entity.setPosition(blade.position);
+        missile.entity.setZIndex(39000 + (int) blade.position.getY());
+        return false;
+    }
+
+    private void launchBomb(GrassEnemy owner, Point2D player) {
+        Point2D start = owner.feet.add(0, -18).add(owner.facing.multiply(8));
+        Point2D delta = player.subtract(owner.feet);
+        double maxThrow = GrassEnemy.BOMB_ORC_THROW_RANGE + 24;
+        Point2D target = delta.magnitude() > maxThrow
+                ? owner.feet.add(delta.normalize().multiply(maxThrow)) : player;
+        var bomb = new ThrownBomb(start, target);
+
+        var outerRing = new Circle(bomb.radius, Color.web("#FF57221E"));
+        outerRing.setStroke(Color.web("#FF7043"));
+        outerRing.setStrokeWidth(1.5);
+        outerRing.getStrokeDashArray().addAll(4.0, 3.0);
+        outerRing.setMouseTransparent(true);
+        var fillRing = new Circle(1, Color.web("#FF784044"));
+        fillRing.setMouseTransparent(true);
+        var warningGroup = new Group(outerRing, fillRing);
+        warningGroup.setMouseTransparent(true);
+        var warningEntity = world.place(warningGroup, target, 4);
+
+        var shadow = new Circle(6, Color.web("#00000048"));
+        shadow.setScaleY(.55);
+        shadow.setMouseTransparent(true);
+        var shadowEntity = world.place(shadow, bomb.groundPosition(), 5);
+
+        var sprite = art.createThrownBombSprite();
+        var bombEntity = world.place(sprite, bomb.visualPosition(), 39200);
+        bombMissiles.add(new BombMissile(bomb, owner, bombEntity, sprite, shadowEntity, shadow,
+                warningEntity, outerRing, fillRing));
+        world.sound(GameSound.AXE_THROW);
+    }
+
+    int bombMissileCount() { return bombMissiles.size(); }
+
+    private void updateBombs(Room r, double dt, Point2D player) {
+        for (int i = bombMissiles.size() - 1; i >= 0; i--) {
+            BombMissile m = bombMissiles.get(i);
+            boolean landed = m.bomb.advance(dt);
+            art.setThrownBombFrame(m.sprite, m.bomb.sparkFrame());
+            m.sprite.setRotate(m.bomb.elapsed * 420);
+            m.bombEntity.setPosition(m.bomb.visualPosition());
+            m.shadowEntity.setPosition(m.bomb.groundPosition());
+            double shadowScale = 1.0 - .35 * (m.bomb.liftHeight() / Math.max(1, m.bomb.peakHeight));
+            m.shadow.setScaleX(shadowScale);
+            m.shadow.setScaleY(shadowScale * .55);
+            m.fillRing.setRadius(Math.max(1, m.bomb.radius * m.bomb.progress()));
+            m.outerRing.setOpacity(.65 + .35 * Math.abs(Math.sin(m.bomb.elapsed * 14)));
+            if (!landed) continue;
+
+            bombMissiles.remove(i);
+            world.remove(m.bombEntity);
+            world.remove(m.shadowEntity);
+            world.remove(m.warningEntity);
+
+            Point2D at = m.bomb.target;
+            world.sound(GameSound.FIRE_BURST);
+            shots.effects.play("fire/crate-burst", at.getX(), at.getY(), m.bomb.radius * 2.2, .56);
+            if (m.bomb.hits(player) && r.grid.sight(at, player)) {
+                world.hurt(m.bomb.damage, "BOMB_ORC");
+            }
+            if (shots.triggerBlastProps(at, m.bomb.radius)) {
+                refreshRoomWalls(r.grid.room.id(), solids);
+            }
+        }
     }
 
     private static Point2D cannonMuzzleOffset(GrassEnemy mob) {

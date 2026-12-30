@@ -57,13 +57,13 @@ final class RoomLandscape {
         Color detail = Color.web(elite ? "#9e785f" : "#75845a");
         boolean mill=!elite && stage==3, gate=!elite && stage==5;
         if (mill || gate) {
-            top=Color.web(mill?"#c59965":"#8caab3");
-            alternate=Color.web(mill?"#b98a58":"#7997a7");
-            bevel=Color.web(mill?"#ffe0a1":"#d0efe8");
-            seam=Color.web(mill?"#4b342d":"#223748");
-            faceShade=Color.web(mill?"#311f1b":"#122e44",.71);
-            faceSeam=Color.web(mill?"#25191c":"#0e1c2a");
-            detail=Color.web(mill?"#817348":"#487670");
+            top=Color.web(mill?"#877258":"#8caab3");
+            alternate=Color.web(mill?"#7b674f":"#7997a7");
+            bevel=Color.web(mill?"#aa9477":"#d0efe8");
+            seam=Color.web(mill?"#382b24":"#223748");
+            faceShade=Color.web(mill?"#231917":"#122e44",mill?.75:.71);
+            faceSeam=Color.web(mill?"#1c1415":"#0e1c2a");
+            detail=Color.web(mill?"#5e6646":"#487670");
         }
         for (int col = first; col < end; col++) {
             int x = (col - first) * TILE;
@@ -209,7 +209,7 @@ final class RoomLandscape {
         return ((h^(h>>>16)) & 0xffff)/65535.;
     }
 
-    private static double noise(double x,double y,int seed) {
+    static double noise(double x,double y,int seed) {
         int ix=(int)Math.floor(x), iy=(int)Math.floor(y);
         double u=x-ix,v=y-iy;
         u=u*u*(3-2*u); v=v*v*(3-2*v);

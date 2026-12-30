@@ -51,6 +51,10 @@ enum GameSound {
     CANNON_GLINT("cannon-glint", 90),
     CANNON_RETURN("cannon-return", 90),
     THUNDER_STRIKE("thunder-strike", 200),
+    TWIN_TETHER("twin-tether", 220),
+    TWIN_DOWNED("twin-downed", 200),
+    TWIN_REVIVE("twin-revive", 300),
+    TWIN_SHATTER("twin-shatter", 260),
     MIMIC_REVEAL("mimic-reveal", 250),
     MIMIC_STUN("mimic-stun", 250),
 

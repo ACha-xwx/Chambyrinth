@@ -43,7 +43,7 @@ final class MillBattle extends BossBattle {
 
     MillBattle(Point2D center, ShotField shots, GrassBattle.World world, Runnable victory, CampaignLoop loop) {
         model = new MillEncounter(loop.millBossHealth());
-        shownHp = model.hp;
+        shownHp = model.hp();
         arena = new MillArena(model, floor, air);
         flash.setBrightness(.85);
         this.center = center;
@@ -103,23 +103,23 @@ final class MillBattle extends BossBattle {
         return panel;
     }
     @Override boolean active() { return engaged && !disposed && !finished(); }
-    @Override boolean finished() { return model.step == Step.CLEARED; }
+    @Override boolean finished() { return model.step() == Step.CLEARED; }
     @Override boolean activate() {
         if (engaged || disposed) return false;
         engaged = true;
         var box = new SolidBounds(center.getX()-35, center.getY()-54, 70, 64);
-        shots.trackHit(model, () -> box, () -> model.hp == model.maxHp, (amount, direction, critical) -> {
+        shots.trackHit(model, () -> box, () -> model.hp() == model.maxHp(), (amount, direction, critical) -> {
             if (shots.oneHitKill()) {
-                double hp = model.hp;
+                double hp = model.hp();
                 model.defeat();
                 return hp;
             }
-            boolean wasEnraged = model.halfPhaseTriggered;
+            boolean wasEnraged = model.halfPhaseTriggered();
             double actual = model.damage(amount);
-            if (!wasEnraged && model.halfPhaseTriggered) armMark();
+            if (!wasEnraged && model.halfPhaseTriggered()) armMark();
             return actual;
         });
-        shots.trackBossHealth(model, () -> model.hp / model.maxHp);
+        shots.trackBossHealth(model, () -> model.hp() / model.maxHp());
         panel.setVisible(true);
         drawHud();
         return true;
@@ -142,7 +142,7 @@ final class MillBattle extends BossBattle {
                 shots.bodyCues.anchored("pickups/collect-burst",at,48,.36,.82);
             });
         }
-        if (model.dualBrake) {
+        if (model.dualBrake()) {
             for (int i=0; i<SACKS.size(); i++) if (bags[i] == null) armSack(i);
         }
     }
@@ -164,7 +164,7 @@ final class MillBattle extends BossBattle {
         brakes.forEach(shots::forgetPlate);
         brakes.clear();
     }
-    @Override void clearHostileShots() { model.kernels.clear(); }
+    @Override void clearHostileShots() { model.clearKernels(); }
     @Override void dispose() {
         if (disposed) return;
         disposed = true;
@@ -184,25 +184,25 @@ final class MillBattle extends BossBattle {
     @Override void update(double dt, Point2D feet) {
         if (!engaged || disposed) return;
         Point2D local = feet.subtract(center);
-        Step before = model.step;
+        Step before = model.step();
         clock += dt;
         if (model.waveHits(local, dt)) {
-            if (before == Step.SURGE) world.millSurge(model.aim.multiply(22));
+            if (before == Step.SURGE) world.millSurge(model.aim().multiply(22));
             else world.hurt(1);
         }
         if (active()) moveKernels(dt, local);
         // A reflected kernel may have started the dual-axle warning during this tick.
-        if (model.step == before) model.advance(dt, local);
-        if (model.step != before) switch (model.step) {
+        if (model.step() == before) model.advance(dt, local);
+        if (model.step() != before) switch (model.step()) {
             case MARK -> { if (brakes.isEmpty()) armMark(); }
             case SURGE_WARN -> world.sound(GameSound.WARNING);
             case SURGE -> {
                 world.sound(GameSound.BOSS_SWEEP);
-                shots.cues.anchored("water/splash",center.add(model.aim.multiply(model.crest())),110,.55,.85);
+                shots.cues.anchored("water/splash",center.add(model.aim().multiply(model.crest())),110,.55,.85);
             }
             case SHOCK_WARN -> {
                 world.sound(GameSound.WARNING);
-                shots.cues.anchored("water/splash",center.add(model.aim.multiply(196)),110,.55,.85);
+                shots.cues.anchored("water/splash",center.add(model.aim().multiply(196)),110,.55,.85);
             }
             case SHOCKWAVE -> {
                 world.sound(GameSound.BOSS_PULSE);
@@ -212,9 +212,9 @@ final class MillBattle extends BossBattle {
                 disarm();
                 world.slamImpact();
                 world.sound(GameSound.BOSS_PULSE);
-                for (var p : model.marks)
+                for (var p : model.marks())
                     shots.cues.anchored("impacts/heavy-landing",center.add(p),120,.55,.85);
-                if (model.marks.stream().anyMatch(p -> p.distance(local) <= RADIUS)) world.hurt(2);
+                if (model.marks().stream().anyMatch(p -> p.distance(local) <= RADIUS)) world.hurt(2);
             }
             default -> { }
         }
@@ -229,10 +229,10 @@ final class MillBattle extends BossBattle {
             victory.run();
             return;
         }
-        shots.bodyCues.follow("status/stunned",model.step == Step.STALLED,center.getX(),center.getY()-36,48,.90);
-        var crest = center.add(model.aim.multiply(model.crest()));
-        shots.cues.follow("water/ripples",model.step == Step.SURGE,crest.getX(),crest.getY(),110,.55);
-        if (model.step != Step.STALLED) {
+        shots.bodyCues.follow("status/stunned",model.step() == Step.STALLED,center.getX(),center.getY()-36,48,.90);
+        var crest = center.add(model.aim().multiply(model.crest()));
+        shots.cues.follow("water/ripples",model.step() == Step.SURGE,crest.getX(),crest.getY(),110,.55);
+        if (model.step() != Step.STALLED) {
             current += dt * (model.enraged() ? -42 : 32);
             angle -= dt * (model.enraged() ? 2.4 : 1.3);
             contactDelay -= dt;
@@ -243,7 +243,7 @@ final class MillBattle extends BossBattle {
         }
         flashTime = Math.max(0, flashTime-dt);
         body.setEffect(flashTime > 0 ? flash : null);
-        shownHp = Math.max(model.hp, shownHp - dt * model.maxHp * 1.5);
+        shownHp = Math.max(model.hp(), shownHp - dt * model.maxHp() * 1.5);
         arena.draw(clock, current, true);
         drawBody();
         drawHud();
@@ -253,21 +253,21 @@ final class MillBattle extends BossBattle {
         var shield = world.reflector();
         var normal = new SolidBounds(feet.getX()-10, feet.getY()-23, 20, 25);
         var heavy = new SolidBounds(feet.getX()-14, feet.getY()-27, 28, 33);
-        for (int i = model.kernels.size()-1; i >= 0; i--) {
-            Kernel k = model.kernels.get(i);
+        for (int i = model.kernels().size()-1; i >= 0; i--) {
+            Kernel k = model.kernels().get(i);
             Point2D from = k.at(), delta = k.velocity().multiply(dt), next = from.add(delta);
             var hurt = k.heavy() ? heavy : normal;
             double contact = hurt.hit(from.getX(), from.getY(), delta.getX(), delta.getY());
             double hit = shield.contact(from.subtract(feet.add(0,-10)), delta);
             double dust = model.dustContact(from, delta, dt);
             if (dust <= 1 && dust <= contact && dust <= hit) {
-                model.kernels.remove(i);
+                model.removeKernel(i);
                 continue;
             }
             if (hit <= 1 && hit <= contact) {
                 var result = shield.intercept(dt * hit, true);
                 if (result.type() != ReflectShield.Interception.MISS) {
-                    model.kernels.remove(i);
+                    model.removeKernel(i);
                     if (result.reflected()) {
                         var at = center.add(from).add(delta.multiply(hit));
                         world.reflected(at, result.from(model));
@@ -277,28 +277,38 @@ final class MillBattle extends BossBattle {
                             flashTime = .14;
                         }
                         shots.damageOwner(model, k.counter(result.perfect()));
-                        if (model.kernels.isEmpty()) return;
+                        if (model.kernels().isEmpty()) return;
                     } else world.absorbed(center.add(from).add(delta.multiply(hit)));
                     continue;
                 }
             }
             // The shield may expire before contact, leaving flour next in the flight path.
             if (dust <= 1 && dust <= contact) {
-                model.kernels.remove(i);
+                model.removeKernel(i);
                 continue;
             }
+            var player=center.add(feet).add(0,-10);
+            var start=center.add(from);
+            if (!k.heavy() && shots.mods.mirror(player,start,start.add(delta.multiply(Math.min(contact,1))),null)) {
+                model.removeKernel(i);
+                shots.mods.reflectedHit(shots.mods.nest(),model,null);
+                shots.damageOwner(model,k.counter(false));
+                if (model.kernels().isEmpty()) return;
+                continue;
+            }
+            if (contact>1) shots.mods.graze(player,start,center.add(next),null);
             if (contact <= 1) {
-                model.kernels.remove(i);
+                model.removeKernel(i);
                 world.hurt(k.heavy() ? 2 : 1);
-            } else if (next.magnitude() > 204) model.kernels.remove(i);
-            else model.kernels.set(i, new Kernel(next, k.velocity(), k.heavy()));
+            } else if (next.magnitude() > 204) model.removeKernel(i);
+            else model.updateKernel(i, new Kernel(next, k.velocity(), k.heavy()));
         }
     }
 
     /** Twin millstones, grain hopper, red boat knot and reverse-running paddle wheel. */
     private void drawBody() {
         body.getGraphicsContext2D().clearRect(0,0,120,120);
-        drawModel(body.getGraphicsContext2D(), angle, model.step == Step.STALLED, model.enraged());
+        drawModel(body.getGraphicsContext2D(), angle, model.step() == Step.STALLED, model.enraged());
     }
     static void drawModel(GraphicsContext g, double angle, boolean stalled, boolean enraged) {
         g.save(); g.translate(60,60); g.scale(2,2);
@@ -339,9 +349,9 @@ final class MillBattle extends BossBattle {
         int w = (int) panel.getWidth(), h = (int) panel.getHeight();
         g.clearRect(0, 0, w, h);
 
-        boolean stalled = model.step == Step.STALLED;
+        boolean stalled = model.step() == Step.STALLED;
         boolean enraged = model.enraged();
-        boolean loop2 = model.maxHp > MAX_HP;
+        boolean loop2 = model.maxHp() > MAX_HP;
         Color frameRim = stalled ? CYAN : enraged ? HUD_RIM_ENRAGED : HUD_RIM_NORMAL;
         Color frameHi = stalled ? HUD_HI_STALLED : enraged ? HUD_HI_ENRAGED : GOLD;
 
@@ -380,19 +390,19 @@ final class MillBattle extends BossBattle {
 
         g.setFont(hint);
         g.setTextAlign(TextAlignment.CENTER);
-        String hpReadout = (int) Math.ceil(model.hp) + " / " + (int) model.maxHp;
+        String hpReadout = (int) Math.ceil(model.hp()) + " / " + (int) model.maxHp();
         hudShadowText(g, hpReadout, 270, 24, 110, LIGHT);
 
-        String cue = switch (model.step) {
+        String cue = switch (model.step()) {
             case WIND_UP, VOLLEY -> "飞谷 · 弹反金粒";
             case SURGE_WARN, SURGE -> "逆水激流 · 侧移或冲刺";
             case SHOCK_WARN, SHOCKWAVE -> "磨轮震环 · 冲刺穿环";
-            case MARK -> model.dualBrake ? "双轴急转 · 击中亮轴停机" : "重碾 · 射击亮轴或躲开红圈";
+            case MARK -> model.dualBrake() ? "双轴急转 · 击中亮轴停机" : "重碾 · 射击亮轴或躲开红圈";
             case STALLED -> "停转 · 伤害翻倍";
             default -> "重碾";
         };
         Color cueColor = stalled ? CYAN : !brakes.isEmpty() ? HUD_CUE_BRAKE
-                : (model.step == Step.SURGE_WARN || model.step == Step.SHOCK_WARN) ? GOLD : LIGHT;
+                : (model.step() == Step.SURGE_WARN || model.step() == Step.SHOCK_WARN) ? GOLD : LIGHT;
         g.setTextAlign(TextAlignment.RIGHT);
         hudShadowText(g, cue, 616, 24, 276, cueColor);
 
@@ -407,8 +417,8 @@ final class MillBattle extends BossBattle {
         g.setFill(HUD_TICK);
         for (int tick = 30; tick < tw; tick += 30) g.fillRect(tx + tick, ty + 4, 2, 10);
 
-        int lagW = (int) Math.clamp(Math.round(tw * shownHp / model.maxHp), 0, tw);
-        int hpW = (int) Math.clamp(Math.round(tw * model.hp / model.maxHp), 0, tw);
+        int lagW = (int) Math.clamp(Math.round(tw * shownHp / model.maxHp()), 0, tw);
+        int hpW = (int) Math.clamp(Math.round(tw * model.hp() / model.maxHp()), 0, tw);
         if (lagW > hpW) {
             g.setFill(HUD_LAG_TOP);
             g.fillRect(tx + hpW, ty, lagW - hpW, 2);
@@ -439,13 +449,13 @@ final class MillBattle extends BossBattle {
         int midX = tx + tw / 2;
         g.setFill(INK);
         g.fillRect(midX - 2, ty - 3, 6, th + 6);
-        g.setFill(model.halfPhaseTriggered ? HUD_PIN_SPENT : CYAN);
+        g.setFill(model.halfPhaseTriggered() ? HUD_PIN_SPENT : CYAN);
         g.fillRect(midX, ty - 2, 2, th + 4);
         WorkshopFramePainter.drawDiamond(g, midX + 1, ty - 2,
-                model.halfPhaseTriggered ? HUD_PIN_DIAMOND_SPENT : HUD_PIN_DIAMOND_LIT);
+                model.halfPhaseTriggered() ? HUD_PIN_DIAMOND_SPENT : HUD_PIN_DIAMOND_LIT);
 
         // 5. Hanging V3 flour-sack tactical badge when flour sacks are live.
-        if (!model.sacks.isEmpty()) {
+        if (!model.sacks().isEmpty()) {
             int bx = 228, by = 68, bw = 210, bh = 24;
             WorkshopFramePainter.fillOctagon(g, bx, by, bx + bw, by + bh, 4, INK);
             WorkshopFramePainter.fillOctagon(g, bx + 2, by + 2, bx + bw - 2, by + bh - 2, 2, HUD_RIM_NORMAL);

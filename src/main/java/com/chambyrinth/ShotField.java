@@ -18,6 +18,7 @@ import java.util.*;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -85,6 +86,8 @@ final class ShotField {
     private final Random decor=new Random(3086);
     void visuals(VisualOptions options,BiConsumer<Double, Double> shake) {
         this.visuals=options;
+        mods.fx.visuals(options);
+        effects.visuals(options);
         cues.visuals(options);
         bodyCues.visuals(options);
         slotCues.visuals(options);
@@ -106,16 +109,67 @@ final class ShotField {
         reactiveWalls.get(wall).run();
         return true;
     }
+    boolean isReactiveWall(SolidBounds wall) {
+        return wall != null && reactiveWalls.containsKey(wall);
+    }
+    boolean triggerReactiveWall(SolidBounds wall) {
+        Runnable action = wall == null ? null : reactiveWalls.get(wall);
+        if (action == null) return false;
+        action.run();
+        return true;
+    }
+    boolean triggerPlateAt(SolidBounds box) {
+        boolean triggered = false;
+        for (var entry : List.copyOf(shootablePlates.entrySet())) {
+            if (!box.overlaps(entry.getKey())) continue;
+            entry.getValue().accept(Profile.PISTOL);
+            triggered = true;
+        }
+        return triggered;
+    }
     void forgetWall(SolidBounds wall) {
         ordinaryCrates.remove(wall);
         reactiveWalls.remove(wall);
     }
     private final Map<SolidBounds,Consumer<Profile>> shootablePlates = new LinkedHashMap<>();
+    private final Set<SolidBounds> blastPlates = new HashSet<>();
     void onPlateHit(SolidBounds plate, Runnable action) { onPlateHit(plate, shot -> action.run()); }
+    void onBlastPlateHit(SolidBounds plate, Runnable action) {
+        onPlateHit(plate, action);
+        blastPlates.add(plate);
+    }
     void onPlateHit(SolidBounds plate, Consumer<Profile> action) {
         shootablePlates.put(plate, action);
     }
-    void forgetPlate(SolidBounds plate) { shootablePlates.remove(plate); }
+    void forgetPlate(SolidBounds plate) {
+        shootablePlates.remove(plate);
+        blastPlates.remove(plate);
+    }
+    /** Triggers destructible room props (crates, fire barrels, acid pots, flour sacks) and blastable plates (mushrooms). */
+    boolean triggerBlastProps(Point2D center, double radius) {
+        boolean brokeWall = false;
+        for (SolidBounds wall : List.copyOf(reactiveWalls.keySet())) {
+            Runnable action = reactiveWalls.get(wall);
+            if (action != null && withinRadius(wall, center, radius)) {
+                action.run();
+                brokeWall = true;
+            }
+        }
+        for (SolidBounds plate : List.copyOf(blastPlates)) {
+            if (!blastPlates.contains(plate)) continue;
+            Consumer<Profile> action = shootablePlates.get(plate);
+            if (action != null && withinRadius(plate, center, radius)) {
+                action.accept(null);
+            }
+        }
+        return brokeWall;
+    }
+    private static boolean withinRadius(SolidBounds box, Point2D center, double radius) {
+        double cx = Math.clamp(center.getX(), box.x(), box.x() + box.width());
+        double cy = Math.clamp(center.getY(), box.y(), box.y() + box.height());
+        double dx = center.getX() - cx, dy = center.getY() - cy;
+        return dx * dx + dy * dy <= radius * radius;
+    }
     private final List<Target> targets=new ArrayList<>();
     private final List<Pellet> pellets=new ArrayList<>();
     private final List<Pellet> spawned=new ArrayList<>();
@@ -134,6 +188,7 @@ final class ShotField {
     }
     private double time;
     private final AttachmentField attachments = new AttachmentField(this,targets);
+    final CombatMods mods=new CombatMods(this,targets,attachments);
     private DashEcho echo;
     private Point2D playerCenter, aimPoint;
 
@@ -193,8 +248,10 @@ final class ShotField {
         fireRing(point,radius,.55);
         for (Target target : List.copyOf(targets)) {
             Point2D center = target.center();
-            if (target.enemy && center.distance(point) <= radius && visible(point, center, door))
+            if (target.enemy && center.distance(point) <= radius && visible(point, center, door)) {
+                target.shieldBreak.run();
                 target.apply(damage, center.subtract(point), false, null, DamageSource.TRAP);
+            }
         }
     }
     private Target markedTarget, heatTarget;
@@ -226,10 +283,10 @@ final class ShotField {
         var tinted = switch(trajectory.theme) {
             case MIRROR -> tintTracer(source,Color.WHITE);
             case ARC -> tintTracer(source,Color.web("#5ca8ff"));
-            case MAGNET -> tintTracer(source,Color.web("#ca80ff"));
+            case MAGNET -> tintTracer(source,ModFx.GOLD);
             case FIRE -> tintTracer(source,Color.web("#ff6b60"));
             case HIVE -> tintTracer(source,Color.web("#68e782"));
-            case PRISM -> new WritableImage(source.getPixelReader(),(int)source.getWidth(),(int)source.getHeight());
+            case PRISM -> tintTracer(source,ModFx.JADE);
         };
         for (var frame : tracer.frames()) {
             ModArt.motif(trajectory.theme).bake(tinted.getPixelWriter(),
@@ -271,14 +328,15 @@ final class ShotField {
         final Object owner;
         final Supplier<SolidBounds> box;
         final VolleyHitReceiver receiver;
-        Predicate<Point2D> deflects = direction -> false;
+        BiPredicate<Point2D, VolleyBudget> deflects = (direction, volley) -> false;
+        Runnable shieldBreak = () -> {};
         final boolean enemy;
         boolean boss;
         Point2D defeatedAt;
         final BooleanSupplier fullHealth;
         DoubleSupplier healthFraction = () -> 1;
         VolleyBudget burn;
-        double burnAt;
+        double burnAt,burnRatio;
         boolean overheated;
         DamageSource lastDamageSource=DamageSource.OTHER;
         Point2D lastHitDirection=Point2D.ZERO;
@@ -291,21 +349,22 @@ final class ShotField {
             SolidBounds bounds=box.get();
             lastDamageSource=source;
             lastHitDirection=direction;
-            double actual=receiver.hit(oneHitKill?1_000_000:value,direction,critical,volley);
+            boolean effectiveCritical = critical || (owner instanceof GrassEnemy mob && mob.isBackstabHit(direction));
+            double actual=receiver.hit(oneHitKill?1_000_000:value,direction,effectiveCritical,volley);
             if (actual>0 && (!targets.contains(this) || healthFraction.getAsDouble()<=0)) {
                 defeatedAt = new Point2D(bounds.x()+bounds.width()/2,bounds.y()+bounds.height()/2);
                 attachments.death(this,defeatedAt);
             }
             if(enemy && actual>0) {
-                feedback.hit(actual,critical);
-                if(critical) GameSound.CRIT_HIT.play();
+                feedback.hit(actual,effectiveCritical);
+                if(effectiveCritical) GameSound.CRIT_HIT.play();
             }
             if (enemy && actual > 0 && volley != null && !volley.practice
                     && volley.spec.profile() == Profile.SNIPER && volley.claimSniperRefund()) {
                 sniperHitEnergy.accept(10);
                 GameSound.SNIPER_REFUND.play();
             }
-            if (actual > 0) showDamage(new Point2D(bounds.x()+bounds.width()/2,bounds.y()),actual,critical);
+            if (actual > 0) showDamage(new Point2D(bounds.x()+bounds.width()/2,bounds.y()),actual,effectiveCritical);
             return actual;
         }
         Point2D center() {
@@ -339,8 +398,14 @@ final class ShotField {
     }
     void trackVolleyHit(Object owner, Supplier<SolidBounds> box, BooleanSupplier fullHealth,
                         Predicate<Point2D> deflects, VolleyHitReceiver receiver) {
+        trackVolleyHit(owner, box, fullHealth, (direction, volley) -> deflects.test(direction), () -> {}, receiver);
+    }
+    void trackVolleyHit(Object owner, Supplier<SolidBounds> box, BooleanSupplier fullHealth,
+                        BiPredicate<Point2D, VolleyBudget> deflects, Runnable shieldBreak,
+                        VolleyHitReceiver receiver) {
         var target = new Target(owner, box, receiver, true, fullHealth);
         target.deflects = deflects;
+        target.shieldBreak = shieldBreak == null ? () -> {} : shieldBreak;
         targets.add(target);
     }
     void trackPracticeHit(Object owner,Supplier<SolidBounds> box,HitReceiver receiver) {
@@ -399,6 +464,7 @@ final class ShotField {
     void clearPellets() {
         clearEcho();
         attachments.clear();
+        mods.clear();
         for(Pellet p:pellets) layer.getChildren().remove(p.sprite);
         for(Pellet p:spawned) layer.getChildren().remove(p.sprite);
         pellets.clear();
@@ -411,7 +477,7 @@ final class ShotField {
         markedTarget=heatTarget=null;
         heatStreak=0;
     }
-    private enum Projectile { MAIN, BEE, SHRAPNEL, RICOCHET, SPLIT, RESONANCE_BEE, MIRROR, SEEKER, CHARGE }
+    private enum Projectile { SATELLITE, NEEDLE, MAIN, BEE, SHRAPNEL, RICOCHET, SPLIT, RESONANCE_BEE, MIRROR, SEEKER, CHARGE }
     private static final class Pellet {
         final VolleyBudget volley;
         final boolean practice,critical;
@@ -434,6 +500,10 @@ final class ShotField {
         }
         AttachmentField.Trail trail;
         Target pursuit;
+        WeaponMod source;
+        double orbitUntil, splitDistance;
+        Point2D orbitDirection;
+        Set<Object> needleHits;
         SwitchCombo.Move impactMove;
         Pellet(VolleyBudget volley,boolean practice,boolean critical,double damage,ImageView sprite,
                Point2D origin,Point2D direction,int pelletIndex,Projectile kind,double range,boolean homing,
@@ -626,6 +696,7 @@ final class ShotField {
         double mainDamageMultiplier = spec.mainDamageMultiplier();
         releaseRounds(volley,feet.add(0,-10),angle,door);
         if (locked != null && spec.uses(SwitchCombo.Skill.RIPOSTE)) {
+            mods.launch(volley,feet.add(0,-10),muzzle,aimPoint,angle,door,null);
             // Resolve exactly one hit on the attacker. No ray test against walls or intervening bodies.
             Point2D at = locked.center();
             var pellet = createPellet(volley, practice, rolledDamage[0] > Profile.SNIPER.damage,
@@ -639,6 +710,7 @@ final class ShotField {
         }
         Contact barrel=trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),spec.profile());
         Point2D start=barrel.fraction<=1?feet.interpolate(muzzle,barrel.fraction):muzzle;
+        mods.launch(volley,feet.add(0,-10),start,aimPoint,angle,door,null);
         var move = spec.move();
         if (move != null) switch (move.skill()) {
             case FOCUS, MARK, STEADY, PIERCE -> SwitchComboFx.play(bodyCues,move,start,angle);
@@ -718,6 +790,7 @@ final class ShotField {
         boolean practice = volley.practice;
         if (skill.to == Profile.SHOTGUN) {
             releaseRounds(volley,feet.add(0,-10),angle,door);
+            mods.launch(volley,feet.add(0,-10),muzzle,aimPoint,angle,door,move);
             shockwave(move, volley, feet, angle, door);
             return true;
         }
@@ -739,6 +812,7 @@ final class ShotField {
         double damage = volley.basis * spec.bulletPower();
         Contact barrel = trace(feet,muzzle.subtract(feet),practice,door,Set.of(),spec.radius(),skill.to);
         Point2D start = barrel.fraction <= 1 ? feet.interpolate(muzzle,barrel.fraction) : muzzle;
+        mods.launch(volley,feet.add(0,-10),start,aimPoint,angle,door,null);
         switch (skill) {
             case BURST, COUNTER -> SwitchComboFx.play(bodyCues,move,start,angle);
             case PURSUIT -> {
@@ -777,9 +851,10 @@ final class ShotField {
             if (delta.magnitude() > radius || delta.dotProduct(forward) < delta.magnitude()*Math.cos(halfAngle)
                     || !visible(origin,at,door) || !targets.contains(target)) continue;
             var direction = delta.normalize();
-            if (target.deflects.test(direction)) continue;
+            if (target.deflects.test(direction, volley)) continue;
             // Area damage applies in full to every victim. Only the ancillary effects share a budget.
             if (applyAllocated(volley,target,modifiedDamage(volley,target,damage),direction,false) <= 0) continue;
+            mods.impact(volley,target,at,direction,origin,door);
             onImpact(new Impact(volley,origin,at,direction),target,door);
             if (target.owner instanceof GrassEnemy mob)
                 mob.pushMagnetic(direction.multiply(TILE * (parry ? 2 : 1) * (move.perfect() ? 1 : .6)));
@@ -837,6 +912,8 @@ final class ShotField {
         var spec=volley.spec;
         var pellet=createPellet(volley,practice,false,spec.baseDamage()*ratio*spec.bulletPower(),-1,start,angle,
                 Projectile.BEE,spec.flightDistance(),homing);
+        pellet.source=homing?WeaponMod.HOMING_BEE:spec.trajectory();
+        pellet.useSprite(AttachmentIcons.BEE);
         launch(pellet,barrel,door);
     }
     private Pellet createPellet(VolleyBudget volley,boolean practice,boolean critical,double damage,int pelletIndex,
@@ -867,7 +944,12 @@ final class ShotField {
             pellet.damage *= .8;
             pellet.useSprite(AttachmentIcons.PRISM);
         }
-        if (volley.isEcho()) view.setOpacity(.65);
+        if (volley.spec.action()==WeaponMod.ALTERNATOR) {
+            view.setScaleY(volley.spec.power()>=1?1.6:.65);
+            if (volley.spec.power()<1) view.setOpacity(.55);
+        }
+        if (volley.spec.thirdCharge()) view.setImage(tracerImage(WeaponMod.PIERCE));
+        if (volley.isEcho()) view.setOpacity(view.getOpacity()*.65);
         pellet.delayedSplit = kind==Projectile.MAIN && volley.spec.splitsInFlight();
         return pellet;
     }
@@ -957,6 +1039,7 @@ final class ShotField {
 
     void update(double dt,SolidBounds door) {
         time+=dt;
+        mods.update(time,dt,playerCenter,door);
         if (echo != null && !echo.advance(dt)) clearEcho();
         firePatches.removeIf(patch -> {
             patch.remaining -= dt;
@@ -997,7 +1080,11 @@ final class ShotField {
         for(Target target:List.copyOf(targets)) {
             if(target.burn!=null && time+1e-9>=target.burnAt) {
                 VolleyBudget burn=target.burn;
-                if (burn.spec.burning()) {
+                if (target.burnRatio>0) {
+                    attachmentDamage(burn,target,burn.spec.baseDamage()*target.burnRatio,Point2D.ZERO);
+                    target.burn=null;
+                    target.burnRatio=0;
+                } else if (burn.spec.burning()) {
                     // Keep the marker visible to fire resonance during lethal burn damage.
                     attachmentDamage(burn,target,burn.spec.profile().damage*burn.spec.profile().pellets
                             *(burn.isEcho() ? .4 : 1)*.2,Point2D.ZERO);
@@ -1037,7 +1124,7 @@ final class ShotField {
         if(magneticRing==null) {
             int radius = 3*TILE;
             var orbit = new Circle(radius,Color.TRANSPARENT);
-            orbit.setStroke(Color.web("#ca80ff"));
+            orbit.setStroke(ModFx.GOLD);
             orbit.getStrokeDashArray().setAll(3.0,5.0);
             magneticRing = new Group(orbit);
             for (int y : new int[]{-radius,radius}) {
@@ -1063,10 +1150,67 @@ final class ShotField {
                     if(away.magnitude()>EPS) pushed=true;
                 }
             }
-            if(pushed) GameSound.MAGNET_PULSE.play();
+            if(pushed) {
+                GameSound.MAGNET_PULSE.play();
+                mods.fx.spray(feet,ModFx.GOLD,3*TILE);
+                cues.play("explosions/implosion",feet.getX(),feet.getY(),88,.32,0,.55);
+            }
         }
         magneticRing.setOpacity(.20+.45*Math.pow(magneticClock,4));
     }
+    void modBeam(VolleyBudget volley,Point2D from,Point2D sight,double offset,double ratio,ModLink link,SolidBounds door) {
+        var aim=sight.subtract(from);
+        var dir=ModFx.unit(Math.atan2(aim.getY(),aim.getX())+offset);
+        double length=volley.spec.flightDistance();
+        for (int bounce=0;bounce<=2 && length>EPS;bounce++) {
+            var ray=dir.multiply(length);
+            var hit=trace(from,ray,volley.practice,door,Set.of(),0,volley.spec.profile());
+            var at=from.add(ray.multiply(Math.min(1,hit.fraction)));
+            if (link==ModLink.MATRIX) arc(from,at);
+            else beam(from,at,link==ModLink.KALEIDOSCOPE?ModFx.JADE:ModFx.ICE);
+            if (hit.fraction>1) return;
+            mods.fx.spray(at,ModFx.ICE,9);
+            if (hit.target!=null) {
+                if (!attachmentDamage(volley,hit.target,volley.spec.baseDamage()*ratio,dir)) return;
+                if (link==ModLink.MATRIX) mods.thunder(volley,at);
+                if (link==ModLink.JUDGE && bounce>0 && !nearby(at,hit.target,3*TILE,door).isEmpty()) {
+                    mods.discovered.accept(link);
+                    arcBurst(new Impact(volley,from,at,dir),hit.target,door);
+                }
+                return;
+            }
+            if (link!=ModLink.JUDGE || hit.wall==null) return;
+            double x=Math.min(Math.abs(at.getX()-hit.wall.x()),Math.abs(at.getX()-hit.wall.x()-hit.wall.width()));
+            dir=x<EPS?new Point2D(-dir.getX(),dir.getY()):new Point2D(dir.getX(),-dir.getY());
+            from=at.add(dir.multiply(EPS));
+            length*=1-hit.fraction;
+        }
+    }
+    void orbit(VolleyBudget v,Point2D at,double angle,Point2D sight) {
+        var p=createPellet(v,v.practice,false,v.spec.baseDamage()*.25,-1,at,angle,Projectile.SATELLITE,
+                v.spec.flightDistance(),false);
+        p.useSprite(AttachmentIcons.SHARD);
+        p.orbitDirection=p.direction;
+        if (v.spec.linked(ModLink.TWIN) && at.distance(sight)>EPS) {
+            p.splitDistance=at.distance(sight);
+            p.orbitDirection=sight.subtract(at).normalize();
+        }
+        spawned.add(p);
+    }
+    void needles(VolleyBudget v,Point2D at,Object original) {
+        var hits=Collections.newSetFromMap(new IdentityHashMap<Object,Boolean>());
+        if (original!=null) hits.add(original);
+        mods.fx.spray(at,ModFx.GOLD,26);
+        for (int i=0;i<8;i++) {
+            var p=createPellet(v,v.practice,false,v.spec.baseDamage()*.15,-1,at,i*Math.PI/4,
+                    Projectile.NEEDLE,3*TILE,false);
+            p.useSprite(AttachmentIcons.SHARD);
+            p.needleHits=hits;
+            if (original!=null) p.struck.add(original);
+            spawned.add(p);
+        }
+    }
+
     private void releaseRounds(VolleyBudget volley, Point2D from, double angle, SolidBounds door) {
         int count = volley.spec.storedRounds();
         for (int i=0;i<count;i++)
@@ -1077,9 +1221,16 @@ final class ShotField {
         double radius = Math.max(6*TILE,volley.spec.flightDistance());
         var shot = createPellet(volley,volley.practice,false,volley.spec.baseDamage()*ratio,-1,from,angle,
                 Projectile.SEEKER,radius,true);
-        shot.useSprite(mod == WeaponMod.PARASITE ? AttachmentIcons.BEE : AttachmentIcons.SHARD);
+        shot.source=mod;
+        shot.useSprite(mod.theme==WeaponMod.Theme.HIVE ? AttachmentIcons.BEE : AttachmentIcons.SHARD);
         var close = seekerTargets(from,radius,door,volley.practice);
-        if (!close.isEmpty()) shot.pursuit = close.getFirst();
+        if (!close.isEmpty()) shot.pursuit = mod==WeaponMod.PREDATORY
+                ? close.stream().min(Comparator.comparingDouble(t -> t.healthFraction.getAsDouble())).orElseThrow()
+                : close.getFirst();
+        if (mod==WeaponMod.HIGH_FREQUENCY) {
+            shot.orbitUntil=.12;
+            shot.orbitDirection=ModFx.unit(angle);
+        }
         spawned.add(shot);
     }
 
@@ -1130,6 +1281,44 @@ final class ShotField {
 
     private boolean advance(Pellet p,double dt,SolidBounds door) {
         if (p.returning && !steerHome(p)) return false;
+        if (p.kind==Projectile.MAIN) {
+            var adjusted=mods.steer(p.volley,p.point,p.direction,door);
+            if (adjusted!=p.direction) orient(p,adjusted);
+        }
+        if (p.kind==Projectile.SEEKER && p.age<p.orbitUntil) {
+            p.age+=dt;
+            var offset=ModFx.unit(p.age*32).multiply(10*p.orbitDirection.getX());
+            var next=p.origin.add(offset);
+            if (visible(p.point,next,door) && visible(p.origin,next,door)) p.point=next;
+            place(p.sprite,p.point);
+            return true;
+        }
+        if (p.kind==Projectile.SATELLITE && p.orbitDirection!=null) {
+            double distance=p.straightDistance+p.speed*dt;
+            if (p.volley.orbitTarget!=null) p.struck.add(p.volley.orbitTarget);
+            if (p.splitDistance>0 && distance>=p.splitDistance && p.splitDistance<=p.straightDistance+p.remaining) {
+                var at=p.origin.add(p.orbitDirection.multiply(p.splitDistance));
+                if (visible(p.point,at,door)) {
+                    mods.discovered.accept(ModLink.TWIN);
+                    mods.fx.spray(at,ModFx.GOLD,15);
+                    for (double a:new double[]{-.35,.35}) {
+                        var child=createPellet(p.volley,p.practice,false,p.damage,-1,at,
+                                Math.atan2(p.orbitDirection.getY(),p.orbitDirection.getX())+a,
+                                Projectile.SATELLITE,p.remaining,false);
+                        child.struck.addAll(p.struck);
+                        child.useSprite(AttachmentIcons.SHARD);
+                        spawned.add(child);
+                    }
+                    return false;
+                }
+            }
+            if (p.volley.orbitTarget==null) {
+                var side=new Point2D(-p.orbitDirection.getY(),p.orbitDirection.getX());
+                var next=p.origin.add(p.orbitDirection.multiply(distance)).add(side.multiply(6*Math.sin(distance*.12)));
+                orient(p,next.subtract(p.point).normalize());
+                beam(p.point,next,ModFx.GOLD);
+            } else orient(p,p.orbitDirection);
+        }
         Target guidance=null;
         if (p.pursuit != null && targets.contains(p.pursuit) && visible(p.point,p.pursuit.center(),door))
             guidance = p.pursuit;
@@ -1178,6 +1367,11 @@ final class ShotField {
             if (p.remaining<=EPS && p.returns() && !turnBack(p)) return false;
         }
         if(p.remaining<=EPS) return false;
+        if (p.customSprite && p.sprite.getImage()==AttachmentIcons.BEE) {
+            p.sprite.setScaleY(.87+.23*Math.cos(p.age*80));
+            if ((int)(p.age*30)!=(int)((p.age+dt)*30))
+                mods.fx.fan(p.point,ModFx.HIVE,5,Math.atan2(-p.direction.getY(),-p.direction.getX()),1.2,false);
+        }
         p.age+=dt;p.revealTrail();
         p.setFrame(tracer.frames()[(int)(p.age*tracer.fps())%tracer.frames().length]);
         place(p.sprite,p.point);
@@ -1189,23 +1383,38 @@ final class ShotField {
             Target target=hit.target;
             SolidBounds body = target.box.get();
             SolidBounds surface=padded(body,p.radius());
+            if (p.kind != Projectile.BEE && spec.impact() == WeaponMod.FUSE
+                    && p.origin.distance(target.center()) <= 3 * TILE) {
+                target.shieldBreak.run();
+            }
             // Intercept before claiming resonance, character damage or volley headroom.
-            if (target.deflects.test(p.direction)) return false;
+            if (target.deflects.test(p.direction, p.volley)) return false;
             p.struck.add(target.owner);
             double damage=p.damage;
             boolean resonanceCritical=resonance(WeaponMod.Theme.PRISM)
                     && (spec.trajectory()==WeaponMod.SPLITTER || p.kind==Projectile.SHRAPNEL)
                     && p.volley.markResonanceHit(target.owner);
             if(resonanceCritical) damage*=2;
-            if(p.kind==Projectile.BEE && spec.impact()==WeaponMod.PREDATORY && target.fullHealth.getAsBoolean())
-                damage*=1.20;
+            if (p.kind==Projectile.SATELLITE || p.kind==Projectile.NEEDLE) {
+                if (p.needleHits==null || p.needleHits.add(target.owner)) {
+                    attachmentDamage(p.volley,target,damage,p.direction);
+                    mods.fx.spray(p.point,ModFx.GOLD,8);
+                }
+                return false;
+            }
             if(p.kind!=Projectile.BEE && spec.impact()==WeaponMod.PRECISION && spec.profile()==Profile.PISTOL
                     && p.origin.distance(target.center())<=spec.profile().range*.20) damage*=.60;
             int sniperBonus = p.volley.impactClaimed() ? 0 : spec.sniperImpactBonus(p.bounces > 0);
             damage *= 1 + sniperBonus / 100.0;
             if (p.kind==Projectile.SEEKER || p.kind==Projectile.CHARGE || p.kind==Projectile.MIRROR) {
                 double actual = applyAllocated(p.volley,target,modifiedDamage(p.volley,target,damage),p.direction,false);
-                if (actual > 0) impactSpark(p,hitSpark);
+                if (actual > 0) {
+                    impactSpark(p,hitSpark);
+                    if (p.source!=null && p.source.theme==WeaponMod.Theme.HIVE) {
+                        mods.fx.spray(p.point,ModFx.HIVE,11);
+                        mods.beeHit(p.volley,target,p.point,p.source,door);
+                    }
+                }
                 return p.kind == Projectile.CHARGE;
             }
             double characterDamage = p.returning ? 0 : p.volley.claimCharacterDamage(target.owner, p.pelletIndex, p.critical);
@@ -1232,6 +1441,14 @@ final class ShotField {
                     chainLightning(target,p.point,spec.profile(),door);
                 }
             }
+            if (spec.impact()==WeaponMod.COLLAPSE_CORE && p.kind==Projectile.MAIN && spec.extras().needles())
+                attachments.hit(p.volley,target,p.point,time,door);
+            if (p.kind==Projectile.MAIN || p.kind==Projectile.SPLIT) {
+                if (p.volley.orbitTarget==null && spec.trajectory()==WeaponMod.MAGNET_NOZZLE)
+                    p.volley.orbitTarget=target.owner;
+                mods.impact(p.volley,target,p.point,p.direction,p.origin,door);
+            }
+            if (p.kind==Projectile.BEE) mods.beeHit(p.volley,target,p.point,p.source,door);
             if (sniperBonus > 0) p.volley.claimImpact();
             impactSpark(p, p.critical ? critSpark : hitSpark);
             if(p.kind==Projectile.RESONANCE_BEE) {
@@ -1259,6 +1476,7 @@ final class ShotField {
                 return true;
             }
             if(p.kind==Projectile.BEE || p.penetrations>=spec.penetrations()) return false;
+            mods.fx.fan(p.point,ModFx.ARC,16,Math.atan2(p.direction.getY(),p.direction.getX()),1.3,false);
             p.penetrations++;
             if(target.owner instanceof PenetrationGroup g && g.penetrationGroup()!=null) p.struck.add(g.penetrationGroup());
             if(spec.trajectory()!=WeaponMod.SUPER_PIERCE && !spec.uses(SwitchCombo.Skill.PIERCE)) p.damage*=.50;
@@ -1284,6 +1502,12 @@ final class ShotField {
     }
     private void bounce(Pellet p,SolidBounds b) {
         GameSound.RICOCHET.play();
+        mods.fx.spray(p.point,ModFx.ICE,13);
+        if (p.volley.spec.thirdCharge() && p.volley.spec.linked(ModLink.MIRROR) && !p.volley.bouncedThunder) {
+            p.volley.bouncedThunder=true;
+            mods.discovered.accept(ModLink.MIRROR);
+            mods.thunder(p.volley,p.point);
+        }
         orient(p,reflection(p,b));
         p.bounces++;
         p.damage*=p.volley.spec.trajectory()==WeaponMod.DOUBLE_BOUNCE?.50:.70;
@@ -1307,6 +1531,7 @@ final class ShotField {
     }
 
     private void splitDelayed(Pellet p,SolidBounds door) {
+        mods.fx.fan(p.point,ModFx.JADE,17,Math.atan2(p.direction.getY(),p.direction.getX()),1.6,false);
         p.delayedSplit=false;
         p.volley.addSplitRounds(2);
         double angle=Math.atan2(p.direction.getY(),p.direction.getX());
@@ -1327,8 +1552,18 @@ final class ShotField {
         p.direction=direction;
         ((Rotate)p.sprite.getTransforms().getFirst()).setAngle(Math.toDegrees(Math.atan2(p.direction.getY(),p.direction.getX())));
     }
+    void pullPelletsToward(Point2D center,double radius,double turnRate,double dt) {
+        pullPelletList(pellets,center,radius,turnRate,dt);
+        pullPelletList(spawned,center,radius,turnRate,dt);
+    }
+    private void pullPelletList(List<Pellet> list,Point2D center,double radius,double turnRate,double dt) {
+        for(Pellet p:list) {
+            Point2D curved=GravityVortex.curveDirection(center,radius,p.point,p.direction,turnRate,dt);
+            if(curved.distance(p.direction)>1e-9) orient(p,curved);
+        }
+    }
     private double deal(VolleyBudget volley,Target target,double damage,Point2D direction,boolean critical) {
-        if (target.deflects.test(direction)) return 0;
+        if (target.deflects.test(direction, volley)) return 0;
         return deal(volley,target,damage,direction,critical,0);
     }
     private double deal(VolleyBudget volley, Target target, double weaponDamage, Point2D direction,
@@ -1340,21 +1575,18 @@ final class ShotField {
 
     void attachmentBurst(Point2D at,double radius,Color tint) {
         GameSound.EXPLOSION.play();
-        var ring = new Circle(at.getX(),at.getY(),radius,Color.TRANSPARENT);
-        ring.setStroke(tint);
-        ring.setStrokeWidth(2);
-        ring.getStrokeDashArray().setAll(4d,3d);
-        layer.getChildren().add(ring);
-        addFlash(new Flash(ring,7));
+        if (tint.getBlue()<tint.getRed()) mods.flame(at);
+        mods.fx.explosion(at,radius,tint.getBlue()>tint.getRed());
     }
 
-    void attachmentDamage(VolleyBudget volley, Target target, double damage, Point2D direction) {
-        if (!targets.contains(target) || target.deflects.test(direction)) return;
+    // Deflection can consume a shield: check it once before allowing a beam's follow-up effects.
+    boolean attachmentDamage(VolleyBudget volley, Target target, double damage, Point2D direction) {
+        if (!targets.contains(target) || target.deflects.test(direction, volley)) return false;
         target.apply(modifiedDamage(volley,target,damage),direction,false,volley,DamageSource.WEAPON);
+        return true;
     }
 
     private double modifiedDamage(VolleyBudget volley, Target target, double damage) {
-        if (volley.spec.impact()==WeaponMod.FOCUS_HEAT && isolated(target)) damage*=1.20;
         return target.overheated ? damage*1.20 : damage;
     }
 
@@ -1365,7 +1597,10 @@ final class ShotField {
             if(volley.spec.impact()==WeaponMod.OVERHEAT_STRIKE) {
                 if (!volley.claimHeatHit()) return actual;
                 if(heatTarget!=target) { heatTarget=target; heatStreak=0; }
-                if(!target.overheated && ++heatStreak>=7) target.overheated=true;
+                if(!target.overheated && ++heatStreak>=7) {
+                    target.overheated=true;
+                    bodyCues.anchored("fire/flame-pillar",target.center().add(0,6),42,.48,.9);
+                }
             } else {
                 heatTarget=null;
                 heatStreak=0;
@@ -1373,7 +1608,10 @@ final class ShotField {
         }
         return actual;
     }
-    private boolean isolated(Target target) {
+    boolean embers(Point2D at,SolidBounds door) {
+        return firePatches.stream().anyMatch(p -> p.point.distance(at)<=2*TILE && visible(at,p.point,door));
+    }
+    boolean isolated(Target target) {
         Point2D center=target.center();
         for(Target other:targets) {
             if(other.enemy==target.enemy && other!=target && other.center().distance(center)<=2*TILE) return false;
@@ -1432,6 +1670,7 @@ final class ShotField {
         ShotSpec spec=new ShotSpec(Profile.PISTOL,null,null,1,300,false);
         VolleyBudget volley=budget(spec,spec.baseDamage(),false);
         var bee=createPellet(volley,false,false,spec.baseDamage()*.50,-1,at,0,Projectile.RESONANCE_BEE,220,true);
+        bee.useSprite(AttachmentIcons.BEE);
         // A kill can occur while update() is iterating the active pellets.
         spawned.add(bee);
     }
@@ -1440,18 +1679,24 @@ final class ShotField {
         GameSound.FIRE_BURST.play();
         ShotSpec spec=ShotSpec.plain(Profile.PISTOL);
         VolleyBudget volley=budget(spec,spec.baseDamage(),false);
-        for(Target target:nearbyEnemies(at,2*TILE,null)) deal(volley,target,spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
+        for(Target target:nearbyEnemies(at,2*TILE,null)) {
+            target.shieldBreak.run();
+            deal(volley,target,spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
+        }
         fireRing(at,2*TILE,.50);
     }
 
     private void resonanceBlast(Point2D at,VolleyBudget volley,SolidBounds door) {
         GameSound.EXPLOSION.play();
-        for(Target target:nearbyEnemies(at,2*TILE,door))
+        for(Target target:nearbyEnemies(at,2*TILE,door)) {
+            target.shieldBreak.run();
             deal(volley,target,volley.spec.baseDamage()*.50,target.center().subtract(at).normalize(),false);
+        }
         bodyCues.anchored("explosions/plasma-explosion",at,76,.42,.80);
     }
 
     private void fireRing(Point2D at,double radius,double seconds) {
+        mods.flame(at);
         // The exported front reaches 92 source pixels from its floor pivot.
         cues.playAtOrigin("fire/fire-ring",at.getX(),at.getY(),radius/92,seconds,.82,false);
     }
@@ -1478,7 +1723,7 @@ final class ShotField {
         }
     }
 
-    private static double distanceToSegment(Point2D point,Point2D from,Point2D to) {
+    static double distanceToSegment(Point2D point,Point2D from,Point2D to) {
         Point2D delta=to.subtract(from);
         double lengthSquared=delta.dotProduct(delta);
         if(lengthSquared<EPS) return point.distance(from);
@@ -1490,24 +1735,17 @@ final class ShotField {
 
     private void blast(Impact p,Target original,double ratio,SolidBounds door) {
         double damage=p.volley.spec.baseDamage()*ratio;
+        original.shieldBreak.run();
         deal(p.volley,original,damage,p.direction,false);
         for(Target t:nearby(p.point,original,2*TILE,door)) {
+            t.shieldBreak.run();
             deal(p.volley,t,damage,t.center().subtract(p.point).normalize(),false);
             spark(t.center(),hitSpark,p.direction);
         }
-        // A handful of ember pixels trace the two-tile blast radius.
-        Group ring=new Group();
-        for(int i=0;i<12;i++) {
-            double angle=2*Math.PI*i/12;
-            var ember=new Rectangle(Math.rint(31*Math.cos(angle)),Math.rint(31*Math.sin(angle)),3,2);
-            ember.setFill(i%2==0?Color.CORAL:Color.GOLD);
-            ring.getChildren().add(ember);
-        }
-        place(ring,p.point);
-        if(visuals!=null) ring.setOpacity(.4+.6*visuals.get(VisualOptions.Channel.FLASH));
-        layer.getChildren().add(ring);
-        addFlash(new Flash(ring,4));
+        mods.flame(p.point);
+        mods.fx.explosion(p.point,2*TILE,false);
     }
+
     private void onImpact(Impact p,Target original,SolidBounds door) {
         ShotSpec spec=p.volley.spec;
         WeaponMod mod=spec.impact();
@@ -1517,6 +1755,7 @@ final class ShotField {
         }
         if ((spec.burning() || spec.trajectory()==WeaponMod.TRACER) && original.burn==null && targets.contains(original)
                 && (spec.burning() || p.volley.claimTrajectoryEffect())) {
+            original.burnRatio=0;
             original.burn=p.volley;
             original.burnAt=time+1;
         }
@@ -1527,6 +1766,7 @@ final class ShotField {
         }
         if (mod==WeaponMod.QUEEN_MARK && targets.contains(original) &&
                 (p.volley.automatic == null || p.volley.claimImpact())) {
+            mods.fx.spray(p.point,ModFx.HIVE,12);
             markedTarget=original;
             markedUntil=time+1;
         }
@@ -1555,9 +1795,7 @@ final class ShotField {
                 GameSound.EXPLOSION.play();
                 blast(p,original,.10,door);
             }
-            case THIRD -> {
-                if(spec.thirdCharge()) deal(p.volley,original,spec.baseDamage()*.25,p.direction,false);
-            }
+            case THIRD, PREDATORY, FOCUS_HEAT, RESONANCE -> mods.effect(p.volley,original,p.point,door);
             default -> { }
         }
     }
@@ -1573,7 +1811,7 @@ final class ShotField {
             nearby(from,target,3*TILE,door).stream().filter(t->!visited.contains(t)).findFirst()
                     .ifPresent(t->{visited.add(t);hops.add(new ArcHop(from,t,.20));});
         }
-        hops.removeIf(hop -> hop.to().deflects.test(hop.to().center().subtract(hop.from()).normalize()));
+        hops.removeIf(hop -> hop.to().deflects.test(hop.to().center().subtract(hop.from()).normalize(), p.volley));
         Object[] owners = new Object[hops.size()];
         double[] damage = new double[hops.size()];
         for (int i=0; i<hops.size(); i++) {
@@ -1600,18 +1838,28 @@ final class ShotField {
         effects.play("lightning/zap-hit",to.getX(),to.getY(),20,.24,
                 Math.toDegrees(Math.atan2(direction.getY(),direction.getX())));
     }
-    private void arc(Point2D from,Point2D to) {
+    void arc(Point2D from,Point2D to) {
         GameSound.ARC_ZAP.play();
-        Group line=new Group();
-        double length=from.distance(to);
-        Point2D offset=to.subtract(from).normalize();
-        for(int d=0;d<=length;d+=2) {
-            double jitter=d>3 && d<length-3?(d/5%2==0?1.5:-1.5):0;
-            Rectangle bit=new Rectangle(Math.rint(d*offset.getX()-jitter*offset.getY()),
-                    Math.rint(d*offset.getY()+jitter*offset.getX()),2,2);
-            bit.setFill(Color.web("#d5b9ff")); line.getChildren().add(bit);
+        flashArc(from,to,5);
+    }
+    void flashArc(Point2D from,Point2D to,int frames) {
+        var glow=new javafx.scene.shape.Polyline();
+        ModFx.zigzag(glow,from,to,time,frames*.66);
+        glow.setStroke(ModFx.ARC);
+        glow.setStrokeWidth(3);
+        glow.setOpacity(.58);
+        var core=new javafx.scene.shape.Polyline();
+        core.getPoints().setAll(glow.getPoints());
+        core.setStroke(Color.WHITE);
+        core.setStrokeWidth(1.2);
+        var line=new Group(glow,core);
+        layer.getChildren().add(line);
+        if (visuals!=null) {
+            double intensity=.25+.75*visuals.get(VisualOptions.Channel.FLASH);
+            glow.setOpacity(glow.getOpacity()*intensity);
+            core.setOpacity(intensity);
         }
-        place(line,from);layer.getChildren().add(line);addFlash(new Flash(line,4));
+        addFlash(new Flash(line,frames));
     }
     private void impactSpark(Pellet pellet, PixelFxLayer.Strip strip) {
         if (pellet.sniperTrail == null) {

@@ -185,16 +185,14 @@ class WorkshopRulesTest {
             WeaponState w=new WeaponState();w.unlock(WeaponState.Profile.SHOTGUN);w.select(WeaponState.Profile.SHOTGUN);w.advance(1);w.install(mod);
             var s=w.shoot(false,true,true,true,true);
             double expected = switch (mod) {
-                case POWER -> 1.525;
-                case INTERLOCK -> 1.5;
-                case LIGHT -> 1.4;
+                case POWER -> 1.475;
                 default -> 1.425;
             };
             assertEquals(expected, s.power(), 1e-8);
             assertEquals(239,w.energy());
             assertEquals("1",w.shotCostText(true));
-            w.advance(.44);
-            assertEquals(mod==LIGHT,w.fire(false)!=null);
+            w.advance(.46);
+            assertEquals(mod==LIGHT || mod==MOBILE,w.fire(false)!=null);
         }
         var w=new WeaponState();w.install(LOW_ENERGY);
         while(w.energy()>60){w.fire(false);w.advance(.50);}

@@ -5,7 +5,7 @@ import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
-import javafx.scene.shape.Line;
+import javafx.scene.shape.Polyline;
 import javafx.scene.shape.Rectangle;
 
 import java.util.*;
@@ -81,6 +81,8 @@ final class AttachmentField {
         if (mod == WeaponMod.COLLAPSE_CORE) {
             if (time+EPS < coreReady.getOrDefault(spec.profile(),0.0) || !volley.claimImpact()) return;
             coreReady.put(spec.profile(),time+3);
+            field.mods.fx.fan(point,ModFx.GOLD,3*TILE,0,Math.PI*2,true);
+            field.cues.play("explosions/implosion",point.getX(),point.getY(),96,.95,0,.68);
             var view = new Circle(point.getX(),point.getY(),3*TILE,Color.web("#915fff",.08));
             view.setStroke(MAGNET);
             view.getStrokeDashArray().setAll(3d,6d);
@@ -95,7 +97,14 @@ final class AttachmentField {
             if (alive) connect(volley,target,time,door);
             return;
         }
-        boolean egg = mod == WeaponMod.PARASITE;
+        plantMark(volley,target,point,time,door,mod==WeaponMod.PARASITE,alive);
+    }
+    void plant(VolleyBudget volley,Target target,double time,SolidBounds door) {
+        if (!targets.contains(target) || !volley.markOnce(target.owner)) return;
+        plantMark(volley,target,target.center(),time,door,true,true);
+    }
+    private void plantMark(VolleyBudget volley,Target target,Point2D point,double time,SolidBounds door,
+                           boolean egg,boolean alive) {
         var marks = egg ? eggs : bombs;
         var mark = marks.computeIfAbsent(target,key -> {
             var created = new Mark(time+1.5);
@@ -133,12 +142,76 @@ final class AttachmentField {
         }
     }
 
-    private record Core(VolleyBudget volley,Point2D center,double end,Circle view) {}
+    private record Stored(VolleyBudget volley,Object victim) {}
+    private static final class Core {
+        final VolleyBudget volley;
+        final Point2D center;
+        final double end;
+        final Circle view;
+        final List<Stored> needles=new ArrayList<>();
+        int captured;
+        Core(VolleyBudget volley,Point2D center,double end,Circle view) {
+            this.volley=volley;
+            this.center=center;
+            this.end=end;
+            this.view=view;
+        }
+    }
+    boolean absorb(Point2D from,Point2D to,SolidBounds door) {
+        for (var core:cores) {
+            if (!core.volley.spec.linked(ModLink.HOLE) || core.captured>=6
+                    || ShotField.distanceToSegment(core.center,from,to)>3*TILE
+                    || !field.visible(from,core.center,door)) continue;
+            core.captured++;
+            field.beam(from,core.center,ModFx.GOLD);
+            field.mods.discovered.accept(ModLink.HOLE);
+            return true;
+        }
+        return false;
+    }
+    boolean storeNeedles(VolleyBudget v,Object victim,Point2D point,SolidBounds door) {
+        for (var core:cores) if (core.center.distance(point)<=3*TILE && field.visible(point,core.center,door)) {
+            core.needles.add(new Stored(v,victim));
+            field.mods.fx.fan(core.center,ModFx.GOLD,32,0,Math.PI*2,true);
+            field.mods.discovered.accept(ModLink.FLOWER);
+            return true;
+        }
+        return false;
+    }
+    boolean ionAt(VolleyBudget v,Point2D at) {
+        for (var trail:trails) if (trail.volley==v && ShotField.distanceToSegment(at,trail.from,trail.end)<4) return true;
+        return false;
+    }
+    void pulse(Point2D point,double time,SolidBounds door) {
+        for (var link:links) {
+            var a=link.first.center();
+            var b=link.ground!=null?link.ground:link.second.center();
+            if (ShotField.distanceToSegment(point,a,b)>3*TILE || !field.visible(a,b,door)
+                    || !field.visible(point,a,door)) continue;
+            field.mods.discovered.accept(ModLink.STORM);
+            field.arc(a,b);
+            shockLine(link.volley,a,b,time,false,door,List.copyOf(targets));
+        }
+    }
+    void carry(Target source,Point2D at,SolidBounds door) {
+        if (!bombs.containsKey(source)) return;
+        var next=targets.stream().filter(t -> t!=source && t.center().distance(at)<6*TILE
+                        && field.visible(at,t.center(),door))
+                .min(Comparator.comparingDouble(t -> t.center().distance(at))).orElse(null);
+        if (next==null) return;
+        var mark=bombs.remove(source);
+        visuals.getChildren().remove(mark.view);
+        field.mods.discovered.accept(ModLink.CARRIER);
+        field.beam(at,next.center(),ModFx.HIVE);
+        burst(mark.layers.getFirst(),next.center(),2*TILE,.4+.2*(mark.layers.size()-1),FIRE,door);
+    }
     private void updateCores(double time,double dt,SolidBounds door) {
         cores.removeIf(core -> {
             double left = Math.max(0,core.end-time);
             core.view.setRadius(3*TILE*(.2+.8*left));
             core.view.setStrokeDashOffset(left*48);
+            if ((int)(left*7)!=(int)((left+dt)*7))
+                field.mods.fx.fan(core.center,ModFx.GOLD,core.view.getRadius(),left*10,Math.PI*2,true);
             double duration = Math.max(0,Math.min(time,core.end)-Math.max(time-dt,core.end-1));
             for (Target target : targets) {
                 if (target.boss || !(target.owner instanceof GrassEnemy mob) || mob.elite) continue;
@@ -150,6 +223,9 @@ final class AttachmentField {
             if (left>EPS) return false;
             visuals.getChildren().remove(core.view);
             burst(core.volley,core.center,3*TILE,.5,MAGNET,door);
+            for (var stored:core.needles) field.needles(stored.volley,core.center,stored.victim);
+            for (int i=0;i<core.captured;i++)
+                field.seeker(core.volley,core.center,i*Math.PI/3,.25,WeaponMod.MAGNET_STORM,door);
             return true;
         });
     }
@@ -158,7 +234,7 @@ final class AttachmentField {
         final Target first,second;
         final Point2D ground;
         final VolleyBudget volley;
-        final Line view = new Line();
+        final Polyline view = new Polyline();
         double next;
         int ticks;
         Link(VolleyBudget volley,Target first,Target second,Point2D ground,double now) {
@@ -168,7 +244,7 @@ final class AttachmentField {
             this.ground=ground;
             next=now+.5;
             view.setStroke(ARC);
-            view.getStrokeDashArray().setAll(5d,2d);
+            view.setStrokeWidth(1.75);
         }
     }
 
@@ -190,26 +266,18 @@ final class AttachmentField {
         GameSound.ARC_ZAP.play();
     }
 
-    private static void position(Line line,Point2D from,Point2D to) {
-        line.setStartX(from.getX());
-        line.setStartY(from.getY());
-        line.setEndX(to.getX());
-        line.setEndY(to.getY());
-    }
-
     private void updateLinks(double time,SolidBounds door) {
         links.removeIf(link -> {
             if (targets.contains(link.first) && targets.contains(link.second)) {
                 var from = link.first.center();
                 var to = link.ground==null ? link.second.center() : link.ground;
-                position(link.view,from,to);
-                link.view.setStrokeDashOffset(-time*28);
+                ModFx.zigzag(link.view,from,to,time,3);
                 link.view.setVisible(field.visible(from,to,door));
                 while (link.ticks<4 && time+EPS>=link.next) {
                     link.ticks++;
                     link.next+=.5;
                     if (link.view.isVisible()) {
-                        field.beam(from,to,Color.WHITE);
+                        field.arc(from,to);
                         shockLine(link.volley,from,to,time,false,door,List.copyOf(targets));
                     }
                 }
@@ -224,7 +292,7 @@ final class AttachmentField {
         final VolleyBudget volley;
         final Point2D from;
         final double start;
-        final Line view = new Line();
+        final Polyline view = new Polyline();
         Point2D end;
         double last;
         Trail(VolleyBudget volley,Point2D from,double time) {
@@ -232,7 +300,7 @@ final class AttachmentField {
             this.from=from;
             this.start=time;
             view.setStroke(ARC);
-            view.getStrokeDashArray().setAll(3d,2d);
+            view.setStrokeWidth(1.35);
         }
     }
 
@@ -290,9 +358,8 @@ final class AttachmentField {
             }
             double duration=trail.last-trail.start;
             Point2D start=duration<=left ? trail.from : trail.from.interpolate(trail.end,1-left/duration);
-            position(trail.view,start,trail.end);
+            ModFx.zigzag(trail.view,start,trail.end,now,1.5);
             trail.view.setOpacity(Math.min(.72,left*2));
-            trail.view.setStrokeDashOffset(now*35);
             shockLine(trail.volley,start,trail.end,now,true,door,candidates);
             return false;
         });
