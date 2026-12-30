@@ -534,4 +534,18 @@ class SwitchComboTest {
         assertEquals(8*1.2+5*1.2*.25,second[0],1e-8);
         assertEquals(8*1.2,third[0],1e-8);
     }
+
+    @Test void invalidTimeStepsAndNullInputsAreIgnoredSafely() {
+        var combo = new SwitchCombo();
+        combo.activate(null);
+        combo.parry(SHOTGUN,this,true);
+        combo.advance(Double.NaN);
+        combo.advance(-1.0);
+        combo.advance(Double.POSITIVE_INFINITY);
+        var preview = combo.preview(PISTOL, SHOTGUN);
+        assertNotNull(preview);
+        assertTrue(preview.perfect());
+        combo.advance(SwitchCombo.WINDOW + 0.05);
+        assertNull(combo.preview(PISTOL, SHOTGUN));
+    }
 }
