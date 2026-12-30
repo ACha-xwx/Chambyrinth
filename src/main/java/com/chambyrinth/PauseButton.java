@@ -69,6 +69,8 @@ final class PauseButton extends Button {
     private final WeaponState weapons;
     private final Font badgeFont;
     private final DropShadow textShadow = hardShadow(2, 2, 1);
+    private final DropShadow restShadow = hardShadow(4, 4, .78);
+    private final DropShadow pressedShadow = hardShadow(2, 2, .82);
 
     PauseButton(String text, String fontFamily, Tier tier, int width, int height,
                 Decoration decoration, WeaponState weapons, Runnable action) {
@@ -89,8 +91,9 @@ final class PauseButton extends Button {
         setFont(new Font(fontFamily, tier == Tier.DANGER ? 16 : 18));
         setMnemonicParsing(false);
         setFocusTraversable(true);
+        String padding = decoration != Decoration.NONE && width <= 220 ? "0 32 0 8" : "0";
         setStyle("-fx-background-color: transparent; -fx-background-insets: 0; "
-                + "-fx-border-color: transparent; -fx-border-width: 0; -fx-padding: 0; "
+                + "-fx-border-color: transparent; -fx-border-width: 0; -fx-padding: " + padding + "; "
                 + "-fx-focus-color: transparent; -fx-faint-focus-color: transparent; -fx-opacity: 1;");
         setOnAction(event -> action.run());
 
@@ -98,7 +101,7 @@ final class PauseButton extends Button {
         art.setId(decoration == Decoration.MODS ? "pause-mod-slots" : "pause-button-art");
         art.setManaged(false);
         art.setMouseTransparent(true);
-        art.setEffect(hardShadow(4, 4, .78));
+        art.setEffect(restShadow);
         art.getGraphicsContext2D().setImageSmoothing(false);
         setSkin(new ButtonSkin(this) {
             @Override protected void updateChildren() {
@@ -124,23 +127,40 @@ final class PauseButton extends Button {
     }
 
     private void paint() {
-        boolean selected = isFocused() && !isDisabled();
-        Palette palette = isDisabled() ? DISABLED : selected ? tier.focus : tier.rest;
+        boolean disabled = isDisabled();
+        boolean selected = isFocused() && !disabled;
+        boolean pressed = isArmed() && !disabled;
+        Palette palette = disabled ? DISABLED : selected ? tier.focus : tier.rest;
         setTextFill(palette.text());
+        art.setEffect(pressed ? pressedShadow : restShadow);
         GraphicsContext g = art.getGraphicsContext2D();
         g.clearRect(0, 0, artWidth, artHeight);
         WorkshopFramePainter.fillOctagon(g, 0, 0, artWidth, artHeight, 4, INK);
         WorkshopFramePainter.fillOctagon(g, 2, 2, artWidth - 2, artHeight - 2, 4, palette.edge());
         WorkshopFramePainter.fillOctagon(g, 4, 4, artWidth - 4, artHeight - 4, 4, palette.bevel());
-        Color face = isArmed() ? palette.face().interpolate(INK, .25) : palette.face();
+        Color face = pressed ? palette.face().interpolate(INK, .25) : palette.face();
         WorkshopFramePainter.fillOctagon(g, 6, 6, artWidth - 6, artHeight - 6, 2, face);
-        g.setFill(palette.shine());
+        // Flip top shine and bottom shade when pressed for crisp 2px mechanical depth.
+        g.setFill(pressed ? tier.shadow : palette.shine());
         g.fillRect(8, 6, artWidth - 16, 2);
-        g.setFill(tier.shadow);
+        g.setFill(pressed ? palette.bevel() : tier.shadow);
         g.fillRect(8, artHeight - 8, artWidth - 16, 2);
 
         int centerY = (artHeight / 2) & ~1;
-        if (selected) drawTierCursor(g, artWidth <= 112 ? 4 : 12, centerY - 6);
+        if (selected) {
+            if (artWidth <= 72) {
+                // On compact buttons (<=72px), draw corner accent ticks instead of a left cursor that collides with text.
+                Color corner = tier == Tier.DEV ? CYAN : tier == Tier.DANGER ? ROSE : GOLD;
+                g.setFill(corner);
+                g.fillRect(6, 6, 4, 2);
+                g.fillRect(artWidth - 10, 6, 4, 2);
+                g.fillRect(6, artHeight - 8, 4, 2);
+                g.fillRect(artWidth - 10, artHeight - 8, 4, 2);
+            } else {
+                int cursorX = artWidth <= 112 ? 4 : (decoration != Decoration.NONE && artWidth <= 200) ? 6 : 12;
+                drawTierCursor(g, cursorX, centerY - 6);
+            }
+        }
         switch (decoration) {
             case ESC -> drawBadge(g, "ESC", centerY, "#102E28", "#60AE92", "#D4FAE8");
             case DEV -> drawBadge(g, "DEV", centerY, "#0A1420", "#2C425C", "#6A84A0");

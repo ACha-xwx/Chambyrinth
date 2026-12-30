@@ -23,24 +23,28 @@ final class DeveloperPanel extends PauseSubmenu {
         place(note, LEFT + 14, 56, 660, 32);
         section("调试开关", LEFT, 98, COLUMN, CYAN);
         section("快捷操作", RIGHT, 98, COLUMN, GOLD);
-        verticalRule(390, 106, 438);
+        verticalRule(390, 106, 472);
         for (int i = 0; i < toggles.size(); i++) {
             CheckBox toggle = toggles.get(i);
             PauseToggle.style(toggle, font, COLUMN, 40);
             place(toggle, LEFT, 132 + 48 * i, COLUMN, 40);
         }
         for (int i = 0; i < actions.size(); i++) place(actions.get(i), RIGHT, 132 + 48 * i, COLUMN, 40);
-        // Keep the teleport block below every quick action. The codex editor adds
-        // a fourth action, so a fixed three-row offset makes the labels overlap.
-        int teleportTop = 330;
+        // Keep the teleport block below every quick action and clear of the footer rule (y=486).
+        int teleportTop = 328;
         section("传送", RIGHT, teleportTop, COLUMN, CYAN);
-        recess(RIGHT, teleportTop + 32, COLUMN, 112);
+        recess(RIGHT, teleportTop + 30, COLUMN, 114);
         for (int i = 0; i < destinations.size(); i++) {
-            place(destinations.get(i), RIGHT + 10 + 104 * (i % 3), teleportTop + 44 + 48 * (i / 3), 94, 40);
+            place(destinations.get(i), RIGHT + 10 + 104 * (i % 3), teleportTop + 42 + 48 * (i / 3), 94, 40);
         }
-        rule(LEFT, 466, 688);
-        place(label("地图种子  " + seed, 14, "#ADC5DA"), LEFT, 480, 460, 38);
-        place(back, 540, 478, 194, 42);
+        rule(LEFT, 486, 688);
+        recess(LEFT, 500, 260, 42);
+        var seedLabel = label("地图种子  " + seed, 14, "#FFE080");
+        seedLabel.setId("devtools-seed");
+        seedLabel.setAlignment(Pos.CENTER);
+        place(seedLabel, LEFT + 10, 500, 240, 42);
+        guide("↑↓←→ 导航 · Space 开关", 310, 511, 226).setAlignment(Pos.CENTER);
+        place(back, 540, 500, 194, 42);
 
         var controls = new ArrayList<Control>();
         controls.addAll(toggles);
