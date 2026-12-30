@@ -195,7 +195,7 @@ final class ProfileRecordsPanel {
         var g = socket.getGraphicsContext2D();
         g.setImageSmoothing(false);
         PauseFramePainter.drawRecessedBox(g, 0, 0, 44, 44, Color.web(owned ? "#D6A03E" : "#26384E"));
-        Image sprite = KEEPSAKE_ICONS.computeIfAbsent(display.key(), k -> HomeKeepsakes.sprite(display).getImage());
+        Image sprite = KEEPSAKE_ICONS.computeIfAbsent(display.key(), k -> HomeKeepsakes.image(display));
         if (owned) {
             CodexPanel.drawTrimmedCrisp(g, sprite, 6, 6, 32, 32, 1);
         } else {

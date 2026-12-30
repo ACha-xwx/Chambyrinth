@@ -115,7 +115,8 @@ public final class ChambyrinthApp extends GameApplication {
     TacticalSandbox sandbox;
     boolean inPracticeMode() { return training != null || sandbox != null; }
     boolean allowsBattleSlot() {
-        return sandbox != null ? sandbox.drill == TacticalSandbox.Drill.BATTLE_SLOT : training == null && inBattle();
+        return sandbox != null ? sandbox.drill == TacticalSandbox.Drill.BATTLE_SLOT
+                : training != null ? training.allowsBattleSlot() : inBattle();
     }
     TrainingRoomSweep trainingRoomSweep;
     static final String ENTER_SANDBOX = "进阶战术演武场";
@@ -123,6 +124,9 @@ public final class ChambyrinthApp extends GameApplication {
     static final String SKIP_TRAINING="跳过教程，进入 1-1";
     Label trainingHint, trainingFeedback, trainingMarker, trainingMeterText;
     TrainingHud trainingHud;
+    TrainingMentorPanel trainingMentor;
+    TrainingSpotlightOverlay trainingSpotlight;
+    ImageView trainingMasterView;
     VBox trainingMeterPanel;
     PlayerVitals vitals = new PlayerVitals(weapons);
     GrassBattle battle;
@@ -490,9 +494,11 @@ public final class ChambyrinthApp extends GameApplication {
             }
         }
         noticeTime=3;
+        if (training != null) training.battleSlotTried();
         updateShieldView();
         updateCombatHud(0);
         if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
+        syncTrainingHud();
     }
 
     @Override
@@ -710,12 +716,27 @@ public final class ChambyrinthApp extends GameApplication {
         if (training!=null) {
             if (!weapons.hasEnergy()) weapons.restore(weapons.capacity());
             training.update(dt,feet,dashing,reflect);
+            var milestone = training.consumeDashMilestone();
+            if (milestone != null) shots.effects.play("pickups/collect-burst", milestone.getX(), milestone.getY() - 6, 40, .48);
             if (training.step==WorkshopTraining.Step.PASSAGE) battleDoors.open();
             training.drawGuide(feet,dash,trainingMarker);
+            if (trainingMasterView != null) {
+                int cols = Math.max(1, (int) art.masterIdle.getWidth() / 64);
+                int f = (int) (hudClock * 6) % cols;
+                trainingMasterView.setViewport(new Rectangle2D(f * 64, 0, 64, 80));
+            }
         }
         if (sandbox != null) sandbox.update(dt,feet);
         reflect.advance(dt);
         if (trainingHud != null) trainingHud.update(training, feet, dash, reflect);
+        if (trainingMentor != null) trainingMentor.update(training, feet, reflect,
+                mode == RunMode.PLAYING && floorTransfer == null && !weapons.slot.spinning());
+        if (trainingSpotlight != null) {
+            Point2D machineScreen = training != null && training.area == WorkshopTraining.Area.MACHINE
+                    ? worldToScreen(WorkshopTraining.MACHINE.getX(), WorkshopTraining.MACHINE.getY()) : null;
+            trainingSpotlight.update(dt, training, feet, reflect, weapons, router, machineScreen,
+                    mode == RunMode.PLAYING && floorTransfer == null && !weapons.slot.spinning());
+        }
         updateScopePosition();
         if (battle != null && battle.eventTrialProgress() instanceof GrassBattle.TrialProgress trial) {
             int remainingTenths = Math.max(0, (int) Math.ceil(trial.remaining() * 10));
@@ -755,6 +776,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (dash.active()) {
             dashTrail.setImage(runSheet);
             dashTrail.setViewport(playerSprite.getViewport());
+            dashTrail.setOpacity(dash.immuneToDirectHit() ? 0.56 : 0.24);
             double trailLength = 10 * Math.sin(Math.PI * dash.progress());
             dashTrail.setTranslateX(-dash.directionX() * trailLength);
             dashTrail.setTranslateY(-dash.directionY() * trailLength);
@@ -992,6 +1014,14 @@ public final class ChambyrinthApp extends GameApplication {
         if(lastStandReady && !vitals.lastStandAvailable() && vitals.health()>0) announceLastStand();
     }
 
+    private void damageTrainingPlayer(int rawDamage, String source) {
+        if (vitals.recentlyHit()) return;
+        int reduced = Math.max(1, rawDamage / 2);
+        damagePlayer(reduced, PlayerProfile.Cause.ENEMY, source);
+        if (vitals.recentlyHit()) vitals.extendInvulnerability(1.0);
+        if (training != null) training.hit(reflect);
+    }
+
     private void damageEnemy(int damage) {
         var cause = mimic != null ? PlayerProfile.Cause.MIMIC :
                 bossMusicActive() ? PlayerProfile.Cause.BOSS : PlayerProfile.Cause.ENEMY;
@@ -1110,15 +1140,35 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     void syncTrainingHud() {
-        if (trainingHud == null) return;
-        trainingHud.setPlaying(mode == RunMode.PLAYING && floorTransfer == null);
-        trainingHud.update(training, new Point2D(playerX, playerY), dash, reflect);
+        boolean active = mode == RunMode.PLAYING && floorTransfer == null;
+        if (trainingHud != null) {
+            trainingHud.setPlaying(active);
+            trainingHud.update(training, new Point2D(playerX, playerY), dash, reflect);
+        }
+        if (trainingMentor != null) {
+            trainingMentor.update(training, new Point2D(playerX, playerY), reflect, active && !weapons.slot.spinning());
+        }
+        if (trainingSpotlight != null) {
+            Point2D machineScreen = training != null && training.area == WorkshopTraining.Area.MACHINE
+                    ? worldToScreen(WorkshopTraining.MACHINE.getX(), WorkshopTraining.MACHINE.getY()) : null;
+            trainingSpotlight.update(0, training, new Point2D(playerX, playerY), reflect, weapons, router, machineScreen,
+                    active && !weapons.slot.spinning());
+        }
+    }
+
+    private Point2D worldToScreen(double x, double y) {
+        var viewport = getGameScene().getViewport();
+        return new Point2D((x - viewport.getX()) * viewport.getZoom(),
+                (y - viewport.getY()) * viewport.getZoom());
     }
 
     void showTrainingExit() {
+        weapons.slot.fillForPractice();
         stages.addFixture("trainingExit",WorkshopTraining.EXIT.getX(),WorkshopTraining.EXIT.getY(),
-                "前往草坪","",Color.AQUAMARINE);
+                "前往草坪","进入运粮河 1-1",Color.AQUAMARINE);
         refreshTrainingGuide();
+        updateLoadoutHud(0);
+        syncTrainingHud();
     }
 
     void skipTrainingStep() {
@@ -1193,7 +1243,7 @@ public final class ChambyrinthApp extends GameApplication {
                     session.parryCount++;
                     if (result.perfect()) session.perfectParryCount++;
                 }
-                if (result.perfect() && !reflect.mirror() && !inPracticeMode()) {
+                if (result.perfect() && !reflect.mirror() && sandbox == null) {
                     weapons.slot.perfectParry();
                     if (battleSlotHud!=null) battleSlotHud.render(weapons.slot);
                 }
@@ -1275,23 +1325,31 @@ public final class ChambyrinthApp extends GameApplication {
             public ReflectShield reflector() { return reflect; }
             public void encountered(GrassEnemy enemy) { saves.encountered(enemy); }
             public void fireBarrelHit(int damage) {
-                if (training != null) { hurt(damage); return; }
-                if (!dash.immuneToDirectHit())
-                    damagePlayer(loop.scaleEnemyDamage(damage), PlayerProfile.Cause.FIRE, "FIRE_BARREL");
+                if (dash.immuneToDirectHit()) {
+                    if (training != null) training.dashEvaded();
+                    return;
+                }
+                if (training != null) { damageTrainingPlayer(damage, "FIRE_BARREL"); return; }
+                damagePlayer(loop.scaleEnemyDamage(damage), PlayerProfile.Cause.FIRE, "FIRE_BARREL");
             }
             public void explosiveHit() {
                 if (!dash.immuneToDirectHit()) damagePlayer(2, PlayerProfile.Cause.ENEMY, "EXPLOSIVE");
             }
             public void hurt(int damage, String source) {
-                if (training != null) { hurt(damage); return; }
-                if (!dash.immuneToDirectHit()) damagePlayer(loop.scaleEnemyDamage(damage), PlayerProfile.Cause.ENEMY, source);
+                if (dash.immuneToDirectHit()) {
+                    if (training != null) training.dashEvaded();
+                    return;
+                }
+                if (training != null) { damageTrainingPlayer(damage, source); return; }
+                damagePlayer(loop.scaleEnemyDamage(damage), PlayerProfile.Cause.ENEMY, source);
             }
             public void hurt(int damage) {
-                if (dash.immuneToDirectHit()) return;
+                if (dash.immuneToDirectHit()) {
+                    if (training != null) training.dashEvaded();
+                    return;
+                }
                 if (training==null) { damageEnemy(damage); return; }
-                training.hit(reflect);
-                injuryTime=.24;
-                weapons.restore(weapons.capacity());
+                damageTrainingPlayer(damage, "TRAINING");
             }
             public void millSurge(Point2D push) {
                 if (developer.ignoreDamage || dash.immuneToDirectHit() || vitals.recentlyHit()) return;
@@ -1401,6 +1459,8 @@ public final class ChambyrinthApp extends GameApplication {
         dashTrail.setSmooth(false);
         dashTrail.setOpacity(0.28);
         dashTrail.setViewOrder(2);
+        playerSprite.setImage(idleSheet);
+        playerSprite.setOpacity(1);
         javafx.scene.Group view = new javafx.scene.Group(dashTrail, playerSprite);
         equippedGun = new HeldWeapon();
         equippedGun.flashOpacityProperty().bind(settingsStore.visuals().flashProperty());
@@ -1654,7 +1714,12 @@ public final class ChambyrinthApp extends GameApplication {
 
     void tryInteract() {
         if (weapons.slot.spinning()) return;
-        if (mode == RunMode.INTERACTION && modalOverlay != null) {
+        if (mode == RunMode.INTERACTION) {
+            if (modalOverlay == null || modalOverlay.getChildren().isEmpty()
+                    || !uiLayer.getChildren().contains(modalOverlay)) {
+                overlays.closeInteraction();
+                return;
+            }
             var content = modalOverlay.getChildren().getFirst();
             if (content instanceof RiverDialogue dialogue) dialogue.advance();
             else if (content instanceof StoryScene scene) scene.advance();
@@ -1719,6 +1784,7 @@ public final class ChambyrinthApp extends GameApplication {
             case "改枪老虎机","主题机" -> {
                 GameSound.INTERACT.play();
                 boolean practice=training!=null && training.area==WorkshopTraining.Area.MACHINE;
+                if (practice) training.machineOpened();
                 if (practice && training.step==WorkshopTraining.Step.MACHINE && machine.prizes().isEmpty()) tickets=1;
                 var slot=workshop || practice ? machine : session.themeMachines.get(currentRoomId);
                 overlays.panel(WorkshopPanel.create(slot,weapons,()->tickets,()->tickets--,()->{

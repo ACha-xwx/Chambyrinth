@@ -218,8 +218,20 @@ final class RunSession {
         app.reflect=new ReflectShield(app.weapons, app::shieldBroken, app::shieldReady);
         app.economy=new RunEconomy(app.runSeed,app.vitals,app.weapons,n->{});
         app.tickets=1;
-        app.machine=SlotMachine.training(app.runSeed);
+        app.machine=SlotMachine.trainingWorkshop(app.runSeed);
+        app.machine.strategy.bind(app.vitals, amount -> app.tickets += amount);
         app.stages.loadTrainingArea(WorkshopTraining.Area.RANGE);
+    }
+
+    void retryTrainingArea() {
+        if (app.training == null) return;
+        var area = app.training.area;
+        app.vitals.recoverForSecondLoop();
+        app.weapons.refill();
+        app.reflect.reset();
+        app.injuryTime = 0;
+        app.deathTime = 0;
+        app.stages.loadTrainingArea(area);
     }
 
     void leaveTraining(boolean startCampaign) {

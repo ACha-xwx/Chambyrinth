@@ -59,6 +59,11 @@ final class SlotMachine {
         machine.training=true;
         return machine;
     }
+    static SlotMachine trainingWorkshop(long seed) {
+        var machine=workshopStrategy(true,seed);
+        machine.training=true;
+        return machine;
+    }
     static SlotMachine chestMachine(long seed) {
         var random=new Random(seed);
         var themes=WeaponMod.Theme.values();

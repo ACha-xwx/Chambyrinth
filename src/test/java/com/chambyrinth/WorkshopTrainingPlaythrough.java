@@ -40,22 +40,25 @@ public class WorkshopTrainingPlaythrough {
         Object workshopTheme=field(state("music"),"indoor");
         check(workshopTheme!=null,"workshop theme loaded");
         var vitals=(PlayerVitals)state("vitals");
-        move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.BEGIN_TRAINING);finishTransfer();
+        move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.BEGIN_TRAINING);button("跳过背景");finishTransfer();
         esc();button("返回工坊");finishTransfer();
         check(state("weapons")==kit && state("economy")==economy,"early return restores workshop");
-        press(KeyCode.E);button(ChambyrinthApp.BEGIN_TRAINING);finishTransfer();
+        press(KeyCode.E);button(ChambyrinthApp.BEGIN_TRAINING);button("跳过背景");finishTransfer();
 
         WorkshopTraining yard=yard();
         var hint=(Label)state("trainingHint");
         var marker=(Label)state("trainingMarker");
         check(yard.area==WorkshopTraining.Area.RANGE && doorClosed(),"range starts with its east door closed");
         snapshot("training-route");
-        move(KeyCode.D,24);
-        check(hint.getText().equals("瞄准木箱") && marker.getText().equals("左键射击"),
-                "the crate shows its control beside the target");
-        hold(-58,-4);tick(40);release(-58,-4);
+        move(KeyCode.D,34);
+        check(yard.step==WorkshopTraining.Step.CRATE && marker.getText().equals("左键射击"),
+                "stepping onto the stance line begins crosshair pistol practice");
+        for (var crate : WorkshopTraining.RANGE_CRATES) {
+            double cx = crate.x() + crate.width() / 2.0, cy = crate.y() + crate.height() / 2.0;
+            hold(cx, cy);tick(36);release(cx, cy);
+        }
         check(yard.step==WorkshopTraining.Step.SWITCH_WEAPON && marker.getText().equals("按 Q 换枪"),
-                "breaking the crate highlights the switch key");
+                "breaking the three crosshair crates unlocks shotgun switch");
         snapshot("training-weapon-switch");
         var trainingWeapons=(WeaponState)state("weapons");
         check(trainingWeapons.equipped()==WeaponState.Profile.PISTOL
@@ -68,11 +71,11 @@ public class WorkshopTrainingPlaythrough {
         check(trainingWeapons.equipped()==WeaponState.Profile.SHOTGUN,"2 selects the shotgun");
         press(KeyCode.Q);
         check(trainingWeapons.equipped()==WeaponState.Profile.PISTOL,"Q cycles back to the pistol");
-        move(KeyCode.D,7);move(KeyCode.W,13);
-        hold(12,-12);tick(36);release(12,-12);
+        move(KeyCode.D,24);
+        hold(WorkshopTraining.TARGET.getX(),WorkshopTraining.TARGET.getY());tick(36);release(WorkshopTraining.TARGET.getX(),WorkshopTraining.TARGET.getY());
         check(yard.step==WorkshopTraining.Step.SWITCH_WEAPON && doorClosed(),"pistol hits leave the door closed");
         press(KeyCode.Q);
-        hold(12,-12);tick(36);release(12,-12);
+        hold(WorkshopTraining.TARGET.getX(),WorkshopTraining.TARGET.getY());tick(36);release(WorkshopTraining.TARGET.getX(),WorkshopTraining.TARGET.getY());
         check(yard.step==WorkshopTraining.Step.PASSAGE,"a real shotgun hit opens the range door");
         nextRoom(WorkshopTraining.Area.MACHINE);
         marker=(Label)state("trainingMarker");
@@ -122,16 +125,12 @@ public class WorkshopTrainingPlaythrough {
                 "the third waypoint unlocks and highlights the melee briefing");
         snapshot("training-melee-continue");
         readBriefing(battle,false);
-        check(yard.step==WorkshopTraining.Step.MELEE && battle.enemyFeet().size()==3,"three melee enemies after confirmation");
+        check(yard.step==WorkshopTraining.Step.MELEE && battle.enemyFeet().size()==5,"five mixed kiting enemies after confirmation");
         check(field(state("music"),"indoor")==workshopTheme,"melee lesson keeps the workshop theme");
         snapshot("training-melee");
-        move(KeyCode.S,7);
-        check(feet().getY()<32,"low wall stops straight movement");
-        move(KeyCode.A,17);move(KeyCode.S,11);
-        check(feet().getY()>32,"player can circle the wall");
         dash(KeyCode.A);
         clearFight(battle);
-        check(yard.step==WorkshopTraining.Step.PASSAGE,"melee clear opens the east door");
+        check(yard.step==WorkshopTraining.Step.PASSAGE,"kiting clear opens the east door");
         move(KeyCode.W,17);
         nextRoom(WorkshopTraining.Area.SHIELD);
 
@@ -268,8 +267,8 @@ public class WorkshopTrainingPlaythrough {
             var overlay=(javafx.scene.layout.StackPane)state("menuOverlay");
             var panel=(javafx.scene.layout.VBox)overlay.getChildren().getFirst();
             var instruction=(Label)panel.getChildren().get(1);
-            check(((Label)panel.getChildren().getFirst()).getText().equals("用弹反击败吐籽花")
-                            && instruction.getText().equals("鼠标对准来弹，种弹贴近时点右键。"),
+            check(((Label)panel.getChildren().getFirst()).getText().equals("弹反实战")
+                            && instruction.getText().contains("完美弹反"),
                     "the parry briefing shows the goal and a single timing cue");
             snapshot("training-parry-briefing");
         }

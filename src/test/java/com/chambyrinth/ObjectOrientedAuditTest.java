@@ -592,8 +592,8 @@ class ObjectOrientedAuditTest {
                 case MACHINE -> { t.passage("installed"); t.passage("installed"); }
                 case MELEE, SHIELD -> {
                     if(area==WorkshopTraining.Area.MELEE) {
-                        Point2D from=Point2D.ZERO;
-                        for(var to:List.of(new Point2D(-24,-68),new Point2D(50,-68),new Point2D(50,4))) {
+                        Point2D from=WorkshopTraining.MELEE_START;
+                        for(var to:List.of(new Point2D(-36,-42),new Point2D(40,-42),new Point2D(40,32))) {
                             t.dashStarted(from); t.update(.016,to,true,new ReflectShield()); from=to;
                         }
                         assertEquals(MELEE_READY,t.step);

@@ -155,7 +155,7 @@ public class MeadowMusicPlaythrough {
         double beforeTraining = fx(() -> {
             move(KeyCode.D,90); press(KeyCode.E);
             double before = indoor.getCurrentTime().toMillis();
-            button(ChambyrinthApp.BEGIN_TRAINING); finishTransfer();
+            button(ChambyrinthApp.BEGIN_TRAINING); button("跳过背景"); finishTransfer();
             check(field(app,"training") != null && field(field(app,"music"),"indoor") == indoor
                     && indoor.getStatus()==MediaPlayer.Status.PLAYING && indoor.getCurrentTime().toMillis()>=before,
                     "tutorial portal interrupted the workshop theme");
