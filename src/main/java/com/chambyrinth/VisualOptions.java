@@ -75,12 +75,15 @@ final class VisualOptions {
 
     void lightFixture(Group fixture,String id,double width,double height,Color accent) {
         boolean forge=id.equals("改枪老虎机") || id.equals("主题机");
+        boolean altar=id.equals("event-altar");
         boolean portal=id.equals("传送门") || id.equals("homeExit") || id.equals("workshopExit");
         boolean chest=id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱");
-        if(!forge && !portal && !chest) return;
+        if(!forge && !altar && !portal && !chest) return;
         Color color=id.equals("主题机") && accent!=null ? accent
-                : forge?Color.web("#ffad4e"):portal?Color.web("#86efdf"):Color.web("#ffd78a");
-        Canvas glow=glow(chest?64:140,chest?36:96,color,chest?.30:.52);
+                : altar ? Color.web("#e84858")
+                : forge ? Color.web("#ffad4e") : portal ? Color.web("#86efdf") : Color.web("#ffd78a");
+        Canvas glow=glow(chest?64:altar?92:140,chest?36:altar?52:96,color,chest?.30:altar?.40:.52);
+        glow.setId("fixture-light");
         glow.setTranslateX((width-glow.getWidth())/2);
         glow.setTranslateY(height-glow.getHeight()*.60);
         glow.setViewOrder(1);
