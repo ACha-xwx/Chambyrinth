@@ -79,8 +79,6 @@
     -fx-background-color: #0d1820;
     -fx-background-radius: 0 8 8 8;
 }
-.workshop-panel .workshop-scroll .scroll-bar:vertical,
-.pause-mod-library .scroll-bar:vertical,
 .codex-list .scroll-bar:vertical,
 .codex-detail-scroll .scroll-bar:vertical,
 .codex-editor .scroll-bar:vertical {
@@ -129,6 +127,59 @@
 .codex-detail-scroll .scroll-bar .thumb:pressed,
 .codex-editor .scroll-bar .thumb:pressed {
     -fx-background-color: #ffe080;
+}
+.workshop-panel .workshop-scroll .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 12;
+    -fx-min-width: 12;
+    -fx-padding: 4 2;
+}
+.workshop-panel .workshop-scroll .scroll-bar:vertical .track-background,
+.pause-mod-library .scroll-bar:vertical .track-background {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+}
+.workshop-panel .workshop-scroll .scroll-bar:vertical .track {
+    -fx-background-color: #09131C;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+}
+.workshop-panel .workshop-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: #5E86B8;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+}
+.workshop-panel .workshop-scroll .scroll-bar:vertical .thumb:hover {
+    -fx-background-color: #82ADE0;
+}
+.pause-mod-library .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 16;
+    -fx-min-width: 16;
+    -fx-max-width: 16;
+    -fx-padding: 4 3;
+}
+.pause-mod-library .scroll-bar:vertical .track {
+    -fx-background-color: #08111C;
+    -fx-border-color: #20344E;
+    -fx-border-width: 1;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+}
+.pause-mod-library .scroll-bar:vertical .thumb {
+    -fx-background-color: #5376A3;
+    -fx-border-color: #8BB3E6;
+    -fx-border-width: 1;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+}
+.pause-mod-library .scroll-bar:vertical .thumb:hover {
+    -fx-background-color: #7BA3D6;
+    -fx-border-color: #FFE080;
+}
+.pause-mod-library .scroll-bar:vertical .thumb:pressed {
+    -fx-background-color: #D6A03E;
+    -fx-border-color: #FFE080;
 }
 .workshop-panel .workshop-scroll .scroll-bar .increment-button,
 .workshop-panel .workshop-scroll .scroll-bar .decrement-button,

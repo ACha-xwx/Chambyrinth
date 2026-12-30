@@ -180,7 +180,7 @@ final class CodexPanel extends PauseSubmenu {
 
     private ArrayList<Entry> entries() {
         var all=new ArrayList<Entry>();
-        for(var mod:WeaponMod.values()) all.add(new Entry("mod:"+mod.name(),"配件",mod.name,
+        for(var mod:WeaponMod.values()) if (editor || mod.availableInDemo()) all.add(new Entry("mod:"+mod.name(),"配件",mod.name,
                 economy.codexDescription(mod),economy.codexUnlocked(mod),mod,null,null));
         for(var passive:RunEconomy.Passive.values()) all.add(new Entry("passive:"+passive.name(),"能力",passive.title,
                 economy.codexDescription(passive),economy.codexUnlocked(passive),null,passive,null));

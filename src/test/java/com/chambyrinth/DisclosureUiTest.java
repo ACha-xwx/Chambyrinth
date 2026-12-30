@@ -34,6 +34,12 @@ class DisclosureUiTest {
             root.applyCss(); root.layout();
             assertTrue(player.lookupAll(".list-cell").stream().anyMatch(node ->
                     ((Labeled) node).getText().startsWith("????")));
+            var playerEntries = (javafx.scene.control.ListView<?>) player.lookup("#codex-entries");
+            assertEquals(1, player.lookupAll(".scroll-pane").size(), "ListView should not be wrapped in a nested ScrollPane");
+            long demoMods = java.util.Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).count();
+            int manualEntries = SwitchCombo.Skill.values().length + WeaponMod.Theme.values().length + 1;
+            assertEquals(demoMods + RunEconomy.Passive.values().length + WeaponState.WEAPONS.size() + manualEntries,
+                    playerEntries.getItems().size(), "player codex lists only demo-available mods");
 
             var editor = new CodexPanel(weapons, economy, font, new Button("返回"), true, new Button("保存"));
             root.getChildren().setAll(editor);
@@ -43,6 +49,8 @@ class DisclosureUiTest {
             assertFalse(editor.lookupAll(".label").stream().anyMatch(node ->
                     ((Labeled) node).getText().contains("????")));
             var entries = (javafx.scene.control.ListView<?>) editor.lookup("#codex-entries");
+            assertEquals(WeaponMod.values().length + RunEconomy.Passive.values().length + WeaponState.WEAPONS.size() + manualEntries,
+                    entries.getItems().size(), "developer editor retains full catalog");
             entries.getSelectionModel().select(2);
             ((javafx.scene.control.TextArea) editor.lookup("#codex-description-editor")).setText("更新说明");
             editor.saveDescription();
