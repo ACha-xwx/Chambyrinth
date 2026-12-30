@@ -37,7 +37,7 @@ class MeadowRoomSelectionTest {
             assertTrue(MapValidator.validate(selected).isEmpty(),() -> "seed "+selected.seed()+": "+MapValidator.validate(selected));
             if (floor==3 || floor==4) {
                 assertTrue(selected.rooms().stream().filter(selected::mustPass).map(MeadowStudyLayout::forRoom)
-                        .anyMatch(layout -> floor==3 ? layout==MeadowStudyLayout.ROTOR_YARD : layout!=null && layout.hasBoat()),
+                        .anyMatch(layout -> floor==4 ? layout==MeadowStudyLayout.ROTOR_YARD : layout!=null && layout.hasBoat()),
                         "missing featured encounter on a mandatory route for seed "+seed);
             }
 

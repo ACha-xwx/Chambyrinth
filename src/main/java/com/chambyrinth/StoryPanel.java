@@ -119,9 +119,9 @@ final class StoryPanel extends PauseSubmenu {
             raw.add(new RawSpec(MillStory.entry(kind).name(),
                     BestiaryPanel.animatedEnemy(art, kind, GrassEnemy.EliteType.NONE), false));
         }
-        boolean hasBoss = stage == 3 || stage == 5;
+        boolean hasBoss = stage == 4 || stage == 5;
         if (hasBoss) {
-            raw.add(new RawSpec(stage == 3 ? MillBattle.NAME : SlimeIntroduction.NAME,
+            raw.add(new RawSpec(stage == 4 ? MillBattle.NAME : SlimeIntroduction.NAME,
                     BestiaryPanel.animatedBoss(stage), true));
         }
         PauseFramePainter.drawTagPill(g, hasBoss ? "含首领" : raw.size() + " 种敌情", font, 982, 217,

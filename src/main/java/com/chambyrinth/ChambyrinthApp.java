@@ -418,7 +418,7 @@ public final class ChambyrinthApp extends GameApplication {
         else location = GameMusic.Location.HOME;
         // Home is built behind the closed transfer curtain. Start its intro when the curtain opens.
         if (location == GameMusic.Location.HOME && floorTransfer != null) return;
-        music.update(location, bossMusicActive(), stageNumber == 3 ? GameMusic.MILL_BOSS_TRACK : GameMusic.SLIME_BOSS_TRACK,
+        music.update(location, bossMusicActive(), stageNumber == 4 ? GameMusic.MILL_BOSS_TRACK : GameMusic.SLIME_BOSS_TRACK,
                 mode, settingsStore.musicGainProperty());
     }
 
@@ -992,10 +992,14 @@ public final class ChambyrinthApp extends GameApplication {
         if(lastStandReady && !vitals.lastStandAvailable() && vitals.health()>0) announceLastStand();
     }
 
+    static String bossKey(int stage) {
+        return stage == 4 ? "MILL_PUPPET" : "SLIME_HEART";
+    }
+
     private void damageEnemy(int damage) {
         var cause = mimic != null ? PlayerProfile.Cause.MIMIC :
                 bossMusicActive() ? PlayerProfile.Cause.BOSS : PlayerProfile.Cause.ENEMY;
-        String source = cause == PlayerProfile.Cause.BOSS ? (stageNumber == 3 ? "MILL_PUPPET" : "SLIME_HEART") : cause.name();
+        String source = cause == PlayerProfile.Cause.BOSS ? bossKey(stageNumber) : cause.name();
         damagePlayer(loop.scaleEnemyDamage(damage), cause, source);
     }
 
@@ -1612,7 +1616,7 @@ public final class ChambyrinthApp extends GameApplication {
                     case "sandbox-console" -> 64;
                     case "trainingChest", "trainingExit" -> 43;
                     case "harvest-mark", "river-paper", "cellar" -> 51;
-                    case "miller" -> 66;
+                    case "miller", "slot-spirit" -> 66;
                     case "master" -> 58;
                     case "home-codex-desk" -> StageBuilder.DESK_REACH;
                     case "home-weapon-rack" -> 56;
@@ -1741,6 +1745,7 @@ public final class ChambyrinthApp extends GameApplication {
             case "home-note" -> overlays.showInteraction(closest.title(),closest.description(),"#FFE6A8","收好");
             case "试射靶" -> overlays.practiceRange();
             case "miller" -> overlays.startDialogue();
+            case "slot-spirit" -> overlays.startSpiritDialogue();
             case "master" -> overlays.showWorkshopStory();
             case "harvest-mark" -> overlays.readPaper(MillStory.Paper.PACKING);
             case "rotor-note" -> overlays.readPaper(MillStory.Paper.ORDER);
@@ -1859,13 +1864,13 @@ public final class ChambyrinthApp extends GameApplication {
             saves.profile.bossCleared(loop, stageNumber);
             saves.cleared(room.id());
             if (loop == CampaignLoop.FIRST) {
-                noticeText.setText(stageNumber == 3 ? "磨偶停了，一块红布从轴心掉了出来。" : "水退了。灯下压着阿禾的信。");
+                noticeText.setText(stageNumber == 4 ? "磨偶停了，渠水渐渐转清，一块红布从轴心掉了出来。" : "水退了。灯下压着阿禾的信。");
                 noticeTime = 4;
             }
             if (stageNumber == 5) music.silenceAfterBoss();
             else updateMusic();
         };
-        boss = stageNumber == 3 ? new MillBattle(center,shots,combatWorld,victory,loop)
+        boss = stageNumber == 4 ? new MillBattle(center,shots,combatWorld,victory,loop)
                 : new SlimeBattle(center,shots,combatWorld,victory,loop);
         bossHud=boss.hud(pixelFontFamily);
         bossHud.relocate((getAppWidth() - SlimeBattle.HUD_WIDTH) / 2.0, 10);
@@ -1874,14 +1879,14 @@ public final class ChambyrinthApp extends GameApplication {
 
     void beginBossIntroduction(RoomNode room) {
         if(boss==null || boss.active() || bossIntroduction!=null || bossDefeated) return;
-        saves.profile.enemies.add(stageNumber == 3 ? "MILL_PUPPET" : "SLIME_HEART");
+        saves.profile.enemies.add(bossKey(stageNumber));
         battleDoors.close(room);
         GameSound.GATE.play();
         economy.beginBattle();
         triggerHeld=false;
         reflect.release();
         updateShieldView();
-        bossIntroduction=new SlimeIntroduction(pixelFontFamily,stageNumber == 3,router.keyLabel(InputRouter.Action.DASH),()->{
+        bossIntroduction=new SlimeIntroduction(pixelFontFamily,stageNumber == 4,router.keyLabel(InputRouter.Action.DASH),()->{
             uiLayer.getChildren().remove(bossIntroduction.view());
             bossIntroduction=null;
             if(vitals.health()>0 && !bossDefeated && boss!=null) boss.activate();

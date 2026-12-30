@@ -24,6 +24,7 @@ import java.util.function.BooleanSupplier;
 class PauseSubmenu extends Pane {
     final GraphicsContext g;
     final String font;
+    final Label heading;
 
     PauseSubmenu(int width, int height, int titleHalfWidth, String title, String font) {
         this.font = font;
@@ -35,7 +36,7 @@ class PauseSubmenu extends Pane {
         g = frame.getGraphicsContext2D();
         PauseFramePainter.draw(g, width, height, titleHalfWidth);
         getChildren().add(frame);
-        var heading = label(title, 24, "#E2EEF8");
+        heading = label(title, 24, "#E2EEF8");
         heading.setAlignment(Pos.CENTER);
         place(heading, width / 2 - titleHalfWidth + 34, PauseFramePainter.TITLE_CENTER_Y - 16,
                 2 * (titleHalfWidth - 34), 32);

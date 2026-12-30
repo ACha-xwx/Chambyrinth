@@ -541,15 +541,22 @@ final class OverlayCoordinator {
 
     void showWorkshopStory() {
         app.story.introduced = true;
-        int visit = app.stageNumber >= 5 ? 5 : app.stageNumber >= 3 ? 3 : 1;
+        int visit = app.stageNumber >= 5 ? 5 : app.stageNumber >= 4 ? 4 : 1;
         showStoryScene(StoryScene.workshop(ChambyrinthApp.pixelFontFamily, app.art, app.idleSheet, visit,
                 app.economy.passives(app.stageNumber), () -> { closeInteraction(); showPassives(); }, this::closeInteraction,app.router));
     }
 
     void startDialogue() {
+        openDialogue(new RiverDialogue(ChambyrinthApp.pixelFontFamily,app.story,app.page,app.stageNumber,this::closeInteraction,app.router,app.settingsStore.visuals()));
+    }
+
+    void startSpiritDialogue() {
+        GameSound.REEL_LATCH.play();
+        openDialogue(new RiverDialogue(ChambyrinthApp.pixelFontFamily,MillStory.slotSpiritDialogue(),this::closeInteraction,app.router,app.settingsStore.visuals()));
+    }
+
+    private void openDialogue(RiverDialogue dialogue) {
         setMode(RunMode.INTERACTION);
-        var dialogue = new RiverDialogue(ChambyrinthApp.pixelFontFamily, app.story, app.page,
-                app.stageNumber, this::closeInteraction, app.router, app.settingsStore.visuals());
         app.modalOverlay = centeredOverlay(dialogue);
         app.modalOverlay.setBackground(Background.fill(Color.rgb(5,10,20,.27)));
         StackPane.setAlignment(dialogue,Pos.BOTTOM_CENTER);

@@ -376,6 +376,7 @@ final class PixelArt {
             case "stairs" -> crop(furniture, 2, 9, 43, 59, 43, 59);
             case "crates" -> crop(furniture, 53, 49, 26, 24, 32, 30);
             case "miller", "boatwoman" -> crop(load("story/" + id + ".png"),0,0,32,40,32,40);
+            case "slot-spirit" -> crop(load("story/slot-spirit.png"),0,0,64,64,44,44);
             case "harvest-mark", "rotor-note" -> {
                 Image mark = load("room-study/"+id+".png");
                 int width = (int)mark.getWidth(), height = (int)mark.getHeight();

@@ -15,8 +15,8 @@ class MillStoryTest {
         assertTrue(intro.getFirst().scene().contains("学徒"));
         assertTrue(intro.get(2).words().contains("改枪券"));
         assertTrue(intro.getLast().words().contains("阿禾"));
-        assertEquals(MillStory.Picture.HIVE,MillStory.workshop(3,true).getFirst().picture());
-        for (int stage : new int[]{3,5}) {
+        assertEquals(MillStory.Picture.HIVE,MillStory.workshop(4,true).getFirst().picture());
+        for (int stage : new int[]{4,5}) {
             assertEquals(MillStory.Picture.ABILITY,MillStory.workshop(stage,true).getLast().picture());
             assertTrue(MillStory.workshop(stage,false).stream().noneMatch(b -> b.picture()==MillStory.Picture.ABILITY));
         }
@@ -45,9 +45,9 @@ class MillStoryTest {
         var second = story.crossing(2);
         story.keep(MillStory.Paper.TAG);
         assertNotEquals(second.scene(),story.crossing(2).scene());
-        var fourth = story.crossing(4);
+        var third = story.crossing(3);
         story.answeredKnock = true;
-        assertNotEquals(fourth.scene(),story.crossing(4).scene());
+        assertNotEquals(third.scene(),story.crossing(3).scene());
         assertEquals(List.of(MillStory.Paper.PACKING,MillStory.Paper.TAG),story.papers());
     }
 
@@ -66,7 +66,7 @@ class MillStoryTest {
                 for (var room : map.rooms()) assertTrue(props.all().containsAll(RiverProp.inRoom(forRoom(room))));
                 if (stage==1) assertTrue(props.fresh().contains(RiverProp.FLOUR));
                 if (stage==2) assertEquals(props.all().contains(RiverProp.MUSHROOM),story.localTip(stage).question().contains("紫菇"));
-                if (stage==4) assertEquals(props.all().contains(RiverProp.FERRY),story.localTip(stage).answer().contains("拉杆"));
+                if (stage==3) assertEquals(props.all().contains(RiverProp.FERRY),story.localTip(stage).answer().contains("拉杆"));
                 previous.addAll(props.all());
             }
             seen.addAll(previous);
@@ -100,7 +100,7 @@ class MillStoryTest {
                 assertNotNull(getClass().getResource("/art/story/river-"+stage+".png"));
                 if (stage == 2) assertEquals(map.rooms().stream().anyMatch(r -> forRoom(r)==MUSHROOM_GARDEN),
                         page.landmark().equals(MUSHROOM_GARDEN.title));
-                if (stage == 4) {
+                if (stage == 3) {
                     var room = MillStory.ferryRoom(map);
                     assertTrue(map.mustPass(room));
                     boats.add(forRoom(room));
@@ -111,10 +111,10 @@ class MillStoryTest {
                     }
                 }
                 var exit = map.room(map.exitId()).template();
-                assertEquals(stage==3 || stage==5, exit.shape()==RoomShape.CIRCLE);
-                if (stage==3 || stage==5) {
+                assertEquals(stage==4 || stage==5, exit.shape()==RoomShape.CIRCLE);
+                if (stage==4 || stage==5) {
                     assertTrue(exit.obstacles().isEmpty());
-                    assertEquals(stage==3 ? 26 : 32, exit.widthTiles());
+                    assertEquals(stage==4 ? 26 : 32, exit.widthTiles());
                 }
             }
         }

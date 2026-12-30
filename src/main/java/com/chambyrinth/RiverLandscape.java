@@ -31,9 +31,9 @@ final class RiverLandscape {
     static Surface surface(int stage, RoomNode a, RoomNode b) {
         boolean exit = a.kind()==RoomKind.EXIT || b.kind()==RoomKind.EXIT;
         return switch (stage) {
-            case 1, 3 -> exit ? Surface.CROSSING : Surface.ROAD;
+            case 1, 4 -> exit ? Surface.CROSSING : Surface.ROAD;
             case 2 -> exit || (Math.min(a.id(), b.id()) & 1)==1 ? Surface.CROSSING : Surface.ROAD;
-            case 4 -> Surface.TIMBER;
+            case 3 -> Surface.TIMBER;
             case 5 -> Surface.ROAD;
             default -> throw new IllegalArgumentException("Unknown river stage: " + stage);
         };
@@ -42,8 +42,8 @@ final class RiverLandscape {
     static void shadeFloor(Canvas ground, boolean round, int stage) {
         Color shade = switch(stage) {
             case 2 -> Color.rgb(12,66,62,.16);
-            case 3 -> Color.rgb(115,62,32,.19);
-            case 4 -> Color.rgb(30,82,99,.21);
+            case 3 -> Color.rgb(26,78,94,.19);
+            case 4 -> Color.rgb(115,62,32,.19);
             case 5 -> Color.rgb(26,47,77,.36);
             default -> Color.TRANSPARENT;
         };
@@ -59,8 +59,8 @@ final class RiverLandscape {
         return switch (stage) {
             case 1 -> 0.04 + 0.10 * t;
             case 2 -> 0.22 + 0.24 * t;
-            case 3 -> 0.18 + 0.82 * t;
-            case 4 -> 0.45 + 0.35 * t;
+            case 3 -> 0.28 + 0.26 * t;
+            case 4 -> 0.18 + 0.82 * t;
             case 5 -> 0.65 + 0.35 * t;
             default -> 0.0;
         };
@@ -113,14 +113,15 @@ final class RiverLandscape {
 
     static Group fields(GameMap map, PixelArt art, int stage, List<Node> dirtyWaterLayers) {
         // Reuse three painted patches rather than allocating a giant canvas for sparse maps.
-        var base = stage < 4 ? RoomLandscape.meadow(CELL, CELL, false, Set.of(), art.grass,
+        boolean openRiver = stage == 3 || stage == 5;
+        var base = !openRiver ? RoomLandscape.meadow(CELL, CELL, false, Set.of(), art.grass,
                 map.seed(), List.of()).snapshot(null,null) : null;
         var world = new Group();
         world.setMouseTransparent(true);
         var cells = new HashSet<Cell>();
-        if (stage >= 4) {
+        if (openRiver) {
             var progress = roomProgress(map);
-            double[] tiers = stage == 5 ? new double[]{0.66, 0.84, 1.00} : new double[]{0.44, 0.62, 0.80};
+            double[] tiers = stage == 5 ? new double[]{0.66, 0.84, 1.00} : new double[]{0.28, 0.42, 0.54};
             Image[] cleanPatches = stage == 5 ? new Image[3] : null;
             if (cleanPatches != null) {
                 for (int i = 0; i < 3; i++)
@@ -213,7 +214,7 @@ final class RiverLandscape {
         var tile = new Canvas(CELL,CELL);
         var g = tile.getGraphicsContext2D();
         g.setImageSmoothing(false);
-        if (stage >= 4) {
+        if (stage == 3 || stage == 5) {
             openWater(g, random, stage, variant, stagePollution(stage, 0.5));
             return tile.snapshot(null, null);
         }
@@ -254,7 +255,7 @@ final class RiverLandscape {
         }
         g.setFill(switch(stage) {
             case 2 -> Color.rgb(17,45,53,.47);
-            case 3 -> Color.rgb(24,38,39,.53);
+            case 4 -> Color.rgb(24,38,39,.53);
             default -> Color.rgb(15,36,33,.39);
         });
         g.fillRect(0,0,CELL,CELL);
@@ -302,7 +303,7 @@ final class RiverLandscape {
             paving(g,random,length,lo,hi,stage);
             return canvas;
         }
-        if (stage==3) {
+        if (stage==4) {
             millPaving(g,random,length,lo,hi);
             g.setTransform(1,0,0,1,0,0);
             drawMillRails(g,length,horizontal,lo,hi,art);
@@ -353,7 +354,7 @@ final class RiverLandscape {
         var canvas = new Canvas(length, 64);
         var g = canvas.getGraphicsContext2D();
         g.setImageSmoothing(false);
-        if (stage == 3) {
+        if (stage == 4) {
             drawMillHorizontalRail(g, length, 50, art);
         } else {
             drawFieldHorizontalFence(g, length, 48, art);
@@ -471,7 +472,7 @@ final class RiverLandscape {
         var canvas=new Canvas(horizontal ? length : span,horizontal ? span : length);
         var g=along(canvas,horizontal);
         var random=new Random(length);
-        Color[] cleanBands = stage == 3
+        Color[] cleanBands = stage == 4
                 ? new Color[]{Color.web("#4d5d3f"), Color.web("#484234"), Color.web("#316c63"), Color.web("#25656b"), Color.web("#1c535e")}
                 : new Color[]{Color.web("#677144"), Color.web("#574e36"), Color.web("#457a69"), Color.web("#2c685e"), Color.web("#215754")};
         Color[] dirtyBands = {Color.web("#31362a"), Color.web("#292520"), Color.web("#1b2421"), Color.web("#101719"), Color.web("#080e11")};
@@ -558,16 +559,16 @@ final class RiverLandscape {
                 shoreRim = Color.web("#2c4a40");
             }
             case 3 -> {
-                innerA = Color.web("#2d2624"); innerB = Color.web("#3c332d");
-                midA = Color.web("#544637"); midB = Color.web("#645441");
-                outerA = Color.web("#354132"); outerB = Color.web("#43513a");
-                shoreRim = Color.web("#2b382c");
-            }
-            case 4 -> {
                 innerA = Color.web("#594734"); innerB = Color.web("#6e573e");
                 midA = Color.web("#435c43"); midB = Color.web("#5c734c");
                 outerA = Color.web("#4a4335"); outerB = Color.web("#5a513e");
                 shoreRim = Color.web("#31655e");
+            }
+            case 4 -> {
+                innerA = Color.web("#2d2624"); innerB = Color.web("#3c332d");
+                midA = Color.web("#544637"); midB = Color.web("#645441");
+                outerA = Color.web("#354132"); outerB = Color.web("#43513a");
+                shoreRim = Color.web("#2b382c");
             }
             default -> {
                 innerA = Color.web("#39454c"); innerB = Color.web("#4a575e");
@@ -576,6 +577,7 @@ final class RiverLandscape {
                 shoreRim = Color.web("#3c646d");
             }
         }
+        boolean islandBank = stage == 3 || stage == 5;
         int cx0 = cw / 2, cy0 = ch / 2;
         for (int py = 0; py < ch / 2; py++) {
             int y = py * 2 - cy0 + 1;
@@ -588,13 +590,13 @@ final class RiverLandscape {
                 double n2 = RoomLandscape.noise(x / 7.5, y / 7.5, seed + 53);
                 double n = 0.65 * n1 + 0.35 * n2;
                 double fringe = 42 + 7 * Math.sin(y * .09 + x * .08) + (n1 - 0.5) * 6;
-                if (stage >= 4) {
+                if (islandBank) {
                     if (!round && dx > 0 && dy > 0) d = Math.hypot(dx, dy);
                     fringe = 52 + 10 * Math.sin(x * .057 + y * .036 + room.id()) + 6 * Math.cos(y * .12 - x * .07) + (n1 - 0.5) * 7;
                 }
                 if (d > fringe + (n2 - 0.5) * 4) continue;
                 Color c;
-                if (stage == 4) {
+                if (stage == 3) {
                     if (d < 24) c = innerA.interpolate(innerB, n);
                     else if (d < fringe - 9) c = midA.interpolate(midB, n);
                     else if (d < fringe - 4) c = outerA.interpolate(outerB, n);
@@ -618,10 +620,10 @@ final class RiverLandscape {
         g.save();
         g.translate(cx0, cy0);
 
-        // Stage 4: Detailed timber quay / wooden wharf apron reusing workshop plank tiles + pilings + fine shoreline.
-        if (stage == 4) {
+        // Stage 3: Detailed timber quay / wooden wharf apron reusing workshop plank tiles + pilings + fine shoreline.
+        if (stage == 3) {
             drawTimberQuay(g, w, h, round, room.id(), art);
-        } else if (stage == 3 || stage == 5) {
+        } else if (stage == 4 || stage == 5) {
             drawStoneApron(g, w, h, round, stage, rng);
         }
 
@@ -633,12 +635,12 @@ final class RiverLandscape {
                 int jx = x + rng.nextInt(5) - 2, jy = y + rng.nextInt(5) - 2;
                 double dx = Math.abs(jx) - w / 2., dy = Math.abs(jy) - h / 2.;
                 double d = round ? Math.hypot(jx, jy) - w / 2. : Math.max(dx, dy);
-                if (stage >= 4 && !round && dx > 0 && dy > 0) d = Math.hypot(dx, dy);
-                double fringe = stage >= 4
+                if (islandBank && !round && dx > 0 && dy > 0) d = Math.hypot(dx, dy);
+                double fringe = islandBank
                         ? 52 + 10 * Math.sin(jx * .057 + jy * .036 + room.id()) + 6 * Math.cos(jy * .12 - jx * .07)
                         : 42 + 7 * Math.sin(jy * .09 + jx * .08);
                 if (d < 25 || d > fringe - 2) continue;
-                if (stage == 4) {
+                if (stage == 3) {
                     if (d < fringe - 10 && rng.nextInt(5) == 0) {
                         // Fine grass tuft or native grass detail sprite.
                         if (art != null && rng.nextInt(4) == 0) {
@@ -831,6 +833,129 @@ final class RiverLandscape {
             "/art/story/mill-wheel-side.png"   // 3: 3/4 oblique broadside + overhead flume
     };
     private static final Image[] MILL_WHEEL_SPRITES = new Image[MILL_WHEEL_PATHS.length];
+
+    /** Stage 1-3 Slot Spirit Trial Pillar standing in the canal with a glowing 9-grid bronze seal and crystal core. */
+    static ImageView trialPillarView(boolean grand) {
+        int w = grand ? 56 : 44;
+        int h = grand ? 82 : 66;
+        var canvas = new Canvas(w, h);
+        var g = canvas.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        int cx = w / 2;
+        int waterY = h - 18;
+
+        // Soft glowing reflection strips shimmering on the canal water underneath the pillar
+        Color glowCol = grand ? Color.web("#FFE080") : Color.web("#58E6FF");
+        for (int i = 0; i < 4; i++) {
+            int rw = (grand ? 22 : 16) - i * 3;
+            g.setFill(glowCol.deriveColor(0, 1, 1, 0.24 - i * 0.05));
+            g.fillRect(cx - rw / 2, waterY + 6 + i * 3, rw, 2);
+        }
+        // Dark water ripple ring around the stone plinth
+        g.setFill(Color.web("#0B2028", 0.56));
+        g.fillOval(cx - (grand ? 20 : 15), waterY - 4, grand ? 40 : 30, 12);
+        g.setFill(Color.web("#64B8C4", 0.34));
+        g.fillRect(cx - (grand ? 16 : 12), waterY + 2, grand ? 32 : 24, 1);
+
+        // Soft upper radial aura behind the suspended crystal core
+        int crystalY = grand ? 17 : 15;
+        for (int r = grand ? 20 : 16; r >= 6; r -= 4) {
+            g.setFill(glowCol.deriveColor(0, 1, 1, 0.08));
+            g.fillOval(cx - r, crystalY - r, r * 2, r * 2);
+        }
+
+        // Weathered stepped stone plinth rising out of the river
+        int pw = grand ? 28 : 22;
+        g.setFill(Color.web("#161D28")); g.fillRect(cx - pw / 2, waterY - 8, pw, 12);
+        g.setFill(Color.web("#485A64")); g.fillRect(cx - pw / 2 + 1, waterY - 7, pw - 2, 9);
+        g.setFill(Color.web("#7B949A")); g.fillRect(cx - pw / 2 + 2, waterY - 7, pw - 4, 2);
+        g.setFill(Color.web("#2B3842")); g.fillRect(cx - pw / 2 + 1, waterY, pw - 2, 3);
+
+        // Bronze-obsidian fluted column shaft
+        int sw = grand ? 20 : 16;
+        int sh = grand ? 36 : 28;
+        int sy = waterY - 8 - sh;
+        g.setFill(Color.web("#161822")); g.fillRect(cx - sw / 2, sy, sw, sh);
+        g.setFill(Color.web("#323B49")); g.fillRect(cx - sw / 2 + 1, sy + 1, sw - 2, sh - 2);
+        g.setFill(Color.web("#556676")); g.fillRect(cx - sw / 2 + 2, sy + 1, 3, sh - 2);
+        g.setFill(Color.web("#202632")); g.fillRect(cx + sw / 2 - 4, sy + 1, 3, sh - 2);
+        // Brass collar bands top & bottom
+        for (int by : new int[]{sy, sy + sh - 5}) {
+            g.setFill(Color.web("#1A151B")); g.fillRect(cx - sw / 2 - 2, by, sw + 4, 5);
+            g.setFill(Color.web("#B98438")); g.fillRect(cx - sw / 2 - 1, by + 1, sw + 2, 3);
+            g.setFill(Color.web("#FFE080")); g.fillRect(cx - sw / 2 - 1, by + 1, sw + 2, 1);
+        }
+
+        // Inlaid glowing 9-grid brass seal plaque on the front of the pillar
+        if (grand) {
+            StoryArt.seal(g, cx - 9, sy + 9, 1, Color.web("#FFE080"));
+        } else {
+            g.setFill(Color.web("#121B28")); g.fillRect(cx - 5, sy + 7, 10, 10);
+            g.setFill(Color.web("#D6A03E")); g.fillRect(cx - 4, sy + 8, 8, 8);
+            g.setFill(Color.web("#182A3B")); g.fillRect(cx - 3, sy + 9, 6, 6);
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) {
+                g.setFill(r == 1 ? Color.web("#FFE080") : Color.web("#58E6FF"));
+                g.fillRect(cx - 3 + c * 2, sy + 9 + r * 2, 1, 1);
+            }
+        }
+
+        // Twin brass crown prongs cradling the floating trial crystal
+        int prongX = grand ? 10 : 8;
+        for (int dir : new int[]{-1, 1}) {
+            int px = dir < 0 ? cx - prongX : cx + prongX - 4;
+            g.setFill(Color.web("#1A151B")); g.fillRect(px, sy - 11, 4, 12);
+            g.setFill(Color.web("#C7923E")); g.fillRect(px + 1, sy - 10, 2, 10);
+            g.setFill(Color.web("#FFE080")); g.fillRect(px + 1, sy - 10, 1, 6);
+        }
+
+        // Floating radiant diamond crystal core
+        int cr = grand ? 6 : 5;
+        g.setFill(Color.web("#101A28"));
+        g.fillPolygon(new double[]{cx, cx + cr + 1, cx, cx - cr - 1},
+                new double[]{crystalY - cr - 2, crystalY, crystalY + cr + 2, crystalY}, 4);
+        g.setFill(glowCol);
+        g.fillPolygon(new double[]{cx, cx + cr - 1, cx, cx - cr + 1},
+                new double[]{crystalY - cr, crystalY, crystalY + cr, crystalY}, 4);
+        g.setFill(Color.web("#FFF8DC"));
+        g.fillRect(cx - 1, crystalY - cr / 2, 2, cr / 2 + 1);
+
+        var view = new ImageView(transparentSnapshot(canvas));
+        view.setFitWidth(w);
+        view.setFitHeight(h);
+        view.setSmooth(false);
+        view.setMouseTransparent(true);
+        return view;
+    }
+
+    /** Crisp brass 9-grid floor pedestal inlaid on Stage 1-3 entrance & trial altar as a visual cue of the Slot Spirit trial. */
+    static Canvas entranceTrialSeal() {
+        var canvas = new Canvas(64, 64);
+        var g = canvas.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        g.setFill(Color.web("#0C1824", 0.54));
+        g.fillOval(2, 2, 60, 60);
+        g.setStroke(Color.web("#D6A03E", 0.78));
+        g.setLineWidth(2);
+        g.strokeOval(4, 4, 56, 56);
+        g.setStroke(Color.web("#58E6FF", 0.56));
+        g.setLineWidth(1);
+        g.strokeOval(10, 10, 44, 44);
+        // Clear 3x3 brass grid motif in center
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) {
+                int rx = 18 + c * 10;
+                int ry = 18 + r * 10;
+                g.setFill(Color.web("#142230", 0.82));
+                g.fillRect(rx, ry, 8, 8);
+                g.setFill(r == 1 ? Color.web("#FFE080", 0.88) : Color.web("#58E6FF", 0.74));
+                g.fillRect(rx + 1, ry + 1, 6, 6);
+                g.setFill(Color.web("#FFF8DC", 0.75));
+                g.fillRect(rx + 2, ry + 2, 2, 2);
+            }
+        }
+        canvas.setMouseTransparent(true);
+        return canvas;
+    }
 
     static Canvas mill(int length) {
         return mill(length, 0, 0.0);

@@ -10,10 +10,10 @@ class RunEconomyTest {
     @Test void nullPassiveDoesNotConsumeOrChangeTheDeal() {
         var guns = new WeaponState();
         var run = new RunEconomy(16, new PlayerVitals(guns), guns, ignored -> {});
-        var offered = run.passives(3);
-        assertFalse(run.choose(3, null));
-        assertEquals(offered, run.passives(3));
-        assertTrue(run.choose(3, offered.getFirst()));
+        var offered = run.passives(4);
+        assertFalse(run.choose(4, null));
+        assertEquals(offered, run.passives(4));
+        assertTrue(run.choose(4, offered.getFirst()));
     }
 
     private final PlayerVitals vitals=new PlayerVitals();
@@ -501,11 +501,11 @@ class RunEconomyTest {
             var v=new PlayerVitals();var w=new WeaponState();
             var run=new RunEconomy(seed,v,w,n->{});
             assertFalse(run.passivePending(1));
-            var choices=run.passives(3);
-            assertEquals(3,choices.size());assertSame(choices,run.passives(3));
+            var choices=run.passives(4);
+            assertEquals(3,choices.size());assertSame(choices,run.passives(4));
             assertTrue(choices.stream().filter(RunEconomy.Passive::immunity).count()<=1);
             var picked=choices.getFirst();reached.add(picked);
-            assertTrue(run.choose(3,picked));assertFalse(run.choose(3,picked));
+            assertTrue(run.choose(4,picked));assertFalse(run.choose(4,picked));
             assertFalse(run.passives(5).contains(picked));
             if(picked==RunEconomy.Passive.CELL) assertEquals(340,w.capacity());
             if(picked==RunEconomy.Passive.HEART) assertEquals(7,v.maxHealth());
@@ -645,7 +645,7 @@ class RunEconomyTest {
 
         var protectedPlayer=new PlayerVitals();
         var lastStand=passive(RunEconomy.Passive.LAST_STAND,protectedPlayer,new WeaponState());
-        assertFalse(lastStand.passivePending(3));
+        assertFalse(lastStand.passivePending(4));
         protectedPlayer.setHealth(1);
         protectedPlayer.setShield(0);
         protectedPlayer.applyPoison();
@@ -686,8 +686,8 @@ class RunEconomyTest {
     private static RunEconomy passive(RunEconomy.Passive target,PlayerVitals player,WeaponState weapons) {
         for(long seed=0;seed<10000;seed++) {
             var run=new RunEconomy(seed,player,weapons,n->{});
-            if(run.passives(3).contains(target)) {
-                assertTrue(run.choose(3,target));
+            if(run.passives(4).contains(target)) {
+                assertTrue(run.choose(4,target));
                 return run;
             }
         }

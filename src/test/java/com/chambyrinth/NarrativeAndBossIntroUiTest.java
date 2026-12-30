@@ -236,35 +236,36 @@ class NarrativeAndBossIntroUiTest {
     @Test
     void riverDialoguePreservesHeadlessGreetingAndNeverRevertsSkippedTypewriter() throws Exception {
         onFx(() -> {
-            var map3 = new MapGenerator(3).generate(654184L);
+            var map3 = MeadowStudyLayout.campaign(654184L, 3);
             var page3 = MillStory.page(3, map3);
             var story = new MillStory();
+            var script = story.dialogue(3, page3);
             var dialogue = new RiverDialogue(font, story, page3, 3, () -> {});
             var root = new StackPane(dialogue);
             new Scene(root, 1024, 242);
             root.applyCss();
             root.layout();
 
-            // Regression for H1: headless construction must NOT truncate initial greeting to 1 character.
-            assertEquals(story.greeting(3), dialogue.currentText());
+            // Regression for H1: headless construction must NOT truncate initial line to 1 character.
+            assertEquals(script.get(0).text(), dialogue.currentText());
             assertTrue(dialogue.isTypingComplete());
 
             // Simulate live typewriter mid-line, skip with advance(), and confirm subsequent ticks do NOT revert.
             dialogue.restartTypewriterAt(0.0);
             dialogue.renderAt(0.10);
             assertFalse(dialogue.isTypingComplete());
-            assertTrue(dialogue.currentText().length() < story.greeting(3).length());
+            assertTrue(dialogue.currentText().length() < script.get(0).text().length());
 
             dialogue.advance();
             assertTrue(dialogue.isTypingComplete());
-            assertEquals(story.greeting(3), dialogue.currentText());
+            assertEquals(script.get(0).text(), dialogue.currentText());
             dialogue.renderAt(0.14);
             dialogue.renderAt(0.20);
-            assertEquals(story.greeting(3), dialogue.currentText(), "Skipped typewriter text must never revert");
+            assertEquals(script.get(0).text(), dialogue.currentText(), "Skipped typewriter text must never revert");
 
-            // Second advance() fires the first choice topic and updates the dialogue text.
+            // Second advance() steps cleanly to the alternating apprentice response.
             dialogue.advance();
-            assertEquals(story.reply(3, page3), dialogue.currentText());
+            assertEquals(script.get(1).text(), dialogue.currentText());
 
             assertDoesNotThrow(() -> {
                 dialogue.renderAt(-1.0);

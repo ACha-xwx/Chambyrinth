@@ -135,7 +135,7 @@ final class StageBuilder {
         if (app.loop.isOpening(app.stageNumber) && !app.settingsStore.trainingSeen())
             app.showTutorialHint(() -> "右侧出口 "+app.router.bracketKey(InputRouter.Action.INTERACT)+"    练习或出发");
         else if (app.economy.passivePending(app.stageNumber))
-            app.showTutorialHint(() -> (app.stageNumber == 3 ? "掌心的印记变了    " : "水闸的灯还亮着    ")
+            app.showTutorialHint(() -> (app.stageNumber == 4 ? "转机已认主    " : "水闸的灯还亮着    ")
                     +app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 问师父");
         app.overlays.setMode(RunMode.PLAYING);
         bindCameraToPlayer();
@@ -720,8 +720,8 @@ final class StageBuilder {
                            boolean horizontal, RiverLandscape.Surface surface) {
         boolean timber = surface == RiverLandscape.Surface.TIMBER || surface == RiverLandscape.Surface.CROSSING;
         double pollution = RiverLandscape.bridgePollution(app.gameMap, app.stageNumber, room, next);
-        if (surface == RiverLandscape.Surface.CROSSING || app.stageNumber == 3 && length >= 140) {
-            if (app.stageNumber == 3) {
+        if (surface == RiverLandscape.Surface.CROSSING || app.stageNumber == 4 && length >= 140) {
+            if (app.stageNumber == 4) {
                 var cleanCanvas = RiverLandscape.channel((int) length, horizontal, app.stageNumber, 0.0);
                 var cleanWater = new ImageView(RiverLandscape.transparentSnapshot(cleanCanvas));
                 cleanWater.setSmooth(false);
@@ -741,11 +741,34 @@ final class StageBuilder {
         }
         if (app.stageNumber == 3 && length >= 140) {
             boolean bossCrossing = room.kind() == RoomKind.EXIT || next.kind() == RoomKind.EXIT;
+            if (bossCrossing) {
+                // Flank the 1-3 Slot Spirit Boss bridge with twin grand golden-crowned Trial Pillars in the canal.
+                if (horizontal) {
+                    placeTrialPillar(x + length / 2 - 28, y - 78, true);
+                    placeTrialPillar(x + length / 2 - 28, y + 66, true);
+                } else {
+                    placeTrialPillar(x - 62, y + length / 2 - 41, true);
+                    placeTrialPillar(x + 70, y + length / 2 - 41, true);
+                }
+            } else {
+                // Line Stage 1-3 canal bridges with glowing bronze 9-grid Trial Pillars foreshadowing the Spirit Trial.
+                int key = Math.floorMod(room.id() * 29 + next.id() * 13, 2);
+                if (horizontal) {
+                    double py = key == 0 ? y - 62 : y + 66;
+                    placeTrialPillar(x + length / 2 - 22, py, false);
+                } else {
+                    double px = key == 0 ? x - 50 : x + 70;
+                    placeTrialPillar(px, y + length / 2 - 33, false);
+                }
+            }
+        }
+        if (app.stageNumber == 4 && length >= 140) {
+            boolean bossCrossing = room.kind() == RoomKind.EXIT || next.kind() == RoomKind.EXIT;
             int wheelW = RiverLandscape.millWidth((int) length);
             int wheelH = RiverLandscape.millHeight(wheelW);
             int key = Math.floorMod(room.id() * 31 + next.id() * 17, 4);
             if (bossCrossing) {
-                // Flank the polluted Boss approach crossing with two distinct waterwheel angles.
+                // Flank the polluted 1-4 Mill Boss approach crossing with two distinct waterwheel angles.
                 if (horizontal) {
                     placeMillWheel(x + (length - wheelW) / 2, y - wheelH - 14, (int) length, 2, pollution);
                     placeMillWheel(x + (length - wheelW) / 2, y + 76, (int) length, 0, pollution);
@@ -754,7 +777,7 @@ final class StageBuilder {
                     placeMillWheel(x + 76, y + (length - wheelH) / 2, (int) length, 3, pollution);
                 }
             } else if (!timber) {
-                // Rotate across all 4 waterwheel perspectives & both banks so Stage 1-3 feels rich and architectural.
+                // Rotate across all 4 waterwheel perspectives & both banks so Stage 1-4 feels rich and architectural.
                 if (horizontal) {
                     int angle = switch (key) { case 0 -> 2; case 1 -> 3; case 2 -> 0; default -> 2; };
                     boolean northSide = key == 3;
@@ -791,6 +814,11 @@ final class StageBuilder {
             addBridgeRail(x, y, 8, length, false, rail);
             addBridgeRail(x + 56, y, 8, length, false, rail);
         }
+    }
+
+    private void placeTrialPillar(double px, double py, boolean grand) {
+        var pillar = RiverLandscape.trialPillarView(grand);
+        addWorldNode(pillar, null, px, py, false).setZIndex(-35);
     }
 
     private void placeMillWheel(double wx, double wy, int length, int angle, double pollution) {
@@ -850,7 +878,16 @@ final class StageBuilder {
             var exit = app.gameMap.room(app.gameMap.exitId());
             double bankSide = exit.template().obstacles().stream().anyMatch(o -> o.x()<0) ? 1 : -1;
             placePaper(new Point2D(exit.centerX()*ChambyrinthApp.TILE+68*bankSide,exit.centerY()*ChambyrinthApp.TILE+8), MillStory.Paper.TAG);
-        } else if (app.stageNumber == 4) {
+        } else if (app.stageNumber == 3) {
+            var seal = RiverLandscape.entranceTrialSeal();
+            addWorldNode(seal, null, entry.centerX() * ChambyrinthApp.TILE - 32,
+                    entry.centerY() * ChambyrinthApp.TILE - 32, false).setZIndex(2);
+            var exit = app.gameMap.room(app.gameMap.exitId());
+            double spiritSide = exit.template().obstacles().stream().anyMatch(o -> o.x() < 0) ? 1 : -1;
+            double sx = exit.centerX() * ChambyrinthApp.TILE + 62 * spiritSide;
+            double sy = exit.centerY() * ChambyrinthApp.TILE - 4;
+            addWorldNode(RiverLandscape.entranceTrialSeal(), null, sx - 32, sy - 32, false).setZIndex(2);
+            addFixture("slot-spirit", sx, sy, "转机机灵", "转机里的可爱小机灵，正守在试炼台等你认主。", Color.GOLD);
             var ferry = MillStory.ferryRoom(app.gameMap);
             // Keep the oar on the far bank, away from the recall lever on either orientation.
             var placement = ferry.template().meadow();
@@ -991,9 +1028,17 @@ final class StageBuilder {
             });
             addSolidShape(x - 27, top + 37, 54, 6, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 43));
-        } else if (id.startsWith("sandbox-") || id.equals("miller") || id.equals("river-paper") || id.equals("能力选择")) {
+        } else if (id.startsWith("sandbox-") || id.equals("miller") || id.equals("slot-spirit") || id.equals("river-paper") || id.equals("能力选择")) {
             entity.setZIndex(depth(y));
             caption.setTextFill(Color.web("#FFE080"));
+            if (id.equals("slot-spirit")) {
+                var hover = new javafx.animation.TranslateTransition(javafx.util.Duration.seconds(1.2), object);
+                hover.setFromY(-2);
+                hover.setToY(2);
+                hover.setAutoReverse(true);
+                hover.setCycleCount(javafx.animation.Animation.INDEFINITE);
+                hover.play();
+            }
         } else if (id.equals("harvest-mark")) {
             addSolidShape(x-width/2+3,top+4,width-6,object.getFitHeight()-5,Color.TRANSPARENT);
             entity.setZIndex(depth(y));
@@ -1175,14 +1220,14 @@ final class StageBuilder {
     void placeBossExit(Point2D center) {
         if (app.loop == CampaignLoop.SECOND) {
             addFixture("传送门",center.getX(),center.getY(),"草坪出口",
-                    app.stageNumber == 3 ? "领取奖励后继续" : "领取奖励并结束探险",Color.AQUAMARINE);
+                    app.stageNumber == 4 ? "领取奖励后继续" : "领取奖励并结束探险",Color.AQUAMARINE);
         } else if (app.stageNumber==5) {
             addFixture("cellar",center.getX(),center.getY(),"磨坊地窖","沿石阶下去",Color.AQUAMARINE);
         } else {
             addFixture("传送门",center.getX(),center.getY(),"去上游","领取奖励后继续",Color.AQUAMARINE);
         }
         if (app.loop == CampaignLoop.FIRST) {
-            placePaper(center.add(-84,36), app.stageNumber == 3 ? MillStory.Paper.BRAKE : MillStory.Paper.LAST);
+            placePaper(center.add(-84,36), app.stageNumber == 4 ? MillStory.Paper.BRAKE : MillStory.Paper.LAST);
         }
     }
 }

@@ -43,7 +43,7 @@ enum CampaignLoop {
         return this == FIRST && stage == LAST_STAGE && bossDefeated;
     }
 
-    static boolean workshopBefore(int stage) { return stage == 3 || stage == LAST_STAGE; }
+    static boolean workshopBefore(int stage) { return stage == 4 || stage == LAST_STAGE; }
 
     String destinationAfter(int stage) {
         if (stage == LAST_STAGE) return "草坪结算";
