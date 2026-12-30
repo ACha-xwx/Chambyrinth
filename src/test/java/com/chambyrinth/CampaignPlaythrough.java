@@ -312,7 +312,7 @@ public final class CampaignPlaythrough {
             if (Boolean.getBoolean("play.riverPapers")) {
                 if (layout==MeadowStudyLayout.MUSHROOM_GARDEN || layout==MeadowStudyLayout.THRESHING_YARD) {
                     press(KeyCode.J);
-                    button("道具手记");
+                    button("道具图鉴");
                     button(layout.title);
                     snapshot(capture("room-guide-"+stage+"-"+layout.name()));
                     esc();esc();
@@ -337,7 +337,7 @@ public final class CampaignPlaythrough {
                 button("收好");
                 press(KeyCode.J);
                 named(t -> t.startsWith("纸条")).fire();
-                button("回到手记");
+                button("回到图鉴");
                 button("出发");
                 check(((MillStory)state("story")).papers().contains(MillStory.Paper.BRAKE),"lost the red knot");
             }
@@ -511,18 +511,18 @@ public final class CampaignPlaythrough {
             check(state("mode")==RunMode.INTERACTION,"journal unavailable");
             snapshot(capture("briefing-"+stage));
             button("1/2  下一页");
-            button("查看新怪物");
+            button("怪物图鉴");
             snapshot(capture("new-enemies-"+stage));
             button("普通怪物");
             if (stage==5) snapshot(capture("all-enemies"));
             button("精英怪物");
             if (stage==1) snapshot(capture("elites"));
             button("本关新怪物");
-            if (stage==1) esc(); else button("回到手记");
-            button("道具手记");
+            if (stage==1) esc(); else button("回到图鉴");
+            button("道具图鉴");
             snapshot(capture("props-"+stage));
-            if (!((MillStory)state("story")).props.fresh().isEmpty()) button("本关全部");
-            button("回到手记");
+            if (!((MillStory)state("story")).props.fresh().isEmpty()) button("全部道具");
+            button("回到图鉴");
             button("2/2  上一页");
             esc();
             if (stage==1) snapshot(capture("miller"));

@@ -77,7 +77,9 @@ final class SaveCodec {
         for (int i=0; i<components.length; i++) {
             var field = components[i];
             types[i] = field.getType();
-            if (target==PlayerProfile.State.class && field.getName().equals("modLinks") && !fields.containsKey("modLinks")) {
+            if (target==PlayerProfile.State.class
+                    && (field.getName().equals("modLinks") || field.getName().equals("props"))
+                    && !fields.containsKey(field.getName())) {
                 args[i]=Set.of();
                 continue;
             }

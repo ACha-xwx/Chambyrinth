@@ -58,18 +58,24 @@ final class StoryPanel extends PauseSubmenu {
 
     StoryPanel(String font, int stage, Image river, MillStory.Page page, String question, String reply,
                Runnable depart, Runnable papers, int count, Runnable guide, Runnable props) {
-        this(font, stage, river, page, question, reply, depart, papers, count, guide, props, new InputRouter(null), null);
+        this(font, stage, river, page, question, reply, depart, papers, count, () -> {}, guide, props, new InputRouter(null), null);
     }
 
     StoryPanel(String font, int stage, Image river, MillStory.Page page, String question, String reply,
                Runnable depart, Runnable papers, int count, Runnable guide, Runnable props, InputRouter router) {
-        this(font, stage, river, page, question, reply, depart, papers, count, guide, props, router, null);
+        this(font, stage, river, page, question, reply, depart, papers, count, () -> {}, guide, props, router, null);
     }
 
     StoryPanel(String font, int stage, Image river, MillStory.Page page, String question, String reply,
                Runnable depart, Runnable papers, int count, Runnable guide, Runnable props,
                InputRouter router, VisualOptions visuals) {
-        super(1024, 594, 190, "运粮河手记   1-" + stage, font);
+        this(font, stage, river, page, question, reply, depart, papers, count, () -> {}, guide, props, router, visuals);
+    }
+
+    StoryPanel(String font, int stage, Image river, MillStory.Page page, String question, String reply,
+               Runnable depart, Runnable papers, int count, Runnable weapons, Runnable guide, Runnable props,
+               InputRouter router, VisualOptions visuals) {
+        super(1024, 594, 190, "运粮河图鉴   1-" + stage, font);
         this.stage = stage;
         this.visuals = visuals;
         this.milestoneFont = Font.font(font, 12);
@@ -133,8 +139,9 @@ final class StoryPanel extends PauseSubmenu {
         showcaseCanvas.setMouseTransparent(true);
         place(showcaseCanvas, 582, 248, 400, 138);
 
-        place(action("查看新怪物", Tier.BRASS, 192, guide), 582, 394, 192, 48);
-        place(action("道具手记", Tier.BRASS, 192, props), 790, 394, 192, 48);
+        place(action("枪械图鉴", Tier.BRASS, 124, weapons), 582, 394, 124, 48);
+        place(action("怪物图鉴", Tier.BRASS, 124, guide), 720, 394, 124, 48);
+        place(action("道具图鉴", Tier.BRASS, 124, props), 858, 394, 124, 48);
 
         // Bottom control bar + crisp pixel keycap cues with collision-safe width budgeting.
         rule(42, 482, 940);
@@ -247,18 +254,18 @@ final class StoryPanel extends PauseSubmenu {
         int leftLimit = 384;
         int rightLimit = 760;
         int w1 = PauseFramePainter.measureKeyCue("Esc", "跳过", font);
-        int w2 = PauseFramePainter.measureKeyCue(journalKey, "重读手记", font);
+        int w2 = PauseFramePainter.measureKeyCue(journalKey, "查看图鉴", font);
         int gap = 22;
         if (leftLimit + w1 + gap + w2 > rightLimit) gap = 10;
         int startX = leftLimit;
         if (startX + w1 + gap + w2 <= rightLimit) {
             int drawn1 = PauseFramePainter.drawKeyCue(g, "Esc", "跳过", font, startX, cueY);
-            PauseFramePainter.drawKeyCue(g, journalKey, "重读手记", font, startX + drawn1 + gap, cueY);
+            PauseFramePainter.drawKeyCue(g, journalKey, "查看图鉴", font, startX + drawn1 + gap, cueY);
         } else if (startX + w1 <= rightLimit) {
-            int shortW2 = PauseFramePainter.measureKeyCue(journalKey, "手记", font);
+            int shortW2 = PauseFramePainter.measureKeyCue(journalKey, "图鉴", font);
             int drawn1 = PauseFramePainter.drawKeyCue(g, "Esc", "跳过", font, startX, cueY);
             if (startX + drawn1 + 10 + shortW2 <= rightLimit) {
-                PauseFramePainter.drawKeyCue(g, journalKey, "手记", font, startX + drawn1 + 10, cueY);
+                PauseFramePainter.drawKeyCue(g, journalKey, "图鉴", font, startX + drawn1 + 10, cueY);
             }
         }
     }

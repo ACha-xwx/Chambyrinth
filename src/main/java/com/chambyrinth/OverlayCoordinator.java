@@ -100,7 +100,7 @@ final class OverlayCoordinator {
             if (continuing) { continuing = false; return; }
             if (app.mode == RunMode.PLAYING && app.page != null) {
                 if (app.settingsStore.skipAutoBriefing(app.stageNumber)) {
-                    app.noticeText.setText(app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 运粮河手记");
+                    app.noticeText.setText(app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 查看图鉴");
                     app.noticeTime = 2.5;
                 } else showBriefing();
             }
@@ -148,6 +148,7 @@ final class OverlayCoordinator {
                 var pick = overlayButton("选用" + gun.displayName, Tier.PRIMARY, 166, 42, Decoration.NONE, () -> {
                     if (app.mode == RunMode.INTERACTION && app.gameMap == null && !app.workshop
                             && app.weapons.selectStarter(gun, profile, app.dailyRun)) {
+                        app.session.resetRunCodex(gun);
                         app.equip(gun);
                         app.updateCombatHud(0);
                         closeInteraction();
@@ -558,6 +559,29 @@ final class OverlayCoordinator {
         GameUi.navigation(app.modalOverlay);
     }
 
+    void showDiscoveryDetail(DiscoveryAlertHud.Card card) {
+        if (card == null) return;
+        int remaining = app.discoveryHud == null ? 0 : app.discoveryHud.unreadCount();
+        var panel = DiscoveryAlertHud.detailPanel(card, ChambyrinthApp.pixelFontFamily, remaining,
+                () -> {
+                    var next = app.discoveryHud == null ? null : app.discoveryHud.pollNext();
+                    if (next != null) showDiscoveryDetail(next);
+                    else closeInteraction();
+                },
+                this::closeInteraction,
+                (text, isClose) -> {
+                    int w = remaining > 0 ? 210 : 220;
+                    if (isClose) return overlayButton(text, Tier.PRIMARY, w, 44, Decoration.ESC, this::closeInteraction);
+                    return overlayButton(text, Tier.BRASS, w, 44, Decoration.NONE, () -> {
+                        var next = app.discoveryHud == null ? null : app.discoveryHud.pollNext();
+                        if (next != null) showDiscoveryDetail(next);
+                        else closeInteraction();
+                    });
+                });
+        setMode(RunMode.INTERACTION);
+        showOverlay(panel);
+    }
+
     void showBriefing() {
         if (app.floorTransfer != null || app.inBattle() || app.mode != RunMode.PLAYING) return;
         if (app.workshop) { showWorkshopStory(); return; }
@@ -565,15 +589,18 @@ final class OverlayCoordinator {
         app.settingsStore.markBriefingSeen(app.stageNumber);
         setMode(RunMode.INTERACTION);
         var panel = new StoryPanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.stages.river, app.page,
-                app.story.question(app.stageNumber, app.page), app.story.reply(app.stageNumber, app.page),
+                app.story.question(app.stageNumber,app.page),app.story.reply(app.stageNumber,app.page),
                 this::closeInteraction, () -> showPaper(0), app.story.papers().size(),
-                () -> showGuide(false), () -> showGuide(true), app.router, app.settingsStore.visuals());
+                () -> showGuide(GuideKind.WEAPONS), () -> showGuide(GuideKind.ENEMIES), () -> showGuide(GuideKind.PROPS),
+                app.router, app.settingsStore.visuals());
         app.modalOverlay = centeredOverlay(panel);
         app.uiLayer.getChildren().add(app.modalOverlay);
         GameUi.navigation(app.modalOverlay);
     }
 
-    private void showGuide(boolean props) {
+    private enum GuideKind { WEAPONS, ENEMIES, PROPS }
+
+    private void showGuide(GuideKind kind) {
         var journal = app.modalOverlay;
         app.uiLayer.getChildren().remove(journal);
         Runnable back = () -> {
@@ -582,9 +609,12 @@ final class OverlayCoordinator {
             app.uiLayer.getChildren().add(journal);
             GameUi.focusFirst(journal);
         };
-        var guide = props ? new PropGuidePanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.story.props,
-                MeadowStudyLayout.forRoom(app.gameMap.room(app.currentRoomId)), back, this::closeInteraction,app.router)
-                : new BestiaryPanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, back, this::closeInteraction);
+        FieldGuidePanel guide = switch (kind) {
+            case WEAPONS -> new WeaponGuidePanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.weapons, app.session.runWeapons, back, this::closeInteraction);
+            case ENEMIES -> new BestiaryPanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.session.runEnemies, back, this::closeInteraction);
+            case PROPS -> new PropGuidePanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.story.props,
+                    MeadowStudyLayout.forRoom(app.gameMap.room(app.currentRoomId)), app.session.runProps, back, this::closeInteraction, app.router);
+        };
         app.modalOverlay = centeredOverlay(guide);
         app.uiLayer.getChildren().add(app.modalOverlay);
         GameUi.navigation(app.modalOverlay);
@@ -595,12 +625,12 @@ final class OverlayCoordinator {
         var papers = app.story.papers();
         var paper = papers.get(index);
         var panel = new OverlayPanel(paper.title, ChambyrinthApp.pixelFontFamily);
-        panel.line("手记   " + (index+1) + " / " + papers.size(),14,"#8EE9F6");
+        panel.line("图鉴纸条   " + (index+1) + " / " + papers.size(),14,"#8EE9F6");
         panel.line(paper.text,16,"#FFE6A8");
         var actions = new ArrayList<PauseButton>();
         if (papers.size()>1) actions.add(overlayButton("下一张",Tier.BRASS,Decoration.NONE,
                 () -> showPaper((index+1)%papers.size())));
-        actions.add(overlayButton("回到手记",Tier.PRIMARY,Decoration.NONE, () -> {
+        actions.add(overlayButton("回到图鉴",Tier.PRIMARY,Decoration.NONE, () -> {
             closeInteraction();
             showBriefing();
         }));
@@ -1271,7 +1301,7 @@ final class OverlayCoordinator {
                     value -> app.settingsStore.visuals().set(channel, value), channel.key));
         }
         var back = submenuButton("返回", Tier.PRIMARY, 158, 42, Decoration.ESC, this::closeSettings);
-        var briefing = new CheckBox("关卡手记仅首次自动弹出");
+        var briefing = new CheckBox("关卡图鉴仅首次自动弹出");
         briefing.setCursor(app.art.hand);
         briefing.setSelected(app.settingsStore.briefingFirstTimeOnly());
         briefing.setOnAction(e -> app.settingsStore.setBriefingFirstTimeOnly(briefing.isSelected()));

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 final class PropGuidePanel extends FieldGuidePanel {
     private static final Color GLINT_BRIGHT = Color.web("#FFF8D4");
@@ -16,6 +17,7 @@ final class PropGuidePanel extends FieldGuidePanel {
     private record Section(String title, List<RiverProp> items) {}
     private final List<Section> sections;
     private final InputRouter router;
+    private final Set<RiverProp> knownProps;
     private final Label emptyHint;
     private final Map<RiverProp, Image> propImages = new EnumMap<>(RiverProp.class);
 
@@ -26,27 +28,43 @@ final class PropGuidePanel extends FieldGuidePanel {
         if (!props.fresh().isEmpty() && !props.fresh().equals(local))
             tabs.add(new Section("本关新道具", props.fresh()));
         if (local.isEmpty() || !props.all().equals(local))
-            tabs.add(new Section(tabs.isEmpty() ? "本关道具" : "本关全部", props.all()));
+            tabs.add(new Section("全部道具", props.all()));
         return tabs;
     }
 
     PropGuidePanel(String font, int stage, RiverProp.Guide props, MeadowStudyLayout room, Runnable journal, Runnable depart) {
-        this(font, stage, props, room, journal, depart, new InputRouter(null));
+        this(font, stage, props, room, (Set<RiverProp>) null, journal, depart, new InputRouter(null));
     }
 
     PropGuidePanel(String font, int stage, RiverProp.Guide props, MeadowStudyLayout room, Runnable journal, Runnable depart, InputRouter router) {
-        this(font, stage, sections(props, room), journal, depart, router);
+        this(font, stage, props, room, (Set<RiverProp>) null, journal, depart, router);
     }
 
-    private PropGuidePanel(String font, int stage, List<Section> sections, Runnable journal, Runnable depart, InputRouter router) {
-        super(font, "道具手记   1-" + stage, journal, depart, sections.stream().map(Section::title).toArray(String[]::new));
+    PropGuidePanel(String font, int stage, RiverProp.Guide props, MeadowStudyLayout room, PlayerProfile profile,
+                   Runnable journal, Runnable depart, InputRouter router) {
+        this(font, stage, props, room, profile == null ? null : profile.props, journal, depart, router);
+    }
+
+    PropGuidePanel(String font, int stage, RiverProp.Guide props, MeadowStudyLayout room, Set<RiverProp> knownProps,
+                   Runnable journal, Runnable depart, InputRouter router) {
+        this(font, stage, sections(props, room), knownProps, journal, depart, router);
+    }
+
+    private PropGuidePanel(String font, int stage, List<Section> sections, Set<RiverProp> knownProps,
+                           Runnable journal, Runnable depart, InputRouter router) {
+        super(font, "道具图鉴   1-" + stage, journal, depart, sections.stream().map(Section::title).toArray(String[]::new));
         this.sections = sections;
+        this.knownProps = knownProps;
         this.router = router;
         emptyHint = label("这一带没有特殊道具。", 22, "#FFE080");
         emptyHint.setAlignment(javafx.geometry.Pos.CENTER);
         emptyHint.setVisible(false);
         place(emptyHint, 362, 260, 300, 50);
         display(0);
+    }
+
+    private boolean isKnown(RiverProp item) {
+        return knownProps == null || knownProps.contains(item);
     }
 
     @Override
@@ -56,10 +74,45 @@ final class PropGuidePanel extends FieldGuidePanel {
         for (int i = 0; i < entries.size(); i++) {
             var item = entries.get(i);
             int phaseIndex = i;
-            addCard(new MillStory.Entry(item.entry.name(), router.storyKeys(item.entry.advice())),
-                    badgeFor(item),
-                    portraitFor(item, phaseIndex));
+            if (isKnown(item)) {
+                addCard(new MillStory.Entry(item.entry.name(), router.storyKeys(item.entry.advice())),
+                        badgeFor(item),
+                        portraitFor(item, phaseIndex));
+            } else {
+                addLockedCard("尚未遭遇，进入对应房间后自动解锁。", Badge.locked(),
+                        (g, x, y, size) -> drawPropSilhouette(g, item, x, y, size));
+            }
         }
+    }
+
+    static void drawItem(GraphicsContext g, RiverProp item, int x, int y, int size) {
+        if (item == RiverProp.SPIKE) {
+            var spike = new MeadowFx("nature/earth-spike", 96);
+            spike.sample(.18);
+            var frame = spike.view.getViewport();
+            g.drawImage(spike.view.getImage(), frame.getMinX(), frame.getMinY(),
+                    frame.getWidth(), frame.getHeight(), x, y, size, size);
+            return;
+        }
+        var image = MeadowStudyRoom.image(item.image).getImage();
+        drawFitted(g, image, x, y, size, .84);
+    }
+
+    static void drawPropSilhouette(GraphicsContext g, RiverProp item, int x, int y, int size) {
+        if (item == RiverProp.SPIKE) {
+            var spike = new MeadowFx("nature/earth-spike", 96);
+            spike.sample(.18);
+            var frame = spike.view.getViewport();
+            var sil = darkSilhouette("prop:SPIKE", spike.view.getImage(),
+                    (int) frame.getMinX(), (int) frame.getMinY(),
+                    (int) frame.getWidth(), (int) frame.getHeight());
+            drawFitted(g, sil, x, y, size, .84);
+            return;
+        }
+        var image = MeadowStudyRoom.image(item.image).getImage();
+        var sil = darkSilhouette("prop:" + item.name(), image, 0, 0,
+                (int) Math.round(image.getWidth()), (int) Math.round(image.getHeight()));
+        drawFitted(g, sil, x, y, size, .84);
     }
 
     private static Badge badgeFor(RiverProp item) {

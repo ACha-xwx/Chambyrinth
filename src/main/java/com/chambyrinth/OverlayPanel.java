@@ -426,7 +426,7 @@ final class OverlayPanel extends VBox {
 
     Label label(String text, int size, String color) {
         var label = new Label(text);
-        label.setFont(Font.font(font, size));
+        label.setFont(new Font(font, size));
         label.setTextFill(Color.web(color));
         label.setAlignment(Pos.CENTER);
         label.setTextAlignment(TextAlignment.CENTER);

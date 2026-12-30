@@ -141,6 +141,36 @@ final class RunSession {
     boolean potionHintShown;
 
     final java.util.Set<ImageView> openedChests = new java.util.HashSet<>();
+    final java.util.Set<String> announcedDiscoveries = new java.util.HashSet<>();
+    final java.util.Set<WeaponState.Profile> runWeapons = java.util.EnumSet.noneOf(WeaponState.Profile.class);
+    final java.util.Set<String> runEnemies = new java.util.HashSet<>();
+    final java.util.Set<RiverProp> runProps = java.util.EnumSet.noneOf(RiverProp.class);
+
+    void resetRunCodex(WeaponState.Profile starter) {
+        announcedDiscoveries.clear();
+        runWeapons.clear();
+        runEnemies.clear();
+        runProps.clear();
+        if (starter != null) {
+            runWeapons.add(starter);
+            announcedDiscoveries.add("WEAPON:" + starter.name());
+        }
+    }
+
+    void resetRunCodexForResume(WeaponState weapons) {
+        announcedDiscoveries.clear();
+        runWeapons.clear();
+        runEnemies.clear();
+        runProps.clear();
+        if (weapons != null) {
+            for (var profile : WeaponState.WEAPONS) {
+                if (weapons.unlocked(profile)) {
+                    runWeapons.add(profile);
+                    announcedDiscoveries.add("WEAPON:" + profile.name());
+                }
+            }
+        }
+    }
 
     void startNewGame() { beginRun(false); }
 
@@ -173,6 +203,7 @@ final class RunSession {
         perfectParryCount=0;
         trapKills=0;
         app.lastReportText="";
+        resetRunCodex(app.weapons.equipped());
         savedKit=null;
         potionHintShown=false;
         app.loop=CampaignLoop.FIRST;
