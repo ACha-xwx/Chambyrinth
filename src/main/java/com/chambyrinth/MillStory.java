@@ -35,6 +35,7 @@ final class MillStory {
             case LILY_ACOLYTE -> new Entry("百合祭司", "它能让身边的怪物变强，先打它。");
             case TWIN_HEART -> new Entry("连心双子", "一近一远成对现身（绯心近斩、苍心掷弯月刃），心核脐带碰触会受伤；击倒一只后 4 秒内不击杀另一只，它会半血复活。");
             case VORTEX_PLANT -> new Entry("漩涡花", "定期甩出引力漩涡拉扯角色、怪物和子弹；趁聚怪切穿透或爆炸清场。");
+            case BOMB_ORC -> new Entry("炸药背包兽人", "常抛炸弹炸箱破菇；残血冒烟追人3秒自爆，可借它炸怪！");
             case NONE -> throw new IllegalArgumentException("Not an elite");
         };
     }

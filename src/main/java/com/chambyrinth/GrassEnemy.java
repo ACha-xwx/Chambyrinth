@@ -18,6 +18,10 @@ final class GrassEnemy {
 
         static Affix roll(CampaignLoop loop, EliteType type, RandomGenerator spawn) {
             if (loop != CampaignLoop.SECOND || type == EliteType.NONE) return NONE;
+            if (type == EliteType.BOMB_ORC) {
+                var choices = new Affix[]{ SWIFT, MIRROR, FRENZIED };
+                return choices[spawn.nextInt(choices.length)];
+            }
             var choices = values();
             return choices[1 + spawn.nextInt(choices.length - 1)];
         }
@@ -34,7 +38,7 @@ final class GrassEnemy {
     }
 
     enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW, DOWNED, REVIVE }
-    enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE, TWIN_HEART, VORTEX_PLANT }
+    enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE, TWIN_HEART, VORTEX_PLANT, BOMB_ORC }
     static final double DOUBLE_SLASH_GAP = .18;
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
     private static final double MELEE_RECOVERY = .13;
@@ -55,6 +59,17 @@ final class GrassEnemy {
     static final double TWIN_RANGED_WINDUP = .52;
     static final double TWIN_RECOVERY = .20;
     static final double TWIN_RANGED_COOLDOWN = 1.25;
+    static final double BOMB_ORC_SPEED = 78;
+    static final double BOMB_ORC_FUSE_SPEED = 150;
+    static final double BOMB_ORC_THROW_RANGE = 175;
+    static final double BOMB_ORC_WINDUP = .48;
+    static final double BOMB_ORC_RECOVERY = .42;
+    static final double BOMB_ORC_COOLDOWN = 1.45;
+    static final double BOMB_ORC_FUSE_THRESHOLD = .35;
+    static final double BOMB_ORC_FUSE_SECONDS = 3.0;
+    static final double BOMB_ORC_BLAST_RADIUS = 80;
+    static final int BOMB_ORC_BLAST_PLAYER_DAMAGE = 3;
+    static final double BOMB_ORC_BLAST_ENEMY_DAMAGE = 10;
     static final double SCAVENGER_EVADE_SPEED = 125;
     static final double SCAVENGER_SPRINT_SPEED = 158;
     static final double SCAVENGER_PICKUP_RANGE = 22;
@@ -76,6 +91,7 @@ final class GrassEnemy {
     final boolean supportElite;
     final boolean twinElite;
     final boolean vortexElite;
+    final boolean bombElite;
     final EliteType eliteType;
     private boolean twinAzure;
     private GrassEnemy twinPartner;
@@ -85,6 +101,10 @@ final class GrassEnemy {
     double hp;
     double hitFlash;
     private boolean defeatSettled;
+    private boolean fuseLit;
+    private double fuseRemaining;
+    private boolean bombDetonated;
+    private int lastFuseSecond = (int) Math.ceil(BOMB_ORC_FUSE_SECONDS);
     Action action = Action.WAIT;
     double time, cooldown, arrival;
     private boolean rangedAttack;
@@ -174,6 +194,7 @@ final class GrassEnemy {
         this.supportElite=this.eliteType==EliteType.LILY_ACOLYTE;
         this.twinElite=this.eliteType==EliteType.TWIN_HEART;
         this.vortexElite=this.eliteType==EliteType.VORTEX_PLANT;
+        this.bombElite=this.eliteType==EliteType.BOMB_ORC;
         this.feet=feet;
         this.attackRolls=attackRolls;
         this.scavengerOrbitDir = kind == EnemyKind.SCAVENGER && attackRolls.nextBoolean() ? -1 : 1;
@@ -190,11 +211,43 @@ final class GrassEnemy {
     // Plant-kind elites share the Orc4 armored-goblin presentation, so use its melee-and-axe kit.
     private boolean armoredGoblin() { return eliteType==EliteType.ARMORED_GOBLIN && kind.ranged(); }
     boolean hasRangedAttack() {
+        if (bombElite) return !fuseLit;
         if (twinElite) return twinAzure;
         return !isScavenger() && !supportElite && (thunderElite || vineElite || vortexElite || armoredGoblin() || kind.hasRangedAttack());
     }
-    boolean throwsAxe() { return !isScavenger() && !supportElite && !twinElite && !thunderElite && !vineElite && !vortexElite && (armoredGoblin() || kind==EnemyKind.AXEMAN); }
+    boolean throwsAxe() { return !isScavenger() && !supportElite && !twinElite && !thunderElite && !vineElite && !vortexElite && !bombElite && (armoredGoblin() || kind==EnemyKind.AXEMAN); }
     boolean throwsCrescent() { return twinElite && twinAzure; }
+    boolean isBombElite() { return bombElite; }
+    boolean throwsBomb() { return bombElite && !fuseLit; }
+    boolean isFuseLit() { return fuseLit; }
+    double fuseRemaining() { return fuseRemaining; }
+    double fuseProgress() {
+        return fuseLit ? Math.clamp(1.0 - fuseRemaining / BOMB_ORC_FUSE_SECONDS, 0, 1) : 0;
+    }
+    boolean igniteBombFuseIfLow() {
+        if (!bombElite || fuseLit || hp <= 0 || hp > maxHp * BOMB_ORC_FUSE_THRESHOLD + 1e-9) return false;
+        fuseLit = true;
+        fuseRemaining = BOMB_ORC_FUSE_SECONDS;
+        lastFuseSecond = (int) Math.ceil(BOMB_ORC_FUSE_SECONDS);
+        rangedAttack = false;
+        rangedReleasePending = false;
+        change(Action.RUN);
+        return true;
+    }
+    boolean consumeFuseSecondTick() {
+        if (!fuseLit) return false;
+        int current = Math.max(0, (int) Math.ceil(fuseRemaining));
+        if (current < lastFuseSecond && current > 0) {
+            lastFuseSecond = current;
+            return true;
+        }
+        return false;
+    }
+    boolean claimBombDetonation() {
+        if (bombDetonated) return false;
+        bombDetonated = true;
+        return true;
+    }
     boolean isSupportElite() { return supportElite; }
     boolean isTwinElite() { return twinElite; }
     boolean isTwinAzure() { return twinElite && twinAzure; }
@@ -337,12 +390,13 @@ final class GrassEnemy {
     double attackRange() {
         if(supportElite || isScavenger()) return 0;
         if(twinElite) return twinAzure ? EnemyKind.RED_BUD.reach : TWIN_MELEE_REACH;
+        if(bombElite) return fuseLit ? 0 : BOMB_ORC_THROW_RANGE;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange()*2.5;
         if(vortexElite) return EnemyKind.VIOLET_BUD.reach;
         return armoredGoblin() || thunderElite ? EnemyKind.RED_BUD.reach : kind.attackRange();
     }
     double meleeAttackRange() {
-        if(supportElite || vortexElite || isScavenger()) return 0;
+        if(supportElite || bombElite || vortexElite || isScavenger()) return 0;
         if(twinElite) return TWIN_MELEE_REACH;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange();
         return armoredGoblin() ? EnemyKind.AXEMAN.meleeAttackRange()
@@ -351,6 +405,7 @@ final class GrassEnemy {
     double attackWindup(boolean ranged) {
         if(twinElite) return ranged ? TWIN_RANGED_WINDUP : TWIN_WINDUP;
         if(vortexElite) return .62;
+        if(bombElite) return BOMB_ORC_WINDUP;
         if(vineElite) return ranged?.55:.35;
         if(thunderElite && ranged) return kind.attackWindup(true)+.1;
         return armoredGoblin() && ranged ? EnemyKind.AXEMAN.attackWindup(true) : kind.attackWindup(ranged);
@@ -360,6 +415,7 @@ final class GrassEnemy {
             double base = action == Action.RUN ? SCAVENGER_SPRINT_SPEED : SCAVENGER_EVADE_SPEED;
             return base * scavengerSpeedMultiplier();
         }
+        if (bombElite) return affix.speed * (fuseLit ? BOMB_ORC_FUSE_SPEED : BOMB_ORC_SPEED);
         if (twinElite) {
             double base = twinAzure ? TWIN_RANGED_SPEED : TWIN_SPEED;
             return affix.speed * (isTwinChannelingRevive() ? base * 1.12 : base);
@@ -370,6 +426,10 @@ final class GrassEnemy {
     boolean update(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {
         if (isScavenger()) {
             updateScavenger(dt, grid, player, null, false, separation, others);
+            return false;
+        }
+        if (bombElite && fuseLit) {
+            updateBombFuse(dt, grid, player, separation, others);
             return false;
         }
         applyPush(dt,grid,others);
@@ -422,7 +482,7 @@ final class GrassEnemy {
             rangedReleasePending=rangedAttack && throwsAxe();
             cannonGlintPlayed=false;
             change(Action.RECOVER);
-            cooldown=twinElite ? (rangedAttack ? TWIN_RANGED_COOLDOWN : TWIN_RECOVERY + .22) : vortexElite ? VORTEX_COOLDOWN : kind.recovery;
+            cooldown=twinElite ? (rangedAttack ? TWIN_RANGED_COOLDOWN : TWIN_RECOVERY + .22) : vortexElite ? VORTEX_COOLDOWN : bombElite ? BOMB_ORC_COOLDOWN : kind.recovery;
             return !rangedReleasePending;
         }
         if (action==Action.BETWEEN_SLASHES) {
@@ -437,7 +497,7 @@ final class GrassEnemy {
             return true;
         }
         double recoveryDuration=twinElite ? TWIN_RECOVERY : MELEE_RECOVERY;
-        if(rangedAttack) recoveryDuration=isThornCannon()?.32:.28;
+        if(rangedAttack) recoveryDuration=bombElite ? BOMB_ORC_RECOVERY : (isThornCannon()?.32:.28);
         if(thunderElite || vineElite || vortexElite) recoveryDuration=CASTER_RECOVERY;
         if(action==Action.RECOVER && time<recoveryDuration) return false;
         sensor-=dt;
@@ -453,8 +513,8 @@ final class GrassEnemy {
         boolean inRange=sees && aim.magnitude()<=attackRange();
         if (inRange && cooldown<=0) {
             if (aim.magnitude()>.001) facing=aim.normalize();
-            rangedAttack=hasRangedAttack() && (vortexElite || aim.magnitude()>meleeAttackRange());
-            freezingAttack=!armoredGoblin() && !thunderElite && !vineElite && !twinElite && !vortexElite
+            rangedAttack=hasRangedAttack() && (vortexElite || bombElite || aim.magnitude()>meleeAttackRange());
+            freezingAttack=!armoredGoblin() && !thunderElite && !vineElite && !twinElite && !vortexElite && !bombElite
                     && rangedAttack && kind.freezesRangedAttack()
                     && freezesOnRoll(attackRolls.nextDouble());
             doubleSlash=!elite && kind==EnemyKind.GUARD && attackRolls.nextBoolean();
@@ -462,10 +522,10 @@ final class GrassEnemy {
             change(Action.WINDUP);
             return false;
         }
-        Point2D direction=sees && (!kind.ranged() || armoredGoblin() || thunderElite || twinElite)?aim:waypoint.subtract(feet);
+        Point2D direction=sees && (!kind.ranged() || armoredGoblin() || thunderElite || twinElite || bombElite)?aim:waypoint.subtract(feet);
         if (inRange) {
             direction=Point2D.ZERO;
-            if (hasRangedAttack() && aim.magnitude()>meleeAttackRange()
+            if (hasRangedAttack() && (bombElite || aim.magnitude()>meleeAttackRange())
                     && aim.magnitude()<attackRange()*.55) direction=aim.multiply(-1);
         } else if (twinElite && sees && hasLivingTwinPartner()
                 && aim.magnitude() > 70 && feet.distance(twinPartner.feet) < 160) {
@@ -492,6 +552,53 @@ final class GrassEnemy {
             feet=moved;
             if (action!=Action.WALK) change(Action.WALK);
         } else if (action!=Action.WAIT) change(Action.WAIT);
+        return false;
+    }
+
+    /** Advances Bomb Orc's 3s suicide rush; returns true on the tick the fuse expires and detonates. */
+    boolean updateBombFuse(double dt, ArenaGrid grid, Point2D player, Point2D separation,
+                           java.util.List<SolidBounds> others) {
+        applyPush(dt, grid, others);
+        applyRecoil(dt, grid, others);
+        if (arrival > 0) arrival = Math.max(0, arrival - dt);
+        time += dt;
+        fuseRemaining = Math.max(0, fuseRemaining - dt);
+        if (fuseRemaining <= 1e-9) return true;
+        sensor -= dt;
+        if (sensor <= 0) {
+            sensor = .08;
+            sees = grid.sight(feet, player);
+            if (sees) lastKnown = player;
+            if (sees || waypoint == null || feet.distance(waypoint) < 12 || !grid.sight(feet, waypoint))
+                waypoint = grid.waypoint(feet, lastKnown == null ? player : lastKnown);
+        }
+        Point2D target = sees ? player : (waypoint == null ? player : waypoint);
+        Point2D aim = target.subtract(feet);
+        Point2D velocity = aim.magnitude() > 1e-4
+                ? aim.normalize().add(separation.multiply(.45))
+                : separation.multiply(.7);
+        double speed = movementSpeed();
+        Point2D step = velocity.magnitude() > 1e-4
+                ? velocity.normalize().multiply(Math.min(speed * dt, Math.max(aim.magnitude(), separation.magnitude() * 8)))
+                : Point2D.ZERO;
+        Point2D moved = feet.add(step);
+        if (blocked(grid, moved, others)) {
+            Point2D horizontal = feet.add(step.getX(), 0);
+            Point2D vertical = feet.add(0, step.getY());
+            boolean canX = !blocked(grid, horizontal, others);
+            boolean canY = !blocked(grid, vertical, others);
+            if (canX && canY) moved = horizontal.distance(target) <= vertical.distance(target) ? horizontal : vertical;
+            else if (canX) moved = horizontal;
+            else if (canY) moved = vertical;
+            else moved = feet;
+        }
+        if (!blocked(grid, moved, others) && moved.distance(feet) > .001) {
+            facing = moved.subtract(feet).normalize();
+            feet = moved;
+        } else if (aim.magnitude() > .001) {
+            facing = aim.normalize();
+        }
+        if (action != Action.RUN) action = Action.RUN;
         return false;
     }
 

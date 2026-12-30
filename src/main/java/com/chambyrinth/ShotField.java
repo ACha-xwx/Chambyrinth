@@ -111,11 +111,44 @@ final class ShotField {
         reactiveWalls.remove(wall);
     }
     private final Map<SolidBounds,Consumer<Profile>> shootablePlates = new LinkedHashMap<>();
+    private final Set<SolidBounds> blastPlates = new HashSet<>();
     void onPlateHit(SolidBounds plate, Runnable action) { onPlateHit(plate, shot -> action.run()); }
+    void onBlastPlateHit(SolidBounds plate, Runnable action) {
+        onPlateHit(plate, action);
+        blastPlates.add(plate);
+    }
     void onPlateHit(SolidBounds plate, Consumer<Profile> action) {
         shootablePlates.put(plate, action);
     }
-    void forgetPlate(SolidBounds plate) { shootablePlates.remove(plate); }
+    void forgetPlate(SolidBounds plate) {
+        shootablePlates.remove(plate);
+        blastPlates.remove(plate);
+    }
+    /** Triggers destructible room props (crates, fire barrels, acid pots, flour sacks) and blastable plates (mushrooms). */
+    boolean triggerBlastProps(Point2D center, double radius) {
+        boolean brokeWall = false;
+        for (SolidBounds wall : List.copyOf(reactiveWalls.keySet())) {
+            Runnable action = reactiveWalls.get(wall);
+            if (action != null && withinRadius(wall, center, radius)) {
+                action.run();
+                brokeWall = true;
+            }
+        }
+        for (SolidBounds plate : List.copyOf(blastPlates)) {
+            if (!blastPlates.contains(plate)) continue;
+            Consumer<Profile> action = shootablePlates.get(plate);
+            if (action != null && withinRadius(plate, center, radius)) {
+                action.accept(null);
+            }
+        }
+        return brokeWall;
+    }
+    private static boolean withinRadius(SolidBounds box, Point2D center, double radius) {
+        double cx = Math.clamp(center.getX(), box.x(), box.x() + box.width());
+        double cy = Math.clamp(center.getY(), box.y(), box.y() + box.height());
+        double dx = center.getX() - cx, dy = center.getY() - cy;
+        return dx * dx + dy * dy <= radius * radius;
+    }
     private final List<Target> targets=new ArrayList<>();
     private final List<Pellet> pellets=new ArrayList<>();
     private final List<Pellet> spawned=new ArrayList<>();
