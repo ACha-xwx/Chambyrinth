@@ -22,6 +22,7 @@ final class GrassRoster {
         Pool pool = STAGES.get(stage - 1);
         var kinds = new ArrayList<>(pool.frontline);
         if (stage >= 2) kinds.add(SCAVENGER);
+        if (stage >= 2) kinds.add(SHIELD_ORC);
         if (stage >= 3) kinds.add(BOAR);
         kinds.addAll(pool.ranged);
         return List.copyOf(kinds);
@@ -34,15 +35,16 @@ final class GrassRoster {
     }
 
     static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, Random random) {
-        return wave(stage, count, eliteRoom, 1, -1, random);
+        return wave(stage, count, eliteRoom, 1, -1, -1, random);
     }
 
     static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, int waveNumber, Random random) {
-        return wave(stage, count, eliteRoom, waveNumber, -1, random);
+        return wave(stage, count, eliteRoom, waveNumber, -1, -1, random);
     }
 
-    /** A nonnegative boar count overrides the seeded optional-boar roll for this wave. */
-    static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, int waveNumber, int guaranteedBoars, Random random) {
+    /** Negative counts use the seeded optional spawn roll for that species. */
+    static List<EnemyKind> wave(int stage, int count, boolean eliteRoom, int waveNumber,
+                                int guaranteedBoars, int guaranteedShields, Random random) {
         Pool pool = STAGES.get(stage - 1);
         // Scale the number of plants with the size of this wave.
         int minRanged = count <= 6 ? 1 : count <= 9 ? 2 : 3;
@@ -77,6 +79,12 @@ final class GrassRoster {
             // A single boar teaches the charge without turning a large wave into a collision wall.
             replaceDuplicateFrontliners(kinds, ranged, BOAR, 1, random);
         }
+        if (!eliteRoom && guaranteedShields >= 0) {
+            replaceDuplicateFrontliners(kinds, ranged, SHIELD_ORC, guaranteedShields, random);
+        } else if (!eliteRoom && stage >= 2 && count >= 6 && random.nextDouble() < .45) {
+            // At most one shield orc per standard wave keeps flanking tactical without blocking every lane.
+            replaceDuplicateFrontliners(kinds, ranged, SHIELD_ORC, 1, random);
+        }
         Collections.shuffle(kinds, random);
         return kinds;
     }
@@ -87,7 +95,7 @@ final class GrassRoster {
             var duplicates = new ArrayList<Integer>();
             for (int i = ranged; i < kinds.size(); i++) {
                 EnemyKind candidate = kinds.get(i);
-                if (candidate != special && candidate != SCAVENGER && candidate != BOAR
+                if (candidate != special && candidate != SCAVENGER && candidate != BOAR && candidate != SHIELD_ORC
                         && kinds.subList(ranged, kinds.size()).stream()
                                 .filter(kind -> kind == candidate).count() > 1) {
                     duplicates.add(i);
@@ -96,7 +104,7 @@ final class GrassRoster {
             if (duplicates.isEmpty()) {
                 for (int i = ranged; i < kinds.size(); i++) {
                     EnemyKind candidate = kinds.get(i);
-                    if (candidate != special && candidate != SCAVENGER && candidate != BOAR) duplicates.add(i);
+                    if (candidate != special && candidate != SCAVENGER && candidate != BOAR && candidate != SHIELD_ORC) duplicates.add(i);
                 }
             }
             if (duplicates.isEmpty()) break;

@@ -25,6 +25,7 @@ final class MillStory {
             case THORN_CANNON -> new Entry("荆棘重炮花", "蓄力叮响闪光后发射高伤重核弹：完美弹反直接炸死；普通格挡或弹反会引发拍回，需完美弹反终结。");
             case SCAVENGER -> new Entry("拾荒史莱姆", "专偷地上金币和能量豆，越吃越鼓越闪金光，吃饱会钻地逃跑，趁早打爆可双倍吐出。");
             case BOAR -> new Entry("狂暴冲锋猪", "蓄力扬起尘土路径后高速冲撞，引它撞墙或弹反即可眩晕破防。");
+            case SHIELD_ORC -> new Entry("木门盾兽人", "正面木盾挡普通子弹，转向慢；绕背双倍伤，开镜狙击、穿透或爆炸可破盾。");
         };
     }
 

@@ -37,7 +37,7 @@ final class GrassEnemy {
         return true;
     }
 
-    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW, DOWNED, REVIVE, CHARGE, STUN }
+    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW, DOWNED, REVIVE, CHARGE, STUN, BLOCK, SHIELD_BREAK }
     enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE, TWIN_HEART, VORTEX_PLANT, BOMB_ORC }
     static final double DOUBLE_SLASH_GAP = .18;
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
@@ -89,6 +89,12 @@ final class GrassEnemy {
     static final double BOAR_CHARGE_SPEED = 290;
     static final double BOAR_MAX_CHARGE = 260;
     static final double BOAR_STUN = 2.0;
+    static final double SHIELD_TURN_RATE = Math.toRadians(105);
+    static final double SHIELD_ESCORT_DISTANCE = 32;
+    static final double SHIELD_BLOCK_SECONDS = .22;
+    static final double SHIELD_BREAK_SECONDS = .42;
+    static final double SHIELD_HURT_SECONDS = .24;
+    static final double SHIELD_ARC_DOT = .35;
     final EnemyKind kind;
     final boolean elite;
     final boolean thunderElite;
@@ -138,6 +144,8 @@ final class GrassEnemy {
     private double vulnerability;
     private double stunTime;
     private final java.util.Set<GrassEnemy> chargeStruckAllies = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private boolean shieldIntact;
+    private double hurtTimer;
 
     void pushMagnetic(Point2D displacement) { magneticPush=magneticPush.add(displacement); }
 
@@ -162,6 +170,7 @@ final class GrassEnemy {
         if (isBoar() && action == Action.CHARGE) {
             interruptCharge(true);
         }
+        if (isShieldOrc() && shieldIntact) breakShield();
         bladePush.start(direction.normalize().multiply(distance * (elite ? .65 : 1)));
     }
 
@@ -203,7 +212,7 @@ final class GrassEnemy {
                double healthMultiplier, Affix affix) {
         this.kind=kind;
         // Special ordinary enemies never spawn as elites or carry elite affixes.
-        this.eliteType = (kind == EnemyKind.THORN_CANNON || kind == EnemyKind.SCAVENGER || kind == EnemyKind.BOAR)
+        this.eliteType = (kind == EnemyKind.THORN_CANNON || kind == EnemyKind.SCAVENGER || kind == EnemyKind.BOAR || kind == EnemyKind.SHIELD_ORC)
                 ? EliteType.NONE : eliteType;
         this.elite=this.eliteType!=EliteType.NONE;
         this.thunderElite=this.eliteType==EliteType.THUNDER_WIZARD;
@@ -217,11 +226,15 @@ final class GrassEnemy {
         this.scavengerOrbitDir = kind == EnemyKind.SCAVENGER && attackRolls.nextBoolean() ? -1 : 1;
         this.affix = this.elite && affix != null ? affix : Affix.NONE;
         mirrorShield = this.affix == Affix.MIRROR;
+        shieldIntact = kind == EnemyKind.SHIELD_ORC;
         hp = maxHp = Math.ceil(kind.hp(this.elite) * healthMultiplier);
     }
     void wake(Point2D entry, double delay) {
         lastKnown=entry;
         waypoint=feet;
+        if (isShieldOrc() && entry != null && entry.distance(feet) > .001) {
+            facing = entry.subtract(feet).normalize();
+        }
         sensor=delay;
         cooldown=delay+(hasRangedAttack()?.30:.08);
     }
@@ -433,6 +446,56 @@ final class GrassEnemy {
             cooldown=.30;
         }
     }
+
+    boolean isShieldOrc() { return kind == EnemyKind.SHIELD_ORC; }
+    boolean shieldIntact() { return shieldIntact; }
+    boolean isHurtAnimating() { return hurtTimer > 0; }
+    double hurtProgress() { return Math.clamp(1 - hurtTimer / SHIELD_HURT_SECONDS, 0, .999); }
+    void triggerHurtVisual() {
+        if (isShieldOrc()) hurtTimer = SHIELD_HURT_SECONDS;
+    }
+    boolean blocksFrontHit(Point2D incomingDirection) {
+        return shieldIntact && incomingDirection != null && incomingDirection.magnitude() > 1e-6
+                && facing.dotProduct(incomingDirection.normalize()) < -SHIELD_ARC_DOT;
+    }
+    boolean isBackstabHit(Point2D incomingDirection) {
+        return shieldIntact && incomingDirection != null && incomingDirection.magnitude() > 1e-6
+                && facing.dotProduct(incomingDirection.normalize()) > SHIELD_ARC_DOT;
+    }
+    void onShieldBlock() {
+        if (!shieldIntact || action == Action.SHIELD_BREAK) return;
+        change(Action.BLOCK);
+    }
+    boolean breakShield() {
+        if (!shieldIntact) return false;
+        shieldIntact = false;
+        hurtTimer = 0;
+        cooldown = .20;
+        change(Action.SHIELD_BREAK);
+        return true;
+    }
+    private void turnSlowlyToward(Point2D targetDirection, double dt) {
+        if (targetDirection.magnitude() <= 1e-6) return;
+        double current = Math.atan2(facing.getY(), facing.getX());
+        double desired = Math.atan2(targetDirection.getY(), targetDirection.getX());
+        double delta = Math.atan2(Math.sin(desired - current), Math.cos(desired - current));
+        double maxTurn = SHIELD_TURN_RATE * dt;
+        double next = current + Math.clamp(delta, -maxTurn, maxTurn);
+        facing = new Point2D(Math.cos(next), Math.sin(next));
+    }
+    private Point2D resolveGuardSpot(ArenaGrid grid, Point2D escortTarget, Point2D guardDir,
+                                     java.util.List<SolidBounds> others) {
+        double baseAngle = Math.atan2(guardDir.getY(), guardDir.getX());
+        double[] radii = {SHIELD_ESCORT_DISTANCE, 28, 36, 24};
+        double[] angleOffsets = {0, Math.toRadians(25), Math.toRadians(-25), Math.toRadians(50), Math.toRadians(-50)};
+        for (double r : radii) {
+            for (double off : angleOffsets) {
+                Point2D candidate = escortTarget.add(Math.cos(baseAngle + off) * r, Math.sin(baseAngle + off) * r);
+                if (!blocked(grid, candidate, others) && grid.sight(escortTarget, candidate)) return candidate;
+            }
+        }
+        return escortTarget.add(guardDir.multiply(SHIELD_ESCORT_DISTANCE));
+    }
     void setSupportBuffed(boolean value) {
         if(supportBuffed && !value) supportDamageRemainder=0;
         supportBuffed=value;
@@ -453,17 +516,19 @@ final class GrassEnemy {
         return wholeDamage;
     }
     double attackRange() {
-        if(supportElite || isScavenger()) return 0;
+        if(supportElite || isScavenger() || shieldIntact) return 0;
         if(twinElite) return twinAzure ? EnemyKind.RED_BUD.reach : TWIN_MELEE_REACH;
         if(bombElite) return fuseLit ? 0 : BOMB_ORC_THROW_RANGE;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange()*2.5;
+        if(isShieldOrc()) return EnemyKind.SCOUT.attackRange();
         if(vortexElite) return EnemyKind.VIOLET_BUD.reach;
         return armoredGoblin() || thunderElite ? EnemyKind.RED_BUD.reach : kind.attackRange();
     }
     double meleeAttackRange() {
-        if(supportElite || bombElite || vortexElite || isScavenger()) return 0;
+        if(supportElite || bombElite || vortexElite || isScavenger() || shieldIntact) return 0;
         if(twinElite) return TWIN_MELEE_REACH;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange();
+        if(isShieldOrc()) return EnemyKind.SCOUT.meleeAttackRange();
         return armoredGoblin() ? EnemyKind.AXEMAN.meleeAttackRange()
                 : thunderElite ? EnemyKind.SCOUT.meleeAttackRange() : kind.meleeAttackRange();
     }
@@ -473,6 +538,7 @@ final class GrassEnemy {
         if(bombElite) return BOMB_ORC_WINDUP;
         if(vineElite) return ranged?.55:.35;
         if(thunderElite && ranged) return kind.attackWindup(true)+.1;
+        if(isShieldOrc()) return EnemyKind.SCOUT.attackWindup(ranged);
         return armoredGoblin() && ranged ? EnemyKind.AXEMAN.attackWindup(true) : kind.attackWindup(ranged);
     }
     double movementSpeed() {
@@ -485,10 +551,16 @@ final class GrassEnemy {
             double base = twinAzure ? TWIN_RANGED_SPEED : TWIN_SPEED;
             return affix.speed * (isTwinChannelingRevive() ? base * 1.12 : base);
         }
-        return affix.speed * (vineElite || supportElite || vortexElite ? 40 : kind.speed);
+        double baseSpeed = vineElite || supportElite || vortexElite ? 40
+                : (isShieldOrc() && !shieldIntact ? EnemyKind.SCOUT.speed : kind.speed);
+        return affix.speed * baseSpeed;
     }
     private void change(Action next) { action=next; time=0; }
     boolean update(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {
+        return update(dt, grid, player, separation, others, null);
+    }
+    boolean update(double dt, ArenaGrid grid, Point2D player, Point2D separation,
+                   java.util.List<SolidBounds> others, Point2D escortTarget) {
         if (isScavenger()) {
             updateScavenger(dt, grid, player, null, false, separation, others);
             return false;
@@ -500,7 +572,18 @@ final class GrassEnemy {
         applyPush(dt,grid,others);
         if(supportElite || isTwinDowned()) return false;
         applyRecoil(dt,grid,others);
+        if(hurtTimer>0) hurtTimer=Math.max(0,hurtTimer-dt);
         if(arrival>0) {arrival=Math.max(0,arrival-dt);return false;}
+        if(action==Action.SHIELD_BREAK) {
+            time+=dt;
+            if(time+1e-9>=SHIELD_BREAK_SECONDS) change(Action.WAIT);
+            return false;
+        }
+        if(action==Action.BLOCK) {
+            time+=dt;
+            if(time+1e-9>=SHIELD_BLOCK_SECONDS) change(Action.WAIT);
+            return false;
+        }
         double combatDt=dt*attackSpeedMultiplier();
         if (action == Action.REVIVE) {
             time += dt;
@@ -630,6 +713,87 @@ final class GrassEnemy {
                 waypoint=grid.waypoint(feet,lastKnown);
         }
         Point2D aim=(isBoar() && sees ? player : lastKnown).subtract(feet);
+        if (shieldIntact) {
+            if (escortTarget != null) {
+                Point2D threat = sees ? player : lastKnown;
+                Point2D threatDir = threat.subtract(feet);
+                turnSlowlyToward(threatDir.magnitude() > .001 ? threatDir : facing, dt);
+
+                Point2D fromAllyToThreat = threat.subtract(escortTarget);
+                Point2D guardDir = fromAllyToThreat.magnitude() > .001 ? fromAllyToThreat.normalize() : facing;
+                Point2D guardSpot = resolveGuardSpot(grid, escortTarget, guardDir, others);
+                double distToGuard = feet.distance(guardSpot);
+                if (distToGuard <= 3.5) {
+                    if (action != Action.WAIT) change(Action.WAIT);
+                    return false;
+                }
+                Point2D moveTarget = guardSpot;
+                Point2D fromAllyToSelf = feet.subtract(escortTarget);
+                double distToAlly = fromAllyToSelf.magnitude();
+                if (distToAlly > .001 && distToAlly <= 54
+                        && fromAllyToSelf.normalize().dotProduct(guardDir) < .45) {
+                    // Orbit smoothly around the Lily Acolyte instead of walking through her collision box.
+                    double curAngle = Math.atan2(fromAllyToSelf.getY(), fromAllyToSelf.getX());
+                    double desAngle = Math.atan2(guardDir.getY(), guardDir.getX());
+                    double diff = Math.atan2(Math.sin(desAngle - curAngle), Math.cos(desAngle - curAngle));
+                    double stepAngle = Math.clamp(diff, -.55, .55);
+                    double nextAngle = curAngle + stepAngle;
+                    moveTarget = escortTarget.add(Math.cos(nextAngle) * SHIELD_ESCORT_DISTANCE,
+                            Math.sin(nextAngle) * SHIELD_ESCORT_DISTANCE);
+                } else if (!grid.sight(feet, guardSpot)) {
+                    moveTarget = grid.waypoint(feet, guardSpot);
+                }
+                Point2D direction = moveTarget.subtract(feet);
+                Point2D step = direction.normalize().multiply(Math.min(movementSpeed() * dt, direction.magnitude()));
+                Point2D moved = feet.add(step);
+                if (blocked(grid, moved, others)) {
+                    Point2D horizontal = feet.add(step.getX(), 0);
+                    Point2D vertical = feet.add(0, step.getY());
+                    boolean canMoveX = !blocked(grid, horizontal, others);
+                    boolean canMoveY = !blocked(grid, vertical, others);
+                    if (canMoveX && canMoveY) {
+                        moved = horizontal.distance(moveTarget) <= vertical.distance(moveTarget) ? horizontal : vertical;
+                    } else if (canMoveX) moved = horizontal;
+                    else if (canMoveY) moved = vertical;
+                    else moved = feet;
+                }
+                if (!blocked(grid, moved, others) && moved.distance(feet) > .001) {
+                    feet = moved;
+                    if (action != Action.WALK) change(Action.WALK);
+                } else if (action != Action.WAIT) change(Action.WAIT);
+                return false;
+            }
+            Point2D desiredFacing = sees && aim.magnitude() > .001 ? aim
+                    : (waypoint != null && waypoint.distance(feet) > .001 ? waypoint.subtract(feet) : aim);
+            turnSlowlyToward(desiredFacing, dt);
+            // Shielded orcs cannot attack; they pivot slowly toward the player and advance behind their door.
+            Point2D direction = sees ? aim : waypoint.subtract(feet);
+            boolean close = sees && aim.magnitude() <= 26;
+            boolean aligned = desiredFacing.magnitude() <= .001
+                    || facing.dotProduct(desiredFacing.normalize()) >= .50;
+            if (close || !aligned) direction = Point2D.ZERO;
+            Point2D velocity = direction.normalize().add(separation.multiply(.7));
+            double travel = close && !aligned ? 0 : Math.min(movementSpeed() * dt,
+                    Math.max(direction.magnitude(), separation.magnitude() * 8));
+            Point2D step = velocity.normalize().multiply(travel);
+            Point2D moved = feet.add(step);
+            if (blocked(grid, moved, others)) {
+                Point2D horizontal = feet.add(step.getX(), 0);
+                Point2D vertical = feet.add(0, step.getY());
+                boolean canMoveX = !blocked(grid, horizontal, others);
+                boolean canMoveY = !blocked(grid, vertical, others);
+                if (canMoveX && canMoveY) {
+                    moved = horizontal.distance(waypoint) <= vertical.distance(waypoint) ? horizontal : vertical;
+                } else if (canMoveX) moved = horizontal;
+                else if (canMoveY) moved = vertical;
+                else moved = feet;
+            }
+            if (!blocked(grid, moved, others) && moved.distance(feet) > .001) {
+                feet = moved;
+                if (action != Action.WALK) change(Action.WALK);
+            } else if (action != Action.WAIT) change(Action.WAIT);
+            return false;
+        }
         boolean inRange=sees && aim.magnitude()<=attackRange();
         if (inRange && cooldown<=0) {
             if (aim.magnitude()>.001) facing=aim.normalize();
@@ -665,15 +829,50 @@ final class GrassEnemy {
         Point2D step=velocity.normalize().multiply(Math.min(movementSpeed()*dt, Math.max(direction.magnitude(),separation.magnitude()*8)));
         Point2D moved=feet.add(step);
         if (blocked(grid,moved,others)) {
-            Point2D horizontal=feet.add(step.getX(),0);
-            Point2D vertical=feet.add(0,step.getY());
-            boolean canMoveX=!blocked(grid,horizontal,others);
-            boolean canMoveY=!blocked(grid,vertical,others);
-            if(canMoveX && canMoveY) {
-                moved=horizontal.distance(waypoint)<=vertical.distance(waypoint)?horizontal:vertical;
-            } else if(canMoveX) moved=horizontal;
-            else if(canMoveY) moved=vertical;
-            else moved=feet;
+            SolidBounds allyBlocker = grid.walkable(moved) ? firstOverlap(moved, others) : null;
+            if (allyBlocker != null && step.magnitude() > .001) {
+                // Slide strictly parallel to the actual collided face of an allied body to clear its corner cleanly.
+                Point2D selfCenter = new Point2D(feet.getX(), feet.getY() - (elite ? 15 : 10));
+                Point2D blockerCenter = new Point2D(allyBlocker.x() + allyBlocker.width() / 2,
+                        allyBlocker.y() + allyBlocker.height() / 2);
+                Point2D away = selfCenter.subtract(blockerCenter);
+                double len = step.magnitude();
+                boolean hitVerticalFace = firstOverlap(feet.add(step.getX(), 0), others) != null;
+                boolean hitHorizontalFace = firstOverlap(feet.add(0, step.getY()), others) != null;
+                Point2D primary, secondary;
+                if (hitVerticalFace && !hitHorizontalFace) {
+                    double sign = Math.abs(step.getY()) > Math.abs(step.getX())
+                            ? (step.getY() >= 0 ? 1 : -1)
+                            : (away.getY() >= 0 ? 1 : -1);
+                    primary = new Point2D(0, sign * len);
+                    secondary = new Point2D(0, -sign * len);
+                } else if (hitHorizontalFace && !hitVerticalFace) {
+                    double sign = Math.abs(step.getX()) > Math.abs(step.getY())
+                            ? (step.getX() >= 0 ? 1 : -1)
+                            : (away.getX() >= 0 ? 1 : -1);
+                    primary = new Point2D(sign * len, 0);
+                    secondary = new Point2D(-sign * len, 0);
+                } else {
+                    double sign = away.getY() >= 0 ? 1 : -1;
+                    primary = new Point2D(0, sign * len);
+                    secondary = new Point2D(away.getX() >= 0 ? len : -len, 0);
+                }
+                Point2D candA = feet.add(primary);
+                Point2D candB = feet.add(secondary);
+                if (!blocked(grid, candA, others)) moved = candA;
+                else if (!blocked(grid, candB, others)) moved = candB;
+                else moved = feet;
+            } else {
+                Point2D horizontal=feet.add(step.getX(),0);
+                Point2D vertical=feet.add(0,step.getY());
+                boolean canMoveX=!blocked(grid,horizontal,others);
+                boolean canMoveY=!blocked(grid,vertical,others);
+                if(canMoveX && canMoveY) {
+                    moved=horizontal.distance(waypoint)<=vertical.distance(waypoint)?horizontal:vertical;
+                } else if(canMoveX) moved=horizontal;
+                else if(canMoveY) moved=vertical;
+                else moved=feet;
+            }
         }
         if (!blocked(grid,moved,others) && moved.distance(feet)>.001) {
             facing=moved.subtract(feet).normalize();
@@ -889,6 +1088,11 @@ final class GrassEnemy {
         if(!grid.walkable(point)) return true;
         SolidBounds box=collisionboxAt(point);
         return others.stream().anyMatch(box::overlaps);
+    }
+    private SolidBounds firstOverlap(Point2D point, java.util.List<SolidBounds> others) {
+        SolidBounds box = collisionboxAt(point);
+        for (SolidBounds other : others) if (box.overlaps(other)) return other;
+        return null;
     }
     boolean meleeConnects(ArenaGrid grid, Point2D player) {
         Point2D delta=player.subtract(feet);
