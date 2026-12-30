@@ -56,7 +56,7 @@ final class MushroomChain {
             world.place(cap.sprite,cap.at.add(-cap.sprite.getImage().getWidth()/2,7-cap.sprite.getImage().getHeight()),
                     20007+(int)cap.at.getY());
             world.place(cap.mist,cap.at.subtract(38,38),23000+(int)cap.at.getY());
-            shots.onPlateHit(cap.target,() -> start(cap));
+            shots.onBlastPlateHit(cap.target,() -> start(cap));
         }
     }
 

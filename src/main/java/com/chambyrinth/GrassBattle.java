@@ -53,10 +53,41 @@ final class GrassBattle {
     record TrialProgress(int kills, int total, double remaining) { }
     private record Actor(GrassEnemy mob, Entity entity, ImageView sprite, ImageView buffMarker,
                          Rectangle cue, Rectangle health, VineWhip whip, Node mirrorRing,
-                         ImageView cannonGlint, Circle burrowRing) {}
+                         ImageView cannonGlint, Circle burrowRing, BombFuseVisual bombFuse) {}
+    private static final class BombFuseVisual {
+        final Group floor = new Group();
+        final Circle ring = new Circle(GrassEnemy.BOMB_ORC_BLAST_RADIUS, Color.web("#FF4A281A"));
+        final Circle fill = new Circle(1, Color.web("#FF683834"));
+        final javafx.scene.text.Text label = new javafx.scene.text.Text("3");
+        final Entity floorEntity;
+
+        BombFuseVisual(Point2D at, World world) {
+            ring.setStroke(Color.web("#FF5A36"));
+            ring.setStrokeWidth(2);
+            ring.getStrokeDashArray().addAll(6.0, 4.0);
+            ring.setMouseTransparent(true);
+            fill.setMouseTransparent(true);
+            floor.getChildren().addAll(ring, fill);
+            floor.setMouseTransparent(true);
+            floor.setVisible(false);
+            floorEntity = world.place(floor, at, 4);
+
+            label.setFont(javafx.scene.text.Font.font(ChambyrinthApp.pixelFontFamily, 14));
+            label.setFill(Color.web("#FFE47A"));
+            label.setStroke(Color.web("#2B110B"));
+            label.setStrokeWidth(1.2);
+            label.setMouseTransparent(true);
+            label.setVisible(false);
+            label.setX(-5);
+            label.setY(-90);
+        }
+    }
     private record Missile(SeedBolt bolt, Entity entity, ImageView sprite, GrassEnemy owner) {}
     private record AxeMissile(AxeFlight flight, GrassEnemy owner, Entity entity, ThrownAxeSprite sprite) {}
     private record CannonMissile(CannonOrb orb, GrassEnemy owner, Entity entity, ImageView sprite) {}
+    private record BombMissile(ThrownBomb bomb, GrassEnemy owner, Entity bombEntity, ImageView sprite,
+                               Entity shadowEntity, Circle shadow, Entity warningEntity,
+                               Circle outerRing, Circle fillRing) {}
     private static final class Drop {
         Point2D at;
         final Entity entity;
@@ -89,6 +120,7 @@ final class GrassBattle {
     private final List<Missile> missiles=new ArrayList<>();
     private final List<AxeMissile> axeMissiles=new ArrayList<>();
     private final List<CannonMissile> cannonMissiles=new ArrayList<>();
+    private final List<BombMissile> bombMissiles=new ArrayList<>();
     private final List<Drop> drops=new ArrayList<>();
     private final BattleDoors doors;
     private static final double WARNING_START = 1;
@@ -98,6 +130,7 @@ final class GrassBattle {
     private static final String SUMMON_FX = "spawn/summon-rise";
     private final List<Entity> marks=new ArrayList<>();
     private Room active;
+    private Point2D lastPlayer = Point2D.ZERO;
 
     enum CountUnit { PER_WAVE, PER_ROOM }
     interface WaveSizes { int size(int wave); }
@@ -245,11 +278,19 @@ final class GrassBattle {
     void startTrainingFight(int id, EnemyKind kind, List<Point2D> sites, Point2D player, int health) {
         active=rooms.get(id);
         active.cleared=false;
+        lastPlayer=player;
         for (Point2D site : sites) {
             var enemy=new GrassEnemy(kind,false,site);
             enemy.hp=health;
             placeEnemy(active,enemy,player);
         }
+    }
+
+    void addTrainingEnemy(int id, GrassEnemy enemy, Point2D player) {
+        active = rooms.get(id);
+        active.cleared = false;
+        lastPlayer = player;
+        placeEnemy(active, enemy, player);
     }
 
     void launchTrainingSeed(Point2D start, double speed) {
@@ -316,9 +357,11 @@ final class GrassBattle {
         if (mirrorRing != null) group.getChildren().add(mirrorRing);
         if (m.affix != GrassEnemy.Affix.NONE)
             group.getChildren().add(EnemyArt.affixBadge(m.affix, buffMarker.getY()));
+        BombFuseVisual bombFuse = m.isBombElite() ? new BombFuseVisual(m.feet, world) : null;
+        if (bombFuse != null) group.getChildren().add(bombFuse.label);
         group.getChildren().addAll(hp,cue);
         Entity e=world.place(group,m.feet,depth(m.feet));
-        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip,mirrorRing,cannonGlint,burrowRing);
+        Actor a=new Actor(m,e,sprite,buffMarker,cue,hp,whip,mirrorRing,cannonGlint,burrowRing,bombFuse);
         r.actors.add(a);
         if(player!=null) {
             m.arrival=EMERGENCE_SECONDS;
@@ -446,40 +489,18 @@ final class GrassBattle {
             }
             a.health.setVisible(true);
             a.health.setWidth(16.0*a.mob.hp/a.mob.maxHp());
+            if (a.mob.hp > 0 && a.mob.igniteBombFuseIfLow()) {
+                world.sound(GameSound.WARNING);
+                shots.effects.play("impacts/hit-spark", a.mob.feet.getX(), a.mob.feet.getY() - 28, 42, .35);
+                updateBombFuseVisual(a);
+            }
             boolean roomCleared=false;
             if (a.mob.hp==0 && a.mob.claimDefeatSettlement()) {
-                world.sound(a.mob.isScavenger()
-                        ? (a.mob.isScavengerStuffed() ? GameSound.SLOT_JACKPOT : GameSound.CHEST)
-                        : (a.mob.kind.ranged() ? GameSound.PLANT_DEATH : GameSound.ORC_DEATH));
-                boolean trapKill=shots.damageSource(a.mob)==ShotField.DamageSource.TRAP;
-                boolean burning=shots.burning(a.mob);
-                shots.untrack(a.mob);
-                r.actors.remove(a);
-                roomCleared=r.wave==r.total && r.actors.isEmpty();
-                world.enemyDefeated(a.mob.feet,burning,trapKill);
-                ((Group)a.sprite.getParent()).getChildren().setAll(a.sprite);
-                a.mob.arrival=0;
-                updateEmergence(a);
-                remnants.add(new Remnant(a));
-                if(!a.mob.isSupportElite() && a.mob.kind.leavesPoisonTrap()) {
-                    spores.add(new SporePool(r, new AcidPool(a.mob.feet, world)));
-                }
-                if (a.mob.isScavenger()) {
-                    int totalCoins = a.mob.scavengerRewardCoins() + (trapKill ? 2 : 0);
-                    int totalEnergy = a.mob.scavengerRewardEnergy();
-                    shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY() - 8, 56, .65);
-                    if (trapKill) shots.trapKillReward(a.mob.feet);
-                    dropScavengerPinata(r, a.mob.feet, totalCoins, totalEnergy);
-                } else {
-                    int gold=coins(a.mob.elite,r.loot.nextDouble(),trapKill), en=energy(r.loot.nextDouble());
-                    if (a.mob.affix == GrassEnemy.Affix.EXPLOSIVE) warnBlast(a.mob.feet);
-                    if (a.mob.affix == GrassEnemy.Affix.FRENZIED) {
-                        gold += 4;
-                        en += 12;
-                        shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY(), 48, .65);
-                    }
-                    if(trapKill) shots.trapKillReward(a.mob.feet);
-                    if(gold>0 || en>0) drop(a.mob.feet,gold,en);
+                boolean explodeOnDeath = a.mob.isBombElite() && a.mob.isFuseLit();
+                roomCleared = settleDefeat(a, r, shots.damageSource(a.mob)==ShotField.DamageSource.TRAP,
+                        shots.burning(a.mob), !explodeOnDeath);
+                if (explodeOnDeath && a.mob.claimBombDetonation()) {
+                    detonateBombOrc(r, a.mob, lastPlayer);
                 }
             }
             if (lost > 0) {
@@ -489,6 +510,83 @@ final class GrassBattle {
             return lost;
         });
         shots.healthFraction(a.mob, () -> a.mob.hp / a.mob.maxHp());
+    }
+
+    private boolean settleDefeat(Actor a, Room r, boolean trapKill, boolean burning, boolean playDeathSound) {
+        if (playDeathSound) {
+            world.sound(a.mob.isScavenger()
+                    ? (a.mob.isScavengerStuffed() ? GameSound.SLOT_JACKPOT : GameSound.CHEST)
+                    : (a.mob.kind.ranged() ? GameSound.PLANT_DEATH : GameSound.ORC_DEATH));
+        }
+        shots.untrack(a.mob);
+        r.actors.remove(a);
+        if (a.bombFuse != null) world.remove(a.bombFuse.floorEntity);
+        boolean roomCleared = r.wave == r.total && r.actors.isEmpty();
+        world.enemyDefeated(a.mob.feet, burning, trapKill);
+        ((Group) a.sprite.getParent()).getChildren().setAll(a.sprite);
+        a.mob.arrival = 0;
+        updateEmergence(a);
+        remnants.add(new Remnant(a));
+        if (!a.mob.isSupportElite() && a.mob.kind.leavesPoisonTrap()) {
+            spores.add(new SporePool(r, new AcidPool(a.mob.feet, world)));
+        }
+        if (a.mob.isScavenger()) {
+            int totalCoins = a.mob.scavengerRewardCoins() + (trapKill ? 2 : 0);
+            int totalEnergy = a.mob.scavengerRewardEnergy();
+            shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY() - 8, 56, .65);
+            if (trapKill) shots.trapKillReward(a.mob.feet);
+            dropScavengerPinata(r, a.mob.feet, totalCoins, totalEnergy);
+        } else {
+            int gold = coins(a.mob.elite, r.loot.nextDouble(), trapKill), en = energy(r.loot.nextDouble());
+            if (a.mob.affix == GrassEnemy.Affix.EXPLOSIVE) warnBlast(a.mob.feet);
+            if (a.mob.affix == GrassEnemy.Affix.FRENZIED) {
+                gold += 4;
+                en += 12;
+                shots.effects.play("pickups/collect-burst", a.mob.feet.getX(), a.mob.feet.getY(), 48, .65);
+            }
+            if (trapKill) shots.trapKillReward(a.mob.feet);
+            if (gold > 0 || en > 0) drop(a.mob.feet, gold, en);
+        }
+        return roomCleared;
+    }
+
+    private void detonateBombOrc(Room r, GrassEnemy mob, Point2D player) {
+        Point2D at = mob.feet;
+        double radius = GrassEnemy.BOMB_ORC_BLAST_RADIUS;
+        world.sound(GameSound.EXPLOSION);
+        world.slamImpact();
+        shots.effects.play("fire/crate-burst", at.getX(), at.getY(), radius * 2.2, .95);
+        shots.effects.play("fire/fire-ring", at.getX(), at.getY(), radius * 2.1, .65);
+        shots.effects.play("impacts/heavy-landing", at.getX(), at.getY(), radius * 1.8, .55);
+        damageNearby(r.grid.room.id(), at, radius, GrassEnemy.BOMB_ORC_BLAST_ENEMY_DAMAGE);
+        if (player != null && at.distance(player) <= radius && r.grid.sight(at, player)) {
+            world.hurt(GrassEnemy.BOMB_ORC_BLAST_PLAYER_DAMAGE, "BOMB_ORC");
+        }
+        if (shots.triggerBlastProps(at, radius)) {
+            refreshRoomWalls(r.grid.room.id(), solids);
+        }
+    }
+
+    private void updateBombFuseVisual(Actor a) {
+        if (a.bombFuse == null) return;
+        GrassEnemy mob = a.mob;
+        boolean lit = mob.isFuseLit();
+        a.bombFuse.floor.setVisible(lit);
+        a.bombFuse.label.setVisible(lit);
+        if (!lit) return;
+        a.bombFuse.floorEntity.setPosition(mob.feet);
+        double progress = mob.fuseProgress();
+        a.bombFuse.fill.setRadius(Math.max(1, GrassEnemy.BOMB_ORC_BLAST_RADIUS * progress));
+        double pulse = .55 + .45 * Math.abs(Math.sin(mob.time * (8 + 18 * progress)));
+        a.bombFuse.ring.setOpacity(pulse);
+        a.bombFuse.ring.setStroke(mob.fuseRemaining() <= 1.0 && pulse > .80
+                ? Color.web("#FFE47A") : Color.web("#FF5A36"));
+        int secs = Math.max(1, (int) Math.ceil(mob.fuseRemaining()));
+        a.bombFuse.label.setText(Integer.toString(secs));
+        a.bombFuse.label.setFill(secs == 1 ? Color.web("#FF5A36") : Color.web("#FFE47A"));
+        a.cue.setVisible(true);
+        a.cue.setFill(Color.web("#FF5A36"));
+        a.cue.setWidth(Math.max(2, 16 * (1.0 - progress)));
     }
     private static final int COIN_CROP_X = 16, COIN_CROP_Y = 19, COIN_CROP_SIZE = 24;
     private static final double COIN_DRAW_SIZE = 18;
@@ -608,6 +706,7 @@ final class GrassBattle {
     boolean startEventTrial(int id,Point2D player) {
         Room room=rooms.get(id);
         if (active != null || room == null || !room.trialRoom || room.cleared) return false;
+        lastPlayer = player;
         room.sites=room.grid.spawnPoints(room.spawn,player,room.groupSize());
         room.trialLeft = EventRoom.TRIAL_SECONDS;
         active=room;
@@ -732,7 +831,24 @@ final class GrassBattle {
         blasts.clear();
     }
 
-    void dispose() { clearBlasts(); }
+    private void clearBombs() {
+        for (var m : bombMissiles) {
+            world.remove(m.bombEntity);
+            world.remove(m.shadowEntity);
+            world.remove(m.warningEntity);
+        }
+        bombMissiles.clear();
+    }
+
+    void dispose() {
+        clearBlasts();
+        clearBombs();
+        for (Room room : rooms.values()) {
+            for (Actor actor : room.actors) {
+                if (actor.bombFuse != null) world.remove(actor.bombFuse.floorEntity);
+            }
+        }
+    }
 
     void completeRoom(Point2D player) {
         clearBlasts();
@@ -741,6 +857,7 @@ final class GrassBattle {
         for (Actor actor : room.actors) {
             shots.untrack(actor.mob);
             world.remove(actor.entity);
+            if (actor.bombFuse != null) world.remove(actor.bombFuse.floorEntity);
         }
         room.actors.clear();
         spores.forEach(spore -> world.remove(spore.pool.entity));
@@ -774,12 +891,14 @@ final class GrassBattle {
             world.remove(m.entity);
             return true;
         });
+        clearBombs();
     }
 
     private void clearWaveHazards() {
         clearSeeds();
         axeMissiles.forEach(m -> world.remove(m.entity));
         axeMissiles.clear();
+        clearBombs();
         thunderStrikes.clear();
     }
 
@@ -811,6 +930,7 @@ final class GrassBattle {
             for (Actor actor : room.actors) {
                 shots.untrack(actor.mob);
                 world.remove(actor.entity);
+                if (actor.bombFuse != null) world.remove(actor.bombFuse.floorEntity);
             }
             room.actors.clear();
             room.cleared = true;
@@ -821,11 +941,13 @@ final class GrassBattle {
         Room r=rooms.get(id);
         if(active!=null || r==null || r.cleared) return;
         if (r.trialRoom) return;
+        lastPlayer = p;
         active=r;
         doors.close(r.grid.room);
         for(var actor:r.actors) wake(actor,r,p);
     }
     void update(double dt,Point2D p,int currentRoomId) {
+        lastPlayer = p;
         drops.removeIf(d->{
             var step=PickupMagnet.advance(d.at,p,dt,d.attracted);
             d.at=step.position();d.attracted=step.attracted();
@@ -961,6 +1083,32 @@ final class GrassBattle {
                 a.entity.setZIndex(depth(mob.feet));
                 continue;
             }
+            if (mob.isBombElite() && mob.isFuseLit()) {
+                boolean explode = mob.updateBombFuse(dt, r.grid, p, push, occupied);
+                if (explode) {
+                    mob.hp = 0;
+                    if (mob.claimDefeatSettlement()) {
+                        settleDefeat(a, r, false, shots.burning(mob), false);
+                    }
+                    if (mob.claimBombDetonation()) {
+                        detonateBombOrc(r, mob, p);
+                    }
+                    continue;
+                }
+                if (mob.consumeFuseSecondTick()) {
+                    world.sound(GameSound.WARNING);
+                }
+                art.draw(a.sprite, mob);
+                if (a.mirrorRing != null && a.mirrorRing.isVisible())
+                    a.mirrorRing.setOpacity(.75 + .25 * Math.sin(mob.time * 8));
+                a.buffMarker.setVisible(mob.isSupportBuffed());
+                a.buffMarker.setOpacity(.65 + .35 * (.5 + .5 * Math.sin(mob.time * 8)));
+                updateEmergence(a);
+                updateBombFuseVisual(a);
+                a.entity.setPosition(mob.feet);
+                a.entity.setZIndex(depth(mob.feet));
+                continue;
+            }
             boolean strike=mob.isSupportElite()
                     ? mob.updateSupport(dt,r.grid,allyCenter,push,occupied)
                     : mob.update(dt,r.grid,p,push,occupied);
@@ -972,7 +1120,8 @@ final class GrassBattle {
             } else if(strike && mob.thunderElite) {
                 thunderStrike(mob,p);
             } else if(strike && mob.rangedAttack()) {
-                if(mob.isThornCannon()) launchCannonOrb(mob);
+                if(mob.throwsBomb()) launchBomb(mob,p);
+                else if(mob.isThornCannon()) launchCannonOrb(mob);
                 else if(mob.throwsAxe()) launchAxe(mob);
                 else launch(mob);
             }
@@ -1000,6 +1149,7 @@ final class GrassBattle {
         Point2D chest=p.add(0,-10);
         updateSeeds(r,dt,chest);
         updateCannonOrbs(r,dt,chest);
+        updateBombs(r,dt,p);
         axeMissiles.removeIf(m->advanceAxe(m,dt,chest,r));
     }
 
@@ -1230,6 +1380,71 @@ final class GrassBattle {
         var entity=world.place(sprite,start,39000+(int)start.getY());
         axeMissiles.add(new AxeMissile(flight,owner,entity,sprite));
         world.sound(GameSound.AXE_THROW);
+    }
+
+    private void launchBomb(GrassEnemy owner, Point2D player) {
+        Point2D start = owner.feet.add(0, -18).add(owner.facing.multiply(8));
+        Point2D delta = player.subtract(owner.feet);
+        double maxThrow = GrassEnemy.BOMB_ORC_THROW_RANGE + 24;
+        Point2D target = delta.magnitude() > maxThrow
+                ? owner.feet.add(delta.normalize().multiply(maxThrow)) : player;
+        var bomb = new ThrownBomb(start, target);
+
+        var outerRing = new Circle(bomb.radius, Color.web("#FF57221E"));
+        outerRing.setStroke(Color.web("#FF7043"));
+        outerRing.setStrokeWidth(1.5);
+        outerRing.getStrokeDashArray().addAll(4.0, 3.0);
+        outerRing.setMouseTransparent(true);
+        var fillRing = new Circle(1, Color.web("#FF784044"));
+        fillRing.setMouseTransparent(true);
+        var warningGroup = new Group(outerRing, fillRing);
+        warningGroup.setMouseTransparent(true);
+        var warningEntity = world.place(warningGroup, target, 4);
+
+        var shadow = new Circle(6, Color.web("#00000048"));
+        shadow.setScaleY(.55);
+        shadow.setMouseTransparent(true);
+        var shadowEntity = world.place(shadow, bomb.groundPosition(), 5);
+
+        var sprite = art.createThrownBombSprite();
+        var bombEntity = world.place(sprite, bomb.visualPosition(), 39200);
+        bombMissiles.add(new BombMissile(bomb, owner, bombEntity, sprite, shadowEntity, shadow,
+                warningEntity, outerRing, fillRing));
+        world.sound(GameSound.AXE_THROW);
+    }
+
+    int bombMissileCount() { return bombMissiles.size(); }
+
+    private void updateBombs(Room r, double dt, Point2D player) {
+        for (int i = bombMissiles.size() - 1; i >= 0; i--) {
+            BombMissile m = bombMissiles.get(i);
+            boolean landed = m.bomb.advance(dt);
+            art.setThrownBombFrame(m.sprite, m.bomb.sparkFrame());
+            m.sprite.setRotate(m.bomb.elapsed * 420);
+            m.bombEntity.setPosition(m.bomb.visualPosition());
+            m.shadowEntity.setPosition(m.bomb.groundPosition());
+            double shadowScale = 1.0 - .35 * (m.bomb.liftHeight() / Math.max(1, m.bomb.peakHeight));
+            m.shadow.setScaleX(shadowScale);
+            m.shadow.setScaleY(shadowScale * .55);
+            m.fillRing.setRadius(Math.max(1, m.bomb.radius * m.bomb.progress()));
+            m.outerRing.setOpacity(.65 + .35 * Math.abs(Math.sin(m.bomb.elapsed * 14)));
+            if (!landed) continue;
+
+            bombMissiles.remove(i);
+            world.remove(m.bombEntity);
+            world.remove(m.shadowEntity);
+            world.remove(m.warningEntity);
+
+            Point2D at = m.bomb.target;
+            world.sound(GameSound.FIRE_BURST);
+            shots.effects.play("fire/crate-burst", at.getX(), at.getY(), m.bomb.radius * 2.2, .56);
+            if (m.bomb.hits(player) && r.grid.sight(at, player)) {
+                world.hurt(m.bomb.damage, "BOMB_ORC");
+            }
+            if (shots.triggerBlastProps(at, m.bomb.radius)) {
+                refreshRoomWalls(r.grid.room.id(), solids);
+            }
+        }
     }
 
     private static Point2D cannonMuzzleOffset(GrassEnemy mob) {
