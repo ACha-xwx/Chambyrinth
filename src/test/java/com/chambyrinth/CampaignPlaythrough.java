@@ -103,11 +103,19 @@ public final class CampaignPlaythrough {
     }
 
     private record Cell(int x,int y) {}
-    private static boolean standable(Cell c,List<SolidBounds> walls) {
-        for(var b:walls) if(c.x+13>b.x() && c.x-13<b.x()+b.width() && c.y+13>b.y() && c.y-13<b.y()+b.height()) return false;
+    private static boolean standable(Cell c,List<SolidBounds> walls,boolean tight) {
+        // Prefer wide lanes, but don't mistake the old 26x26 safety margin for the player's feet.
+        SolidBounds feet = tight ? ChambyrinthApp.playerFootprint(c.x, c.y) : new SolidBounds(c.x-13,c.y-13,26,26);
+        for (var b : walls) if (feet.overlaps(b)) return false;
         return true;
     }
     private static List<Cell> path(Cell from,Cell goal,List<SolidBounds> walls,MeadowFerry ferry,int tolerance) {
+        var route = path(from,goal,walls,ferry,tolerance,8);
+        if (route == null) route = path(from,goal,walls,ferry,tolerance,4);
+        if (route == null) throw new AssertionError("No path "+from+" -> "+goal);
+        return route;
+    }
+    private static List<Cell> path(Cell from,Cell goal,List<SolidBounds> walls,MeadowFerry ferry,int tolerance,int stride) {
         int minX=Math.min(from.x,goal.x)-128,maxX=Math.max(from.x,goal.x)+128;
         int minY=Math.min(from.y,goal.y)-128,maxY=Math.max(from.y,goal.y)+128;
         var local=walls.stream().filter(b->b.x()+b.width()>=minX-12&&b.y()+b.height()>=minY-12
@@ -122,13 +130,13 @@ public final class CampaignPlaythrough {
                 while(!c.equals(from)) {steps.add(c);c=before.get(c);}
                 Collections.reverse(steps);return steps;
             }
-            for(var n:List.of(new Cell(c.x+8,c.y),new Cell(c.x-8,c.y),new Cell(c.x,c.y+8),new Cell(c.x,c.y-8))) {
-                if(n.x<minX||n.x>maxX||n.y<minY||n.y>maxY||before.containsKey(n)||!standable(n,local)) continue;
+            for(var n:List.of(new Cell(c.x+stride,c.y),new Cell(c.x-stride,c.y),new Cell(c.x,c.y+stride),new Cell(c.x,c.y-stride))) {
+                if(n.x<minX||n.x>maxX||n.y<minY||n.y>maxY||before.containsKey(n)||!standable(n,local,stride==4)) continue;
                 if (ferry!=null && ferry.blocks(n.x,n.y)) continue;
                 before.put(n,c);open.add(n);
             }
         }
-        throw new AssertionError("No path "+from+" -> "+goal);
+        return null;
     }
     private static void settleFight() throws Exception {
         var battle=(GrassBattle)state("battle");
