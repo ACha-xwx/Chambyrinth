@@ -317,4 +317,41 @@ class MillEncounterTest {
             battle.dispose();
         });
     }
+
+    @Test void millBossHudMatchesSlimeBossDimensionsAndShowsPhaseAndSackBadge() throws Exception {
+        onFx(() -> {
+            var world = new World();
+            var battle = new MillBattle(Point2D.ZERO, new ShotField(List.of()), world, () -> fail("early victory"), CampaignLoop.SECOND);
+            var hud = (javafx.scene.canvas.Canvas) battle.hud("System");
+            assertEquals(SlimeBattle.HUD_WIDTH, hud.getWidth(), .01);
+            assertEquals(SlimeBossHud.HUD_HEIGHT, hud.getHeight(), .01);
+            assertTrue(hud.isMouseTransparent());
+            battle.activate();
+            var params = new javafx.scene.SnapshotParameters();
+            params.setFill(javafx.scene.paint.Color.TRANSPARENT);
+            // Full HP before half-phase: medallion opaque, hanging sack badge area remains transparent.
+            var full = hud.snapshot(params, null).getPixelReader();
+            assertTrue(full.getColor(44, 38).getOpacity() > .9);
+            assertEquals(0, full.getColor(333, 80).getOpacity(), .01);
+
+            // Half-phase enraged + live flour sacks: hanging badge appears and lag bar follows damage.
+            battle.model.damage(battle.model.maxHp / 2 + 10);
+            battle.update(.01, BANK);
+            assertFalse(battle.model.sacks.isEmpty());
+            var enraged = hud.snapshot(params, null).getPixelReader();
+            assertTrue(enraged.getColor(333, 80).getOpacity() > .9);
+
+            // Stalled state switches HP fill to cyan.
+            for (int i = 0; i < 4; i++) if (battle.model.lit(i)) { battle.model.stop(i); break; }
+            battle.update(.01, BANK);
+            assertEquals(Step.STALLED, battle.model.step);
+            var stalled = hud.snapshot(params, null).getPixelReader();
+            assertTrue(stalled.getColor(100, 44).getBlue() > .8, "expected cyan HP bar when stalled");
+
+            // Zero-HP boundary renders cleanly without negative fill widths.
+            battle.model.hp = 0;
+            battle.update(.01, BANK);
+            battle.dispose();
+        });
+    }
 }
