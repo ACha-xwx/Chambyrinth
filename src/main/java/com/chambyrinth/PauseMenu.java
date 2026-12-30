@@ -59,7 +59,8 @@ final class PauseMenu extends StackPane {
         var chips = passives.isEmpty() ? null : passiveChips(passives, small);
         int chipHeight = chips == null ? 0 : evenCeil(chips.prefHeight(CHIP_WIDTH));
         int extra = chips == null ? 0 : 18 + chipHeight;
-        int panelHeight = kind.height + extra;
+        int baseHeight = (kind == Kind.TRAINING && this.buttons.size() == 2) ? 258 : kind.height;
+        int panelHeight = baseHeight + extra;
         var panel = new Pane();
         panel.setId("pause-menu-panel");
         panel.setPrefSize(WIDTH, panelHeight);
@@ -100,10 +101,16 @@ final class PauseMenu extends StackPane {
             placeButton(panel, 4, CONTENT_X, 342 + extra);
             placeButton(panel, 5, CONTENT_X + HALF_WIDTH + 12, 342 + extra);
         } else if (kind == Kind.TRAINING) {
-            placeButton(panel, 0, CONTENT_X, 108);
-            placeButton(panel, 1, CONTENT_X, 164);
-            drawDivider(g, 228);
-            placeButton(panel, 2, CONTENT_X, 238);
+            if (this.buttons.size() >= 3) {
+                placeButton(panel, 0, CONTENT_X, 108);
+                placeButton(panel, 1, CONTENT_X, 164);
+                drawDivider(g, 228);
+                placeButton(panel, 2, CONTENT_X, 238);
+            } else {
+                placeButton(panel, 0, CONTENT_X, 108);
+                drawDivider(g, 172);
+                if (this.buttons.size() > 1) placeButton(panel, 1, CONTENT_X, 182);
+            }
         } else {
             placeButton(panel, 0, CONTENT_X, 108);
             placeButton(panel, 1, CONTENT_X, 164);

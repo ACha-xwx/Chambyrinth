@@ -97,7 +97,7 @@ final class StoryArt {
             g.drawImage(river(1),0,0,512,288);
             boards(g,208);
             g.drawImage(image("/art/story/miller.png"),74,80,128,160);
-            g.drawImage(player,14,8,36,42,184,84,144,168);
+            g.drawImage(image("/art/story/apprentice.png"),191,80,128,160);
             g.drawImage(image("/art/story/boatwoman.png"),308,80,128,160);
             return;
         }

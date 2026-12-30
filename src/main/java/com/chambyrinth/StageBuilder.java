@@ -133,7 +133,7 @@ final class StageBuilder {
         else app.saves.attachPlayer();
         app.showHud();
         if (app.loop.isOpening(app.stageNumber) && !app.settingsStore.trainingSeen())
-            app.showTutorialHint(() -> "右侧出口 "+app.router.bracketKey(InputRouter.Action.INTERACT)+"    练习或出发");
+            app.showTutorialHint(() -> "右侧出口 "+app.router.bracketKey(InputRouter.Action.INTERACT)+"    新手教程或直接出发");
         else if (app.economy.passivePending(app.stageNumber))
             app.showTutorialHint(() -> (app.stageNumber == 3 ? "掌心的印记变了    " : "水闸的灯还亮着    ")
                     +app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 问师父");
@@ -180,40 +180,89 @@ final class StageBuilder {
         prepareFloor();
         app.currentRoomId=area.room.id();
         app.activeFloor=area.title;
+        int wTiles = area.room.template().widthTiles();
+        int hTiles = area.room.template().heightTiles();
+        int wPx = wTiles * ChambyrinthApp.TILE;
+        int hPx = hTiles * ChambyrinthApp.TILE;
+        int halfW = wPx / 2;
+        int halfH = hPx / 2;
         var doors=area.room.doorSides();
-        var ground=RoomLandscape.meadow(352,224,false,doors,app.art.grass,31+area.ordinal(),List.of());
-        if (area==WorkshopTraining.Area.RANGE) WorkshopTraining.markGround(ground);
-        addWorldNode(ground,null,-176,-112,false);
-        buildWalls(-176,-112,22,14,false,doors);
+        var ground=RoomLandscape.meadow(wPx,hPx,false,doors,app.art.grass,31+area.ordinal(),List.of());
+        WorkshopTraining.decorateGround(area, ground);
+        addWorldNode(ground,null,-halfW,-halfH,false);
+        buildWalls(-halfW,-halfH,wTiles,hTiles,false,doors);
+        if (doors.contains(DoorSide.EAST)) {
+            // Seal the upper doorway jamb and add an opaque 16x64 stone threshold matching the courtyard walls
+            // so the rising BattleDoors barricade sits flush across the entire east doorway with zero void gaps.
+            Canvas threshold = new Canvas(ChambyrinthApp.TILE, 64);
+            var tg = threshold.getGraphicsContext2D();
+            tg.setImageSmoothing(false);
+            tg.setFill(Color.web("#586168"));
+            tg.fillRect(0, 0, ChambyrinthApp.TILE, 64);
+            for (int ty = 0; ty < 64; ty += 16) {
+                tg.setFill(Color.web("#7B827B"));
+                tg.fillRect(1, ty + 1, ChambyrinthApp.TILE - 2, 14);
+                tg.setFill(Color.web("#92998E"));
+                tg.fillRect(1, ty + 1, ChambyrinthApp.TILE - 2, 2);
+                tg.setFill(Color.web("#4D565B"));
+                tg.fillRect(1, ty + 14, ChambyrinthApp.TILE - 2, 1);
+                tg.fillRect(0, ty, 1, 16);
+                tg.fillRect(ChambyrinthApp.TILE - 1, ty, 1, 16);
+            }
+            addWorldNode(threshold, null, halfW, -32, false);
+            boolean[][] jambCell = {{true}};
+            Canvas jamb = RoomLandscape.wallRun(app.art.paving, jambCell, 0, 0, 1, false, app.stageNumber);
+            addWorldNode(jamb, null, halfW, -32 - RoomLandscape.WALL_RISE, false).setZIndex(depth(-16));
+            addWorldShape(halfW, -32, ChambyrinthApp.TILE, ChambyrinthApp.TILE, Color.TRANSPARENT, false, EntityType.SOLID);
+        }
+        // Place the workshop master watching the apprentice from the top-left timber lookout.
+        var masterSprite = new ImageView(app.art.masterIdle);
+        masterSprite.setViewport(new Rectangle2D(0, 0, 64, 80));
+        masterSprite.setFitWidth(64);
+        masterSprite.setFitHeight(80);
+        masterSprite.setSmooth(false);
+        app.trainingMasterView = masterSprite;
+        addWorldNode(masterSprite, null, -halfW + 2, -halfH - 30, false).setZIndex(depth(-halfH + 38));
+        var masterTag = app.overlays.label("工坊师父", 10, "#FFE080", true);
+        masterTag.setMouseTransparent(true);
+        addWorldNode(masterTag, null, -halfW + 14, -halfH + 50, false).setZIndex(depth(-halfH + 40));
         ImageView launcher=null;
         switch (area) {
             case RANGE -> {
-                addTrainingWall(-121,18,54);
+                addTrainingWall(-148, -44, 48);
                 addTrainingRange();
             }
-            case MACHINE -> addFixture("改枪老虎机",0,0,"练习改枪机","",Color.GOLD);
+            case MACHINE -> {
+                addFurnishing("coal", 102, -96);
+                addFurnishing("supply-shelf", -62, -108);
+                addFixture("改枪老虎机",0,0,"练习改枪机","投券摇出三连就掉配件",Color.GOLD);
+            }
             case MELEE -> {
-                addTrainingWall(-109,-32,57);
-                addTrainingWall(25,32,65);
+                addTrainingWall(-148, -56, 52);
+                addTrainingWall(-36, 78, 76);
+                addTrainingWall(108, -52, 52);
             }
             case SHIELD -> launcher=addTrainingLauncher();
-            case SUPPLIES -> addFixture("trainingChest",WorkshopTraining.CHEST.getX(),WorkshopTraining.CHEST.getY(),
-                    "练习宝箱","",Color.GOLD);
+            case SUPPLIES -> {
+                addFurnishing("supply-shelf", -64, -108);
+                addFixture("trainingChest",WorkshopTraining.CHEST.getX(),WorkshopTraining.CHEST.getY(),
+                        "练习宝箱","打开领取能量药",Color.GOLD);
+            }
         }
         app.combatWorld=app.createCombatWorld();
         app.battleDoors=new BattleDoors(app.solidBounds,app.combatWorld,app.art.paving);
         app.battleDoors.close(area.room);
         app.battle=new GrassBattle(area.room,app.solidBounds,app.shots,app.combatWorld,app.battleDoors);
         app.training=new WorkshopTraining(area,launcher,app.battle,app.router);
-        addWorldNode(app.training.guides,null,-176,-112,false).setZIndex(5);
+        addWorldNode(app.training.guides,null,-halfW,-halfH,false).setZIndex(5);
         app.trainingMarker=app.overlays.label("",14,"#FFE080",true);
         app.trainingMarker.setMouseTransparent(true);
         app.trainingMarker.setOpacity(0);
         app.trainingMarker.translateXProperty().bind(app.trainingMarker.widthProperty().multiply(-.5));
         addWorldNode(app.trainingMarker,null,0,0,false).setZIndex(39500);
         Point2D spawn=switch (area) {
-            case RANGE -> new Point2D(-147,55);
-            case MELEE -> WorkshopTraining.PAD;
+            case RANGE -> WorkshopTraining.RANGE_SPAWN;
+            case MELEE -> WorkshopTraining.MELEE_START;
             case SHIELD -> new Point2D(-95,4);
             case MACHINE, SUPPLIES -> new Point2D(-110,0);
         };
@@ -227,13 +276,19 @@ final class StageBuilder {
         app.trainingMeterText = app.trainingHud.meterText;
         app.trainingMeterPanel = app.trainingHud.meterPanel;
         app.uiLayer.getChildren().add(app.trainingHud);
+        app.trainingMentor = new TrainingMentorPanel(ChambyrinthApp.pixelFontFamily, app.art.masterIdle, getAppWidth(), getAppHeight());
+        app.uiLayer.getChildren().add(app.trainingMentor);
+        app.trainingSpotlight = new TrainingSpotlightOverlay(ChambyrinthApp.pixelFontFamily, getAppWidth(), getAppHeight());
+        app.uiLayer.getChildren().add(app.trainingSpotlight);
         setFloorZoom();
         app.overlays.setMode(RunMode.PLAYING);
-        // Keep the whole practice area in view while allowing small camera shifts with movement.
+        // Keep the whole practice area in view while allowing smooth camera tracking in larger yards.
         var viewport=getGameScene().getViewport();
-        int halfWidth=(int)Math.ceil(getAppWidth()/viewport.getZoom()/2);
-        int halfHeight=(int)Math.ceil(getAppHeight()/viewport.getZoom()/2);
-        viewport.setBounds(-halfWidth-30,-halfHeight-18,halfWidth+30,halfHeight+18);
+        int halfViewW=(int)Math.ceil(getAppWidth()/viewport.getZoom()/2);
+        int halfViewH=(int)Math.ceil(getAppHeight()/viewport.getZoom()/2);
+        int boundW = Math.max(halfViewW + 30, halfW + 48);
+        int boundH = Math.max(halfViewH + 18, halfH + 36);
+        viewport.setBounds(-boundW,-boundH,boundW,boundH);
         bindCameraToPlayer();
         app.trainingGuide = new TrainingGuideOverlay(app.trainingMarker, viewport, ChambyrinthApp.pixelFontFamily);
         app.uiLayer.getChildren().add(app.trainingGuide);
@@ -248,24 +303,57 @@ final class StageBuilder {
     }
 
     private void addTrainingRange() {
+        // Three angled breakable wooden crates for hands-on pistol crosshair aiming practice (no flat gold plate).
+        var crates = WorkshopTraining.RANGE_CRATES;
+        for (int i = 0; i < crates.size(); i++) {
+            int idx = i;
+            SolidBounds bounds = crates.get(i);
+            double cx = bounds.x() + bounds.width() / 2.0;
+            double cy = bounds.y() + bounds.height() / 2.0;
+            var box = MeadowStudyRoom.image("crate");
+            box.setFitWidth(25);
+            box.setFitHeight(26);
+            var crateEntity = addWorldNode(box, null, cx - 12.5, cy - 17, false);
+            crateEntity.setZIndex(depth(cy + 3));
+            app.solidBounds.add(bounds);
+            app.shots.onCrateHit(bounds, () -> {
+                app.solidBounds.remove(bounds);
+                app.shots.forgetWall(bounds);
+                app.combatWorld.remove(crateEntity);
+                app.shots.effects.play("impacts/wood-crate-break", cx, cy - 2, 56, .48);
+                app.battle.refreshRoomWalls(app.currentRoomId, app.solidBounds);
+                GameSound.CRATE_BREAK.play();
+                if (app.training.rangeCrateBroken(idx)) {
+                    app.weapons.unlock(WeaponState.Profile.SHOTGUN);
+                    spawnShotgunTargetCrate();
+                }
+            });
+        }
+    }
+
+    private void spawnShotgunTargetCrate() {
+        Point2D at = WorkshopTraining.TARGET;
+        var box = MeadowStudyRoom.image("crate");
+        box.setFitWidth(30);
+        box.setFitHeight(31);
+        // Paint a crisp painted target bullseye decal onto the reinforced shotgun crate.
+        var ring = new Canvas(30, 31);
+        var g = ring.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        g.setStroke(Color.web("#E8544A"));
+        g.setLineWidth(2);
+        g.strokeOval(8, 10, 14, 14);
+        g.setFill(Color.web("#FFE080"));
+        g.fillOval(13, 15, 4, 4);
+        var group = new Group(box, ring);
+        var targetEntity = addWorldNode(group, null, at.getX() - 15, at.getY() - 21, false);
+        targetEntity.setZIndex(depth(at.getY() + 4));
+        app.shots.effects.play("pickups/collect-burst", at.getX(), at.getY() - 6, 44, .42);
         app.shots.onPlateHit(WorkshopTraining.TARGET_PLATE, profile -> {
             if (!app.training.targetHit(profile)) return;
             app.shots.forgetPlate(WorkshopTraining.TARGET_PLATE);
-            app.shots.effects.play("impacts/parry",WorkshopTraining.TARGET.getX(),WorkshopTraining.TARGET.getY(),22,.28);
-        });
-        var box=MeadowStudyRoom.image("crate");
-        box.setFitWidth(25);box.setFitHeight(26);
-        var crate=addWorldNode(box,null,-70,-17,false);
-        crate.setZIndex(depth(3));
-        app.solidBounds.add(WorkshopTraining.BOX);
-        app.shots.onCrateHit(WorkshopTraining.BOX,()->{
-            app.solidBounds.remove(WorkshopTraining.BOX);
-            app.shots.forgetWall(WorkshopTraining.BOX);
-            app.combatWorld.remove(crate);
-            app.shots.effects.play("impacts/wood-crate-break",-57,-3,56,.48);
-            app.battle.refreshRoomWalls(app.currentRoomId,app.solidBounds);
-            app.weapons.unlock(WeaponState.Profile.SHOTGUN);
-            app.training.boxBroken();
+            app.combatWorld.remove(targetEntity);
+            app.shots.effects.play("impacts/wood-crate-break", at.getX(), at.getY() - 4, 62, .48);
             GameSound.CRATE_BREAK.play();
         });
     }
@@ -456,8 +544,15 @@ final class StageBuilder {
 
     private void removeWorldEntities() {
         clearTrainingRoomSweep();
+        app.modalOverlay = null;
+        app.menuOverlay = null;
         if (app.trainingHud != null) app.uiLayer.getChildren().remove(app.trainingHud);
         app.trainingHud = null;
+        if (app.trainingMentor != null) app.uiLayer.getChildren().remove(app.trainingMentor);
+        app.trainingMentor = null;
+        if (app.trainingSpotlight != null) app.uiLayer.getChildren().remove(app.trainingSpotlight);
+        app.trainingSpotlight = null;
+        app.trainingMasterView = null;
         app.training=null;
         app.sandbox=null;
         app.session.eventRooms.clear();

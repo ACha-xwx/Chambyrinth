@@ -57,9 +57,28 @@ final class StoryScene extends PauseSubmenu {
 
     static StoryScene workshop(String font, PixelArt art, Image player, int stage,
                                List<RunEconomy.Passive> choices, Runnable choose, Runnable leave, InputRouter router) {
-        var panel=new StoryScene(font,stage==1 ? "序幕  ·  转机" : "安全工坊  ·  老匠", "收起",leave,null);
+        return buildWorkshop(font, art, player, stage, choices, choose, leave, leave, "收起", null, null, router);
+    }
+
+    /** Opening background story shown inside the tutorial flow before entering the practice range. */
+    static StoryScene trainingIntro(String font, PixelArt art, Image player,
+                                    Runnable startTutorial, Runnable back, InputRouter router) {
+        return buildWorkshop(font, art, player, 1, List.of(), startTutorial, startTutorial, back,
+                "返回工坊", "跳过背景", "开始教程", router);
+    }
+
+    private static StoryScene buildWorkshop(String font, PixelArt art, Image player, int stage,
+                                            List<RunEconomy.Passive> choices, Runnable choose,
+                                            Runnable finish, Runnable cancelAction, String cancelText,
+                                            String skipText, String finalActionText, InputRouter router) {
+        var panel=new StoryScene(font,stage==1 ? "序幕  ·  转机" : "安全工坊  ·  老匠", cancelText, cancelAction, null);
         panel.setId("workshop-story");
         var beats=MillStory.workshop(stage, !choices.isEmpty());
+        if (skipText != null) {
+            panel.footer.setPrefWidth(232);
+            panel.footer.setMaxWidth(232);
+            panel.place(new PauseButton(skipText, font, Tier.STANDARD, 148, 48, Decoration.NONE, null, finish), 296, 398, 148, 48);
+        }
         var previous=new PauseButton("上一页",font,Tier.STANDARD,148,48,Decoration.NONE,null,()->{});
         panel.place(previous,458,398,148,48);
         // Only the inset moves. Stop the clock on a fast page turn, Esc, or a scene change.
@@ -82,8 +101,9 @@ final class StoryScene extends PauseSubmenu {
             panel.title.setText(beat.title());
             panel.scene.setText(beat.scene());
             panel.words.setText(beat.words());
-            panel.footer.setText((panel.index+1)+" / "+beats.size()+"     "+router.keyLabel(InputRouter.Action.INTERACT)+"  继续");
-            panel.next.setText(beat.action());
+            panel.footer.setText((panel.index+1)+" / "+beats.size()+"   "+router.keyLabel(InputRouter.Action.INTERACT)+" 继续");
+            boolean lastPage = panel.index + 1 == beats.size();
+            panel.next.setText(lastPage && finalActionText != null ? finalActionText : beat.action());
             StoryArt.lesson(panel.plate.getGraphicsContext2D(),art,player,beat.picture(),font,choices,stage);
             if (beat.picture()==MillStory.Picture.LINE) reels.playFromStart();
             GameUi.reveal(panel.plate);
@@ -93,7 +113,7 @@ final class StoryScene extends PauseSubmenu {
         panel.next.setOnAction(e->{
             if (panel.index+1<beats.size()) { panel.index++; turn.run(); }
             else if (beats.get(panel.index).picture()==MillStory.Picture.ABILITY) choose.run();
-            else leave.run();
+            else finish.run();
         });
         panel.plate.setOnMouseClicked(e->panel.next.fire());
         turn.run();

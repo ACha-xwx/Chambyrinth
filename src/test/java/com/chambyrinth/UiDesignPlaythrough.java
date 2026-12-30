@@ -359,6 +359,7 @@ public final class UiDesignPlaythrough {
         finishTransfer();
         use("workshopExit");
         button(ChambyrinthApp.BEGIN_TRAINING);
+        button("跳过背景");
         tick(21);
         check(state("training") != null && state("trainingRoomSweep") == null
                 && state("floorTransfer") != null, "first room uses only the floor transfer");
@@ -397,10 +398,9 @@ public final class UiDesignPlaythrough {
     }
 
     private static void walkThroughTrainingDoor(WorkshopTraining.Area next) throws Exception {
-        esc();
-        button("跳过本站");
+        call("skipTrainingStep", new Class<?>[0]);
         tick(1);
-        teleport(WorkshopTraining.EAST_DOOR);
+        teleport(((WorkshopTraining) state("training")).area.eastDoor());
         for (int i = 0; i < 20 && state("trainingRoomSweep") == null; i++) move(KeyCode.D, 1);
         var sweep = (TrainingRoomSweep) state("trainingRoomSweep");
         check(((WorkshopTraining) state("training")).area == next && state("mode") == RunMode.PLAYING
@@ -416,6 +416,7 @@ public final class UiDesignPlaythrough {
             finishTransfer();
             use("workshopExit");
             button(ChambyrinthApp.BEGIN_TRAINING);
+            button("跳过背景");
             finishTransfer();
             call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.MELEE);
             var hud = (TrainingHud) state("trainingHud");
@@ -707,6 +708,7 @@ public final class UiDesignPlaythrough {
             use("workshopExit");
         });
         click(ChambyrinthApp.BEGIN_TRAINING);
+        click("跳过背景");
         step(() -> {
             finishTransfer();
             call("loadTrainingArea", new Class<?>[]{WorkshopTraining.Area.class}, WorkshopTraining.Area.MELEE);
@@ -1174,13 +1176,11 @@ public final class UiDesignPlaythrough {
             esc();
         });
         step(() -> {
-            checkPausePanel(312, "练习暂停", "继续练习", "跳过本站", "返回工坊");
+            checkPausePanel(254, "练习暂停", "继续练习", "返回工坊");
             checkFocused("继续练习");
         });
         capture("03-pause-training", true);
         step(() -> {
-            menuKey(KeyCode.DOWN, false);
-            checkFocused("跳过本站");
             menuKey(KeyCode.DOWN, false);
             checkFocused("返回工坊");
             menuKey(KeyCode.ENTER, false);

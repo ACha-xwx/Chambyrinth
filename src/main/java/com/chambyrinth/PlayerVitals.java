@@ -166,6 +166,9 @@ final class PlayerVitals {
     }
 
     boolean recentlyHit() { return invulnerable > 0; }
+    void extendInvulnerability(double seconds) {
+        if (Double.isFinite(seconds) && seconds > invulnerable) invulnerable = seconds;
+    }
 
     record State(int health, int shield, int maxHealth, int maxShield, int coins, boolean lastStandAvailable,
                  double regenDelay, double poison, int poisonDuration, int poisonTicksLeft,

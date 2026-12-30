@@ -104,8 +104,6 @@ final class OverlayCoordinator {
                     app.noticeTime = 2.5;
                 } else showBriefing();
             }
-            else if (app.mode == RunMode.PLAYING && app.workshop && app.loop.isOpening(app.stageNumber) && !app.dailyRun && !app.story.introduced)
-                showWorkshopStory();
         }
     }
 
@@ -122,8 +120,9 @@ final class OverlayCoordinator {
     }
 
     void showWeaponRack() {
+        var panel = weaponRackPanel();
         setMode(RunMode.INTERACTION);
-        showOverlay(weaponRackPanel());
+        showOverlay(panel);
     }
 
     OverlayPanel weaponRackPanel() {
@@ -287,8 +286,9 @@ final class OverlayCoordinator {
     }
 
     void showMemory(HomeKeepsakes.Display display) {
+        var panel = memoryPanel(display);
         setMode(RunMode.INTERACTION);
-        showOverlay(memoryPanel(display));
+        showOverlay(panel);
     }
 
     OverlayPanel memoryPanel(HomeKeepsakes.Display display) {
@@ -305,7 +305,7 @@ final class OverlayCoordinator {
         g.fillRect(12, 66, 64, 2);
         g.setFill(Color.web("#FFE080", .25));
         g.fillRect(14, 8, 60, 2);
-        Image relic = HomeKeepsakes.sprite(display).getImage();
+        Image relic = HomeKeepsakes.image(display);
         CodexPanel.drawTrimmedCrisp(g, relic, 10, 10, 68, 56, 2);
 
         var story = panel.leftLabel(display.memory(), 16, "#FFE6B2");
@@ -338,18 +338,23 @@ final class OverlayCoordinator {
     }
 
     void showHomeRecords() {
+        var panel = recordsPanel(true);
         setMode(RunMode.INTERACTION);
-        showOverlay(recordsPanel());
+        showOverlay(panel);
     }
 
     private void showRecords() {
         settingsFromPause = recordsCodex = false;
+        var panel = recordsPanel(false);
         setMode(RunMode.SETTINGS);
-        showOverlay(recordsPanel());
+        showOverlay(panel);
     }
 
     OverlayPanel recordsPanel() {
-        boolean home = app.mode == RunMode.INTERACTION;
+        return recordsPanel(app.mode == RunMode.INTERACTION);
+    }
+
+    OverlayPanel recordsPanel(boolean home) {
         var panel = ProfileRecordsPanel.create(app.saves.profile, ChambyrinthApp.pixelFontFamily,
                 home ? "总图鉴与战绩簿" : "总图鉴与战绩");
         panel.buttonRow(List.of(
@@ -376,6 +381,8 @@ final class OverlayCoordinator {
         setMode(RunMode.TITLE);
         app.stages.clearFloor();
         app.uiLayer.getChildren().clear();
+        app.modalOverlay = null;
+        app.menuOverlay = null;
         String packagedVersion = System.getProperty("jpackage.app-version");
         var rows = new ArrayList<Button>();
         if (!ChambyrinthApp.ROOM_STUDY) app.saves.store.loadRun().ifPresent(data ->
@@ -397,16 +404,23 @@ final class OverlayCoordinator {
     void trainingMenu() {
         setMode(RunMode.INTERACTION);
         var route = new OverlayPanel("前往草坪 1-1", ChambyrinthApp.pixelFontFamily);
-        route.line("练习改枪、冲刺与弹反", 16, "#E2EEF8");
-        route.line("1 配枪  →  2 改枪  →  3 冲刺  →  4 弹反  →  5 补给", 12, "#829EB8");
+        route.line("看背景故事并练移动射击、改枪、拉扯与弹反，或直接进入 1-1", 16, "#E2EEF8");
+        route.line("背景讲解  →  1 移动射击  →  2 改枪  →  3 机动拉扯  →  4 弹反  →  5 补给", 12, "#829EB8");
         showOverlay(route, List.of(
-                overlayButton(ChambyrinthApp.BEGIN_TRAINING, Tier.PRIMARY, Decoration.NONE, ()->transferTo("配枪坪",app.session::enterTraining)),
+                overlayButton(ChambyrinthApp.BEGIN_TRAINING, Tier.PRIMARY, Decoration.NONE, this::showTrainingIntro),
                 sandboxButton(),
                 overlayButton(ChambyrinthApp.SKIP_TRAINING, Tier.STANDARD, Decoration.NONE, ()->{
                     app.settingsStore.markTrainingSeen();
                     closeInteraction();
                     requestWorkshopDeparture();
                 })));
+    }
+
+    void showTrainingIntro() {
+        closeInteraction();
+        app.story.introduced = true;
+        showStoryScene(StoryScene.trainingIntro(ChambyrinthApp.pixelFontFamily, app.art, app.idleSheet,
+                () -> transferTo("移动射击场", app.session::enterTraining), this::closeInteraction, app.router));
     }
 
     private PauseButton sandboxButton() {
@@ -489,10 +503,15 @@ final class OverlayCoordinator {
     void showTrainingFightBriefing() {
         boolean melee=app.training.area==WorkshopTraining.Area.MELEE;
         String instructions=melee ? """
-                绕墙让兽人多跑几步。
-                被追近时，按%s拉开距离。""".formatted(app.router.keyLabel(InputRouter.Action.DASH)) : "鼠标对准来弹，种弹贴近时点右键。";
+                工坊师父：「冲刺顺手了，放一批近战和远程怪进来练拉扯。」
+                护盾打空就会掉血，血空一样会倒。
+                遇弹幕、围堵或地刺毒雾陷阱，按 %s 借冲刺无敌直接穿过去。""".formatted(app.router.keyLabel(InputRouter.Action.DASH))
+                : """
+                工坊师父：「举盾顺手了，放株吐籽花练练真家伙。」
+                鼠标指着飞来的种弹，贴近时轻点右键完美弹反；
+                弹反后 0.6 秒内按 %s 还能顺手接一记快切反击。""".formatted(app.router.keyLabel(InputRouter.Action.SWITCH_WEAPON));
         setMode(RunMode.INTERACTION);
-        showOverlay(melee ? "近战实战" : "用弹反击败吐籽花",instructions,
+        showOverlay(melee ? "机动拉扯实战" : "弹反实战",instructions,
                 List.of(overlayButton("知道了", Tier.PRIMARY, Decoration.NONE, () -> {
                     // Retire the E prompt before the dialog restores the playing layer.
                     app.trainingMarker.setVisible(false);
@@ -739,6 +758,10 @@ final class OverlayCoordinator {
     }
 
     void result(boolean won) {
+        if (!won && app.training != null) {
+            showTrainingDefeat();
+            return;
+        }
         boolean epilogue = won && !app.dailyRun && app.loop == CampaignLoop.FIRST
                 && app.stageNumber == CampaignLoop.LAST_STAGE;
         if (epilogue) app.story.keep(MillStory.Paper.LAST);
@@ -774,6 +797,23 @@ final class OverlayCoordinator {
         summary.finish();
         showOverlay(summary);
         if (epilogue) showEpilogue();
+    }
+
+    private void showTrainingDefeat() {
+        GameSound.DEFEAT.play();
+        setMode(RunMode.DEFEAT);
+        var area = app.training.area;
+        var panel = new OverlayPanel("练习失败", ChambyrinthApp.pixelFontFamily, 480);
+        panel.line("在「" + area.title + "」倒下了。", 18, "#FF9CA8");
+        panel.line("护盾打空就会扣血。被围或遇弹幕时，按 " + app.router.keyLabel(InputRouter.Action.DASH)
+                + " 借冲刺无敌穿过去，或绕石掩体边退边打。", 15, "#E2EEF8");
+        int half = panel.halfButtonWidth();
+        var retry = overlayButton("重练本站", Tier.PRIMARY, half, 44, Decoration.NONE, app.session::retryTrainingArea);
+        var leave = overlayButton("返回工坊", Tier.STANDARD, half, 44, Decoration.ESC,
+                () -> app.session.leaveTraining(false));
+        panel.buttonRow(List.of(retry, leave));
+        panel.finish();
+        showOverlay(panel);
     }
 
     void showInteraction(String title, String body) { showInteraction(title, body, "#E2EEF8", "关闭", 14); }
@@ -994,7 +1034,11 @@ final class OverlayCoordinator {
     void closeInteraction() {
         app.saves.checkpoint();
         chestPanelDelay=0;
-        app.uiLayer.getChildren().remove(app.modalOverlay);
+        if (app.modalOverlay != null) {
+            app.uiLayer.getChildren().remove(app.modalOverlay);
+            if (app.menuOverlay == app.modalOverlay) app.menuOverlay = null;
+            app.modalOverlay = null;
+        }
         setMode(RunMode.PLAYING);
     }
 
@@ -1015,6 +1059,10 @@ final class OverlayCoordinator {
         switch (app.mode) {
             case MAP -> { toggleMap(); return; }
             case DEFEAT -> {
+                if (app.training != null) {
+                    app.session.leaveTraining(false);
+                    return;
+                }
                 if (app.modalOverlay != null && app.uiLayer.getChildren().contains(app.modalOverlay)
                         && app.modalOverlay.getChildren().getFirst() instanceof EpiloguePanel end) {
                     end.back.fire();
@@ -1070,8 +1118,6 @@ final class OverlayCoordinator {
         if (app.training != null) {
             showPauseMenu(PauseMenu.Kind.TRAINING, "返回工坊将结束本次练习", List.of(), List.of(
                     pauseButton("继续练习", Tier.PRIMARY, PauseMenu.CONTENT_WIDTH, 46, Decoration.ESC, this::resume),
-                    pauseButton("跳过本站", Tier.STANDARD, PauseMenu.CONTENT_WIDTH, 44, Decoration.NONE,
-                            () -> { resume(); app.skipTrainingStep(); }),
                     pauseButton("返回工坊", Tier.DANGER, PauseMenu.CONTENT_WIDTH, 42, Decoration.NONE,
                             () -> app.session.leaveTraining(false))));
             return;
