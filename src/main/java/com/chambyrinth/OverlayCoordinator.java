@@ -548,7 +548,8 @@ final class OverlayCoordinator {
 
     void startDialogue() {
         setMode(RunMode.INTERACTION);
-        var dialogue = new RiverDialogue(ChambyrinthApp.pixelFontFamily,app.story,app.page,app.stageNumber,this::closeInteraction,app.router);
+        var dialogue = new RiverDialogue(ChambyrinthApp.pixelFontFamily, app.story, app.page,
+                app.stageNumber, this::closeInteraction, app.router, app.settingsStore.visuals());
         app.modalOverlay = centeredOverlay(dialogue);
         app.modalOverlay.setBackground(Background.fill(Color.rgb(5,10,20,.27)));
         StackPane.setAlignment(dialogue,Pos.BOTTOM_CENTER);
@@ -564,8 +565,9 @@ final class OverlayCoordinator {
         app.settingsStore.markBriefingSeen(app.stageNumber);
         setMode(RunMode.INTERACTION);
         var panel = new StoryPanel(ChambyrinthApp.pixelFontFamily, app.stageNumber, app.stages.river, app.page,
-                app.story.question(app.stageNumber,app.page),app.story.reply(app.stageNumber,app.page),
-                this::closeInteraction, () -> showPaper(0), app.story.papers().size(), () -> showGuide(false), () -> showGuide(true), app.router);
+                app.story.question(app.stageNumber, app.page), app.story.reply(app.stageNumber, app.page),
+                this::closeInteraction, () -> showPaper(0), app.story.papers().size(),
+                () -> showGuide(false), () -> showGuide(true), app.router, app.settingsStore.visuals());
         app.modalOverlay = centeredOverlay(panel);
         app.uiLayer.getChildren().add(app.modalOverlay);
         GameUi.navigation(app.modalOverlay);
@@ -613,7 +615,7 @@ final class OverlayCoordinator {
             app.modalOverlay = null;
             app.menuOverlay.setVisible(true);
             GameUi.focusFirst(app.menuOverlay);
-        });
+        }, app.settingsStore.visuals());
         app.modalOverlay = centeredOverlay(panel);
         app.uiLayer.getChildren().add(app.modalOverlay);
         GameUi.navigation(app.modalOverlay);

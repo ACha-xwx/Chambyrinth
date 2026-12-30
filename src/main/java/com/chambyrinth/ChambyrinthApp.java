@@ -1886,7 +1886,7 @@ public final class ChambyrinthApp extends GameApplication {
             bossIntroduction=null;
             if(vitals.health()>0 && !bossDefeated && boss!=null) boss.activate();
             updateMusic();
-        });
+        }, settingsStore.visuals());
         bossIntroduction.view().setPrefSize(getAppWidth(),getAppHeight());
         uiLayer.getChildren().add(bossIntroduction.view());
         bossIntroduction.play();
