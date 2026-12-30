@@ -159,6 +159,7 @@ public final class ChambyrinthApp extends GameApplication {
     double playerY;
     private Point2D playerVelocity=Point2D.ZERO;
     private final BladePush bladePush = new BladePush();
+    private Point2D vortexPull = Point2D.ZERO;
     private final WalkMotion walkMotion = new WalkMotion();
     private int frame;
     private double strideDistance;
@@ -582,6 +583,10 @@ public final class ChambyrinthApp extends GameApplication {
         if (bladePush.active()) {
             if (dashing) bladePush.clear();
             else travel=travel.add(bladePush.advance(dt));
+        }
+        if (!vortexPull.equals(Point2D.ZERO)) {
+            if (!dashing && !bound && !introducingBoss) travel=travel.add(vortexPull);
+            vortexPull=Point2D.ZERO;
         }
         double length = travel.magnitude();
         if (length > 1e-9) {
@@ -1198,6 +1203,10 @@ public final class ChambyrinthApp extends GameApplication {
                 noticeTime=duration;
                 updatePlayerCues();
             }
+            public void vortexPull(Point2D displacement) {
+                if (!dash.active() && !vineBinding.active() && bossIntroduction == null)
+                    vortexPull = vortexPull.add(displacement);
+            }
             public double particleStrength() { return settingsStore.visuals().get(VisualOptions.Channel.PARTICLES); }
             public boolean bladeHit(Point2D push) {
                 if (developer.ignoreDamage || dash.immuneToDirectHit() || economy.trapImmune() || vitals.recentlyHit()) return false;
@@ -1318,6 +1327,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     void attachPlayer(boolean preserveKit) {
         bladePush.clear();
+        vortexPull = Point2D.ZERO;
         resetWalkMotion();
         dash = new DashState();
         iceFreeze.clear();

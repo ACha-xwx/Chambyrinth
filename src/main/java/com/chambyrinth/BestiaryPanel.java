@@ -70,7 +70,7 @@ final class BestiaryPanel extends FieldGuidePanel {
             g.drawImage(sprite.getImage(), clip.getMinX() + 16, clip.getMinY() + 13, 32, 32, x, y, size, size);
             return;
         }
-        int crop = mob.vineElite || mob.supportElite ? 64 : mob.elite ? 48 : 40;
+        int crop = mob.vineElite || mob.supportElite || mob.vortexElite ? 64 : mob.elite ? 48 : 40;
         g.drawImage(sprite.getImage(),clip.getMinX()+(64-crop)/2,clip.getMinY()+(crop==40 ? 6 : 0),crop,crop,x,y,size,size);
     }
 

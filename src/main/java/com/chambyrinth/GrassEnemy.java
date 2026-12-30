@@ -34,11 +34,12 @@ final class GrassEnemy {
     }
 
     enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW, DOWNED, REVIVE }
-    enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE, TWIN_HEART }
+    enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE, TWIN_HEART, VORTEX_PLANT }
     static final double DOUBLE_SLASH_GAP = .18;
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
     private static final double MELEE_RECOVERY = .13;
     static final double CASTER_RECOVERY = .32;
+    static final double VORTEX_COOLDOWN = 4.2;
     static final double HIT_FLASH_SECONDS = .06;
     static final double CANNON_GLINT_LEAD = .14;
     static final double CANNON_LOCK_TIME = .48;
@@ -74,6 +75,7 @@ final class GrassEnemy {
     final boolean vineElite;
     final boolean supportElite;
     final boolean twinElite;
+    final boolean vortexElite;
     final EliteType eliteType;
     private boolean twinAzure;
     private GrassEnemy twinPartner;
@@ -171,6 +173,7 @@ final class GrassEnemy {
         this.vineElite=this.eliteType==EliteType.VINE_PLANT;
         this.supportElite=this.eliteType==EliteType.LILY_ACOLYTE;
         this.twinElite=this.eliteType==EliteType.TWIN_HEART;
+        this.vortexElite=this.eliteType==EliteType.VORTEX_PLANT;
         this.feet=feet;
         this.attackRolls=attackRolls;
         this.scavengerOrbitDir = kind == EnemyKind.SCAVENGER && attackRolls.nextBoolean() ? -1 : 1;
@@ -188,9 +191,9 @@ final class GrassEnemy {
     private boolean armoredGoblin() { return eliteType==EliteType.ARMORED_GOBLIN && kind.ranged(); }
     boolean hasRangedAttack() {
         if (twinElite) return twinAzure;
-        return !isScavenger() && !supportElite && (thunderElite || vineElite || armoredGoblin() || kind.hasRangedAttack());
+        return !isScavenger() && !supportElite && (thunderElite || vineElite || vortexElite || armoredGoblin() || kind.hasRangedAttack());
     }
-    boolean throwsAxe() { return !isScavenger() && !supportElite && !twinElite && !thunderElite && !vineElite && (armoredGoblin() || kind==EnemyKind.AXEMAN); }
+    boolean throwsAxe() { return !isScavenger() && !supportElite && !twinElite && !thunderElite && !vineElite && !vortexElite && (armoredGoblin() || kind==EnemyKind.AXEMAN); }
     boolean throwsCrescent() { return twinElite && twinAzure; }
     boolean isSupportElite() { return supportElite; }
     boolean isTwinElite() { return twinElite; }
@@ -335,10 +338,11 @@ final class GrassEnemy {
         if(supportElite || isScavenger()) return 0;
         if(twinElite) return twinAzure ? EnemyKind.RED_BUD.reach : TWIN_MELEE_REACH;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange()*2.5;
+        if(vortexElite) return EnemyKind.VIOLET_BUD.reach;
         return armoredGoblin() || thunderElite ? EnemyKind.RED_BUD.reach : kind.attackRange();
     }
     double meleeAttackRange() {
-        if(supportElite || isScavenger()) return 0;
+        if(supportElite || vortexElite || isScavenger()) return 0;
         if(twinElite) return TWIN_MELEE_REACH;
         if(vineElite) return EnemyKind.RED_BUD.meleeAttackRange();
         return armoredGoblin() ? EnemyKind.AXEMAN.meleeAttackRange()
@@ -346,6 +350,7 @@ final class GrassEnemy {
     }
     double attackWindup(boolean ranged) {
         if(twinElite) return ranged ? TWIN_RANGED_WINDUP : TWIN_WINDUP;
+        if(vortexElite) return .62;
         if(vineElite) return ranged?.55:.35;
         if(thunderElite && ranged) return kind.attackWindup(true)+.1;
         return armoredGoblin() && ranged ? EnemyKind.AXEMAN.attackWindup(true) : kind.attackWindup(ranged);
@@ -359,7 +364,7 @@ final class GrassEnemy {
             double base = twinAzure ? TWIN_RANGED_SPEED : TWIN_SPEED;
             return affix.speed * (isTwinChannelingRevive() ? base * 1.12 : base);
         }
-        return affix.speed * (vineElite || supportElite ? 40 : kind.speed);
+        return affix.speed * (vineElite || supportElite || vortexElite ? 40 : kind.speed);
     }
     private void change(Action next) { action=next; time=0; }
     boolean update(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {
@@ -394,7 +399,7 @@ final class GrassEnemy {
                 facing = targetDelta.normalize();
                 lastKnown = player;
             }
-            if (rangedAttack && hasRangedAttack() && targetDelta.magnitude()<=meleeAttackRange()
+            if (!vortexElite && rangedAttack && hasRangedAttack() && targetDelta.magnitude()<=meleeAttackRange()
                     && grid.sight(feet,player)) {
                 rangedAttack=false;
                 freezingAttack=false;
@@ -417,7 +422,7 @@ final class GrassEnemy {
             rangedReleasePending=rangedAttack && throwsAxe();
             cannonGlintPlayed=false;
             change(Action.RECOVER);
-            cooldown=twinElite ? (rangedAttack ? TWIN_RANGED_COOLDOWN : TWIN_RECOVERY + .22) : kind.recovery;
+            cooldown=twinElite ? (rangedAttack ? TWIN_RANGED_COOLDOWN : TWIN_RECOVERY + .22) : vortexElite ? VORTEX_COOLDOWN : kind.recovery;
             return !rangedReleasePending;
         }
         if (action==Action.BETWEEN_SLASHES) {
@@ -433,7 +438,7 @@ final class GrassEnemy {
         }
         double recoveryDuration=twinElite ? TWIN_RECOVERY : MELEE_RECOVERY;
         if(rangedAttack) recoveryDuration=isThornCannon()?.32:.28;
-        if(thunderElite || vineElite) recoveryDuration=CASTER_RECOVERY;
+        if(thunderElite || vineElite || vortexElite) recoveryDuration=CASTER_RECOVERY;
         if(action==Action.RECOVER && time<recoveryDuration) return false;
         sensor-=dt;
         if (sensor<=0) {
@@ -448,8 +453,8 @@ final class GrassEnemy {
         boolean inRange=sees && aim.magnitude()<=attackRange();
         if (inRange && cooldown<=0) {
             if (aim.magnitude()>.001) facing=aim.normalize();
-            rangedAttack=hasRangedAttack() && aim.magnitude()>meleeAttackRange();
-            freezingAttack=!armoredGoblin() && !thunderElite && !vineElite && !twinElite
+            rangedAttack=hasRangedAttack() && (vortexElite || aim.magnitude()>meleeAttackRange());
+            freezingAttack=!armoredGoblin() && !thunderElite && !vineElite && !twinElite && !vortexElite
                     && rangedAttack && kind.freezesRangedAttack()
                     && freezesOnRoll(attackRolls.nextDouble());
             doubleSlash=!elite && kind==EnemyKind.GUARD && attackRolls.nextBoolean();
