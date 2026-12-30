@@ -361,7 +361,7 @@ final class StageBuilder {
             restoreChest(id);
         });
         if (!preview) {
-            addWorldNode(RiverLandscape.fields(app.gameMap, app.art, app.stageNumber), null, 0, 0, false).setZIndex(-100);
+            addWorldNode(RiverLandscape.fields(app.gameMap, app.art, app.stageNumber, dirtyWaterLayers), null, 0, 0, false).setZIndex(-100);
             if (app.loop == CampaignLoop.FIRST) addRiverStory();
         }
         setFloorZoom();
@@ -404,6 +404,8 @@ final class StageBuilder {
         app.dash.thaw();app.playerSprite.setEffect(null);
         removeWorldEntities();
         app.solidBounds.clear();
+        app.bridgeRails.clear();
+        dirtyWaterLayers.clear();
         RandomGenerator shotRandom = ChambyrinthApp.ROOM_STUDY
                 ? new Random(MeadowStudyRoom.SEED)
                 : app.dailyRun ? new Random(app.runSeed ^ 0x53484F545F524E47L)
@@ -583,17 +585,33 @@ final class StageBuilder {
         }
         for(var shrub:meadow.shrubs()) {
             if (study!=null && Math.abs(shrub.x())<width/2-48) continue;
-            ImageView sprite=app.art.meadowShrub(shrub.variant());
+            if (app.stageNumber >= 5 && nearRoomDoorway(room, shrub.x(), shrub.y())) continue;
+            int shrubVariant = app.stageNumber >= 5 ? Math.floorMod((int)(shrub.x() * 7 + shrub.y() * 13), 4) : shrub.variant();
+            ImageView sprite=app.art.meadowShrub(shrubVariant, app.stageNumber);
+            double footX=centerX+shrub.x();
             double footY=centerY+shrub.y();
-            addWorldNode(sprite,null,centerX+shrub.x()-sprite.getFitWidth()/2,
-                    footY-sprite.getFitHeight(),false).setZIndex(depth(footY));
+            double sortY=footY;
+            if (app.stageNumber >= 5) {
+                // Stage 5 shrubs are solid dead trees, stumps, and fallen logs: add tight physical collision boxes.
+                double cw, ch, cyOff;
+                switch (shrubVariant) {
+                    case 0 -> { cw = 12; ch = 7; cyOff = 8; }   // small withered tree trunk
+                    case 1 -> { cw = 24; ch = 8; cyOff = 10; }  // small fallen dead log
+                    case 2 -> { cw = 14; ch = 8; cyOff = 9; }   // flat dead stump
+                    default -> { cw = 40; ch = 10; cyOff = 12; } // large fallen dead log
+                }
+                addSolidShape(footX - cw / 2.0, footY - cyOff, cw, ch, Color.TRANSPARENT);
+                sortY = footY - cyOff + ch / 2.0;
+            }
+            addWorldNode(sprite,null,footX-sprite.getFitWidth()/2,
+                    footY-sprite.getFitHeight(),false).setZIndex(depth(sortY));
         }
         if (study==null) MeadowGrass.rows(meadow).forEach((row,strip) ->
                 addWorldNode(strip,null,centerX,centerY+row,false).setZIndex(depth(centerY+row)));
         for (var obstacle : room.template().obstacles()) {
             double x = centerX + obstacle.x() * ChambyrinthApp.TILE;
             double y = centerY + obstacle.y() * ChambyrinthApp.TILE;
-            ImageView visual = app.art.meadowObstacle(obstacle);
+            ImageView visual = app.art.meadowObstacle(obstacle, app.stageNumber);
             double footX = x + obstacle.width() * ChambyrinthApp.TILE / 2.0;
             double footY = y + obstacle.height() * ChambyrinthApp.TILE;
             double sortY;
@@ -652,6 +670,18 @@ final class StageBuilder {
         }
     }
 
+    private final List<Node> dirtyWaterLayers = new ArrayList<>();
+
+    private static boolean nearRoomDoorway(RoomNode room, double relX, double relY) {
+        double hw = room.template().widthTiles() * ChambyrinthApp.TILE / 2.0;
+        double hh = room.template().heightTiles() * ChambyrinthApp.TILE / 2.0;
+        for (DoorSide side : room.doorSides()) {
+            double dx = side.dx() * hw, dy = side.dy() * hh;
+            if (Math.hypot(relX - dx, relY - dy) < 56) return true;
+        }
+        return false;
+    }
+
     private void drawBridgeConnections(RoomNode room) {
         double centerX = room.centerX() * ChambyrinthApp.TILE;
         double centerY = room.centerY() * ChambyrinthApp.TILE;
@@ -670,42 +700,117 @@ final class StageBuilder {
                 double nextExtent = next.template().widthTiles() * ChambyrinthApp.TILE / 2;
                 double gapLeft = Math.min(centerX + side.dx() * firstExtent, nextX - side.dx() * nextExtent);
                 double gapRight = Math.max(centerX + side.dx() * firstExtent, nextX - side.dx() * nextExtent);
-                addBridge(gapLeft, centerY - 32, gapRight - gapLeft, true, surface);
+                addBridge(room, next, gapLeft, centerY - 32, gapRight - gapLeft, true, surface);
             } else {
                 double firstExtent = height / 2;
                 double nextExtent = next.template().heightTiles() * ChambyrinthApp.TILE / 2;
                 double gapTop = Math.min(centerY + side.dy() * firstExtent, nextY - side.dy() * nextExtent);
                 double gapBottom = Math.max(centerY + side.dy() * firstExtent, nextY - side.dy() * nextExtent);
-                addBridge(centerX - 32, gapTop, gapBottom - gapTop, false, surface);
+                addBridge(room, next, centerX - 32, gapTop, gapBottom - gapTop, false, surface);
             }
         }
     }
 
-    private void addBridge(double x, double y, double length, boolean horizontal, RiverLandscape.Surface surface) {
+    private void addBridge(RoomNode room, RoomNode next, double x, double y, double length,
+                           boolean horizontal, RiverLandscape.Surface surface) {
         boolean timber = surface == RiverLandscape.Surface.TIMBER || surface == RiverLandscape.Surface.CROSSING;
-        if (surface == RiverLandscape.Surface.CROSSING || app.stageNumber==3 && length>=140) {
-            var water = RiverLandscape.channel((int) length, horizontal, app.stageNumber);
-            addWorldNode(water, null, x + (horizontal ? 0 : 32 - water.getWidth()/2),
-                    y + (horizontal ? 32 - water.getHeight()/2 : 0), false).setZIndex(-50);
+        double pollution = RiverLandscape.bridgePollution(app.gameMap, app.stageNumber, room, next);
+        if (surface == RiverLandscape.Surface.CROSSING || app.stageNumber == 3 && length >= 140) {
+            if (app.stageNumber == 3) {
+                var cleanCanvas = RiverLandscape.channel((int) length, horizontal, app.stageNumber, 0.0);
+                var cleanWater = new ImageView(RiverLandscape.transparentSnapshot(cleanCanvas));
+                cleanWater.setSmooth(false);
+                double wx = x + (horizontal ? 0 : 32 - cleanCanvas.getWidth() / 2);
+                double wy = y + (horizontal ? 32 - cleanCanvas.getHeight() / 2 : 0);
+                addWorldNode(cleanWater, null, wx, wy, false).setZIndex(-50);
+                var dirtyCanvas = RiverLandscape.channel((int) length, horizontal, app.stageNumber, pollution);
+                var dirtyWater = new ImageView(RiverLandscape.transparentSnapshot(dirtyCanvas));
+                dirtyWater.setSmooth(false);
+                addWorldNode(dirtyWater, null, wx, wy, false).setZIndex(-49);
+                dirtyWaterLayers.add(dirtyWater);
+            } else {
+                var water = RiverLandscape.channel((int) length, horizontal, app.stageNumber, pollution);
+                addWorldNode(water, null, x + (horizontal ? 0 : 32 - water.getWidth() / 2),
+                        y + (horizontal ? 32 - water.getHeight() / 2 : 0), false).setZIndex(-50);
+            }
         }
-        if (app.stageNumber == 3 && !timber && length >= 140) {
-            var wheel = RiverLandscape.mill((int) length);
-            addWorldNode(wheel, null, x + (horizontal ? (length-wheel.getWidth())/2 : 80),
-                    y + (horizontal ? 80 : (length-wheel.getHeight())/2), false).setZIndex(-40);
+        if (app.stageNumber == 3 && length >= 140) {
+            boolean bossCrossing = room.kind() == RoomKind.EXIT || next.kind() == RoomKind.EXIT;
+            int wheelW = RiverLandscape.millWidth((int) length);
+            int wheelH = RiverLandscape.millHeight(wheelW);
+            int key = Math.floorMod(room.id() * 31 + next.id() * 17, 4);
+            if (bossCrossing) {
+                // Flank the polluted Boss approach crossing with two distinct waterwheel angles.
+                if (horizontal) {
+                    placeMillWheel(x + (length - wheelW) / 2, y - wheelH - 14, (int) length, 2, pollution);
+                    placeMillWheel(x + (length - wheelW) / 2, y + 76, (int) length, 0, pollution);
+                } else {
+                    placeMillWheel(x - wheelW - 14, y + (length - wheelH) / 2, (int) length, 1, pollution);
+                    placeMillWheel(x + 76, y + (length - wheelH) / 2, (int) length, 3, pollution);
+                }
+            } else if (!timber) {
+                // Rotate across all 4 waterwheel perspectives & both banks so Stage 1-3 feels rich and architectural.
+                if (horizontal) {
+                    int angle = switch (key) { case 0 -> 2; case 1 -> 3; case 2 -> 0; default -> 2; };
+                    boolean northSide = key == 3;
+                    double wy = northSide ? y - wheelH - 14 : y + 76;
+                    placeMillWheel(x + (length - wheelW) / 2, wy, (int) length, angle, pollution);
+                } else {
+                    int angle = switch (key) { case 0 -> 0; case 1 -> 1; case 2 -> 3; default -> 1; };
+                    boolean westSide = angle == 1;
+                    double wx = westSide ? x - wheelW - 14 : x + 76;
+                    placeMillWheel(wx, y + (length - wheelH) / 2, (int) length, angle, pollution);
+                }
+            }
         }
-        Canvas deck = timber ? app.art.bridge((int) length, horizontal)
-                : RiverLandscape.track((int) length, horizontal, app.stageNumber);
+        Canvas deck = timber ? app.art.suspensionBridge((int) length, horizontal)
+                : RiverLandscape.track((int) length, horizontal, app.stageNumber, app.art);
         addWorldNode(deck, null, x, y, false);
         Color rail = Color.TRANSPARENT;
         if (horizontal) {
-            if (timber) addWorldNode(app.art.bridgeNearRail((int) length), null, x, y, false).setZIndex(depth(y + 56));
+            if (timber) addWorldNode(app.art.suspensionNearRail((int) length), null, x, y, false).setZIndex(depth(y + 56));
+            else {
+                Canvas nearRail = RiverLandscape.trackNearRail((int) length, app.stageNumber, app.art);
+                if (nearRail != null) addWorldNode(nearRail, null, x, y, false).setZIndex(depth(y + 56));
+            }
+            // Seal the 1-tile doorway jamb above horizontal bridge rails so no gap sits between wall and rail.
+            boolean[][] jambCell = {{true}};
+            for (double jambX : new double[]{x, x + length - ChambyrinthApp.TILE}) {
+                Canvas jamb = RoomLandscape.wallRun(app.art.paving, jambCell, 0, 0, 1, false, app.stageNumber);
+                addWorldNode(jamb, null, jambX, y - RoomLandscape.WALL_RISE, false).setZIndex(depth(y + ChambyrinthApp.TILE));
+            }
             // Moving north, the foot box hits with its top; the visible soles are at its bottom.
-            addSolidShape(x, y, length, PixelArt.HORIZONTAL_BRIDGE_DECK_TOP - ChambyrinthApp.PLAYER_FOOT_HEIGHT, rail);
-            addSolidShape(x, y + 56, length, 8, rail);
+            addBridgeRail(x, y, length, PixelArt.HORIZONTAL_BRIDGE_DECK_TOP - ChambyrinthApp.PLAYER_FOOT_HEIGHT, true, rail);
+            addBridgeRail(x, y + 56, length, 8, true, rail);
         } else {
-            addSolidShape(x, y, 8, length, rail);
-            addSolidShape(x + 48, y, 16, length, rail);
+            addBridgeRail(x, y, 8, length, false, rail);
+            addBridgeRail(x + 56, y, 8, length, false, rail);
         }
+    }
+
+    private void placeMillWheel(double wx, double wy, int length, int angle, double pollution) {
+        var cleanWheel = RiverLandscape.millView(length, angle, 0.0);
+        addWorldNode(cleanWheel, null, wx, wy, false).setZIndex(-40);
+        if (pollution > 0.05) {
+            var dirtyWheel = RiverLandscape.millView(length, angle, pollution);
+            addWorldNode(dirtyWheel, null, wx, wy, false).setZIndex(-39);
+            dirtyWaterLayers.add(dirtyWheel);
+        }
+    }
+
+    void purifyStageWater() {
+        for (Node layer : dirtyWaterLayers) {
+            var fade = new javafx.animation.FadeTransition(javafx.util.Duration.seconds(2.2), layer);
+            fade.setFromValue(layer.getOpacity());
+            fade.setToValue(0.0);
+            fade.setOnFinished(e -> layer.setVisible(false));
+            fade.play();
+        }
+    }
+
+    private void addBridgeRail(double x, double y, double width, double height, boolean horizontal, Color color) {
+        addSolidShape(x, y, width, height, color);
+        app.bridgeRails.add(new ChambyrinthApp.BridgeRail(new SolidBounds(x, y, width, height), horizontal));
     }
 
     static int depth(double feetY) { return 20000 + (int) Math.round(feetY); }

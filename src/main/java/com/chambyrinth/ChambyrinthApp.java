@@ -81,6 +81,8 @@ public final class ChambyrinthApp extends GameApplication {
     final DeveloperOptions developer = new DeveloperOptions();
     RoomResident resident;
     IndoorDoor indoorDoor;
+    record BridgeRail(SolidBounds bounds, boolean horizontal) {}
+    final List<BridgeRail> bridgeRails = new ArrayList<>();
     final List<SolidBounds> solidBounds = new ArrayList<>();
     final Pane uiLayer = new Pane();
     Canvas miniMap;
@@ -553,7 +555,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (indoorDoor != null) indoorDoor.update(dt, playerX, playerY);
         if (resident != null) {
             resident.update(dt, (x, y) -> overlapsSolid(x, y)
-                    || Math.abs(x - playerX) < 20 && Math.abs(y - playerY) < 18);
+                    || Math.abs(x - playerX) < 12 && Math.abs(y - playerY) < 10);
             resident.updateBubble(dt, playerX, playerY);
         }
         iceFreeze.advance(dt);
@@ -599,6 +601,10 @@ public final class ChambyrinthApp extends GameApplication {
                 }
                 boolean freeX = tryMove(dx, 0);
                 boolean freeY = tryMove(0, dy);
+                if (!dashing && (!freeX || !freeY)) {
+                    if (!freeX && dy == 0 && tryBridgeEntrySlide(dx, 0)) freeX = true;
+                    else if (!freeY && dx == 0 && tryBridgeEntrySlide(0, dy)) freeY = true;
+                }
                 if (!dashing && (!freeX || !freeY)) {
                     // Finish this frame's remaining substeps along the wall.
                     walkMotion.blockAxes(!freeX, !freeY);
@@ -922,6 +928,38 @@ public final class ChambyrinthApp extends GameApplication {
             return;
         }
         switchPrompt.update(weapons, router.keyLabel(InputRouter.Action.SWITCH_WEAPON));
+    }
+
+    /** Gently funnels single-axis doorway movement past a bridge rail end cap so entering bridges never snags. */
+    private boolean tryBridgeEntrySlide(double dx, double dy) {
+        if (bridgeRails.isEmpty()) return false;
+        boolean horizontalMove = dx != 0 && dy == 0;
+        SolidBounds nextFeet = playerFootprint(playerX + dx, playerY + dy);
+        boolean hitRailEnd = false;
+        for (BridgeRail rail : bridgeRails) {
+            if (rail.horizontal() == horizontalMove && nextFeet.overlaps(rail.bounds())) {
+                hitRailEnd = true;
+                break;
+            }
+        }
+        if (!hitRailEnd) return false;
+        int maxSearch = horizontalMove ? 16 : 12;
+        double step = Math.abs(horizontalMove ? dx : dy);
+        for (int dist = 1; dist <= maxSearch; dist++) {
+            for (int sign : new int[]{-1, 1}) {
+                double offX = horizontalMove ? 0 : sign * dist;
+                double offY = horizontalMove ? sign * dist : 0;
+                if (!overlapsSolid(playerX + dx + offX, playerY + dy + offY)) {
+                    double slide = sign * Math.min(step, dist);
+                    boolean nudged = horizontalMove ? tryMove(0, slide) : tryMove(slide, 0);
+                    if (nudged) {
+                        tryMove(dx, dy);
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private boolean tryMove(double dx, double dy) {
@@ -1802,6 +1840,7 @@ public final class ChambyrinthApp extends GameApplication {
             shots.enemyDefeated(center,false);
             shots.clearPellets();
             bossDefeated=true;economy.clearBattle();clearedRooms++;
+            stages.purifyStageWater();
             uiLayer.getChildren().remove(bossHud);
             stages.placeRewardChest(room.id(), center.add(48,32),"首领宝箱","草坪战利品");
             battleDoors.open();
