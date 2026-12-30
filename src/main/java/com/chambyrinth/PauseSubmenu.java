@@ -1,7 +1,10 @@
 package com.chambyrinth;
 
+import javafx.animation.AnimationTimer;
+import javafx.beans.value.ChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Label;
@@ -13,6 +16,9 @@ import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
+import javafx.stage.Window;
+
+import java.util.function.BooleanSupplier;
 
 /** Fixed logical-pixel canvas behind the submenu's native controls. */
 class PauseSubmenu extends Pane {
@@ -79,12 +85,60 @@ class PauseSubmenu extends Pane {
     }
 
     final void focusArrows() {
+        focusArrows(false);
+    }
+
+    final void focusArrows(boolean horizontal) {
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.isConsumed() || event.isAltDown() || event.isControlDown() || event.isMetaDown()) return;
             KeyCode key = event.getCode();
-            if ((key == KeyCode.UP || key == KeyCode.DOWN)
-                    && GameUi.moveFocus(this, key == KeyCode.UP)) event.consume();
+            boolean back = key == KeyCode.UP || (horizontal && key == KeyCode.LEFT);
+            boolean forward = key == KeyCode.DOWN || (horizontal && key == KeyCode.RIGHT);
+            if ((back || forward) && GameUi.moveFocus(this, back)) event.consume();
         });
+    }
+
+    /** Starts an AnimationTimer strictly while this node is attached to a live, showing Window (prevents headless leaks). */
+    static void bindAnimation(Node host, AnimationTimer timer, BooleanSupplier shouldRun,
+                              Runnable onStart, Runnable onStop) {
+        Runnable sync = () -> {
+            var scene = host.getScene();
+            var window = scene == null ? null : scene.getWindow();
+            if (window != null && window.isShowing() && shouldRun.getAsBoolean()) {
+                if (onStart != null) onStart.run();
+                timer.start();
+            } else {
+                timer.stop();
+                if (onStop != null) onStop.run();
+            }
+        };
+        ChangeListener<Boolean> showingListener = (obs, was, now) -> sync.run();
+        ChangeListener<Window> windowListener = (obs, oldWin, newWin) -> {
+            if (oldWin != null) oldWin.showingProperty().removeListener(showingListener);
+            if (newWin != null) newWin.showingProperty().addListener(showingListener);
+            sync.run();
+        };
+        host.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (oldScene != null) {
+                oldScene.windowProperty().removeListener(windowListener);
+                var oldWin = oldScene.getWindow();
+                if (oldWin != null) oldWin.showingProperty().removeListener(showingListener);
+            }
+            if (newScene != null) {
+                newScene.windowProperty().addListener(windowListener);
+                var newWin = newScene.getWindow();
+                if (newWin != null) newWin.showingProperty().addListener(showingListener);
+            }
+            sync.run();
+        });
+    }
+
+    static double sanitizeClock(double seconds) {
+        return Double.isFinite(seconds) ? Math.max(0.0, seconds) : 0.0;
+    }
+
+    static double visualFactor(VisualOptions options, VisualOptions.Channel channel) {
+        return options == null ? 1.0 : options.get(channel);
     }
 
     static Node partBadge(WeaponMod mod, int size) {
