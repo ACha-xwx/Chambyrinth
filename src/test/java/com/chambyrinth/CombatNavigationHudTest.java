@@ -208,4 +208,140 @@ class CombatNavigationHudTest {
             assertTrue(fbUi.lookup("#combat-crit").isVisible());
         });
     }
+
+    @Test void expandedMapShowsBackdropBossSkullAndMinimapLockRim() throws Exception {
+        onFx(() -> {
+            var hud = new CombatNavigationHud("System");
+            var slot = new Pane();
+            var notices = new Pane();
+            var layout = new CombatHudLayout(1280, 720, new Pane(), new Pane(), hud.map(),
+                    hud.wallet(), new Pane(), notices, slot);
+            var backdrop = layout.lookup("#hud-map-backdrop");
+            assertNotNull(backdrop);
+            assertTrue(backdrop.isMouseTransparent());
+            assertFalse(backdrop.isVisible());
+            // Z-order: notices < mapBackdrop < map < slot (BattleSlotHud dims everything including minimap).
+            var children = layout.getChildren();
+            assertTrue(children.indexOf(notices) < children.indexOf(backdrop));
+            assertTrue(children.indexOf(backdrop) < children.indexOf(hud.map()));
+            assertTrue(children.indexOf(hud.map()) < children.indexOf(slot));
+            layout.expandMap(true);
+            assertTrue(backdrop.isVisible());
+            layout.expandMap(false);
+            assertFalse(backdrop.isVisible());
+
+            // Stage 3 exit is a boss room; stage 1 exit is a regular portal; null is safe.
+            assertFalse(CombatNavigationHud.isBossRoom(null));
+            var normalMap = new MapGenerator(1).generate(654184L);
+            var bossMap = new MapGenerator(3).generate(654184L);
+            assertFalse(CombatNavigationHud.isBossRoom(normalMap.room(normalMap.exitId())));
+            assertTrue(CombatNavigationHud.isBossRoom(bossMap.room(bossMap.exitId())));
+
+            // Minimap switches rim accent & animates outer smoke across all 32 phases without disappearing at peak or breaching (0,0)/(48,40).
+            var exp = new ExplorationState(bossMap);
+            exp.enter(bossMap.entranceId());
+            hud.drawMap("运粮河 1-3", bossMap, exp, bossMap.entranceId(), false, false, false, 0, 1);
+            var calm = pixels(hud.map());
+            hud.drawMap("运粮河 1-3", bossMap, exp, bossMap.entranceId(), false, false, true, 0, 1);
+            var locked0 = pixels(hud.map());
+            assertNotEquals(calm.getArgb(56, 14), locked0.getArgb(56, 14), "battle lock should shift minimap rim to crimson");
+            for (int phase = 0; phase < 32; phase++) {
+                double clock = (phase + .1) / 16.0;
+                hud.drawMap("运粮河 1-3", bossMap, exp, bossMap.entranceId(), false, false, true, clock, 1);
+                var frame = pixels(hud.map());
+                assertEquals(0, frame.getColor(0, 0).getOpacity(), "corner transparency at phase " + phase);
+                assertEquals(.90, frame.getColor(48, 40).getOpacity(), .01, "glass opacity at phase " + phase);
+                // Top primary plume (x around 38..62, y=2..10) must stay visible through peak phases 5..9.
+                if (phase >= 5 && phase <= 9) {
+                    int peakSmoke = 0;
+                    for (int y = 2; y <= 10; y += 2) for (int x = 36; x <= 68; x += 2) {
+                        var c = frame.getColor(x, y);
+                        if (c.getOpacity() > .2 && c.getRed() > c.getBlue()) peakSmoke++;
+                    }
+                    assertTrue(peakSmoke >= 4, "top primary smoke plume vanished at peak phase " + phase);
+                }
+            }
+            hud.drawMap("运粮河 1-3", bossMap, exp, bossMap.entranceId(), false, false, true, .42, 1);
+            var lockedLater = pixels(hud.map());
+            int smokeDiff = 0;
+            for (int x = 16; x < 208; x += 2) {
+                for (int y : new int[]{4, 6, 8, 10, 148, 150}) {
+                    if (locked0.getArgb(x, y) != lockedLater.getArgb(x, y)) smokeDiff++;
+                }
+            }
+            assertTrue(smokeDiff >= 15, "battle lock should animate perimeter crimson smoke waves, diff=" + smokeDiff);
+
+            // Reduced-light mode (light=0) and non-finite/extreme inputs never throw or corrupt corners.
+            hud.drawMap("运粮河 1-3", bossMap, exp, bossMap.entranceId(), false, false, true, 0, 0);
+            var staticA = pixels(hud.map());
+            hud.drawMap("运粮河 1-3", bossMap, exp, bossMap.entranceId(), false, false, true, .42, 0);
+            var staticB = pixels(hud.map());
+            assertEquals(staticA.getArgb(114, 4), staticB.getArgb(114, 4));
+            for (double badClock : new double[]{Double.NaN, Double.POSITIVE_INFINITY, -5.0, 1e9}) {
+                for (double badLight : new double[]{Double.NaN, -1.0, 2.5}) {
+                    hud.drawMap("运粮河 2-5 · 失形之心", bossMap, exp, bossMap.exitId(), false, false, true, badClock, badLight, "Close Bracket");
+                    assertEquals(0, pixels(hud.map()).getColor(0, 0).getOpacity());
+                }
+            }
+
+            // Stage 3 dense 7-row boss map keeps every corridor midpoint exact ROUTE color.
+            var denseBoss = new MapGenerator(3).generate(1182L);
+            hud.drawMap("1-3", denseBoss, new ExplorationState(denseBoss), denseBoss.entranceId(), true, false, false, 0, 1);
+            var densePixels = pixels(hud.map());
+            var denseGrid = CombatNavigationHud.mapGrid(denseBoss, hud.map(), false);
+            for (var room : denseBoss.rooms()) {
+                for (int neighborId : denseBoss.adjacency().get(room.id())) {
+                    var neighbor = denseBoss.room(neighborId);
+                    int mx = (denseGrid.x(room) + denseGrid.x(neighbor)) / 2;
+                    int my = (denseGrid.y(room) + denseGrid.y(neighbor)) / 2;
+                    assertEquals(CombatNavigationHud.ROUTE, densePixels.getColor(mx, my),
+                            "dense boss minimap corridor " + room.id() + "-" + neighborId);
+                }
+            }
+
+            // Expanded map preserves exact ROUTE midpoint on unvisited frontier corridors (GrassPlaythrough contract),
+            // renders boss skull emblem, handles long title + custom long key, and supports currentRoom on special rooms.
+            hud.map().setWidth(736);
+            hud.map().setHeight(492);
+            hud.drawMap("运粮河 2-5 · 失形之心", bossMap, exp, bossMap.entranceId(), false, true, false, 0, 1, "Close Bracket");
+            var frontier = pixels(hud.map());
+            assertEquals(.90, frontier.getColor(25, 40).getOpacity(), .01);
+            var grid = CombatNavigationHud.mapGrid(bossMap, hud.map(), true);
+            var entrance = bossMap.room(bossMap.entranceId());
+            int neighborId = bossMap.adjacency().get(entrance.id()).getFirst();
+            var neighbor = bossMap.room(neighborId);
+            assertFalse(exp.isVisited(neighborId));
+            assertEquals(CombatNavigationHud.ROUTE,
+                    frontier.getColor((grid.x(entrance) + grid.x(neighbor)) / 2, (grid.y(entrance) + grid.y(neighbor)) / 2));
+
+            hud.drawMap("运粮河 1-3 · 旧哨口", bossMap, exp, bossMap.entranceId(), true, true, false, 0, 1);
+            var expanded = pixels(hud.map());
+            var bossRoom = bossMap.room(bossMap.exitId());
+            int bx = grid.x(bossRoom), by = grid.y(bossRoom);
+            int brightSkull = 0;
+            for (int dy = -10; dy <= 10; dy++) for (int dx = -10; dx <= 10; dx++) {
+                var c = expanded.getColor(bx + dx, by + dy);
+                if (c.getRed() > .9 && c.getGreen() > .85 && c.getBlue() > .8) brightSkull++;
+            }
+            assertTrue(brightSkull >= 12, "boss room should display high-contrast skull emblem, found=" + brightSkull);
+            // Current room on a boss exit still renders bright centered beacon at (bx, by).
+            hud.drawMap("运粮河 1-3 · 旧哨口", bossMap, exp, bossMap.exitId(), true, true, false, 0, 1);
+            assertTrue(pixels(hud.map()).getColor(bx, by).getRed() > .9);
+
+            // 21-room study map invalidates long explorationHash cleanly on every single room visit.
+            var studyMap = MeadowStudyLayout.apply(new MapGenerator(1).generate(654184L));
+            var studyExp = new ExplorationState(studyMap);
+            assertTrue(studyMap.rooms().size() >= 19, "expected large study map");
+            studyExp.enter(studyMap.entranceId());
+            hud.drawMap("研究图", studyMap, studyExp, studyMap.entranceId(), false, true, false, 0, 1);
+            int lastRoomId = studyMap.rooms().getLast().id();
+            var lastNode = studyMap.room(lastRoomId);
+            var studyGrid = CombatNavigationHud.mapGrid(studyMap, hud.map(), true);
+            int beforeLast = pixels(hud.map()).getArgb(studyGrid.x(lastNode), studyGrid.y(lastNode));
+            studyExp.enter(lastRoomId);
+            hud.drawMap("研究图", studyMap, studyExp, studyMap.entranceId(), false, true, false, 0, 1);
+            int afterLast = pixels(hud.map()).getArgb(studyGrid.x(lastNode), studyGrid.y(lastNode));
+            assertNotEquals(beforeLast, afterLast, "21-room map must not collide in 64-bit explorationHash");
+        });
+    }
 }
