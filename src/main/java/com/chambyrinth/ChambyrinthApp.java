@@ -127,6 +127,7 @@ public final class ChambyrinthApp extends GameApplication {
     TrainingMentorPanel trainingMentor;
     TrainingSpotlightOverlay trainingSpotlight;
     ImageView trainingMasterView;
+    DiscoveryAlertHud discoveryHud;
     VBox trainingMeterPanel;
     PlayerVitals vitals = new PlayerVitals(weapons);
     GrassBattle battle;
@@ -737,6 +738,20 @@ public final class ChambyrinthApp extends GameApplication {
             trainingSpotlight.update(dt, training, feet, reflect, weapons, router, machineScreen,
                     mode == RunMode.PLAYING && floorTransfer == null && !weapons.slot.spinning());
         }
+        if (discoveryHud != null) {
+            if (!inPracticeMode() && gameMap != null) {
+                for (var profile : WeaponState.WEAPONS) {
+                    if (weapons.unlocked(profile)) {
+                        saves.recordWeapon(profile);
+                        if (session.runWeapons.add(profile)
+                                && session.announcedDiscoveries.add("WEAPON:" + profile.name()))
+                            discoveryHud.enqueueWeapon(profile);
+                    }
+                }
+            }
+            discoveryHud.update(dt, mode == RunMode.PLAYING && !mapExpanded && floorTransfer == null
+                    && !weapons.slot.spinning() && bossIntroduction == null);
+        }
         updateScopePosition();
         if (battle != null && battle.eventTrialProgress() instanceof GrassBattle.TrialProgress trial) {
             int remainingTenths = Math.max(0, (int) Math.ceil(trial.remaining() * 10));
@@ -1022,10 +1037,14 @@ public final class ChambyrinthApp extends GameApplication {
         if (training != null) training.hit(reflect);
     }
 
+    static String bossKey(int stage) {
+        return stage == 3 ? "MILL_PUPPET" : "SLIME_HEART";
+    }
+
     private void damageEnemy(int damage) {
         var cause = mimic != null ? PlayerProfile.Cause.MIMIC :
                 bossMusicActive() ? PlayerProfile.Cause.BOSS : PlayerProfile.Cause.ENEMY;
-        String source = cause == PlayerProfile.Cause.BOSS ? (stageNumber == 3 ? "MILL_PUPPET" : "SLIME_HEART") : cause.name();
+        String source = cause == PlayerProfile.Cause.BOSS ? bossKey(stageNumber) : cause.name();
         damagePlayer(loop.scaleEnemyDamage(damage), cause, source);
     }
 
@@ -1114,7 +1133,7 @@ public final class ChambyrinthApp extends GameApplication {
             String text = noticeText.getText();
             if (text.endsWith(" 快速解冻")) noticeText.setText(thawHint());
             if (text.endsWith(" 饮用随身药水")) noticeText.setText(router.bracketKey(InputRouter.Action.DRINK_POTION)+" 饮用随身药水");
-            if (text.endsWith(" 运粮河手记")) noticeText.setText(router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 运粮河手记");
+            if (text.endsWith(" 查看图鉴") || text.endsWith(" 运粮河手记")) noticeText.setText(router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 查看图鉴");
         }
         if (training != null) refreshTrainingGuide();
         updateLoadoutHud(0);
@@ -1323,7 +1342,19 @@ public final class ChambyrinthApp extends GameApplication {
                         : PlayerProfile.Cause.TRAP, type.name());
             }
             public ReflectShield reflector() { return reflect; }
-            public void encountered(GrassEnemy enemy) { saves.encountered(enemy); }
+            public void encountered(GrassEnemy enemy) {
+                saves.encountered(enemy);
+                if (!inPracticeMode() && discoveryHud != null) {
+                    if (enemy.elite && enemy.eliteType != GrassEnemy.EliteType.NONE) {
+                        if (session.runEnemies.add(enemy.eliteType.name())
+                                && session.announcedDiscoveries.add("ELITE:" + enemy.eliteType.name()))
+                            discoveryHud.enqueueElite(enemy.eliteType, enemy.kind);
+                    } else if (session.runEnemies.add(enemy.kind.name())
+                            && session.announcedDiscoveries.add("ENEMY:" + enemy.kind.name())) {
+                        discoveryHud.enqueueEnemy(enemy.kind);
+                    }
+                }
+            }
             public void fireBarrelHit(int damage) {
                 if (dash.immuneToDirectHit()) {
                     if (training != null) training.dashEvaded();
@@ -1556,8 +1587,26 @@ public final class ChambyrinthApp extends GameApplication {
         switchPrompt = new SwitchPrompt(pixelFontFamily);
         combatLoadout.getChildren().add(switchPrompt);
         uiLayer.getChildren().add(combatHud);
+        if (!inPracticeMode() && gameMap != null) {
+            discoveryHud = new DiscoveryAlertHud(pixelFontFamily, getAppWidth(), getAppHeight(),
+                    overlays::showDiscoveryDetail);
+            uiLayer.getChildren().add(discoveryHud);
+        } else {
+            discoveryHud = null;
+        }
         if (boss != null) boss.aimEnergyTrailAt(combatLoadout.energyAnchor());
         updateCombatHud(0);
+    }
+
+    void announceRoomProps(MeadowStudyLayout layout) {
+        if (layout == null || inPracticeMode()) return;
+        for (var prop : RiverProp.inRoom(layout)) {
+            saves.recordProp(prop);
+            if (session.runProps.add(prop) && discoveryHud != null && DiscoveryAlertHud.SPECIAL_PROPS.contains(prop)
+                    && session.announcedDiscoveries.add("PROP:" + prop.name())) {
+                discoveryHud.enqueueProp(prop);
+            }
+        }
     }
 
     private Label hudCapsule(double size, String color, String accent) {
@@ -1834,7 +1883,8 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void startMimic(Fixture fixture,MimicRevealState reveal,double openingDamage) {
-        saves.profile.enemies.add("MIMIC");
+        saves.recordEnemy("MIMIC");
+        session.runEnemies.add("MIMIC");
         saves.profile.keepsakes.add(PlayerProfile.Keepsake.SLEEPING_CHEST);
         saves.beforeCombat();
         (reveal.stunned() ? GameSound.MIMIC_STUN : GameSound.MIMIC_REVEAL).play();
@@ -1940,7 +1990,9 @@ public final class ChambyrinthApp extends GameApplication {
 
     void beginBossIntroduction(RoomNode room) {
         if(boss==null || boss.active() || bossIntroduction!=null || bossDefeated) return;
-        saves.profile.enemies.add(stageNumber == 3 ? "MILL_PUPPET" : "SLIME_HEART");
+        String bossKey = bossKey(stageNumber);
+        saves.recordEnemy(bossKey);
+        boolean newBoss = session.runEnemies.add(bossKey);
         battleDoors.close(room);
         GameSound.GATE.play();
         economy.beginBattle();
@@ -1950,7 +2002,11 @@ public final class ChambyrinthApp extends GameApplication {
         bossIntroduction=new SlimeIntroduction(pixelFontFamily,stageNumber == 3,router.keyLabel(InputRouter.Action.DASH),()->{
             uiLayer.getChildren().remove(bossIntroduction.view());
             bossIntroduction=null;
-            if(vitals.health()>0 && !bossDefeated && boss!=null) boss.activate();
+            if(vitals.health()>0 && !bossDefeated && boss!=null) {
+                boss.activate();
+                if (newBoss && discoveryHud != null && session.announcedDiscoveries.add("BOSS:" + stageNumber))
+                    discoveryHud.enqueueBoss(stageNumber == 3);
+            }
             updateMusic();
         }, settingsStore.visuals());
         bossIntroduction.view().setPrefSize(getAppWidth(),getAppHeight());

@@ -9,6 +9,7 @@ import javafx.scene.paint.Color;
 
 import java.util.Arrays;
 import java.util.Random;
+import java.util.Set;
 
 final class BestiaryPanel extends FieldGuidePanel {
     private static final double[] SLIME_PHASE = {0.0, 0.35, 0.68};
@@ -17,6 +18,7 @@ final class BestiaryPanel extends FieldGuidePanel {
 
     private final EnemyArt art = new EnemyArt();
     private final int stage;
+    private final Set<String> knownEnemies;
 
     private static Image[] slimeIdleSheets() {
         if (cachedSlimeIdle == null) {
@@ -30,9 +32,25 @@ final class BestiaryPanel extends FieldGuidePanel {
     }
 
     BestiaryPanel(String font, int stage, Runnable journal, Runnable depart) {
-        super(font, "怪物手记   1-" + stage, journal, depart, "本关新怪物", "普通怪物", "精英怪物");
+        this(font, stage, (Set<String>) null, journal, depart);
+    }
+
+    BestiaryPanel(String font, int stage, PlayerProfile profile, Runnable journal, Runnable depart) {
+        this(font, stage, profile == null ? null : profile.enemies, journal, depart);
+    }
+
+    BestiaryPanel(String font, int stage, Set<String> knownEnemies, Runnable journal, Runnable depart) {
+        super(font, "怪物图鉴   1-" + stage, journal, depart, "本关新怪物", "普通怪物", "精英怪物");
         this.stage = stage;
+        this.knownEnemies = knownEnemies;
         display(0);
+    }
+
+    private boolean isKnown(EnemyKind kind, EliteType type) {
+        if (knownEnemies == null) return true;
+        if (kind == null) return knownEnemies.contains(ChambyrinthApp.bossKey(stage));
+        if (type != EliteType.NONE) return knownEnemies.contains(type.name());
+        return knownEnemies.contains(kind.name());
     }
 
     @Override
@@ -40,20 +58,35 @@ final class BestiaryPanel extends FieldGuidePanel {
         if (tab == 2) {
             var elites = Arrays.stream(EliteType.values()).filter(t -> t != EliteType.NONE).toList();
             for (var type : elites) {
-                addCard(MillStory.eliteEntry(type), Badge.elite(), animatedEnemy(art, EnemyKind.RED_BUD, type));
+                if (isKnown(EnemyKind.RED_BUD, type)) {
+                    addCard(MillStory.eliteEntry(type), Badge.elite(), animatedEnemy(art, EnemyKind.RED_BUD, type));
+                } else {
+                    addLockedCard("尚未遭遇，遇见后自动解锁。", Badge.locked(),
+                            (g, x, y, size) -> drawEnemySilhouette(g, art, EnemyKind.RED_BUD, type, x, y, size));
+                }
             }
             return;
         }
         var kinds = tab == 0 ? GrassRoster.introduced(stage) : GrassRoster.available(stage);
         boolean boss = tab == 0 && (stage == 3 || stage == 5);
         for (var kind : kinds) {
-            addCard(MillStory.entry(kind), Badge.normal(), animatedEnemy(art, kind, EliteType.NONE));
+            if (isKnown(kind, EliteType.NONE)) {
+                addCard(MillStory.entry(kind), Badge.normal(), animatedEnemy(art, kind, EliteType.NONE));
+            } else {
+                addLockedCard("尚未遭遇，遇见后自动解锁。", Badge.locked(),
+                        (g, x, y, size) -> drawEnemySilhouette(g, art, kind, EliteType.NONE, x, y, size));
+            }
         }
         if (boss) {
-            var bossEntry = stage == 3
-                    ? new MillStory.Entry(MillBattle.NAME, "躲开红圈，打中发亮的轮轴就能打断重碾。")
-                    : new MillStory.Entry(SlimeIntroduction.NAME, "青色结冰，紫色带毒，金色起火。");
-            addCard(bossEntry, Badge.boss(), animatedBoss(stage));
+            if (isKnown(null, EliteType.NONE)) {
+                var bossEntry = stage == 3
+                        ? new MillStory.Entry(MillBattle.NAME, "躲开红圈，打中发亮的轮轴就能打断重碾。")
+                        : new MillStory.Entry(SlimeIntroduction.NAME, "青色结冰，紫色带毒，金色起火。");
+                addCard(bossEntry, Badge.boss(), animatedBoss(stage));
+            } else {
+                addLockedCard("尚未交手，遭遇首领后自动解锁。", Badge.locked(),
+                        (g, x, y, size) -> drawBossSilhouette(g, stage, x, y, size));
+            }
         }
     }
 
@@ -179,13 +212,75 @@ final class BestiaryPanel extends FieldGuidePanel {
                 clip.getMinY() + (crop == 40 ? 6 : 0), crop, crop, x, y, size, size);
     }
 
-    static void drawBoss(GraphicsContext g, int stage, int x, int y, int size) {
+    static void drawBoss(GraphicsContext g, boolean millBoss, int x, int y, int size) {
         g.save();
         g.translate(x, y);
         g.scale(size / 120., size / 120.);
-        if (stage == 3) MillBattle.drawModel(g, 0, false, false);
+        if (millBoss) MillBattle.drawModel(g, 0, false, false);
         else for (int i : new int[]{0, 2, 1})
             g.drawImage(SlimeBattle.sheet(i, "Idle"), 14, 8, 36, 40, 34 * i - 8, i == 1 ? 46 : 0, 68, 76);
+        g.restore();
+    }
+
+    static void drawEnemySilhouette(GraphicsContext g, EnemyArt art, EnemyKind kind, EliteType type, int x, int y, int size) {
+        if (type == EliteType.TWIN_HEART) {
+            var crimson = new GrassEnemy(kind, type, Point2D.ZERO, new Random(0));
+            var azure = new GrassEnemy(kind, type, Point2D.ZERO, new Random(0));
+            GrassEnemy.bindTwins(crimson, azure);
+            var ls = art.createSprite(crimson);
+            var rs = art.createSprite(azure);
+            var lc = ls.getViewport();
+            var rc = rs.getViewport();
+            var lSil = darkSilhouette("elite:TWIN_L", ls.getImage(), (int) lc.getMinX() + 8, (int) lc.getMinY(), 48, 48);
+            var rSil = darkSilhouette("elite:TWIN_R", rs.getImage(), (int) rc.getMinX() + 8, (int) rc.getMinY(), 48, 48);
+            double twinSize = size * .64;
+            double top = y + (size - twinSize) * .55;
+            g.setImageSmoothing(false);
+            g.drawImage(lSil, x + 1, top, twinSize, twinSize);
+            g.drawImage(rSil, x + size - twinSize - 1, top, twinSize, twinSize);
+            return;
+        }
+        var mob = new GrassEnemy(kind, type, Point2D.ZERO, new Random(0));
+        var sprite = art.createSprite(mob);
+        var clip = sprite.getViewport();
+        String key = type != EliteType.NONE ? "elite:" + type.name() : "enemy:" + kind.name();
+        int sx, sy, sw, sh;
+        if (mob.isScavenger()) {
+            sx = (int) clip.getMinX() + 16; sy = (int) clip.getMinY() + 13; sw = 32; sh = 32;
+        } else {
+            int crop = mob.vineElite || mob.supportElite || mob.vortexElite ? 64 : mob.elite ? 48 : 40;
+            sx = (int) clip.getMinX() + (64 - crop) / 2;
+            sy = (int) clip.getMinY() + (crop == 40 ? 6 : 0);
+            sw = crop; sh = crop;
+        }
+        var sil = darkSilhouette(key, sprite.getImage(), sx, sy, sw, sh);
+        drawFitted(g, sil, x, y, size, .86);
+    }
+
+    static void drawBossSilhouette(GraphicsContext g, int stage, int x, int y, int size) {
+        if (stage == 3) {
+            double cx = x + size / 2.0, cy = y + size / 2.0, r = size * 0.36;
+            g.setFill(Color.web("#2D4866"));
+            g.fillOval(cx - r - 2, cy - r - 2, (r + 2) * 2, (r + 2) * 2);
+            g.setFill(Color.web("#060A10"));
+            g.fillOval(cx - r, cy - r, r * 2, r * 2);
+            for (int i = 0; i < 5; i++) {
+                double a = Math.PI * 2 * i / 5 - Math.PI / 2;
+                double ox = cx + Math.cos(a) * (r * 0.92), oy = cy + Math.sin(a) * (r * 0.92);
+                g.setFill(Color.web("#2D4866"));
+                g.fillRect(ox - 6, oy - 6, 12, 12);
+                g.setFill(Color.web("#060A10"));
+                g.fillRect(ox - 4, oy - 4, 8, 8);
+            }
+            return;
+        }
+        g.save();
+        g.translate(x, y);
+        g.scale(size / 120., size / 120.);
+        for (int i : new int[]{0, 2, 1}) {
+            var sil = darkSilhouette("boss:SLIME_" + i, SlimeBattle.sheet(i, "Idle"), 14, 8, 36, 40);
+            g.drawImage(sil, 34 * i - 8, i == 1 ? 46 : 0, 68, 76);
+        }
         g.restore();
     }
 }

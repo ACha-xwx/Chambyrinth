@@ -8,13 +8,20 @@ import javafx.animation.TranslateTransition;
 import javafx.geometry.Pos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.PixelReader;
+import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
 import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Shared V3 field-guide shell with brass tab rail, smooth sliding pointer, shared pagination and animated specimen bays. */
 abstract class FieldGuidePanel extends PauseSubmenu {
@@ -46,6 +53,16 @@ abstract class FieldGuidePanel extends PauseSubmenu {
             return new Badge("道具", Color.web("#162330"), Color.web("#5C86A8"), Color.web("#C2E6FF"),
                     Color.web("#486E90"), Color.web("#74BEE8"), false);
         }
+
+        static Badge weapon() {
+            return new Badge("枪械", Color.web("#231D12"), Color.web("#D6A03E"), Color.web("#FFE080"),
+                    Color.web("#B08232"), Color.web("#F0B84C"), false);
+        }
+
+        static Badge locked() {
+            return new Badge("未遇", Color.web("#0E1824"), Color.web("#334B64"), Color.web("#7E9BB5"),
+                    Color.web("#2A3E54"), Color.web("#3B5570"), false);
+        }
     }
 
     @FunctionalInterface
@@ -64,9 +81,13 @@ abstract class FieldGuidePanel extends PauseSubmenu {
         }
     }
 
-    private record CardSpec(MillStory.Entry entry, Badge badge, Portrait portrait) {}
+    private static final int SIL_CORE = 0xFF060A10;
+    private static final int SIL_RIM = 0xFF2D4866;
+    private static final Map<String, WritableImage> DARK_SILHOUETTES = new HashMap<>();
+
+    private record CardSpec(MillStory.Entry entry, Badge badge, Portrait portrait, boolean locked) {}
     private record LiveSlot(Canvas canvas, Portrait portrait, int drawX, int drawY, int drawSize,
-                            int bayW, int bayH) {}
+                            int bayW, int bayH, boolean locked) {}
 
     final PauseButton back;
     private final Canvas indicator = new Canvas(210, 56);
@@ -116,7 +137,7 @@ abstract class FieldGuidePanel extends PauseSubmenu {
         pageDots.setMouseTransparent(true);
         place(pageDots, 432, 488, 160, 14);
 
-        back = button("回到手记", Tier.STANDARD, journal);
+        back = button("回到图鉴", Tier.STANDARD, journal);
         place(back, 48, 513, 202, 48);
 
         pageButton = button("1/2  下一页", Tier.BRASS, () -> {
@@ -210,7 +231,11 @@ abstract class FieldGuidePanel extends PauseSubmenu {
     }
 
     final void addCard(MillStory.Entry entry, Badge badge, Portrait portrait) {
-        allCards.add(new CardSpec(entry, badge, portrait));
+        allCards.add(new CardSpec(entry, badge, portrait, false));
+    }
+
+    final void addLockedCard(String clue, Badge badge, Portrait silhouette) {
+        allCards.add(new CardSpec(new MillStory.Entry("？？？", clue), badge == null ? Badge.locked() : badge, silhouette, true));
     }
 
     final int pageCount() {
@@ -304,14 +329,14 @@ abstract class FieldGuidePanel extends PauseSubmenu {
         portraitCanvas.setManaged(false);
         portraitCanvas.setMouseTransparent(true);
         portraitCanvas.resizeRelocate(bayX, bayY, bayW, bayH);
-        var slot = new LiveSlot(portraitCanvas, spec.portrait(), drawX, drawY, drawSize, bayW, bayH);
+        var slot = new LiveSlot(portraitCanvas, spec.portrait(), drawX, drawY, drawSize, bayW, bayH, spec.locked());
         paintSlot(slot, clock);
         if (spec.portrait().animated()) liveSlots.add(slot);
 
-        var name = label(spec.entry().name(), large ? 25 : 19, "#FFE080");
+        var name = label(spec.entry().name(), large ? 25 : 19, spec.locked() ? "#89A4BE" : "#FFE080");
         String advice = spec.entry().advice();
         int hintSize = large ? 18 : advice.length() > 34 ? 14 : 16;
-        var hint = label(advice, hintSize, "#E2EEF8");
+        var hint = label(advice, hintSize, spec.locked() ? "#6F8CA6" : "#E2EEF8");
         hint.setWrapText(true);
         hint.setLineSpacing(large ? 6 : 3);
         if (large) {
@@ -374,7 +399,86 @@ abstract class FieldGuidePanel extends PauseSubmenu {
         pg.clip();
         slot.portrait().drawAnimated(pg, slot.drawX(), slot.drawY(), slot.drawSize(), seconds);
         slot.portrait().drawBayAccent(pg, slot.bayW(), slot.bayH(), seconds);
+        if (slot.locked()) drawQuestionBadge(pg, slot.bayW() - 26, slot.bayH() - 26);
         pg.restore();
+    }
+
+    /** Pure-CPU deep black silhouette with a subtle 1px slate contour so locked shapes stay legible. */
+    static WritableImage darkSilhouette(String cacheKey, Image source, int sx, int sy, int sw, int sh) {
+        if (cacheKey != null) {
+            var cached = DARK_SILHOUETTES.get(cacheKey);
+            if (cached != null) return cached;
+        }
+        WritableImage built = buildDarkSilhouette(source, sx, sy, sw, sh);
+        if (cacheKey != null) DARK_SILHOUETTES.put(cacheKey, built);
+        return built;
+    }
+
+    private static WritableImage buildDarkSilhouette(Image source, int sx, int sy, int sw, int sh) {
+        PixelReader reader = source == null ? null : source.getPixelReader();
+        if (reader == null || sw <= 0 || sh <= 0) return new WritableImage(1, 1);
+        int iw = (int) Math.round(source.getWidth()), ih = (int) Math.round(source.getHeight());
+        int x0 = Math.max(0, sx), y0 = Math.max(0, sy);
+        int w = Math.min(sw, iw - x0), h = Math.min(sh, ih - y0);
+        if (w <= 0 || h <= 0) return new WritableImage(1, 1);
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if ((reader.getArgb(x0 + x, y0 + y) >>> 24) > 20) {
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX < minX) return new WritableImage(1, 1);
+        int bw = maxX - minX + 1, bh = maxY - minY + 1;
+        boolean[][] mask = new boolean[bh][bw];
+        for (int y = 0; y < bh; y++) {
+            for (int x = 0; x < bw; x++) {
+                mask[y][x] = (reader.getArgb(x0 + minX + x, y0 + minY + y) >>> 24) > 20;
+            }
+        }
+        int pw = bw + 2, ph = bh + 2;
+        int[] pixels = new int[pw * ph];
+        for (int py = 0; py < ph; py++) {
+            for (int px = 0; px < pw; px++) {
+                int mx = px - 1, my = py - 1;
+                if (opaque(mask, mx, my)) {
+                    pixels[py * pw + px] = SIL_CORE;
+                } else if (opaque(mask, mx - 1, my) || opaque(mask, mx + 1, my)
+                        || opaque(mask, mx, my - 1) || opaque(mask, mx, my + 1)) {
+                    pixels[py * pw + px] = SIL_RIM;
+                }
+            }
+        }
+        var out = new WritableImage(pw, ph);
+        out.getPixelWriter().setPixels(0, 0, pw, ph, PixelFormat.getIntArgbInstance(), pixels, 0, pw);
+        return out;
+    }
+
+    private static boolean opaque(boolean[][] mask, int x, int y) {
+        return y >= 0 && y < mask.length && x >= 0 && x < mask[0].length && mask[y][x];
+    }
+
+    static void drawFitted(GraphicsContext g, Image img, int x, int y, int size, double fillRatio) {
+        if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0) return;
+        double scale = fillRatio * size / Math.max(img.getWidth(), img.getHeight());
+        double w = scale * img.getWidth(), h = scale * img.getHeight();
+        g.setImageSmoothing(false);
+        g.drawImage(img, x + (size - w) / 2, y + (size - h) / 2, w, h);
+    }
+
+    static void drawQuestionBadge(GraphicsContext g, int x, int y) {
+        WorkshopFramePainter.fillOctagon(g, x, y, x + 22, y + 22, 4, Color.web("#050A14"));
+        WorkshopFramePainter.fillOctagon(g, x + 2, y + 2, x + 20, y + 20, 3, Color.web("#486B8C"));
+        WorkshopFramePainter.fillOctagon(g, x + 4, y + 4, x + 18, y + 18, 2, Color.web("#102033"));
+        g.setFont(new Font(ChambyrinthApp.pixelFontFamily, 14));
+        g.setTextAlign(TextAlignment.CENTER);
+        g.setTextBaseline(javafx.geometry.VPos.CENTER);
+        g.setFill(Color.web("#FFE080"));
+        g.fillText("?", x + 11, y + 11);
     }
 
     private void paintLiveSlots(double seconds) {

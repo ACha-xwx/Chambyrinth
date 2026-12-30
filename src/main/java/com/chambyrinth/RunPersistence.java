@@ -53,6 +53,7 @@ final class RunPersistence {
         restoring = data;
         try {
             data.restoreModels(app);
+            app.session.resetRunCodexForResume(app.weapons);
             jackpotHit = data.jackpotHit();
             resonance = data.resonance();
             lastDamageCause = data.lastDamageCause();
@@ -180,10 +181,38 @@ final class RunPersistence {
         if (layout == MeadowStudyLayout.THRESHING_YARD) profile.keepsakes.add(Keepsake.FLATBREAD);
     }
 
-    void encountered(GrassEnemy enemy) {
+    boolean encountered(GrassEnemy enemy) {
+        if (enemy == null || app.inPracticeMode()) return false;
+        if (enemy.elite && enemy.eliteType != GrassEnemy.EliteType.NONE) {
+            return recordEnemy(enemy.eliteType.name());
+        }
+        return recordEnemy(enemy.kind.name());
+    }
+
+    boolean recordEnemy(String key) {
+        if (key == null || key.isBlank() || app.inPracticeMode()) return false;
+        if (!profile.enemies.add(key)) return false;
+        persistDiscovery();
+        return true;
+    }
+
+    boolean recordWeapon(WeaponState.Profile weapon) {
+        if (weapon == null || app.inPracticeMode()) return false;
+        if (!profile.weapons.add(weapon)) return false;
+        persistDiscovery();
+        return true;
+    }
+
+    boolean recordProp(RiverProp prop) {
+        if (prop == null || app.inPracticeMode()) return false;
+        if (!profile.props.add(prop)) return false;
+        persistDiscovery();
+        return true;
+    }
+
+    private void persistDiscovery() {
         if (!active || app.inPracticeMode()) return;
-        profile.enemies.add(enemy.kind.name());
-        if (enemy.elite) profile.enemies.add(enemy.eliteType.name());
+        if (!store.saveProfile(profile)) warn();
     }
 
     private void warn() {

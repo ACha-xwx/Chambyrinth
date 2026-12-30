@@ -72,7 +72,7 @@ final class KeybindPanel extends PauseSubmenu {
         row(SWITCH_WEAPON, "快切武器", 44, 2);
         row(DRINK_POTION, "饮用药水", 44, 3);
         row(BATTLE_SLOT, "绝境转机", 44, 4);
-        row(STORY_JOURNAL, "运粮河手记", 44, 5);
+        row(STORY_JOURNAL, "查看图鉴", 44, 5);
         row(MAP, "地图", 44, 6);
         row(MOVE_W, "向上移动", 458, 0);
         row(MOVE_A, "向左移动", 458, 1);

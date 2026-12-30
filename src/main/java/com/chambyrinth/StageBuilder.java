@@ -470,9 +470,10 @@ final class StageBuilder {
             app.noticeTime = 12;
         }
         if (app.page != null && app.floorTransfer == null) {
-            app.noticeText.setText(app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 运粮河手记");
+            app.noticeText.setText(app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 查看图鉴");
             app.noticeTime = 3;
         }
+        app.announceRoomProps(MeadowStudyLayout.forRoom(app.gameMap.room(app.currentRoomId)));
         app.overlays.setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         app.drawRoomMap();
@@ -553,6 +554,8 @@ final class StageBuilder {
         if (app.trainingSpotlight != null) app.uiLayer.getChildren().remove(app.trainingSpotlight);
         app.trainingSpotlight = null;
         app.trainingMasterView = null;
+        if (app.discoveryHud != null) app.uiLayer.getChildren().remove(app.discoveryHud);
+        app.discoveryHud = null;
         app.training=null;
         app.sandbox=null;
         app.session.eventRooms.clear();
@@ -1259,6 +1262,7 @@ final class StageBuilder {
                 }
                 var layout = MeadowStudyLayout.forRoom(next);
                 app.saves.visit(layout);
+                app.announceRoomProps(layout);
                 if (ChambyrinthApp.ROOM_STUDY && layout!=null) studyCheckpoint = layout;
                 app.activeFloor = app.loop.label(app.stageNumber)+"  ·  " + (layout==null ? app.session.roomName(next.kind()) : layout.title);
                 app.drawRoomMap();

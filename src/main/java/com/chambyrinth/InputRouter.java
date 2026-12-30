@@ -174,6 +174,7 @@ final class InputRouter {
         input.addAction(new UserAction("开火") {
             @Override protected void onActionBegin() {
                 if (combatInputEnabled() && app.player != null
+                        && (app.discoveryHud == null || !app.discoveryHud.isHoveringBadge())
                         && (app.training==null || app.training.step!=WorkshopTraining.Step.RANGED)) {
                     app.triggerHeld = true;
                     app.pressTrigger();
@@ -253,7 +254,7 @@ final class InputRouter {
             bindStudyAction("试玩渠口草场", KeyCode.F10, () -> app.stages.restartStudy(MeadowStudyLayout.CHANNEL_MEADOW));
             bindStudyAction("试玩浅渠货场", KeyCode.F12, () -> app.stages.restartStudy(MeadowStudyLayout.SHUTTLE_YARD));
         } else bindPlayAction("摇绝境老虎机",Action.BATTLE_SLOT,app::startBattleSlot);
-        bindWeapon("运粮河手记", Action.STORY_JOURNAL, () -> {
+        bindWeapon("查看图鉴", Action.STORY_JOURNAL, () -> {
             app.overlays.showBriefing();
             if (app.mode == RunMode.INTERACTION) GameSound.MENU.play();
         });
