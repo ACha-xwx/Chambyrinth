@@ -226,12 +226,10 @@
 .codex-editor .corner { -fx-background-color: #08111B; }
 .workshop-panel .workshop-part-card {
     -fx-background-color: #13232a;
-    -fx-border-color: #050a14, #324c56;
-    -fx-border-insets: 0, 2;
-    -fx-background-insets: 2;
-    -fx-background-radius: 0;
+    -fx-border-color: #324c56;
+    -fx-background-radius: 10;
     -fx-border-width: 2;
-    -fx-border-radius: 0;
+    -fx-border-radius: 10;
     -fx-padding: 6 8;
 }
 .workshop-panel .workshop-part-card:hover {
@@ -239,17 +237,17 @@
 }
 .workshop-panel .workshop-prize-card:winning-beat {
     -fx-background-color: #163039;
-    -fx-border-color: #050a14, #58e6ff;
+    -fx-border-color: #58e6ff;
 }
 .workshop-panel .workshop-prize-card:jackpot-beat {
     -fx-background-color: #29271e;
-    -fx-border-color: #050a14, #ffda5c;
+    -fx-border-color: #ffda5c;
 }
 .workshop-panel .workshop-quality {
     -fx-background-color: #0d1a25;
     -fx-border-width: 2;
-    -fx-border-radius: 0;
-    -fx-background-radius: 0;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
     -fx-padding: 1 6;
 }
 .workshop-panel .workshop-card-separator { -fx-background-color: #324c56; }
@@ -258,8 +256,8 @@
     -fx-text-fill: #eef2e8;
     -fx-border-color: #d6a03e;
     -fx-border-width: 2;
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
     -fx-padding: 2 9;
 }
 .workshop-panel .game-action.workshop-card-secondary {
@@ -267,8 +265,8 @@
     -fx-text-fill: #d4e2ec;
     -fx-border-color: #52739b;
     -fx-border-width: 2;
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
     -fx-padding: 2 9;
 }
 .workshop-panel .game-action.workshop-card-secondary.workshop-card-reroll {
@@ -304,100 +302,70 @@
     -fx-background-color: #15141c;
 }
 .workshop-panel .game-action.workshop-overclock {
-    -fx-background-color: #294158, #142330;
-    -fx-background-insets: 2, 4 2 2 2;
-    -fx-background-radius: 0;
-    -fx-text-fill: #cfe2f0;
-    -fx-border-color: #050a14, #52739b;
-    -fx-border-insets: 0, 2;
-    -fx-border-width: 2;
-    -fx-border-radius: 0;
-    -fx-padding: 2 4;
-}
-.workshop-panel .game-action.workshop-overclock:hover {
-    -fx-background-color: #355470, #1c3244;
-    -fx-text-fill: #eef6fc;
-    -fx-border-color: #050a14, #7da4cc;
-}
-.workshop-panel .game-action.workshop-overclock:pressed {
-    -fx-background-color: #162634, #0e1a24;
+    -fx-padding: 2 6;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
 }
 .workshop-panel .game-action.workshop-overclock.workshop-overclock-active {
-    -fx-background-color: #7d5220, #4d2f12;
-    -fx-background-insets: 2, 4 2 2 2;
-    -fx-background-radius: 0;
+    -fx-background-color: #4d2f12;
+    -fx-background-radius: 10;
     -fx-text-fill: #ffe080;
-    -fx-border-color: #050a14, #ffe080;
+    -fx-border-color: #845a20, #ffe080;
     -fx-border-insets: 0, 2;
     -fx-border-width: 2;
-    -fx-border-radius: 0;
+    -fx-border-radius: 10;
 }
 .workshop-panel .game-action.workshop-overclock.workshop-overclock-active:hover {
-    -fx-background-color: #966428, #633d18;
+    -fx-background-color: #633d18;
     -fx-text-fill: #fff6c8;
-    -fx-border-color: #050a14, #fff2b2;
+    -fx-border-color: #a6742b, #fff2b2;
 }
 .workshop-panel .game-action.workshop-overclock.workshop-overclock-active:pressed {
-    -fx-background-color: #543615, #36200c;
-}
-.workshop-panel .game-action.workshop-overclock:focused {
-    -fx-border-color: #050a14, #ffe080;
-    -fx-border-insets: 0, 2;
-    -fx-border-width: 2;
-}
-.workshop-panel .game-action.workshop-overclock:disabled {
-    -fx-opacity: .74;
-    -fx-background-color: #13202d, #0d1722;
-    -fx-text-fill: #70859a;
-    -fx-border-color: #050a14, #283a4f;
+    -fx-background-color: #36200c;
 }
 .workshop-panel .workshop-forge-panel {
     -fx-background-color: #0f1c26;
-    -fx-background-insets: 2;
-    -fx-border-color: #050a14, #324c56;
-    -fx-border-insets: 0, 2;
+    -fx-border-color: #324c56;
     -fx-border-width: 2;
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
     -fx-padding: 8 10;
 }
 .workshop-panel .workshop-forge-setup {
     -fx-background-color: #292112;
     -fx-border-color: #d6a03e;
     -fx-border-width: 2;
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
     -fx-padding: 1 7;
 }
 .workshop-panel .workshop-forge-pill {
     -fx-background-color: #0d1a25;
     -fx-border-width: 2;
-    -fx-border-radius: 0;
-    -fx-background-radius: 0;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
     -fx-padding: 1 6;
 }
 .workshop-panel .workshop-forge-recipe-active {
     -fx-background-color: #182a34;
-    -fx-background-radius: 0;
+    -fx-background-radius: 6;
     -fx-padding: 2 4;
 }
 .workshop-panel .workshop-forge-crucible {
     -fx-background-color: #12222c;
-    -fx-background-insets: 2;
-    -fx-border-color: #050a14, #3a5562;
-    -fx-border-insets: 0, 2;
+    -fx-border-color: #3a5562;
     -fx-border-width: 2;
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
     -fx-padding: 8 10;
 }
 .workshop-panel .workshop-forge-crucible-ready {
-    -fx-border-color: #050a14, #d6a03e;
+    -fx-border-color: #d6a03e;
     -fx-background-color: #17272e;
 }
 .workshop-panel .workshop-forge-slot {
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
     -fx-border-width: 2;
     -fx-padding: 0;
 }
@@ -436,17 +404,16 @@
     -fx-padding: 6 8;
 }
 .workshop-panel .workshop-forge-item-used {
-    -fx-border-color: #050a14, #b48536;
+    -fx-border-color: #b48536;
 }
 .workshop-panel .game-action.workshop-spin {
     -fx-background-color: #244c3e;
-    -fx-background-insets: 2;
     -fx-text-fill: #eef2e8;
-    -fx-border-color: #050a14, #d6a03e;
-    -fx-border-insets: 0, 2;
+    -fx-border-color: #845a20, #d6a03e;
+    -fx-border-insets: 0, 3;
     -fx-border-width: 2;
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
     -fx-padding: 3 16;
 }
 .workshop-panel .game-action.workshop-spin:hover { -fx-background-color: #315b49; }
@@ -460,19 +427,17 @@
     -fx-text-fill: #eef2e8;
     -fx-border-color: #6e94c6;
     -fx-border-width: 2;
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
     -fx-padding: 0 16;
 }
 .workshop-panel .game-action.workshop-help { -fx-padding: 0 10; }
 .workshop-panel .workshop-loadout {
     -fx-background-color: #101e2a;
-    -fx-background-insets: 2;
-    -fx-border-color: #050a14, #365280;
-    -fx-border-insets: 0, 2;
+    -fx-border-color: #365280;
     -fx-border-width: 2;
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
 }
 .workshop-panel .workshop-weapon {
     -fx-background-color: #17333a;
@@ -521,12 +486,12 @@
     -fx-border-width: 2;
 }
 .workshop-panel .game-action.workshop-spin:focused {
-    -fx-border-color: #050a14, #ffe080;
-    -fx-border-insets: 0, 2;
+    -fx-border-color: #845a20, #ffe080;
+    -fx-border-insets: 0, 3;
     -fx-border-width: 2;
 }
 .workshop-panel .game-action.workshop-overclock.workshop-overclock-active:focused {
-    -fx-border-color: #050a14, #fff2b2;
+    -fx-border-color: #845a20, #fff2b2;
     -fx-border-insets: 0, 2;
     -fx-border-width: 2;
 }
