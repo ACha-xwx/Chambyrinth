@@ -416,4 +416,21 @@ class TerrainInteractionsTest {
             }
         });
     }
+
+    @Test void bladePushRejectsNullNonFiniteAndNegativeInputs() {
+        var push = new BladePush();
+        push.start(null);
+        assertFalse(push.active());
+        assertEquals(Point2D.ZERO, push.advance(0.05));
+        push.start(new Point2D(Double.NaN, 10));
+        assertFalse(push.active());
+
+        push.start(new Point2D(16, 0));
+        assertTrue(push.active());
+        assertEquals(Point2D.ZERO, push.advance(-0.5));
+        assertEquals(Point2D.ZERO, push.advance(Double.NaN));
+        assertEquals(Point2D.ZERO, push.advance(Double.POSITIVE_INFINITY));
+        assertEquals(16, push.advance(0.20).getX(), 1e-8);
+        assertFalse(push.active());
+    }
 }

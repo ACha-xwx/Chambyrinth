@@ -71,4 +71,14 @@ class BattleSlotTest {
         slot.spin(BattleSlot.RESULT_HOLD_SECONDS / 2);
         assertFalse(slot.spinning());
     }
+
+    @Test void nullArgumentsAndOutOfRangeReelIndexAreGuarded() {
+        assertThrows(NullPointerException.class, () -> new BattleSlot(null));
+        var slot = new BattleSlot(new Random(7));
+        assertFalse(slot.active(null));
+        assertEquals(0, slot.remaining(null));
+        var roll = slot.draw();
+        assertThrows(IndexOutOfBoundsException.class, () -> roll.reel(-1));
+        assertThrows(IndexOutOfBoundsException.class, () -> roll.reel(3));
+    }
 }

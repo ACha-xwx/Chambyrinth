@@ -122,6 +122,7 @@ final class SwitchCombo {
     private Move active, feedback;
 
     void advance(double dt) {
+        if (!Double.isFinite(dt) || dt <= 0) return;
         now += dt;
         if (window != null && now > opened + WINDOW + EPS) closeWindow();
         if (now + EPS >= shockAt) {
@@ -212,6 +213,7 @@ final class SwitchCombo {
     java.util.function.Consumer<Skill> onActivated = skill -> {};
 
     void activate(Move move) {
+        if (move == null || move.skill == null) return;
         onActivated.accept(move.skill());
         readyAt[move.skill.ordinal()] = now + COOLDOWN;
         feedback = active = move;
