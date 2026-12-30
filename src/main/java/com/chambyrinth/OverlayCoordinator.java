@@ -643,11 +643,7 @@ final class OverlayCoordinator {
         var player = new javafx.geometry.Point2D(app.playerX,app.playerY);
         app.interactables.stream().filter(f -> id.equals(f.id()))
                 .min(java.util.Comparator.comparingDouble(f -> player.distance(f.x(),f.y())))
-                .ifPresent(f -> {
-                    if ("event-altar".equals(id))
-                        app.shots.bodyCues.play("explosions/implosion",f.x(),f.y()-12,84,.48,0,.78);
-                    else app.shots.bodyCues.playAtOrigin("holy/blessing",f.x(),f.y(),72.0/80,1.1,.68,false);
-                });
+                .ifPresent(f -> app.shots.bodyCues.playAtOrigin("holy/blessing",f.x(),f.y(),72.0/80,1.1,.68,false));
     }
 
     void showPassives() {
@@ -855,7 +851,30 @@ final class OverlayCoordinator {
     private void claimAltar(EventRoom event,WeaponMod mod) {
         if (!event.claimAltar(app.weapons, app.vitals, mod)) { closeInteraction(); return; }
         GameSound.EVENT_ALTAR.play();
-        claimCue("event-altar");
+        var altar = app.interactables.stream().filter(f -> "event-altar".equals(f.id()))
+                .min(java.util.Comparator.comparingDouble(f -> Math.hypot(f.x() - app.playerX, f.y() - app.playerY)))
+                .orElse(null);
+        Runnable extinguish = () -> {
+            if (altar != null && altar.sprite() != null) {
+                EventAltarArt.setSpent(altar.sprite());
+                if (altar.sprite().getParent() instanceof javafx.scene.Group group) {
+                    var light = group.lookup("#fixture-light");
+                    if (light != null) {
+                        light.opacityProperty().unbind();
+                        group.getChildren().remove(light);
+                    }
+                }
+            }
+        };
+        if (app.shots != null && altar != null) {
+            app.shots.playAltarAscension(
+                    new Point2D(app.playerX, app.playerY - 12),
+                    () -> new Point2D(app.playerX, app.playerY - 12),
+                    new Point2D(altar.x(), altar.y() - 12),
+                    mod, app.settingsStore.visuals(), extinguish);
+        } else {
+            extinguish.run();
+        }
         closeInteraction();
         app.noticeText.setText(ChambyrinthApp.altarNotice(mod, event.altarTarget()));
         app.noticeTime = 5;

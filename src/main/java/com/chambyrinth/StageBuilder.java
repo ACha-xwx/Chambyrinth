@@ -669,8 +669,9 @@ final class StageBuilder {
                     fixtureId="拟态箱";
                 }
             }
-            addFixture(fixtureId, x, y, title, description, room.kind() == RoomKind.CHEST
-                    ? Color.web("#dcaf5d") : room.kind() == RoomKind.ELITE ? Color.web("#df7758") : Color.web("#87c9a0"));
+            installFixture(fixtureId, x, y, title, description, room.kind() == RoomKind.CHEST
+                    ? Color.web("#dcaf5d") : room.kind() == RoomKind.ELITE ? Color.web("#df7758") : Color.web("#87c9a0"),
+                    null, room.id());
             if (fixtureId.equals("宝箱")) restoreChest(room.id());
         }
     }
@@ -861,7 +862,7 @@ final class StageBuilder {
     }
 
     void placePaper(Point2D at, MillStory.Paper paper) {
-        installFixture("river-paper", at.getX(), at.getY(), paper.title, paper.text, Color.GOLD, paper);
+        installFixture("river-paper", at.getX(), at.getY(), paper.title, paper.text, Color.GOLD, paper, -1);
     }
 
     private void revealMillersNote(Point2D at) {
@@ -876,13 +877,27 @@ final class StageBuilder {
     }
 
     void addFixture(String id, double x, double y, String title, String description, Color color) {
-        installFixture(id,x,y,title,description,color,null);
+        installFixture(id, x, y, title, description, color, null, -1);
     }
 
-    private void installFixture(String id, double x, double y, String title, String description, Color color, MillStory.Paper paper) {
+    static boolean isAltarSpent(int roomId, Map<Integer, EventRoom.State> restoringRooms,
+                                Map<Integer, EventRoom> liveRooms) {
+        if (restoringRooms != null) {
+            EventRoom.State saved = restoringRooms.get(roomId);
+            if (saved != null) return saved.type() == EventRoom.Type.ALTAR && saved.used();
+        }
+        EventRoom room = liveRooms == null ? null : liveRooms.get(roomId);
+        return room != null && room.type == EventRoom.Type.ALTAR && room.used();
+    }
+
+    private void installFixture(String id, double x, double y, String title, String description, Color color,
+                                MillStory.Paper paper, int roomId) {
         boolean portal = id.equals("传送门") || id.equals("homeExit") || id.equals("workshopExit");
+        boolean altarSpent = id.equals("event-altar") && isAltarSpent(roomId,
+                app.saves.restoring == null ? null : app.saves.restoring.eventRooms(), app.session.eventRooms);
         ImageView object = id.equals("cellar") ? StoryArt.cellarEntrance() :
                 id.equals("能力选择") ? StoryArt.abilityMachine(app.economy.passives(app.stageNumber)) :
+                id.equals("event-altar") ? EventAltarArt.sprite(altarSpent) :
                 paper != null ? app.art.paper(paper) : app.art.fixture(portal ? "传送门" : switch(id){
             case "sandbox-console" -> "home-note"; case "sandbox-pad" -> "weapon-rack";
             case "trainingExit"->"传送门";case "trainingChest","拟态箱"->"宝箱";case "主题机"->"改枪老虎机";default->id;});
@@ -923,8 +938,10 @@ final class StageBuilder {
         }
         if(id.equals("主题机") || (app.workshop || app.training==null && app.currentRoomId==WorkshopTraining.Area.MACHINE.room.id()) && id.equals("改枪老虎机"))
             WorkshopPanel.circuit(fixture,width,object.getFitHeight(),app.weapons);
-        app.settingsStore.visuals().lightFixture(fixture,id,width,object.getFitHeight(),
-                id.equals("主题机") ? color : null);
+        if (!altarSpent) {
+            app.settingsStore.visuals().lightFixture(fixture, id, width, object.getFitHeight(),
+                    id.equals("主题机") ? color : null);
+        }
         double top = y - object.getFitHeight() + (portal ? 0 : 6);
         boolean chest = id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱");
         Label prompt = ChestInteractCue.createPrompt(app.router);
@@ -965,6 +982,9 @@ final class StageBuilder {
             // The forge's brick plinth occupies the bottom 22 px of its sprite.
             addSolidShape(x - 20, top + 54, 40, 22, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 76));
+        } else if (id.equals("event-altar")) {
+            addSolidShape(x - 26, y - 9, 52, 12, Color.TRANSPARENT);
+            entity.setZIndex(depth(y));
         } else if (id.startsWith("event-")) {
             addSolidShape(x - 21, y - 7, 42, 10, Color.TRANSPARENT);
             entity.setZIndex(depth(y));
