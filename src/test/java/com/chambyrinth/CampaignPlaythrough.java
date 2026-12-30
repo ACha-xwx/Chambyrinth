@@ -431,7 +431,13 @@ public final class CampaignPlaythrough {
             var homeResident=state("resident");
             var residentView=(javafx.scene.image.ImageView)field(homeResident,"view");
             var art=(PixelArt)state("art");
-            check(residentView.getImage()==art.aHe,"the resident at home uses Ah He's portrait");
+            check(residentView.getImage()==art.aHeSheet,"the resident at home uses Ah He's walk cycle");
+            var frame = residentView.getViewport();
+            check(frame != null && frame.getWidth()==32 && frame.getHeight()==40
+                    && frame.getMinX()>=0 && frame.getMinY()>=0
+                    && frame.getMaxX()<=art.aHeSheet.getWidth() && frame.getMaxY()<=art.aHeSheet.getHeight()
+                    && frame.getMinX()%32==0 && frame.getMinY()%40==0,
+                    "Ah He's frame is aligned and inside the sprite sheet");
         }
         move(KeyCode.D,60);press(KeyCode.E);finishTransfer();
         String expectedRoom = System.getProperty("play.firstAuthoredRoom");
