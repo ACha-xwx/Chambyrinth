@@ -137,6 +137,37 @@ class MoleGoblinTest {
         assertEquals(GrassEnemy.Action.WAIT, mole.action);
     }
 
+    @Test void twoMolesCanSeparateAfterAmbushingTheSameSpot() {
+        var grid = new ArenaGrid(openRoom(), List.of());
+        var left = new GrassEnemy(EnemyKind.MOLE_GOBLIN, false, new Point2D(-120, 0));
+        var right = new GrassEnemy(EnemyKind.MOLE_GOBLIN, false, new Point2D(120, 0));
+        for (var mob : List.of(left,right)) {
+            mob.wake(Point2D.ZERO, 0);
+            mob.readyMoleBurrowForTest();
+            for (int i = 0; i < 100 && !mob.isMoleWarning(); i++)
+                mob.update(1. / 60, grid, Point2D.ZERO, Point2D.ZERO, List.of());
+            assertTrue(mob.isMoleWarning());
+        }
+        var retreat = new Point2D(0, 90);
+        for (var mob : List.of(left,right)) {
+            var site = mob.feet;
+            mob.update(.30,grid,retreat,Point2D.ZERO,List.of());
+            assertEquals(GrassEnemy.Action.MOLE_POP, mob.action);
+            assertEquals(site,mob.feet);
+        }
+        assertTrue(left.collisionbox().overlaps(right.collisionbox()));
+        for (int frame = 0; frame < 45; frame++) {
+            for (var mob : List.of(left,right)) {
+                var other = mob == left ? right : left;
+                var delta = mob.feet.subtract(other.feet);
+                var push = delta.normalize().multiply(Math.max(0, 1-delta.magnitude()/19));
+                mob.update(1. / 60,grid,retreat,push,List.of(other.collisionbox()));
+            }
+        }
+        assertFalse(left.collisionbox().overlaps(right.collisionbox()));
+        assertTrue(left.feet.getY() > 0 && right.feet.getY() > 0);
+    }
+
     @Test void undergroundMoleIsUntargetablePopsUpToHitAndCanBePunishedDuringDaze() throws Exception {
         var task = new FutureTask<Void>(() -> {
             var room = openRoom();

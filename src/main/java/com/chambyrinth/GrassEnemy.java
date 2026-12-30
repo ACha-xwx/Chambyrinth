@@ -988,6 +988,39 @@ final class GrassEnemy {
         return false;
     }
 
+    // A shared ambush site can leave bodies overlapping. Only move out of existing
+    // overlaps, without entering another body or moving the telegraphed strike.
+    private boolean separateAfterPop(double dt, ArenaGrid grid, java.util.List<SolidBounds> others) {
+        SolidBounds current = collisionbox();
+        double distance = Math.min(movementSpeed() * dt, current.width() / 2);
+        Point2D best = feet;
+        double bestGain = 0;
+        for (Point2D step : new Point2D[]{new Point2D(distance,0), new Point2D(-distance,0),
+                new Point2D(0,distance), new Point2D(0,-distance)}) {
+            Point2D next = feet.add(step);
+            if (!grid.walkable(next)) continue;
+            SolidBounds candidate = collisionboxAt(next);
+            double gain = 0;
+            for (SolidBounds other : others) {
+                double reduction = overlapArea(current, other) - overlapArea(candidate, other);
+                if (reduction < 0) { gain = 0; break; }
+                gain += reduction;
+            }
+            if (gain > bestGain) { best = next; bestGain = gain; }
+        }
+        if (bestGain <= 0) return false;
+        facing = best.subtract(feet).normalize();
+        feet = best;
+        if (action != Action.WALK) change(Action.WALK);
+        return true;
+    }
+
+    private static double overlapArea(SolidBounds a, SolidBounds b) {
+        double w = Math.min(a.x()+a.width(), b.x()+b.width()) - Math.max(a.x(), b.x());
+        double h = Math.min(a.y()+a.height(), b.y()+b.height()) - Math.max(a.y(), b.y());
+        return Math.max(0,w) * Math.max(0,h);
+    }
+
     /** Advances Mole Goblin burrow/warn/pop/daze AI; returns true on shovel strike tick. */
     boolean updateMole(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {
         if (!isMoleUnderground()) {
@@ -1090,6 +1123,7 @@ final class GrassEnemy {
         }
         Point2D aim = lastKnown.subtract(feet);
         double dist = aim.magnitude();
+        if (firstOverlap(feet, others) != null && separateAfterPop(dt,grid,others)) return false;
         if (sees && moleBurrowCooldown <= 0 && dist > MOLE_AMBUSH_TRIGGER_MIN && dist <= MOLE_AMBUSH_TRIGGER_MAX) {
             if (dist > .001) facing = aim.normalize();
             change(Action.MOLE_DIVE);
