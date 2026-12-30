@@ -4,6 +4,8 @@ import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.Region;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
 
 /** Coordinates use the FXGL logical viewport. */
 final class CombatHudLayout extends AnchorPane {
@@ -14,15 +16,23 @@ final class CombatHudLayout extends AnchorPane {
     static final double NOTICES_LEFT = EDGE + CombatLoadoutHud.WIDTH + 24;
     static final double NOTICES_MAX_WIDTH = 640.0;
     private final Canvas map;
+    private final Rectangle mapBackdrop;
 
     CombatHudLayout(double width, double height, Node vitals, Node equipment, Canvas map,
                     Node wallet, Node modHint, Node notices, Node slot) {
         this.map = map;
+        mapBackdrop = new Rectangle(width, height, Color.web("#050A14", .60));
+        mapBackdrop.setId("hud-map-backdrop");
+        mapBackdrop.setManaged(false);
+        mapBackdrop.setMouseTransparent(true);
+        mapBackdrop.setVisible(false);
+        mapBackdrop.widthProperty().bind(prefWidthProperty());
+        mapBackdrop.heightProperty().bind(prefHeightProperty());
         setId("combat-hud");
         setPrefSize(width, height);
         setMinSize(width, height);
         setMouseTransparent(true);
-        getChildren().addAll(vitals, equipment, wallet, modHint, notices, map, slot);
+        getChildren().addAll(vitals, equipment, wallet, modHint, notices, mapBackdrop, map, slot);
         setTopAnchor(vitals, EDGE);
         setLeftAnchor(vitals, EDGE);
         setBottomAnchor(equipment, EDGE);
@@ -38,6 +48,7 @@ final class CombatHudLayout extends AnchorPane {
     }
 
     void expandMap(boolean open) {
+        mapBackdrop.setVisible(open);
         map.setWidth(open ? 736 : CombatNavigationHud.MAP_WIDTH);
         map.setHeight(open ? 492 : CombatNavigationHud.MAP_HEIGHT);
         setTopAnchor(map, open ? (getPrefHeight() - map.getHeight()) / 2 : EDGE);
