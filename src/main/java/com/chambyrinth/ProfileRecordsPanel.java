@@ -110,9 +110,9 @@ final class ProfileRecordsPanel {
                 {p.rooms.size(), MeadowStudyLayout.values().length},
                 {p.papers.size(), MillStory.Paper.values().length},
                 {p.switchCombos.size(), SwitchCombo.Skill.values().length},
-                {p.resonances.size(), WeaponMod.Theme.values().length}
+                {p.resonances.size()+p.modLinks.size(), WeaponMod.Theme.values().length+ModLink.values().length}
         };
-        String[] labels = {"枪械", "配件", "能力", "敌人", "房间", "纸条", "切枪连招", "共鸣"};
+        String[] labels = {"枪械", "配件", "能力", "敌人", "房间", "纸条", "切枪连招", "共鸣联动"};
         int collectedSum = 0, totalSum = 0;
         for (int[] pair : counts) {
             collectedSum += Math.min(pair[0], pair[1]);

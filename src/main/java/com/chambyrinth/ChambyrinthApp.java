@@ -442,6 +442,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (!reflect.raised() && dash.start(x, y,economy.dashDistanceMultiplier() * sniperDistance * arenaDash,
                 economy.dashCooldownMultiplier() * sniperCooldown)) {
             GameSound.DASH.play();
+            weapons.dashMods();
             shots.dashAction(weapons.active(WeaponMod.Slot.ACTION), weapons.equipped(), inPractice(),
                     new Point2D(playerX,playerY), new Point2D(x,y).normalize(), idleSheet);
             if (training!=null) training.dashStarted(new Point2D(playerX,playerY));
@@ -657,7 +658,9 @@ public final class ChambyrinthApp extends GameApplication {
         weapons.advance(dt, triggerHeld && !reflect.raised() && !iceFreeze.active() && !bound && !introducingBoss);
         if (dashing && !dash.active()) weapons.combos.dashEnded();
         vitals.clampShield();
+        weapons.shieldFull(vitals.shield()==vitals.shieldCapacity());
         if(developer.infiniteEnergy) weapons.restore(weapons.capacity());
+        shots.mods.weapons=weapons;
         shots.setOneHitKill(developer.oneHitKill);
         updateDormantMimic(dt);
         updatePlayerCues();
@@ -1004,6 +1007,14 @@ public final class ChambyrinthApp extends GameApplication {
 
     private void reportPlayerDamage(int shieldBefore,int healthBefore, PlayerProfile.Cause cause, String source) {
         int shieldLost=Math.max(0,shieldBefore-vitals.shield());
+        boolean enemyHit=cause==PlayerProfile.Cause.ENEMY || cause==PlayerProfile.Cause.BOSS
+                || cause==PlayerProfile.Cause.MIMIC;
+        if (shieldLost>0 && vitals.shield()==0 && weapons.shieldBroken() && enemyHit && shots!=null) {
+            var spec=ShotSpec.plain(weapons.equipped());
+            var volley=new VolleyBudget(spec,spec.baseDamage(),inPractice());
+            volley.suppressRefund();
+            shots.mods.bees(volley,new Point2D(playerX,playerY-10),4,.30,WeaponMod.HIVE_CELL,closedDoor());
+        }
         int healthLost=Math.max(0,healthBefore-vitals.health());
         if(shieldLost+healthLost==0) return;
         if (!inPracticeMode()) {

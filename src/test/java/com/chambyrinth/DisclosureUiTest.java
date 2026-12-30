@@ -37,7 +37,8 @@ class DisclosureUiTest {
             var playerEntries = (javafx.scene.control.ListView<?>) player.lookup("#codex-entries");
             assertEquals(1, player.lookupAll(".scroll-pane").size(), "ListView should not be wrapped in a nested ScrollPane");
             long demoMods = java.util.Arrays.stream(WeaponMod.values()).filter(WeaponMod::availableInDemo).count();
-            int manualEntries = SwitchCombo.Skill.values().length + WeaponMod.Theme.values().length + 1;
+            int manualEntries = SwitchCombo.Skill.values().length + WeaponMod.Theme.values().length
+                    + ModLink.values().length + 1;
             assertEquals(demoMods + RunEconomy.Passive.values().length + WeaponState.WEAPONS.size() + manualEntries,
                     playerEntries.getItems().size(), "player codex lists only demo-available mods");
 

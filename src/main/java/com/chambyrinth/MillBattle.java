@@ -287,6 +287,16 @@ final class MillBattle extends BossBattle {
                 model.removeKernel(i);
                 continue;
             }
+            var player=center.add(feet).add(0,-10);
+            var start=center.add(from);
+            if (!k.heavy() && shots.mods.mirror(player,start,start.add(delta.multiply(Math.min(contact,1))),null)) {
+                model.removeKernel(i);
+                shots.mods.reflectedHit(shots.mods.nest(),model,null);
+                shots.damageOwner(model,k.counter(false));
+                if (model.kernels().isEmpty()) return;
+                continue;
+            }
+            if (contact>1) shots.mods.graze(player,start,center.add(next),null);
             if (contact <= 1) {
                 model.removeKernel(i);
                 world.hurt(k.heavy() ? 2 : 1);

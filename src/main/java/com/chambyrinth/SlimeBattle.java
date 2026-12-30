@@ -85,6 +85,19 @@ final class SlimeBattle extends BossBattle {
                 };
                 var p=center.add(at);shots.effects.play(id,p.getX(),p.getY()-4,skill.radius*2,.46);
             }
+            public void pass(SlimeEncounter.Bolt b,Point2D chest,Point2D end,boolean misses) {
+                var from=center.add(b.at);
+                var to=center.add(end);
+                var player=center.add(chest);
+                if (!b.finalFireball && !b.poisons && !b.freezes && shots.mods.mirror(player,from,to,null)) {
+                    b.friendly=true;
+                    b.velocity=b.velocity.multiply(-1);
+                    b.nest=shots.mods.nest();
+                } else if (misses && !b.grazed) b.grazed=shots.mods.graze(player,from,to,null);
+            }
+            public void returned(SlimeEncounter.Bolt b,SlimeEncounter.Body hit) {
+                shots.mods.reflectedHit(b.nest,hit,null);
+            }
             public void slamLanded(Point2D at) {
                 debris.land(at,model.slamRadius(),world.particleStrength());
                 world.slamImpact();

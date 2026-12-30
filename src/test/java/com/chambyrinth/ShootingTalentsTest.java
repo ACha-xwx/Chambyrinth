@@ -68,25 +68,26 @@ class ShootingTalentsTest {
         guns.install(LIGHT);
         var shot = fire(guns);
         assertEquals(3, shot.characterDamage(false));
-        assertEquals(3.8, shot.baseDamage(), EPS);
-        checkCooldown(guns, .5 / (.75 * 1.15 * 1.2));
+        assertEquals(4, shot.baseDamage(), EPS);
+        checkCooldown(guns, .5 / (.75 * 1.15 * 1.1));
         fire(guns);
     }
 
     @Test void kineticConversionUsesOnlyCompleteTensOfActiveAttachmentRate() {
         var guns = guns(KINETIC_CONVERSION, QUICK_SHOOTER);
         guns.install(MOBILE);
-        assertEquals(1, fire(guns).characterDamage(false));
+        assertEquals(1.2, fire(guns).characterDamage(false),EPS);
         guns.advance(1);
-        assertEquals(1, guns.shoot(false,true,true,false,false).characterDamage(false));
+        assertEquals(1.2, guns.shoot(false,true,true,false,false).characterDamage(false),EPS);
+        assertTrue(guns.graze());
         guns.advance(1);
         assertEquals(1.6, guns.shoot(false,true,false,false,false).characterDamage(false), EPS);
         guns.advance(1);
         guns.install(LIGHT);
         var light = fire(guns);
-        assertEquals(1.4, light.characterDamage(false), EPS);
-        assertEquals(2.8, light.characterDamage(true), EPS);
-        assertEquals(3.8, light.baseDamage(), EPS);
+        assertEquals(1.2, light.characterDamage(false), EPS);
+        assertEquals(2.4, light.characterDamage(true), EPS);
+        assertEquals(4, light.baseDamage(), EPS);
         guns.advance(1);
         guns.install(POWER);
         assertEquals(1, fire(guns).characterDamage(false));
@@ -156,21 +157,21 @@ class ShootingTalentsTest {
         }
     }
 
-    @Test void criticalRefreshesWithoutStackingAndOverheatStaysFixed() {
+    @Test void criticalRefreshesWithoutStackingAndBackfireDoesNotLockGun() {
         var guns = guns(PRECISE_STRIKE);
         guns.install(HEAT_LOCK);
         var critical = field(.01);
         critical.trackPrecise(this, () -> new SolidBounds(20,-5,6,10), d -> {});
         launch(critical, fire(guns));
-        checkCooldown(guns, .30 + .5 / 1.20);
+        checkCooldown(guns, .5 / 1.20);
         guns.advance(1);
         launch(critical, fire(guns));
-        checkCooldown(guns, .30 + .5 / 1.20);
+        checkCooldown(guns, .5 / 1.20);
         fire(guns);
-        checkCooldown(guns, .30 + .5 / 1.20);
-        guns.advance(1);
+        checkCooldown(guns, .5 / 1.20);
+        guns.advance(1.2);
         fire(guns);
-        checkCooldown(guns, .80);
+        checkCooldown(guns, .50);
         fire(guns);
     }
 

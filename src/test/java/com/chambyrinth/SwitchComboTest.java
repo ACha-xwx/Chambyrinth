@@ -471,9 +471,9 @@ class SwitchComboTest {
             guns.advance(.065);
         }
         field.update(.5,null);
-        assertEquals(3*4*1.2,front[0],1e-8);
+        assertEquals(3*4*1.1,front[0],1e-8);
         assertEquals(front[0],behind[0],1e-8);
-        assertEquals(4*1.2*.25,side[0],1e-8);
+        assertEquals(4*1.1*.25,side[0],1e-8);
         assertEquals(before,guns.remainingEnergy());
         assertNull(guns.combos.preview(PISTOL,SHOTGUN));
     }
@@ -490,7 +490,7 @@ class SwitchComboTest {
             var shot=guns.automaticShot(false,false,false,false);
             guns.automaticFired(shot,false);
             assertEquals(i==3,shot.launchesHomingBee());
-            assertEquals(i==2,shot.power()==0);
+            assertEquals(i==2,shot.power()==.2);
             assertFalse(shot.thirdCharge());
             guns.advance(.065);
         }
@@ -530,9 +530,9 @@ class SwitchComboTest {
         var third=target(field,new Object(),125,5);
         var volley=field.automaticVolley(move,guns.automaticShot(false,true,false,false),false,new VolleyBudget.AutomaticEffects());
         field.fireAutomatic(move,volley,ORIGIN,ORIGIN,0,null);
-        assertEquals(8*1.2,first[0],1e-8);
-        assertEquals(8*1.2+5*1.2*.25,second[0],1e-8);
-        assertEquals(8*1.2,third[0],1e-8);
+        assertEquals(8*1.1,first[0],1e-8);
+        assertEquals(8*1.1+5*1.1*(.25+.25),second[0],1e-8);
+        assertEquals(8*1.1,third[0],1e-8);
     }
 
     @Test void invalidTimeStepsAndNullInputsAreIgnoredSafely() {

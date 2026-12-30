@@ -99,6 +99,29 @@ class ShieldOrcTest {
         assertTrue(mob.blocksFrontHit(new Point2D(-1, 0)), "shot from front still hits wooden door");
     }
 
+    @Test void reflectedNestSeedMustReachTheOrcBeforePlanting() {
+        for (boolean front : new boolean[]{true, false}) {
+            var h = harness(List.of());
+            var guns = new WeaponState();
+            assertTrue(guns.install(WeaponMod.SHIELD_RESONANCE));
+            assertTrue(guns.install(WeaponMod.PARASITE));
+            guns.shieldFull(true);
+            h.shots.mods.weapons = guns;
+            var links = new ArrayList<ModLink>();
+            h.shots.mods.discovered = links::add;
+            var orc = new GrassEnemy(EnemyKind.SHIELD_ORC, false, new Point2D(60, 0));
+            h.battle.spawnTestEnemy(0, orc, front ? Point2D.ZERO : new Point2D(100, 0));
+            double before = orc.hp;
+            h.battle.launchTrainingSeed(new Point2D(28, -10), 200);
+            assertTrue(h.battle.updateTrainingSeeds(0, .05, Point2D.ZERO));
+            assertFalse(h.battle.updateTrainingSeeds(0, .24, Point2D.ZERO));
+            assertEquals(front, h.sounds.contains(GameSound.SHIELD_BLOCK));
+            assertEquals(!front, orc.hp < before);
+            assertEquals(front ? List.of() : List.of(ModLink.NEST), links);
+            assertEquals(0, h.playerHits[0]);
+        }
+    }
+
     @Test void frontOrdinaryShotsDeflectWithSparksWhileBackstabAndRicochetDealDoubleDamage() {
         var h = harness(List.of(new SolidBounds(95, -80, 16, 160)));
         Point2D orcPos = new Point2D(40, 0);

@@ -189,6 +189,30 @@ class MillEncounterTest {
         });
     }
 
+    @Test void mirrorCountersOnlyOrdinaryKernelsAndRemovesEachOnce() throws Exception {
+        onFx(() -> {
+            var world = new World();
+            var shots = new ShotField(List.of());
+            var guns = new WeaponState();
+            assertTrue(guns.install(WeaponMod.SHIELD_RESONANCE));
+            guns.shieldFull(true);
+            shots.mods.weapons = guns;
+            var fight = new MillBattle(Point2D.ZERO, shots, world, () -> fail("early victory"));
+            fight.activate();
+            var start = BANK.add(28, -10);
+            var velocity = new Point2D(-150, 0);
+            fight.model.addKernel(new Kernel(start, velocity, true));
+            fight.model.addKernel(new Kernel(start, velocity));
+            fight.update(.16, BANK);
+            assertTrue(fight.model.kernels().isEmpty());
+            assertEquals(1, guns.mirrors());
+            assertEquals(MAX_HP - 12, fight.model.hp());
+            assertEquals(2, world.damage);
+            assertEquals(0, world.parries);
+            fight.dispose();
+        });
+    }
+
     @Test void heavyKernelRewardsNormalAndPerfectParriesAndHitsForTwoUnblocked() throws Exception {
         onFx(() -> {
             for (double age : new double[]{0, .08, -1}) {

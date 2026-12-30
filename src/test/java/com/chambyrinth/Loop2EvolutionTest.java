@@ -47,7 +47,12 @@ class Loop2EvolutionTest {
                 guns.install(mod);
                 guns.spendEnergy(200);
                 var shot = guns.shoot(false, false, false, true, false);
-                assertEquals(loop == FIRST ? 1.925 : 2.2125, shot.power(), EPS);
+                double expected = switch (mod) {
+                    case HEAT_LOCK -> loop==FIRST ? 1.55 : 1.65;
+                    case ALTERNATOR -> loop==FIRST ? 2.85 : 2.925;
+                    default -> loop==FIRST ? 1.925 : 2.2125;
+                };
+                assertEquals(expected, shot.power(), EPS);
                 assertEquals(1, shot.directPower());
             }
         }

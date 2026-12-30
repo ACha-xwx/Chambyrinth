@@ -77,12 +77,17 @@ final class SaveCodec {
         for (int i=0; i<components.length; i++) {
             var field = components[i];
             types[i] = field.getType();
+            if (target==PlayerProfile.State.class && field.getName().equals("modLinks") && !fields.containsKey("modLinks")) {
+                args[i]=Set.of();
+                continue;
+            }
             if (target == WorkshopStrategy.State.class && field.getName().equals("freeNudgesLeft")
                     && !fields.containsKey(field.getName()) && fields.get("freeNudgeLeft") instanceof Boolean free) {
                 args[i] = free ? 1 : 0;
                 continue;
             }
             if (target == WeaponState.Gun.class && !fields.containsKey(field.getName())) {
+                if (field.getName().equals("progress")) { args[i] = null; continue; }
                 if (field.getName().equals("storedRounds")) { args[i] = 0; continue; }
                 if (field.getName().equals("chamberTime")) { args[i] = 0.0; continue; }
             }
