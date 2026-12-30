@@ -72,7 +72,7 @@ final class CampaignLiveCombat {
     private List<Target> targets() throws Exception {
         var list=new ArrayList<Target>();
         if (mill!=null) {
-            list.add(new Target(center,center.add(0,-16),true,false,(int)Math.ceil(mill.hp)));
+            list.add(new Target(center,center.add(0,-16),true,false,(int)Math.ceil(mill.hp())));
         } else if(slime==null) {
             for(var actor:(List<?>)field(room,"actors")) {
                 var mob=(GrassEnemy)field(actor,"mob");
@@ -91,7 +91,7 @@ final class CampaignLiveCombat {
     private List<Threat> threats() throws Exception {
         var list=new ArrayList<Threat>();
         if (mill!=null) {
-            for (var k:mill.kernels) list.add(new Threat(center.add(k.at()),k.velocity()));
+            for (var k:mill.kernels()) list.add(new Threat(center.add(k.at()),k.velocity()));
         } else if(slime==null) {
             for(var missile:(List<?>)field(grass,"missiles")) {
                 var bolt=(SeedBolt)field(missile,"bolt");

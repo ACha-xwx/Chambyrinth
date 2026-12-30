@@ -3,6 +3,7 @@ package com.chambyrinth;
 import javafx.geometry.Point2D;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Collections;
 
 /** The mill's safety clutch is the same mechanism taught in the five-axle yard. */
 final class MillEncounter {
@@ -16,22 +17,41 @@ final class MillEncounter {
     static final Point2D SPOUT = new Point2D(0, -12);
     static final List<Point2D> BRAKES = List.of(new Point2D(-94, 40), new Point2D(94, 40));
     static final List<Point2D> SACKS = List.of(new Point2D(-118, -68), new Point2D(118, -68));
-    final List<Kernel> kernels = new ArrayList<>();
-    final List<Point2D> marks = new ArrayList<>();
-    final List<Point2D> sacks = new ArrayList<>();
-    final double[] dust = new double[SACKS.size()];
-    final double maxHp;
-    Step step = Step.WIND_UP;
-    Point2D aim = new Point2D(0, 1);
+    private final List<Kernel> kernels = new ArrayList<>();
+    private final List<Point2D> marks = new ArrayList<>();
+    private final List<Point2D> sacks = new ArrayList<>();
+    private final double[] dust = new double[SACKS.size()];
+    private final double maxHp;
+    private Step step = Step.WIND_UP;
+    private Point2D aim = new Point2D(0, 1);
     private Point2D player = Point2D.ZERO;
-    double hp, remaining = 1.25, duration = remaining;
-    int brake;
-    boolean halfPhaseTriggered, dualBrake;
+    private double hp, remaining = 1.25, duration = remaining;
+    private int brake;
+    private boolean halfPhaseTriggered, dualBrake;
     private boolean opening = true, gateLocked, surgeHit, shockwaveHit;
     private int bursts;
 
     MillEncounter() { this(MAX_HP); }
     MillEncounter(double maxHp) { hp = this.maxHp = maxHp; }
+
+    double hp() { return hp; }
+    Step step() { return step; }
+    Point2D aim() { return aim; }
+    double remaining() { return remaining; }
+    double duration() { return duration; }
+    int brake() { return brake; }
+    List<Kernel> kernels() { return Collections.unmodifiableList(kernels); }
+    List<Point2D> marks() { return Collections.unmodifiableList(marks); }
+    void clearKernels() { kernels.clear(); }
+    void removeKernel(int index) { kernels.remove(index); }
+    void updateKernel(int index, Kernel kernel) { kernels.set(index, kernel); }
+
+    double maxHp() { return maxHp; }
+    boolean dualBrake() { return dualBrake; }
+    boolean halfPhaseTriggered() { return halfPhaseTriggered; }
+    List<Point2D> sacks() { return Collections.unmodifiableList(sacks); }
+    double dust(int index) { return dust[index]; }
+    void addKernel(Kernel kernel) { kernels.add(kernel); }
 
     boolean enraged() { return hp <= maxHp / 2; }
     boolean lit(int index) {
@@ -39,7 +59,7 @@ final class MillEncounter {
     }
 
     double damage(double amount) {
-        if (gateLocked || !(amount > 0) || hp == 0) return 0;
+        if (gateLocked || !Double.isFinite(amount) || !(amount > 0) || hp == 0) return 0;
         double before = hp;
         hp = Math.max(0, hp - amount * (step == Step.STALLED ? 2 : 1));
         if (!halfPhaseTriggered && enraged()) {
@@ -147,7 +167,8 @@ final class MillEncounter {
     }
 
     void advance(double dt, Point2D feet) {
-        if (step == Step.CLEARED) return;
+        if (step == Step.CLEARED || !Double.isFinite(dt) || dt <= 0
+                || feet == null || !Double.isFinite(feet.getX()) || !Double.isFinite(feet.getY())) return;
         player = feet;
         for (int i=0; i<dust.length; i++) dust[i] = Math.max(0, dust[i]-dt);
         if (step == Step.WIND_UP && remaining > .45) {
