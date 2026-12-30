@@ -321,7 +321,9 @@ class MillEncounterTest {
     @Test void millBossHudMatchesSlimeBossDimensionsAndShowsPhaseAndSackBadge() throws Exception {
         onFx(() -> {
             var world = new World();
-            var battle = new MillBattle(Point2D.ZERO, new ShotField(List.of()), world, () -> fail("early victory"), CampaignLoop.SECOND);
+            var victories = new java.util.concurrent.atomic.AtomicInteger();
+            var battle = new MillBattle(Point2D.ZERO, new ShotField(List.of()), world,
+                    victories::incrementAndGet, CampaignLoop.SECOND);
             var hud = (javafx.scene.canvas.Canvas) battle.hud("System");
             assertEquals(SlimeBattle.HUD_WIDTH, hud.getWidth(), .01);
             assertEquals(SlimeBossHud.HUD_HEIGHT, hud.getHeight(), .01);
@@ -348,10 +350,15 @@ class MillEncounterTest {
             var stalled = hud.snapshot(params, null).getPixelReader();
             assertTrue(stalled.getColor(100, 44).getBlue() > .8, "expected cyan HP bar when stalled");
 
-            // Zero-HP boundary renders cleanly without negative fill widths.
-            battle.model.defeat();
+            // Lethal damage now clears the encounter and retires the HUD before the next frame.
+            assertEquals(0, victories.get());
+            battle.model.damage(battle.model.maxHp());
+            assertEquals(0, battle.model.hp());
+            assertTrue(battle.finished());
             battle.update(.01, BANK);
-            battle.dispose();
+            battle.update(.01, BANK);
+            assertEquals(1, victories.get());
+            assertFalse(battle.active());
         });
     }
 
