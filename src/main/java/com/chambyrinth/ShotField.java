@@ -49,6 +49,12 @@ final class ShotField {
     final PixelFxLayer slotCues = new PixelFxLayer(cueLayer);
     final Group bodyCueLayer = new Group();
     final PixelFxLayer bodyCues = new PixelFxLayer(bodyCueLayer);
+    private final List<AltarAscensionFx> altarRituals = new ArrayList<>();
+
+    void playAltarAscension(Point2D startPlayer, Supplier<Point2D> livePlayer,
+                            Point2D altarCenter, WeaponMod mod, VisualOptions options, Runnable onAscend) {
+        altarRituals.add(new AltarAscensionFx(bodyCueLayer, startPlayer, livePlayer, altarCenter, mod, options, onAscend));
+    }
 
     BattleSlot.Result advanceSlot(double dt) {
         slotCues.update(dt);
@@ -59,6 +65,9 @@ final class ShotField {
         cues.clear();
         slotCues.clear();
         bodyCues.clear();
+        var rituals = List.copyOf(altarRituals);
+        altarRituals.clear();
+        for (var ritual : rituals) ritual.dispose();
     }
     final CombatFeedbackHud feedback;
     private final RandomGenerator rolls;
@@ -1068,6 +1077,9 @@ final class ShotField {
         cues.update(dt);
         bodyCues.update(dt);
         slotCues.update(dt);
+        for (var ritual : List.copyOf(altarRituals)) {
+            if (!ritual.advance(dt)) altarRituals.remove(ritual);
+        }
         numbers.update(dt);
         flashes.removeIf(f->{
             f.age+=dt;
