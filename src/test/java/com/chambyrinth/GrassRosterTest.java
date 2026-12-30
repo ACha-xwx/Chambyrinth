@@ -17,7 +17,7 @@ class GrassRosterTest {
     }
 
     @Test void regularWavesAreReproducibleAndRespectRangeCapacityForEverySize() {
-        var allowed = EnumSet.of(SCOUT);
+        var allowed = EnumSet.of(SCOUT, MOLE_GOBLIN);
         for (int stage = 1; stage <= 5; stage++) {
             allowed.add(NEWCOMERS.get(stage - 1));
             if (stage >= 2) allowed.add(SHIELD_ORC);
@@ -146,7 +146,7 @@ class GrassRosterTest {
             int twins = 0, lilies = 0;
             for (int i = 0; i < kinds.size(); i++) {
                 var elite = wave.elites()[i];
-                if (kinds.get(i) == BOAR || kinds.get(i) == SHIELD_ORC || kinds.get(i) == SCAVENGER)
+                if (kinds.get(i) == BOAR || kinds.get(i) == SHIELD_ORC || kinds.get(i) == SCAVENGER || kinds.get(i) == MOLE_GOBLIN)
                     assertEquals(GrassEnemy.EliteType.NONE, elite);
                 if (elite == GrassEnemy.EliteType.TWIN_HEART) twins++;
                 if (elite == GrassEnemy.EliteType.LILY_ACOLYTE) lilies++;

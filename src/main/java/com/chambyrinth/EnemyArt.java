@@ -181,6 +181,10 @@ final class EnemyArt {
             drawShieldOrc(view,mob);
             return;
         }
+        if (mob.isMoleGoblin()) {
+            drawMole(view, mob);
+            return;
+        }
         if (mob.vineElite) {
             drawVine(view,mob);
             return;
@@ -413,6 +417,51 @@ final class EnemyArt {
         view.setImage(sheet);
         view.setViewport(new Rectangle2D(64 * column, 64 * mob.row(), 64, 64));
     }
+
+    private void drawMole(ImageView view, GrassEnemy mob) {
+        view.setRotate(0);
+        String action;
+        int column;
+        switch (mob.action) {
+            case MOLE_DIVE -> {
+                action = "dive";
+                column = Math.min(3, (int) (mob.time / GrassEnemy.MOLE_DIVE_SECONDS * 4));
+            }
+            case MOLE_TUNNEL -> {
+                action = "tunnel";
+                column = (int) (mob.time * 12) % 4;
+            }
+            case MOLE_WARN -> {
+                action = "warn";
+                column = Math.min(3, (int) (mob.time / GrassEnemy.MOLE_WARN_SECONDS * 4));
+            }
+            case MOLE_POP -> {
+                action = "pop";
+                column = Math.min(5, (int) (mob.time / GrassEnemy.MOLE_POP_SECONDS * 6));
+            }
+            case WALK -> {
+                action = "walk";
+                column = (int) (mob.time * 10) % 6;
+            }
+            case WINDUP -> {
+                action = "attack";
+                column = Math.min(3, (int) (mob.time / mob.attackWindup(false) * 4));
+            }
+            case RECOVER -> {
+                action = "attack";
+                column = Math.min(7, 4 + (int) (mob.time / .16 * 4));
+            }
+            default -> {
+                action = "idle";
+                column = (int) (mob.time * 5) % 4;
+            }
+        }
+        String path = "/art/enemies/Mole1/With_shadow/mole1_" + action + "_with_shadow.png";
+        Image sheet = sheets.computeIfAbsent(path, this::loadSheet);
+        view.setImage(sheet);
+        column = Math.min(column, (int) sheet.getWidth() / 64 - 1);
+        view.setViewport(new Rectangle2D(64 * column, 64 * mob.row(), 64, 64));
+    }
     void hitFlash(ImageView view,double strength) {
         double amount=Math.clamp(strength,0,1);
         var flash=hitFlashes.computeIfAbsent(view,key->new javafx.scene.effect.ColorAdjust());
@@ -425,11 +474,13 @@ final class EnemyArt {
         if (view.getEffect()==flash) view.setEffect(null);
     }
     boolean death(ImageView view,GrassEnemy mob,double age) {
-        if (mob.isThornCannon() || mob.isScavenger() || mob.isBoar() || mob.isShieldOrc()) {
+        if (mob.isThornCannon() || mob.isScavenger() || mob.isBoar() || mob.isShieldOrc() || mob.isMoleGoblin()) {
             String path = mob.isThornCannon()
                     ? "/art/enemies/Plant6/With_shadow/plant6_death_with_shadow.png"
                     : mob.isScavenger()
                     ? "/art/enemies/Slime4/With_shadow/slime4_death_with_shadow.png"
+                    : mob.isMoleGoblin()
+                    ? "/art/enemies/Mole1/With_shadow/mole1_death_with_shadow.png"
                     : mob.isBoar() ? "/art/enemies/Orc6/With_shadow/orc6_death_with_shadow.png"
                     : "/art/enemies/Orc7/With_shadow/orc7_" + (mob.shieldIntact() ? "death" : "club_death") + "_with_shadow.png";
             Image sheet = sheets.computeIfAbsent(path, this::loadSheet);

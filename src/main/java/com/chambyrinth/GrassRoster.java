@@ -17,10 +17,13 @@ final class GrassRoster {
             new Pool(List.of(SCOUT, AXEMAN, GUARD), List.of(RED_BUD, BLUE_BUD, VIOLET_BUD, THORN_CANNON)));
 
     static final double SCAVENGER_WAVE_CHANCE = .45;
+    static final double MOLE_EARLY_WAVE_CHANCE = .70;
+    static final double MOLE_LATE_WAVE_CHANCE = .45;
 
     static List<EnemyKind> available(int stage) {
         Pool pool = STAGES.get(stage - 1);
         var kinds = new ArrayList<>(pool.frontline);
+        kinds.add(MOLE_GOBLIN);
         if (stage >= 2) kinds.add(SCAVENGER);
         if (stage >= 2) kinds.add(SHIELD_ORC);
         if (stage >= 3) kinds.add(BOAR);
@@ -85,8 +88,20 @@ final class GrassRoster {
             // At most one shield orc per standard wave keeps flanking tactical without blocking every lane.
             replaceDuplicateFrontliners(kinds, ranged, SHIELD_ORC, 1, random);
         }
+        // Mole Goblins appear only in normal combat waves (starting 1-1), never in elite rooms or study openings.
+        if (!eliteRoom && count - ranged >= 2) {
+            double moleChance = stage <= 2 ? MOLE_EARLY_WAVE_CHANCE : MOLE_LATE_WAVE_CHANCE;
+            if (random.nextDouble() < moleChance) {
+                int moleCount = (count >= 8 && random.nextDouble() < .35) ? 2 : 1;
+                replaceDuplicateFrontliners(kinds, ranged, MOLE_GOBLIN, moleCount, random);
+            }
+        }
         Collections.shuffle(kinds, random);
         return kinds;
+    }
+
+    private static boolean isSpecialFrontliner(EnemyKind kind) {
+        return kind == SCAVENGER || kind == BOAR || kind == SHIELD_ORC || kind == MOLE_GOBLIN;
     }
 
     private static void replaceDuplicateFrontliners(List<EnemyKind> kinds, int ranged, EnemyKind special,
@@ -95,7 +110,7 @@ final class GrassRoster {
             var duplicates = new ArrayList<Integer>();
             for (int i = ranged; i < kinds.size(); i++) {
                 EnemyKind candidate = kinds.get(i);
-                if (candidate != special && candidate != SCAVENGER && candidate != BOAR && candidate != SHIELD_ORC
+                if (candidate != special && !isSpecialFrontliner(candidate)
                         && kinds.subList(ranged, kinds.size()).stream()
                                 .filter(kind -> kind == candidate).count() > 1) {
                     duplicates.add(i);
@@ -104,7 +119,7 @@ final class GrassRoster {
             if (duplicates.isEmpty()) {
                 for (int i = ranged; i < kinds.size(); i++) {
                     EnemyKind candidate = kinds.get(i);
-                    if (candidate != special && candidate != SCAVENGER && candidate != BOAR && candidate != SHIELD_ORC) duplicates.add(i);
+                    if (candidate != special && !isSpecialFrontliner(candidate)) duplicates.add(i);
                 }
             }
             if (duplicates.isEmpty()) break;

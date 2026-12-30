@@ -37,7 +37,8 @@ final class GrassEnemy {
         return true;
     }
 
-    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW, DOWNED, REVIVE, CHARGE, STUN, BLOCK, SHIELD_BREAK }
+    enum Action { WAIT, WALK, WINDUP, BETWEEN_SLASHES, RECOVER, RETURN, RUN, EAT, BURROW, DOWNED, REVIVE, CHARGE, STUN, BLOCK, SHIELD_BREAK,
+        MOLE_DIVE, MOLE_TUNNEL, MOLE_WARN, MOLE_POP }
     enum EliteType { NONE, ARMORED_GOBLIN, THUNDER_WIZARD, VINE_PLANT, LILY_ACOLYTE, TWIN_HEART, VORTEX_PLANT, BOMB_ORC }
     static final double DOUBLE_SLASH_GAP = .18;
     static final double AXE_RELEASE_AFTER_WINDUP = .10;
@@ -95,6 +96,17 @@ final class GrassEnemy {
     static final double SHIELD_BREAK_SECONDS = .42;
     static final double SHIELD_HURT_SECONDS = .24;
     static final double SHIELD_ARC_DOT = .35;
+    static final double MOLE_DIVE_SECONDS = .28;
+    static final double MOLE_TUNNEL_MAX_SECONDS = 1.15;
+    static final double MOLE_TUNNEL_SPEED = 195;
+    static final double MOLE_WARN_SECONDS = .30;
+    static final double MOLE_POP_SECONDS = .26;
+    static final double MOLE_POP_STRIKE_AT = .10;
+    static final double MOLE_BURROW_COOLDOWN = 2.6;
+    static final double MOLE_POP_REACH = 38;
+    static final double MOLE_AMBUSH_TRIGGER_MIN = 42;
+    static final double MOLE_AMBUSH_TRIGGER_MAX = 240;
+    static final double MOLE_TUNNEL_ARRIVE_DIST = 6;
     final EnemyKind kind;
     final boolean elite;
     final boolean thunderElite;
@@ -146,6 +158,8 @@ final class GrassEnemy {
     private final java.util.Set<GrassEnemy> chargeStruckAllies = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private boolean shieldIntact;
     private double hurtTimer;
+    private double moleBurrowCooldown = .35;
+    private boolean molePopStruck;
 
     void pushMagnetic(Point2D displacement) { magneticPush=magneticPush.add(displacement); }
 
@@ -212,7 +226,8 @@ final class GrassEnemy {
                double healthMultiplier, Affix affix) {
         this.kind=kind;
         // Special ordinary enemies never spawn as elites or carry elite affixes.
-        this.eliteType = (kind == EnemyKind.THORN_CANNON || kind == EnemyKind.SCAVENGER || kind == EnemyKind.BOAR || kind == EnemyKind.SHIELD_ORC)
+        this.eliteType = (kind == EnemyKind.THORN_CANNON || kind == EnemyKind.SCAVENGER
+                || kind == EnemyKind.BOAR || kind == EnemyKind.SHIELD_ORC || kind == EnemyKind.MOLE_GOBLIN)
                 ? EliteType.NONE : eliteType;
         this.elite=this.eliteType!=EliteType.NONE;
         this.thunderElite=this.eliteType==EliteType.THUNDER_WIZARD;
@@ -358,6 +373,13 @@ final class GrassEnemy {
         change(Action.RETURN);
     }
     boolean isScavenger() { return kind == EnemyKind.SCAVENGER; }
+    boolean isMoleGoblin() { return kind == EnemyKind.MOLE_GOBLIN; }
+    boolean isMoleUnderground() {
+        return isMoleGoblin() && (action == Action.MOLE_TUNNEL || action == Action.MOLE_WARN);
+    }
+    boolean isMoleWarning() { return isMoleGoblin() && action == Action.MOLE_WARN; }
+    double moleWarnProgress() { return isMoleWarning() ? Math.clamp(time / MOLE_WARN_SECONDS, 0, 1) : 0; }
+    void readyMoleBurrowForTest() { moleBurrowCooldown = 0; }
     boolean isScavengerStuffed() { return isScavenger() && eatenDrops > 0; }
     boolean isScavengerHurtAnim() { return isScavenger() && scavengerHurtAnim > 0; }
     double scavengerHurtProgress() {
@@ -564,6 +586,9 @@ final class GrassEnemy {
         if (isScavenger()) {
             updateScavenger(dt, grid, player, null, false, separation, others);
             return false;
+        }
+        if (isMoleGoblin()) {
+            return updateMole(dt, grid, player, separation, others);
         }
         if (bombElite && fuseLit) {
             updateBombFuse(dt, grid, player, separation, others);
@@ -960,6 +985,143 @@ final class GrassEnemy {
             feet=moved;
             if(action!=Action.WALK) change(Action.WALK);
         } else if(action!=Action.WAIT) change(Action.WAIT);
+        return false;
+    }
+
+    /** Advances Mole Goblin burrow/warn/pop/daze AI; returns true on shovel strike tick. */
+    boolean updateMole(double dt, ArenaGrid grid, Point2D player, Point2D separation, java.util.List<SolidBounds> others) {
+        if (!isMoleUnderground()) {
+            applyPush(dt, grid, others);
+            applyRecoil(dt, grid, others);
+        }
+        if (arrival > 0) {
+            arrival = Math.max(0, arrival - dt);
+            return false;
+        }
+        double combatDt = dt * attackSpeedMultiplier();
+        if (action == Action.MOLE_DIVE) {
+            time += dt;
+            if (time + 1e-9 >= MOLE_DIVE_SECONDS) {
+                change(Action.MOLE_TUNNEL);
+            }
+            return false;
+        }
+        if (action == Action.MOLE_TUNNEL) {
+            time += dt;
+            Point2D toPlayer = player.subtract(feet);
+            double dist = toPlayer.magnitude();
+            boolean stalled = false;
+            if (dist > MOLE_TUNNEL_ARRIVE_DIST && time < MOLE_TUNNEL_MAX_SECONDS) {
+                Point2D target = grid.sight(feet, player) ? player : grid.waypoint(feet, player);
+                Point2D delta = target.subtract(feet);
+                if (delta.magnitude() > 1e-4) {
+                    double maxStep = Math.min(MOLE_TUNNEL_SPEED * dt, delta.magnitude());
+                    Point2D step = delta.normalize().multiply(maxStep);
+                    Point2D next = feet.add(step);
+                    if (!grid.walkable(next)) {
+                        Point2D horiz = feet.add(step.getX(), 0);
+                        Point2D vert = feet.add(0, step.getY());
+                        boolean canX = grid.walkable(horiz) && horiz.distance(target) < feet.distance(target) - .01;
+                        boolean canY = grid.walkable(vert) && vert.distance(target) < feet.distance(target) - .01;
+                        if (canX && canY) next = horiz.distance(target) <= vert.distance(target) ? horiz : vert;
+                        else if (canX) next = horiz;
+                        else if (canY) next = vert;
+                        else next = feet;
+                    }
+                    if (grid.walkable(next) && next.distance(feet) > .001) {
+                        facing = next.subtract(feet).normalize();
+                        feet = next;
+                    } else {
+                        stalled = true;
+                    }
+                } else {
+                    stalled = true;
+                }
+            }
+            if (stalled || feet.distance(player) <= MOLE_TUNNEL_ARRIVE_DIST || time + 1e-9 >= MOLE_TUNNEL_MAX_SECONDS) {
+                Point2D aim = player.subtract(feet);
+                if (aim.magnitude() > .001) facing = aim.normalize();
+                change(Action.MOLE_WARN);
+            }
+            return false;
+        }
+        if (action == Action.MOLE_WARN) {
+            time += dt;
+            Point2D aim = player.subtract(feet);
+            if (aim.magnitude() > .001) facing = aim.normalize();
+            if (time + 1e-9 >= MOLE_WARN_SECONDS) {
+                molePopStruck = false;
+                change(Action.MOLE_POP);
+            }
+            return false;
+        }
+        if (action == Action.MOLE_POP) {
+            time += combatDt;
+            if (!molePopStruck && time + 1e-9 >= MOLE_POP_STRIKE_AT) {
+                molePopStruck = true;
+                return true;
+            }
+            if (time + 1e-9 >= MOLE_POP_SECONDS) {
+                moleBurrowCooldown = MOLE_BURROW_COOLDOWN;
+                cooldown = .35;
+                change(Action.WAIT);
+            }
+            return false;
+        }
+
+        // Surface combat & approach
+        moleBurrowCooldown = Math.max(0, moleBurrowCooldown - dt);
+        time += action == Action.WINDUP || action == Action.RECOVER ? combatDt : dt;
+        cooldown -= combatDt;
+        if (action == Action.WINDUP) {
+            if (time + 1e-9 < attackWindup(false)) return false;
+            change(Action.RECOVER);
+            cooldown = kind.recovery;
+            return true;
+        }
+        if (action == Action.RECOVER && time < .16) return false;
+        sensor -= dt;
+        if (sensor <= 0) {
+            sensor = .08;
+            sees = grid.sight(feet, player);
+            if (sees) lastKnown = player;
+            if (sees || waypoint == null || feet.distance(waypoint) < 12 || !grid.sight(feet, waypoint))
+                waypoint = grid.waypoint(feet, lastKnown);
+        }
+        Point2D aim = lastKnown.subtract(feet);
+        double dist = aim.magnitude();
+        if (sees && moleBurrowCooldown <= 0 && dist > MOLE_AMBUSH_TRIGGER_MIN && dist <= MOLE_AMBUSH_TRIGGER_MAX) {
+            if (dist > .001) facing = aim.normalize();
+            change(Action.MOLE_DIVE);
+            return false;
+        }
+        if (sees && dist <= meleeAttackRange() && cooldown <= 0) {
+            if (dist > .001) facing = aim.normalize();
+            rangedAttack = false;
+            change(Action.WINDUP);
+            return false;
+        }
+        Point2D direction = sees ? aim : waypoint.subtract(feet);
+        if (sees && dist <= meleeAttackRange()) direction = Point2D.ZERO;
+        Point2D velocity = direction.normalize().add(separation.multiply(.7));
+        Point2D step = velocity.normalize().multiply(Math.min(movementSpeed() * dt,
+                Math.max(direction.magnitude(), separation.magnitude() * 8)));
+        Point2D moved = feet.add(step);
+        if (blocked(grid, moved, others)) {
+            Point2D horizontal = feet.add(step.getX(), 0);
+            Point2D vertical = feet.add(0, step.getY());
+            boolean canX = !blocked(grid, horizontal, others);
+            boolean canY = !blocked(grid, vertical, others);
+            if (canX && canY) moved = horizontal.distance(waypoint) <= vertical.distance(waypoint) ? horizontal : vertical;
+            else if (canX) moved = horizontal;
+            else if (canY) moved = vertical;
+            else moved = feet;
+        }
+        if (!blocked(grid, moved, others) && moved.distance(feet) > .001) {
+            facing = moved.subtract(feet).normalize();
+            feet = moved;
+            if (action != Action.WALK) change(Action.WALK);
+        } else if (action != Action.WAIT) change(Action.WAIT);
         return false;
     }
 

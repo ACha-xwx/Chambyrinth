@@ -84,7 +84,7 @@ class MillStoryTest {
             assertEquals(seen,EnumSet.copyOf(GrassRoster.available(stage)));
         }
         assertEquals(EnumSet.allOf(EnemyKind.class),seen);
-        assertEquals(List.of(EnemyKind.SCOUT,EnemyKind.RED_BUD),GrassRoster.introduced(1));
+        assertEquals(List.of(EnemyKind.SCOUT,EnemyKind.MOLE_GOBLIN,EnemyKind.RED_BUD),GrassRoster.introduced(1));
         for (var type : GrassEnemy.EliteType.values())
             if (type!=GrassEnemy.EliteType.NONE) assertFalse(MillStory.eliteEntry(type).advice().isBlank());
     }
