@@ -401,4 +401,74 @@ class CombatLoadoutHudTest {
             }
         });
     }
+
+    @Test void parryFeedbackSwitchPromptAndModHintUseV3PixelCraft() throws Exception {
+        onFx(options -> {
+            // 1. ParryFeedback: crisp pixel Canvas crest, Text child contract, null-font safety, compact bounds.
+            String prevFont = ChambyrinthApp.pixelFontFamily;
+            ChambyrinthApp.pixelFontFamily = null;
+            try {
+                var feedback = new ParryFeedback();
+                var perfectResult = new ReflectShield.ContactResult(ReflectShield.Interception.PERFECT, 20, 1);
+                feedback.show(perfectResult, 1.0, 200, 160);
+                assertTrue(feedback.badge.isVisible());
+                assertTrue(feedback.badge.getChildren().stream().anyMatch(Canvas.class::isInstance));
+                assertEquals(34, feedback.glow.getRadius(), .01);
+                var ordinaryResult = new ReflectShield.ContactResult(ReflectShield.Interception.PARRIED, 5, 12);
+                feedback.show(ordinaryResult, 1.0, 200, 160);
+                assertEquals(23, feedback.glow.getRadius(), .01);
+                var number = (javafx.scene.text.Text) feedback.badge.getChildren().stream()
+                        .filter(javafx.scene.text.Text.class::isInstance).findFirst().orElseThrow();
+                assertEquals("12", number.getText());
+                assertTrue(feedback.badge.getLayoutBounds().getWidth() < 34,
+                        "double-digit badge width must stay <34, got " + feedback.badge.getLayoutBounds().getWidth());
+            } finally {
+                ChambyrinthApp.pixelFontFamily = prevFont;
+            }
+
+            // 2. CombatModHint: 24px height clears FPS_TOP, intact 2px top/bottom border, true ARC purple, 16x16 icon.
+            var weapons = new WeaponState();
+            var hint = new CombatModHint("System", weapons);
+            assertEquals(24, hint.getHeight(), .01);
+            assertTrue(158 + CombatModHint.HEIGHT <= CombatHudLayout.FPS_TOP);
+            assertTrue(weapons.install(WeaponMod.PIERCE));
+            hint.update(0, weapons);
+            assertTrue(hint.isVisible());
+            var params = new SnapshotParameters();
+            params.setFill(Color.TRANSPARENT);
+            var hintPixels = hint.snapshot(params, null).getPixelReader();
+            assertEquals(Color.web(WeaponMod.Theme.ARC.color), hintPixels.getColor(16, 2));
+            assertEquals(Color.web(WeaponMod.Theme.ARC.color), hintPixels.getColor(16, 3));
+            assertNotEquals(Color.web("#050A14"), hintPixels.getColor(16, 20));
+            int iconNonBg = 0;
+            for (int y = 4; y < 20; y++) for (int x = 6; x < 22; x++) {
+                if (!hintPixels.getColor(x, y).equals(Color.web("#07101C"))) iconNonBg++;
+            }
+            assertTrue(iconNonBg > 30, "expected 16x16 ModArt icon in hint socket, got " + iconNonBg);
+
+            // 3. SwitchPrompt: crisp V3 cut-corner rim, zero bottom clip on parry shield, and weapon-to-weapon route.
+            weapons.unlock(WeaponState.Profile.SNIPER);
+            weapons.combos.parry(WeaponState.Profile.SNIPER, this, true);
+            var prompt = new SwitchPrompt("System");
+            prompt.update(weapons);
+            assertTrue(prompt.isVisible());
+            var promptPixels = prompt.snapshot(params, null).getPixelReader();
+            assertEquals(0, promptPixels.getColor(0, 0).getOpacity(), .01);
+            assertEquals(Color.web("#FFE080"), promptPixels.getColor(20, 2));
+            assertEquals(Color.web("#050A14"), promptPixels.getColor(16, 35));
+
+            var guns2 = new WeaponState();
+            guns2.unlock(WeaponState.Profile.SHOTGUN);
+            guns2.combos.dashEnded();
+            guns2.shoot(false, false, false, false, false).round()
+                    .hit(new SwitchCombo.Hit(this, 1, 1, false, false, false, 1, 1));
+            prompt.update(guns2);
+            var gunRoute = prompt.snapshot(params, null).getPixelReader();
+            int gunPixels = 0;
+            for (int y = 20; y < 32; y++) for (int x = 7; x < 31; x++) {
+                if (!gunRoute.getColor(x, y).equals(Color.web("#0A1524", .96))) gunPixels++;
+            }
+            assertTrue(gunPixels > 16, "expected trimmed source gun sprite in SwitchPrompt, got " + gunPixels);
+        });
+    }
 }

@@ -2,6 +2,7 @@ package com.chambyrinth;
 
 import com.almasb.fxgl.entity.Entity;
 import javafx.geometry.Point2D;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -28,11 +29,11 @@ final class MillBattle extends BossBattle {
     private final GrassBattle.World world;
     private final Runnable victory;
     private final Canvas floor = new Canvas(2*HALF, 2*HALF), air = new Canvas(2*HALF, 2*HALF);
-    private final Canvas body = new Canvas(120, 120), panel = new Canvas(SlimeBattle.HUD_WIDTH, 78);
+    private final Canvas body = new Canvas(120, 120), panel = new Canvas(SlimeBattle.HUD_WIDTH, SlimeBossHud.HUD_HEIGHT);
     private final List<Entity> entities;
     private final List<SolidBounds> brakes = new ArrayList<>();
     private final SolidBounds[] bags = new SolidBounds[SACKS.size()];
-    private Font title = Font.getDefault(), hint = Font.getDefault();
+    private Font title = Font.getDefault(), hint = Font.getDefault(), badgeFont = Font.getDefault();
     private boolean engaged, disposed, releasedEnergy;
     private double angle, contactDelay, flashTime, clock, current, shownHp;
 
@@ -57,9 +58,48 @@ final class MillBattle extends BossBattle {
         drawBody();
     }
 
+    private static final Color HUD_RIM_ENRAGED = Color.web("#D84A58");
+    private static final Color HUD_RIM_NORMAL = Color.web("#BC803B");
+    private static final Color HUD_HI_STALLED = Color.web("#B8FAFF");
+    private static final Color HUD_HI_ENRAGED = Color.web("#FF8898");
+    private static final Color HUD_NAVY = Color.web("#18274C");
+    private static final Color HUD_LINING = Color.web("#0A1422", .96);
+    private static final Color HUD_BRASS_DARK = Color.web("#6C461D");
+    private static final Color HUD_LOOP_RIM = Color.web("#845A20");
+    private static final Color HUD_LOOP_BG = Color.web("#2B1F12");
+    private static final Color HUD_CUE_BRAKE = Color.web("#7CF2FF");
+    private static final Color HUD_TROUGH = Color.web("#0A0F20");
+    private static final Color HUD_TROUGH_SHADOW = Color.web("#050812");
+    private static final Color HUD_TICK = Color.web("#141E3A");
+    private static final Color HUD_LAG_TOP = Color.web("#D68A88");
+    private static final Color HUD_LAG_BODY = Color.web("#995351");
+    private static final Color[] HP_STALLED = {Color.web("#DCFCFF"), Color.web("#58E6FF"), Color.web("#2B98C8"), Color.web("#185C84")};
+    private static final Color[] HP_ENRAGED = {Color.web("#FF94A8"), Color.web("#E8304C"), Color.web("#B41636"), Color.web("#740C22")};
+    private static final Color[] HP_NORMAL = {Color.web("#FFF2B8"), Color.web("#EAB440"), Color.web("#C2822A"), Color.web("#7A4C18")};
+    private static final Color HUD_SHEEN_HI = Color.web("#FFFFFF", .34);
+    private static final Color HUD_SHEEN_LO = Color.web("#FFFFFF", .18);
+    private static final Color HUD_PIN_SPENT = Color.web("#6C5B54");
+    private static final Color HUD_PIN_DIAMOND_SPENT = Color.web("#846E64");
+    private static final Color HUD_PIN_DIAMOND_LIT = Color.web("#DAFDFF");
+    private static final Color HUD_SACK_BG = Color.web("#0E1A2A");
+    private static final Color HUD_SACK_CLOTH = Color.web("#E6D5B4");
+    private static final Color HUD_SACK_HI = Color.web("#FFF6DE");
+    private static final Color HUD_SACK_TIE = Color.web("#C8444A");
+    private static final Color MEDAL_RIM_ENRAGED = Color.web("#E8485C");
+    private static final Color MEDAL_RIM_NORMAL = Color.web("#D6A03E");
+    private static final Color MEDAL_RING = Color.web("#162336");
+    private static final Color MEDAL_WELL = Color.web("#0A1220");
+    private static final Color MEDAL_SPOKE = Color.web("#AB693C");
+    private static final Color MEDAL_HUB = Color.web("#8C4831");
+    private static final Color MEDAL_CAP = Color.web("#C47934");
+    private static final Color MEDAL_KNOT = Color.web("#E2393E");
+
     @Override Node hud(String family) {
-        title = Font.font(family, 20);
-        hint = Font.font(family, 16);
+        title = Font.font(family, 16);
+        hint = Font.font(family, 13);
+        badgeFont = Font.font(family, 12);
+        panel.setMouseTransparent(true);
+        panel.getGraphicsContext2D().setImageSmoothing(false);
         return panel;
     }
     @Override boolean active() { return engaged && !disposed && !finished(); }
@@ -295,36 +335,176 @@ final class MillBattle extends BossBattle {
     }
     private void drawHud() {
         var g = panel.getGraphicsContext2D();
-        g.clearRect(0,0,panel.getWidth(),panel.getHeight());
-        g.setFill(Color.rgb(12,21,37,.93)); g.fillRect(44,6,578,61);
+        g.setImageSmoothing(false);
+        int w = (int) panel.getWidth(), h = (int) panel.getHeight();
+        g.clearRect(0, 0, w, h);
+
+        boolean stalled = model.step() == Step.STALLED;
+        boolean enraged = model.enraged();
+        boolean loop2 = model.maxHp() > MAX_HP;
+        Color frameRim = stalled ? CYAN : enraged ? HUD_RIM_ENRAGED : HUD_RIM_NORMAL;
+        Color frameHi = stalled ? HUD_HI_STALLED : enraged ? HUD_HI_ENRAGED : GOLD;
+
+        // 1. Main V3 chamfered boss bar housing (matching SlimeBossHud width 666, height 96).
+        WorkshopFramePainter.fillOctagon(g, 50, 6, 636, 66, 8, INK);
+        WorkshopFramePainter.fillOctagon(g, 52, 8, 634, 64, 6, frameRim);
+        WorkshopFramePainter.fillOctagon(g, 54, 10, 632, 62, 4, HUD_NAVY);
+        WorkshopFramePainter.fillOctagon(g, 56, 12, 630, 60, 4, HUD_LINING);
+        g.setFill(frameHi);
+        g.fillRect(68, 8, 550, 2);
+        g.setFill(HUD_BRASS_DARK);
+        g.fillRect(68, 62, 550, 2);
+        g.setFill(GOLD);
+        g.fillRect(622, 14, 2, 2);
+        g.fillRect(622, 56, 2, 2);
+
+        // 2. Left octagonal millstone-gear boss medallion (56x56, live rotation with boss angle).
+        drawBossMedallion(g, 16, 10, stalled, enraged);
+
+        // 3. Header row: Boss name (+ Loop 2 badge), numeric HP, and color-coded tactical phase cue.
+        g.setTextBaseline(VPos.CENTER);
         g.setTextAlign(TextAlignment.LEFT);
         g.setFont(title);
-        g.setFill(GOLD);
-        g.fillText(NAME + (model.maxHp() > MAX_HP ? " · 二周目" : ""), 62, 32);
+        hudShadowText(g, NAME, 78, 24, 100, stalled ? CYAN : GOLD);
+        if (loop2) {
+            g.setFill(INK);
+            g.fillRect(150, 15, 50, 18);
+            g.setFill(HUD_LOOP_RIM);
+            g.fillRect(152, 17, 46, 14);
+            g.setFill(HUD_LOOP_BG);
+            g.fillRect(154, 19, 42, 10);
+            g.setFont(badgeFont);
+            g.setTextAlign(TextAlignment.CENTER);
+            hudShadowText(g, "二周目", 175, 24, 40, GOLD);
+        }
+
         g.setFont(hint);
-        g.setFill(LIGHT);
         g.setTextAlign(TextAlignment.CENTER);
-        g.fillText((int)Math.ceil(model.hp()) + " / " + (int)model.maxHp(), 310, 31);
-        g.setTextAlign(TextAlignment.RIGHT);
-        g.setFill(brakes.isEmpty() ? LIGHT : CYAN);
-        g.fillText(switch(model.step()) {
+        String hpReadout = (int) Math.ceil(model.hp()) + " / " + (int) model.maxHp();
+        hudShadowText(g, hpReadout, 270, 24, 110, LIGHT);
+
+        String cue = switch (model.step()) {
             case WIND_UP, VOLLEY -> "飞谷 · 弹反金粒";
             case SURGE_WARN, SURGE -> "逆水激流 · 侧移或冲刺";
             case SHOCK_WARN, SHOCKWAVE -> "磨轮震环 · 冲刺穿环";
             case MARK -> model.dualBrake() ? "双轴急转 · 击中亮轴停机" : "重碾 · 射击亮轴或躲开红圈";
             case STALLED -> "停转 · 伤害翻倍";
             default -> "重碾";
-        }, 603, 31);
-        g.setFill(INK); g.fillRect(61,41,544,16);
-        g.setFill(Color.web("#995351")); g.fillRect(63,43,540*shownHp/model.maxHp(),12);
-        g.setFill(model.step() == Step.STALLED ? CYAN : model.enraged() ? RED : GOLD);
-        g.fillRect(63,43,540*model.hp()/model.maxHp(),12);
-        g.setFill(model.halfPhaseTriggered() ? Color.web("#806b67") : CYAN);
-        g.fillRect(331,40,4,18);
-        if (!model.sacks().isEmpty()) {
-            g.setTextAlign(TextAlignment.CENTER);
-            g.setFill(INK); g.fillRect(229,57,208,21);
-            g.setFill(LIGHT); g.fillText("面粉囊 · 打爆可挡弹",333,74);
+        };
+        Color cueColor = stalled ? CYAN : !brakes.isEmpty() ? HUD_CUE_BRAKE
+                : (model.step() == Step.SURGE_WARN || model.step() == Step.SHOCK_WARN) ? GOLD : LIGHT;
+        g.setTextAlign(TextAlignment.RIGHT);
+        hudShadowText(g, cue, 616, 24, 276, cueColor);
+
+        // 4. Recessed multi-band HP trough (x=76, y=38, w=540, h=18) matching SlimeBossHud track scale.
+        int tx = 76, ty = 38, tw = 540, th = 18;
+        g.setFill(INK);
+        g.fillRect(tx - 2, ty - 2, tw + 4, th + 4);
+        g.setFill(HUD_TROUGH);
+        g.fillRect(tx, ty, tw, th);
+        g.setFill(HUD_TROUGH_SHADOW);
+        g.fillRect(tx, ty, tw, 2);
+        g.setFill(HUD_TICK);
+        for (int tick = 30; tick < tw; tick += 30) g.fillRect(tx + tick, ty + 4, 2, 10);
+
+        int lagW = (int) Math.clamp(Math.round(tw * shownHp / model.maxHp()), 0, tw);
+        int hpW = (int) Math.clamp(Math.round(tw * model.hp() / model.maxHp()), 0, tw);
+        if (lagW > hpW) {
+            g.setFill(HUD_LAG_TOP);
+            g.fillRect(tx + hpW, ty, lagW - hpW, 2);
+            g.setFill(HUD_LAG_BODY);
+            g.fillRect(tx + hpW, ty + 2, lagW - hpW, th - 2);
         }
+        if (hpW > 0) {
+            Color[] bands = stalled ? HP_STALLED : enraged ? HP_ENRAGED : HP_NORMAL;
+            g.setFill(bands[0]); g.fillRect(tx, ty, hpW, 2);
+            g.setFill(bands[1]); g.fillRect(tx, ty + 2, hpW, 6);
+            g.setFill(bands[2]); g.fillRect(tx, ty + 8, hpW, 6);
+            g.setFill(bands[3]); g.fillRect(tx, ty + 14, hpW, 4);
+            // Moving metallic sheen across HP fill
+            int sheenX = 2 * (int) Math.round(((clock % 3.2) / 3.2) * (tw + th) / 2);
+            for (int sy = 0; sy < th; sy += 2) {
+                int left = Math.max(0, sheenX - sy);
+                int right = Math.min(hpW, sheenX - sy + 6);
+                if (right > left) {
+                    g.setFill(sy < 6 ? HUD_SHEEN_HI : HUD_SHEEN_LO);
+                    g.fillRect(tx + left, ty + sy, right - left, 2);
+                }
+            }
+            g.setFill(bands[0]);
+            g.fillRect(tx + Math.max(0, hpW - 2), ty, 2, th);
+        }
+
+        // 50% Phase threshold clasp pin + diamond indicator
+        int midX = tx + tw / 2;
+        g.setFill(INK);
+        g.fillRect(midX - 2, ty - 3, 6, th + 6);
+        g.setFill(model.halfPhaseTriggered() ? HUD_PIN_SPENT : CYAN);
+        g.fillRect(midX, ty - 2, 2, th + 4);
+        WorkshopFramePainter.drawDiamond(g, midX + 1, ty - 2,
+                model.halfPhaseTriggered() ? HUD_PIN_DIAMOND_SPENT : HUD_PIN_DIAMOND_LIT);
+
+        // 5. Hanging V3 flour-sack tactical badge when flour sacks are live.
+        if (!model.sacks().isEmpty()) {
+            int bx = 228, by = 68, bw = 210, bh = 24;
+            WorkshopFramePainter.fillOctagon(g, bx, by, bx + bw, by + bh, 4, INK);
+            WorkshopFramePainter.fillOctagon(g, bx + 2, by + 2, bx + bw - 2, by + bh - 2, 2, HUD_RIM_NORMAL);
+            g.setFill(HUD_SACK_BG);
+            g.fillRect(bx + 4, by + 4, bw - 8, bh - 8);
+            g.setFill(GOLD);
+            g.fillRect(bx + 6, by + 2, bw - 12, 2);
+            // Tiny pixel flour-sack icon
+            g.setFill(INK);
+            g.fillRect(bx + 12, by + 6, 10, 12);
+            g.setFill(HUD_SACK_CLOTH);
+            g.fillRect(bx + 14, by + 9, 6, 7);
+            g.setFill(HUD_SACK_HI);
+            g.fillRect(bx + 14, by + 9, 4, 3);
+            g.setFill(HUD_SACK_TIE);
+            g.fillRect(bx + 14, by + 8, 6, 2);
+            g.setFont(badgeFont);
+            g.setTextAlign(TextAlignment.CENTER);
+            hudShadowText(g, "面粉囊 · 打爆可挡弹", bx + 114, by + 12, 174, LIGHT);
+        }
+    }
+
+    private void drawBossMedallion(GraphicsContext g, int x, int y, boolean stalled, boolean enraged) {
+        int s = 56;
+        Color rim = stalled ? CYAN : enraged ? MEDAL_RIM_ENRAGED : MEDAL_RIM_NORMAL;
+        WorkshopFramePainter.fillOctagon(g, x, y, x + s, y + s, 10, INK);
+        WorkshopFramePainter.fillOctagon(g, x + 2, y + 2, x + s - 2, y + s - 2, 8, rim);
+        WorkshopFramePainter.fillOctagon(g, x + 4, y + 4, x + s - 4, y + s - 4, 6, MEDAL_RING);
+        WorkshopFramePainter.fillOctagon(g, x + 6, y + 6, x + s - 6, y + s - 6, 4, MEDAL_WELL);
+        int cx = x + s / 2, cy = y + s / 2;
+        // 8 pixel paddle-wheel spokes quantized to 2px grid
+        double base = angle;
+        for (int i = 0; i < 8; i++) {
+            double a = base + i * Math.PI / 4;
+            double cos = Math.cos(a), sin = Math.sin(a);
+            for (int r = 8; r <= 16; r += 4) {
+                int px = cx + 2 * (int) Math.round(r * cos / 2);
+                int py = cy + 2 * (int) Math.round(r * sin / 2);
+                g.setFill(r >= 14 ? (stalled ? CYAN : GOLD) : MEDAL_SPOKE);
+                g.fillRect(px - 2, py - 2, 4, 4);
+            }
+        }
+        // Central stone mill wheel + crimson boat knot + glowing eyes
+        WorkshopFramePainter.fillOctagon(g, cx - 10, cy - 10, cx + 10, cy + 10, 4, INK);
+        WorkshopFramePainter.fillOctagon(g, cx - 8, cy - 8, cx + 8, cy + 8, 2, MEDAL_HUB);
+        g.setFill(MEDAL_CAP);
+        g.fillRect(cx - 6, cy - 6, 12, 4);
+        g.setFill(MEDAL_KNOT);
+        g.fillRect(cx - 6, cy + 4, 12, 2);
+        Color eye = stalled ? CYAN : enraged ? RED : GOLD;
+        g.setFill(eye);
+        g.fillRect(cx - 5, cy - 1, 4, stalled ? 2 : 4);
+        g.fillRect(cx + 1, cy - 1, 4, stalled ? 2 : 4);
+    }
+
+    private static void hudShadowText(GraphicsContext g, String text, double x, double y, double maxW, Color fill) {
+        g.setFill(INK);
+        g.fillText(text, x + 1, y + 1, maxW);
+        g.setFill(fill);
+        g.fillText(text, x, y, maxW);
     }
 }
