@@ -363,7 +363,7 @@ final class GrassBattle {
     }
 
     static WaveRoll rollWave(int stage, int count, boolean eliteRoom, int waveNumber, boolean rotor, Random random) {
-        int guaranteedBoars = !eliteRoom && stage == 3 ? (rotor ? 2 : 1) : -1;
+        int guaranteedBoars = !eliteRoom && (stage == 3 || stage == 4 && rotor) ? (rotor ? 2 : 1) : -1;
         boolean shieldSupportPair = !eliteRoom && stage >= 2 && count >= 2
                 && random.nextDouble() < SHIELD_SUPPORT_PAIR_CHANCE;
         int guaranteedShields = shieldSupportPair ? 1 : (!eliteRoom && stage == 2 ? 1 : -1);

@@ -24,7 +24,7 @@ class CampaignLoopTest {
         for (var loop : CampaignLoop.values()) {
             String prefix = loop == CampaignLoop.FIRST ? "1-" : "2-";
             assertEquals(prefix + "1", loop.label(1));
-            assertEquals(List.of("草坪 " + prefix + "2", "独立改枪层", "草坪 " + prefix + "4", "独立改枪层", "草坪结算"),
+            assertEquals(List.of("草坪 " + prefix + "2", "草坪 " + prefix + "3", "独立改枪层", "独立改枪层", "草坪结算"),
                     IntStream.rangeClosed(1, 5).mapToObj(loop::destinationAfter).toList());
         }
     }

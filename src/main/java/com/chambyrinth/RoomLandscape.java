@@ -55,7 +55,7 @@ final class RoomLandscape {
         Color faceShade = elite ? Color.web("#211827", .76) : Color.web("#342f34", .56);
         Color faceSeam = Color.web(elite ? "#282331" : "#3c3937");
         Color detail = Color.web(elite ? "#9e785f" : "#75845a");
-        boolean mill=!elite && stage==3, gate=!elite && stage==5;
+        boolean mill=!elite && stage==4, gate=!elite && stage==5;
         if (mill || gate) {
             top=Color.web(mill?"#877258":"#8caab3");
             alternate=Color.web(mill?"#7b674f":"#7997a7");

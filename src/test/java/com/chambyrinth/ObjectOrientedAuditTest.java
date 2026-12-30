@@ -120,8 +120,8 @@ class ObjectOrientedAuditTest {
 
     @Test void economyPassiveOffersAreStableUniqueAndSingleAward() {
         var w=new WeaponState(); var v=new PlayerVitals(w); var e=new RunEconomy(44,v,w,n->{});
-        var offers=e.passives(3); assertEquals(3,offers.size()); assertEquals(3,new HashSet<>(offers).size());
-        assertTrue(e.choose(3,offers.get(0))); assertFalse(e.choose(3,offers.get(1)));
+        var offers=e.passives(4); assertEquals(3,offers.size()); assertEquals(3,new HashSet<>(offers).size());
+        assertTrue(e.choose(4,offers.get(0))); assertFalse(e.choose(4,offers.get(1)));
         assertEquals(1,e.passiveNames().size());
     }
 
@@ -197,7 +197,7 @@ class ObjectOrientedAuditTest {
 
     @Test void allPassiveChoicesAreUniqueWithinOfferAndSetPassives() {
         var w=new WeaponState(); var e=new RunEconomy(8,new PlayerVitals(w),w,n->{});
-        for(int stage:List.of(3,5)) { var offers=e.passives(stage); assertEquals(3,offers.size());
+        for(int stage:List.of(4,5)) { var offers=e.passives(stage); assertEquals(3,offers.size());
             assertTrue(e.choose(stage,offers.get(0))); assertFalse(e.choose(stage,offers.get(0))); }
         assertEquals(2,e.passiveNames().size());
     }
@@ -368,10 +368,10 @@ class ObjectOrientedAuditTest {
         for(int seed=0;seed<100;seed++) {
             var w=new WeaponState();
             var e=new RunEconomy(seed,new PlayerVitals(w),w,n->{});
-            var early=e.passives(3);
+            var early=e.passives(4);
             var later=e.passives(5);
             for(var p:early) if(later.contains(p)) {
-                assertTrue(e.choose(3,p));
+                assertTrue(e.choose(4,p));
                 assertFalse(e.passives(5).contains(p));
                 assertEquals(3, e.passives(5).size());
                 assertFalse(e.choose(5,p),"seed="+seed+" duplicate="+p);
@@ -745,9 +745,9 @@ class ObjectOrientedAuditTest {
             RunEconomy e=null;
             for(int seed=0;seed<500;seed++) {
                 e=new RunEconomy(seed,v,w,n->{});
-                if(e.passives(3).contains(passive)) break;
+                if(e.passives(4).contains(passive)) break;
             }
-            assertTrue(e.choose(3,passive),passive.name());
+            assertTrue(e.choose(4,passive),passive.name());
             assertEquals(List.of(passive.title),e.passiveNames());
             var source=w.shoot(false,false,false,false,false).talents().source();
             switch(passive) {

@@ -127,7 +127,7 @@ final class PlayerProfile {
     void recordJackpot() { jackpotCount++; }
 
     void bossCleared(CampaignLoop loop, int stage) {
-        if (stage == 3) {
+        if (stage == 4) {
             keepsakes.add(Keepsake.MINI_WINDMILL);
             keepsakes.add(Keepsake.MILL_RIBBON);
         } else if (stage == 5) {

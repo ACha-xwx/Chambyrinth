@@ -94,7 +94,18 @@ final class BattleDoors {
             glow    = Color.web("#d9524c");
             glowHi  = Color.web("#ffa694");
         } else if (stage == 3) {
-            // Stage 1-3 mill: darkened weathered umber-bronze & wrought iron matching millstone walls and timber rails.
+            // Stage 1-3 Slot Spirit trial: weathered canal-bronze & dark slate steel with glowing cyan-gold seal core.
+            outline = Color.web("#18202b");
+            bar     = Color.web("#8c7c5c");
+            barHi   = Color.web("#c7b285");
+            barShd  = Color.web("#4c4333");
+            steel   = Color.web("#465d68");
+            steelHi = Color.web("#7da3b0");
+            steelDk = Color.web("#23333d");
+            glow    = Color.web("#58e6ff");
+            glowHi  = Color.web("#ffe080");
+        } else if (stage == 4) {
+            // Stage 1-4 mill: darkened weathered umber-bronze & wrought iron matching millstone walls and timber rails.
             outline = Color.web("#241b18");
             bar     = Color.web("#846e54");
             barHi   = Color.web("#ab9375");

@@ -50,7 +50,7 @@ class SaveStoreTest {
         p.totalParries = 88;
         p.totalClearedRooms = 23;
         p.jackpotCount = 2;
-        p.bossCleared(CampaignLoop.FIRST, 3);
+        p.bossCleared(CampaignLoop.FIRST, 4);
         p.bossCleared(CampaignLoop.SECOND, 5);
         p.finish(new PlayerProfile.LastRun(PlayerProfile.Outcome.WIN_LOOP2, true, 2, 5,
                 PlayerProfile.Cause.NONE, "", true, true, 721.75), LocalDate.of(2026,12,28), 13);
@@ -136,7 +136,7 @@ class SaveStoreTest {
         int credit = app.economy.shopCredit(shop);
         assertTrue(credit > 0);
         app.economy.chest(3, 1, RunEconomy.ChestKind.ELITE);
-        assertTrue(app.economy.choose(3, app.economy.passives(3).getFirst()));
+        assertTrue(app.economy.choose(4, app.economy.passives(4).getFirst()));
         app.weapons.unlock(WeaponState.Profile.SMG);
         for (var gun : app.weapons.unlockedWeapons()) {
             for (var mod : List.of(WeaponMod.POWER, WeaponMod.SPLITTER, WeaponMod.FUSE)) {
@@ -381,7 +381,7 @@ class SaveStoreTest {
     }
 
     @Test void workshopOffersKeepTheirOrderOnBothPassiveFloors() {
-        for (int stage : List.of(3, 5)) {
+        for (int stage : List.of(4, 5)) {
             var app = fresh();
             app.stageNumber = stage;
             app.workshop = true;

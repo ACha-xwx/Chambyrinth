@@ -118,8 +118,8 @@ class DocumentationAuditTest {
                 route.add(MeadowStudyLayout.forRoom(map.room(id)));
             Collections.reverse(route);
             if (floor == 2) assertTrue(route.contains(MeadowStudyLayout.MUSHROOM_GARDEN));
-            if (floor == 3) assertTrue(route.contains(MeadowStudyLayout.ROTOR_YARD));
-            if (floor == 4) assertTrue(route.containsAll(List.of(MeadowStudyLayout.CHANNEL_MEADOW, MeadowStudyLayout.SHUTTLE_YARD)));
+            if (floor == 3) assertTrue(route.stream().anyMatch(r -> r != null && r.hasBoat()));
+            if (floor == 4) assertTrue(route.contains(MeadowStudyLayout.ROTOR_YARD));
         }
     }
 
@@ -127,14 +127,14 @@ class DocumentationAuditTest {
     void workflowLayoutCountAndMandatoryGates() throws IOException {
         var doc = read("design/room-workflow.md");
         assertTrue(doc.contains(MeadowStudyLayout.values().length + " 种模板"));
-        assertTrue(doc.contains("1-3 为五轴场、1-4 为船房"));
+        assertTrue(doc.contains("1-3 为船房、1-4 为五轴场"));
         for (String claim : List.of("事件房", "EVENT", "8–10", "7–9", "旧炉祭坛", "试炼钟", "改件熔炉",
                 "RoomBounty.forRoom", "37b31c0")) assertTrue(doc.contains(claim), claim);
         for (int floor = 3; floor <= 4; floor++) {
             var map = MeadowStudyLayout.campaign(15 + floor, floor);
             var mandatory = map.rooms().stream().filter(map::mustPass).map(MeadowStudyLayout::forRoom)
                     .filter(Objects::nonNull).toList();
-            assertTrue(floor == 3 ? mandatory.contains(MeadowStudyLayout.ROTOR_YARD)
+            assertTrue(floor == 4 ? mandatory.contains(MeadowStudyLayout.ROTOR_YARD)
                     : mandatory.stream().anyMatch(MeadowStudyLayout::hasBoat));
         }
     }

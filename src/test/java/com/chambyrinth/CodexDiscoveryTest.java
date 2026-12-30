@@ -132,6 +132,29 @@ class CodexDiscoveryTest {
         });
     }
 
+    @Test void bossCardsFollowTheSwappedStagesAndUnlockIndependently() throws Exception {
+        onFx(() -> {
+            var profile = new PlayerProfile();
+            profile.enemies.addAll(java.util.List.of("MILL_PUPPET", "SLIME_HEART"));
+            var trial = bossTabLabels(3, profile);
+            assertFalse(trial.contains(MillBattle.NAME) || trial.contains(SlimeIntroduction.NAME));
+
+            profile.enemies.clear();
+            profile.enemies.add(ChambyrinthApp.bossKey(4));
+            assertTrue(bossTabLabels(4, profile).contains(MillBattle.NAME));
+            assertFalse(bossTabLabels(5, profile).contains(SlimeIntroduction.NAME));
+            profile.enemies.add(ChambyrinthApp.bossKey(5));
+            assertTrue(bossTabLabels(5, profile).contains(SlimeIntroduction.NAME));
+        });
+    }
+
+    private static java.util.List<String> bossTabLabels(int stage, PlayerProfile profile) {
+        var guide = new BestiaryPanel(font, stage, profile, () -> {}, () -> {});
+        new Scene(new Pane(guide), 1280, 720);
+        return guide.lookupAll(".label").stream().map(javafx.scene.control.Label.class::cast)
+                .map(javafx.scene.control.Label::getText).toList();
+    }
+
     @Test void perRunCodexRefreshesForNewGame() {
         var session = new RunSession(null);
         session.resetRunCodex(WeaponState.Profile.PISTOL);

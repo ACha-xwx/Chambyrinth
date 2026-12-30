@@ -246,8 +246,8 @@ enum MeadowStudyLayout {
 
     private static MeadowStudyLayout feature(long seed,int floor) {
         return switch (floor) {
-            case 3 -> ROTOR_YARD;
-            case 4 -> new Random(seed * 0x9E3779B97F4A7C15L).nextBoolean() ? CHANNEL_MEADOW : SHUTTLE_YARD;
+            case 3 -> new Random(seed * 0x9E3779B97F4A7C15L).nextBoolean() ? CHANNEL_MEADOW : SHUTTLE_YARD;
+            case 4 -> ROTOR_YARD;
             default -> null;
         };
     }

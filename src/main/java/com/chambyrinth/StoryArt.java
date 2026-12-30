@@ -159,8 +159,14 @@ final class StoryArt {
             Image view=river(stage+1);
             if (stage==1) g.drawImage(view,292,50,320,180,0,0,512,288);
             else g.drawImage(view,0,0,512,288);
-            if (stage==2 || stage==4) seal(g,28,206,3,Color.web("#83DFD6"));
-            if (stage==3) g.drawImage(image("/art/story/brake.png"),24,210,64,56);
+            if (stage==3) {
+                seal(g,28,206,3,Color.web("#FFDB74"));
+                g.drawImage(image("/art/story/slot-spirit.png"),88,194,64,64);
+            }
+            if (stage==4) {
+                g.drawImage(image("/art/story/brake.png"),24,210,64,56);
+                seal(g,96,208,3,Color.web("#83DFD6"));
+            }
         }
     }
 

@@ -266,7 +266,8 @@ public final class CampaignPlaythrough {
             check(installed.size()==authored.size(),"handcrafted room props must load on floor "+stage);
             System.out.println("AUTHORED FLOOR "+stage+" "+authored.stream().map(room -> room.template().id()).toList());
         }
-        if(stage==3 || stage==5) {
+        if (stage==3) check(state("boss")==null, "slot spirit must not start a boss encounter");
+        if(stage==4 || stage==5) {
             var encounter=(BossBattle)state("boss");
             check(encounter!=null && !encounter.active() && !((javafx.scene.Node)state("bossHud")).isVisible(),"boss must be waiting");
             press(KeyCode.Z);
@@ -322,15 +323,26 @@ public final class CampaignPlaythrough {
                     press(KeyCode.E);button("关闭");
                 }
                 if (stage==2 && id==map.exitId()) visitScrap(MillStory.Paper.TAG);
-                if (stage==4 && id==MillStory.ferryRoom(map).id()) visitScrap(MillStory.Paper.FERRY);
+                if (stage==3 && id==MillStory.ferryRoom(map).id()) visitScrap(MillStory.Paper.FERRY);
             }
         }
         RoomNode exit=map.room(map.exitId());
-        if(stage==3 || stage==5) {
+        if (stage==3 && Boolean.getBoolean("play.riverPapers")) {
+            double spiritSide = exit.template().obstacles().stream().anyMatch(o -> o.x() < 0) ? 1 : -1;
+            go((int) (exit.centerX()*16 + 72 * spiritSide), exit.centerY()*16 + 52, 8);
+            snapshot(capture("slot-spirit-exit"));
+            press(KeyCode.E);
+            check(state("mode")==RunMode.INTERACTION,"slot spirit dialogue did not open");
+            revealDialogueLine();
+            snapshot(capture("slot-spirit-dialogue"));
+            finishDialogue(null);
+            check(state("mode")==RunMode.PLAYING,"slot spirit dialogue did not close");
+        }
+        if(stage==4 || stage==5) {
             check((boolean)state("bossDefeated"),"boss did not unlock exit");
             check(field(state("music"),"boss")==null && (field(state("music"),"meadow")==null)==(stage==5),
                     "only the final boss should leave the arena silent");
-            if (stage==3) {
+            if (stage==4) {
                 go(exit.centerX()*16-84,exit.centerY()*16+36,16);
                 snapshot(capture("mill-cleared"));
                 press(KeyCode.E);
@@ -505,7 +517,7 @@ public final class CampaignPlaythrough {
         }
         workshop(true);
         for(int stage=1;stage<=5;stage++) {
-            if(stage==3||stage==5) workshop(false);
+            if(stage==4||stage==5) workshop(false);
             check((int)state("stageNumber")==stage,"wrong floor");
             press(KeyCode.J);
             check(state("mode")==RunMode.INTERACTION,"journal unavailable");
@@ -527,14 +539,13 @@ public final class CampaignPlaythrough {
             esc();
             if (stage==1) snapshot(capture("miller"));
             press(KeyCode.E);
+            revealDialogueLine();
             snapshot(capture("dialogue-"+stage));
-            var story = (MillStory)state("story");
-            if (stage==1) press(KeyCode.E);
-            else button(story.question(stage,(MillStory.Page)state("page")));
-            button(story.localTip(stage).question());
-            if (stage==2) snapshot(capture("mushroom-tip"));
-            button("有什么危险？");
-            button("告辞");
+            int captureStage = stage;
+            finishDialogue(turn -> {
+                if (captureStage==2 && turn==3) snapshot(capture("mushroom-tip"));
+            });
+            check(state("mode")==RunMode.PLAYING,"river dialogue did not close");
             visitFloor(stage);
         }
         check(getPrimaryStage().getScene().getRoot().lookupAll(".label").stream()
@@ -553,6 +564,30 @@ public final class CampaignPlaythrough {
         button("返回标题");
         named("开始游戏"::equals);
         System.out.println("CAMPAIGN PASS all five stages with "+cleared+" cleared encounters and "+injected+" injected damage callbacks");
+    }
+    private static RiverDialogue activeDialogue() {
+        return getPrimaryStage().getScene().getRoot().lookupAll("*").stream()
+                .filter(RiverDialogue.class::isInstance).map(RiverDialogue.class::cast).findFirst().orElse(null);
+    }
+    private static void revealDialogueLine() {
+        var dialogue = activeDialogue();
+        if (dialogue != null && !dialogue.isTypingComplete()) press(KeyCode.E);
+    }
+    private static void finishDialogue(java.util.function.IntConsumer onTurn) throws Exception {
+        for (int guard = 0; guard < 40 && state("mode") == RunMode.INTERACTION; guard++) {
+            var dialogue = activeDialogue();
+            if (dialogue == null) break;
+            if (!dialogue.isTypingComplete()) {
+                press(KeyCode.E);
+                continue;
+            }
+            press(KeyCode.E);
+            var next = activeDialogue();
+            if (next != null) {
+                if (!next.isTypingComplete()) press(KeyCode.E);
+                if (onTurn != null) onTurn.accept(next.currentIndex());
+            }
+        }
     }
     private static DoorSide direction(RoomNode from,RoomNode to) {
         return from.doors().entrySet().stream().filter(door -> door.getValue()==to.id())
@@ -621,7 +656,7 @@ public final class CampaignPlaythrough {
                 .stream().map(Button.class::cast)
                 .filter(b->action.equals(b.getText()) && !b.isDisabled()).findFirst().orElseThrow().fire();
     }
-    /** Use seed 521 for three natural lines on the first spin. Two floor rewards fund the fourth later. */
+    /** Seed 968 awards three lines on the first spin. The next workshop follows the 1-3 trial. */
     private static void verifyLineAwards() throws Exception {
         move(KeyCode.D,17);press(KeyCode.E);
         var machine=(SlotMachine)state("machine");
@@ -667,14 +702,16 @@ public final class CampaignPlaythrough {
         named("永久放弃"::equals).fire();
         check(machine.prizes().isEmpty(),"resolve lines");
         esc();move(KeyCode.D,90);press(KeyCode.E);button(ChambyrinthApp.SKIP_TRAINING);finishTransfer();
-        visitFloor(1);visitFloor(2);
-        check((int)state("tickets")==4,"two floor-exit tickets");
+        visitFloor(1);visitFloor(2);visitFloor(3);
+        check((boolean)state("workshop") && (int)state("stageNumber")==4,"workshop must follow the 1-3 trial");
+        int available = (int)state("tickets");
+        check(available>=5,"two remaining tickets plus three floor-exit rewards");
         move(KeyCode.D,17);press(KeyCode.E);
         var second=(SlotMachine)state("machine");
         for(int i=1;i<=4;i++) {
             named("投入 1 张券"::equals).fire();
             awaitAnimation(1200);
-            check(second.spins()==i && (int)state("tickets")==4-i,"spend on spin "+i);
+            check(second.spins()==i && (int)state("tickets")==available-i,"spend on spin "+i);
         }
         snapshot("workshop-fourth-spin");
         System.out.println("WORKSHOP LINES PASS three awards, install, replace, discard, reopen, four paid spins");

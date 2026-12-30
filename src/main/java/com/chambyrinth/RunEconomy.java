@@ -511,7 +511,7 @@ final class RunEconomy {
         for (var theme:WeaponMod.Theme.values()) if(resonance(theme)) themes.add(theme);
         return themes;
     }
-    boolean passivePending(int stage) { return (stage==3 || stage==5) && !awarded.contains(stage); }
+    boolean passivePending(int stage) { return (stage==4 || stage==5) && !awarded.contains(stage); }
     List<Passive> passives(int stage) {
         if(!passivePending(stage)) return List.of();
         return deals.computeIfAbsent(stage,k -> {

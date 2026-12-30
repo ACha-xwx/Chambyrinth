@@ -38,7 +38,7 @@ class LivingHomeTest {
         assertTrue(ahe(DEFEAT, MIMIC, 4).contains("箱盖"));
         for (int stage : new int[]{3, 5}) assertTrue(ahe(DEFEAT, BOSS, stage).contains("亮轴"));
         for (var cause : Set.of(POISON, TRAP, FIRE)) assertTrue(ahe(DEFEAT, cause, 4).contains("脚下"));
-        assertTrue(ahe(DEFEAT, ENEMY, 4).contains("叫船"));
+        assertTrue(ahe(DEFEAT, ENEMY, 3).contains("叫船"));
         assertTrue(ahe(DEFEAT, ENEMY, 2).contains("回来就好"));
     }
 
@@ -48,7 +48,8 @@ class LivingHomeTest {
         assertTrue(line(MASTER_WORKSHOP, 1).contains("别灰心"));
         for (var part : Set.of(WeaponMod.POWER, WeaponMod.FUSE, WeaponMod.SPLITTER)) assertTrue(guns.receive(part));
         assertTrue(line(MASTER_WORKSHOP, 1).contains("共鸣"));
-        assertTrue(line(MASTER_WORKSHOP, 3).contains("磨坊"));
+        assertTrue(line(MASTER_WORKSHOP, 3).contains("试炼"));
+        assertTrue(line(MASTER_WORKSHOP, 4).contains("磨坊"));
         assertTrue(line(MASTER_WORKSHOP, 5).contains("失形之心"));
         profile.lastRun = new PlayerProfile.LastRun(DEFEAT, false, 1, 2, ENEMY, "", true, false, 60);
         assertTrue(line(MASTER_WORKSHOP, 5).contains("九格"));

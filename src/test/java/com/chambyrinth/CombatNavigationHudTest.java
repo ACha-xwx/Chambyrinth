@@ -230,11 +230,13 @@ class CombatNavigationHudTest {
             layout.expandMap(false);
             assertFalse(backdrop.isVisible());
 
-            // Stage 3 exit is a boss room; stage 1 exit is a regular portal; null is safe.
+            // Stage 4 exit is a boss room; stage 1 & 3 exits are regular portals; null is safe.
             assertFalse(CombatNavigationHud.isBossRoom(null));
             var normalMap = new MapGenerator(1).generate(654184L);
-            var bossMap = new MapGenerator(3).generate(654184L);
+            var stage3Map = new MapGenerator(3).generate(654184L);
+            var bossMap = new MapGenerator(4).generate(654184L);
             assertFalse(CombatNavigationHud.isBossRoom(normalMap.room(normalMap.exitId())));
+            assertFalse(CombatNavigationHud.isBossRoom(stage3Map.room(stage3Map.exitId())));
             assertTrue(CombatNavigationHud.isBossRoom(bossMap.room(bossMap.exitId())));
 
             // Minimap switches rim accent & animates outer smoke across all 32 phases without disappearing at peak or breaching (0,0)/(48,40).

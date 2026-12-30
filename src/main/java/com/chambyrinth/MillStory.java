@@ -79,21 +79,21 @@ final class MillStory {
                     "你是村口工坊的学徒。从小，你就跟磨坊主老麦和他女儿阿禾相依为命。",
                     "你修磨轮，阿禾撑船。收工后，老麦总把第一张饼掰成三份。今天都过晌午了，河上还不见阿禾的船。", "去找师父"),
                 new Beat(Picture.FORGE, "师父的改枪老虎机",
-                    "听你说河里出了怪物，师父撂下锤子，掀开炉边的粗布。底下是台九格老虎机。他投进去一张铜签。",
-                    "「救人要紧，等不及我一件件打了。这台叫“转机”，轮子里装了六种晶芯。来，拉一下。」", "试拉摇杆"),
+                    "听你说河里出了怪物，师父撂下锤子，掀开炉边的粗布。底下是台九格老虎机，他投进去一张铜签。",
+                    "「救人要紧，等不及我一件件打了。这台叫“转机”，里头住着个挑嘴的小机灵，认主才肯出全力。先拉一把试试手。」", "试拉摇杆"),
                 new Beat(Picture.LINE, "一张券，九个格子",
                     "你拉下摇杆。咔、咔、咔。三个蜂纹排成一行，炉口掉出一件枪械配件。",
                     "「那张铜签叫改枪券，路上记得捡。一张转一次。三个相同的图案连成一线就出配件，斜着也算。」", "伸出手"),
                 new Beat(Picture.SEAL, "把「转机」带上",
-                    "「三声全听准了？好耳朵！这手艺就传给你了。」师父在你掌心烙下转机印记。凭它能回工坊，在野外遇到晶芯也能唤出老虎机。",
+                    "师父在你掌心烙下九格铜印。「印记先借你。等路上过了那小机灵的试炼，工坊深处和野外的主题机才会替你全开。」",
                     "老麦站在门口，攥着围裙的一角。\n「带上转机，替我沿河找找阿禾。你俩那份饼，我留着。」", "我去找她"));
-            case 3 -> List.of(
-                new Beat(Picture.HIVE, "野外的蜂群老虎机",
-                    "师父把一枚蜂群晶芯凑到你手边。印记一亮，掌心映出一台小转机，轮上全是蜂纹。",
-                    "「要是在宝箱房碰见这种机器，最多能免费转三次。哪一系的晶芯亮着，就只出那一系的配件。」", "再听一句"),
+            case 4 -> List.of(
+                new Beat(Picture.HIVE, "转机认主了",
+                    "你掌心的九格印记泛着暖金。师父笑着从案底摸出一枚蜂群晶芯，案上的改枪机立刻叮当轻响。",
+                    "「过了那小机灵的考校？好小子，它总算认你这个主了。往后在宝箱房碰见主题转机，最多免费转三次，亮哪系晶芯就只出哪系配件。」", "再听一句"),
                 new Beat(Picture.ABILITY, "能力老虎机",
-                    "「拿转机改枪，你已经会了。摊开手，看看它还能改什么。」三个图案从轮上落进你掌心。",
-                    "「挑一项能力，这一路都能用。不花改枪券。出了工坊，可就没得挑了。」", "选择能力"));
+                    "「既然它肯听你的，摊开手，看看它还藏着什么本事。」三个光纹从轮上落进你掌心。",
+                    "「挑一项能力，这一路都能用，不花改枪券。上游磨坊动静不对，把枪改顺手再出发。」", "选择能力"));
             case 5 -> List.of(new Beat(Picture.ABILITY, "灯还亮着",
                     "掌心一亮，你又回到了工坊。窗外，水闸边的灯忽明忽暗。师父把能力老虎机推到你面前。",
                     "「再挑一项能力吧。你小时候怕黑，阿禾每回都提着灯来接你。今晚，换你去接她了。」", "选择能力"));
@@ -109,18 +109,19 @@ final class MillStory {
                         ? "咚！一只箱子从桥下漂来，撞上了桥墩。\n你想起装箱台上那张纸条：金盖箱里装的是新谷。"
                         : "咚！一只箱子从桥下漂来，撞上了桥墩。\n老麦一眼就认出了那只金色的箱盖。",
                     "老麦：「这箱谷子，是阿禾今早装上船的！\n快，搭把手，别让它漂走了！」");
-            case 2 -> new Crossing("磨坊的声音",
+            case 2 -> new Crossing("空船与微光",
                     papers.contains(Paper.TAG)
-                        ? "老麦把货签翻过来，又读了一遍。\n「爹，谷子没坏，是水出了问题。千万别开闸。」"
-                        : "水里的铁锈味越来越重。你掌心的印记亮了起来。",
-                    "印记把你们带回工坊。隔壁轰的一声。\n老麦停住脚：「不对，磨轮怎么在倒着转？」");
-            case 3 -> new Crossing("磨坊解围",
-                    "磨偶停了。你认出红布上是阿禾的字：\n「爹，我让磨偶倒着转，好把脏水挡在村外。我去上游看看。」",
-                    "老麦放下水闸，指着岸边的缆绳。\n「来，搭把手。咱们把她的船拖回来。」");
-            case 4 -> new Crossing("上游孤灯",
-                    answeredKnock ? "你把桨搁在岸上。船底下那三声，到底是谁敲的？"
-                            : "过了渠，天就黑透了。对岸那条船只剩个模糊的影子。",
-                    "上游水闸边亮着一盏灯。你掌心的印记也亮了。\n老麦说：「先回工坊。等你把枪收拾好，咱们就去找她。」");
+                        ? "老麦把货签翻过来，又读了一遍：\n「爹，谷子没坏，是水出了问题。千万别开闸。」\n前头河面变宽，一条空船正拴在浅渠岸边。"
+                        : "水里的铁锈味越来越重。前头河面变宽，暮色里只见一条空船孤零零拴在渠口。",
+                    "你刚踏上木栈道，掌心的九格印记突然发烫发亮。\n老麦急了：「那是阿禾的船！前面渠里怎么立起几根发光的铜柱？」");
+            case 3 -> new Crossing("转机认主",
+                    answeredKnock
+                        ? "转机机灵化作微光，落回掌心点透了九格印记。\n放下断桨，船底那三声回音仿佛还在耳边。"
+                        : "转机机灵冲你眨眨眼，叮当一声化作暖金微光落进掌心。\n九格印记彻底亮透，工坊那头立刻传来清脆的共鸣。",
+                    "就在这时，上游磨坊轰然作响。\n老麦脸色一变：「磨轮在倒着转！印记正拉咱们回工坊，先去找师父把枪改顺手！」");
+            case 4 -> new Crossing("磨坊解围",
+                    "逆水磨偶停了，漆黑的渠水慢慢转清。你擦净红布上的机油，认出阿禾的字：\n「爹，我让磨偶倒着转，好把脏水挡在村外。我去上游看看。」",
+                    "水闸远处亮着一盏孤灯，你掌心的印记再次亮起。\n老麦稳住声音：「先回工坊整备好。今晚，咱们接她回家。」");
             case 5 -> new Crossing("第一章 · 初现转机",
                     "河水清了，磨轮又顺着水流转了。水退下去，露出地窖的入口。灯下的饼纸上写着：「爹，去磨坊地窖找侧门。」",
                     "你在入口敲了三下。底下回了三声。停了一会儿，又是三声。老麦一把攥住你的手：「阿禾还活着！快，下去！」");
@@ -132,8 +133,8 @@ final class MillStory {
         return switch (stage) {
             case 1 -> "我添了两回柴，饼炉都烫手了。\n阿禾从没回来这么晚过。怕是出事了。";
             case 2 -> "还好你手快，差点就让它漂走了。\n谷子没坏，怎么水里一股铁锈味？";
-            case 3 -> "你师父把转机传给你，我也放心些了。\n等等，轮轴上缠着的……那是阿禾的红布！";
-            case 4 -> "船拴好了。趁天还亮，赶紧过渠。\n顺着河往上走，兴许还能追上她。";
+            case 3 -> "那是阿禾的船，船是空的！\n你掌心的印记亮得扎眼，前头铜柱怕是冲你来的。";
+            case 4 -> "转机认了你这个主，我心里踏实多了。\n等等，轮轴上缠着的……那是阿禾的红布！";
             case 5 -> "灯罩还热着。瞧这绳结，是她打的。\n灯底下还压着张纸呢。";
             default -> throw new IllegalArgumentException("Unknown stage: " + stage);
         };
@@ -151,16 +152,121 @@ final class MillStory {
     }
 
     record Topic(String question, String answer) {}
+    enum Speaker { MILLER, PLAYER, SPIRIT }
+    record DialogueLine(Speaker speaker, String text) {}
+
+    /** Placeholder story conversation with the cute Slot Spirit waiting at the 1-3 exit trial altar. */
+    static List<DialogueLine> slotSpiritDialogue() {
+        return List.of(
+                new DialogueLine(Speaker.SPIRIT, "叮当！可算等到你啦——你就是老匠新带的徒弟？把掌心伸出来给我瞅瞅。"),
+                new DialogueLine(Speaker.PLAYER, "你就是师父说的那个「转机」机灵？怎么看着比工坊那台小了一大圈？"),
+                new DialogueLine(Speaker.SPIRIT, "哼，工坊那台笨铁壳子哪搬得动嘛！我挑主子可挑剔着呢，先借你半枚印记，一路上我都在暗处盯着你走位开枪。"),
+                new DialogueLine(Speaker.PLAYER, "阿禾还在上游磨坊等着，我没功夫绕弯子。你的试炼要考什么，直说吧。"),
+                new DialogueLine(Speaker.SPIRIT, "哟，倒是个急脾气的好苗子！真动起手来的考场回头再摆开跟你好好玩一局——今儿看你护着掌印闯到这里，先算你过关啦！"),
+                new DialogueLine(Speaker.PLAYER, "这就认主了？多谢啦。那我这就回工坊找师父把枪改顺手，马上赶去上游找阿禾。")
+        );
+    }
+
+    private boolean hasProp(RiverProp prop) {
+        return props != null && props.all().contains(prop);
+    }
+
+    /** Alternating Lao Mai and apprentice conversation tailored to each stage, clues and props. */
+    List<DialogueLine> dialogue(int stage, Page page) {
+        return switch (stage) {
+            case 1 -> List.of(
+                    new DialogueLine(Speaker.MILLER, "饼炉我都添了两回柴，锅边都烫手了。阿禾送谷子从来没这么晚过，八成是半路出事了。"),
+                    new DialogueLine(Speaker.PLAYER, "麦叔别急，刚过晌午。师父把转机借我带上了，这就沿河去找，阿禾那条船怎么认？"),
+                    new DialogueLine(Speaker.MILLER, "船头系着块红布，从我旧围裙上撕的。她小时候总嫌围裙难看，偏把那块布留到了现在。"),
+                    new DialogueLine(Speaker.PLAYER, "成，见着红布我就认得出。前头晒谷坪堆着不少面袋，打起来碰破了没关系吧？"),
+                    new DialogueLine(Speaker.MILLER, "破了就破了，回头再补。面粉扬起来能糊住红芽的眼；它一回吐两颗种弹，挡完头一颗别急着收盾，绿皮斥候跑得快，趁乱赶紧脱身。"),
+                    new DialogueLine(Speaker.PLAYER, "记住了，红芽连吐两颗、斥候别让贴身。麦叔你在门口照应着，我先往晒谷坪走。")
+            );
+            case 2 -> {
+                boolean hasPacking = papers.contains(Paper.PACKING);
+                boolean hasMushroom = hasProp(RiverProp.MUSHROOM);
+                yield List.of(
+                        new DialogueLine(Speaker.MILLER, "还好你手快，差一点箱子就漂远了。谷子倒是没坏，可这河水怎么一股铁锈味？"),
+                        new DialogueLine(Speaker.PLAYER, hasPacking
+                                ? "我在装箱台看到纸条了，金盖箱装的都是新谷。箱底这会儿都渗湿了，谷子还能要吗？"
+                                : "箱底泡得发紫了，里面的谷子还能吃吗？"),
+                        new DialogueLine(Speaker.MILLER, "谷子闻着还香，坏不了。怪的是水里这股铁锈味——我以前只在磨坊地窖闻见过。"),
+                        new DialogueLine(Speaker.PLAYER, hasMushroom
+                                ? "水边还冒出一片紫蘑菇，看着就不对劲，那玩意能碰吗？"
+                                : "箱子捞上来了，可拴在上头的货签不见了，估计被水冲走了吧？"),
+                        new DialogueLine(Speaker.MILLER, hasMushroom
+                                ? "千万离远点！上回阿禾拿桨戳了一朵，整片林子全是紫烟，等怪凑过去再打爆。路上留神投斧手，见他抬手立马往旁边闪。"
+                                : "刚才箱子在水里打了个转，货签顺流漂走了，到前头出口找找兴许还在。路上留神投斧手，他一抬手你就往侧面让。"),
+                        new DialogueLine(Speaker.PLAYER, "明白，货箱和铁锈味都指向前面河口。我顺着水往上查，麦叔你看好这箱谷子。")
+                );
+            }
+            case 3 -> {
+                boolean hasTag = papers.contains(Paper.TAG);
+                boolean hasFerry = hasProp(RiverProp.FERRY);
+                boolean hasShuttle = hasProp(RiverProp.SHUTTLE);
+                String boatHint = hasFerry
+                        ? "拉一下岸边拉杆叫渡船，上甲板按 E 开船" + (hasShuttle ? "；横移船不用叫，等它靠岸直接走上去。" : "。")
+                        : "横移船自己来回跑，等它靠岸直接走上去就行。";
+                yield List.of(
+                        new DialogueLine(Speaker.MILLER, "船是空的，阿禾肯定弃船往磨坊去了！咦，你掌心的印记怎么烫得发亮，河边那些铜柱也跟着亮起来了？"),
+                        new DialogueLine(Speaker.PLAYER, hasTag
+                                ? "麦叔，刚才货签背面阿禾写了字，说水有问题千万别开闸。至于这些铜柱……师父说过，转机里住着个挑嘴的小机灵，头一回上路总要考一考新主子。"
+                                : "师父提过，工坊那台转机里住着个小机灵，肯认主才出全力。前头铜柱摆成一路，八成是在等我过去见它。"),
+                        new DialogueLine(Speaker.MILLER, "原来如此！对岸还留着把旧桨，上头刻着我和阿禾的暗号，过渠时顺手帮我看看。"),
+                        new DialogueLine(Speaker.PLAYER, "行，过岸我先找那把桨。眼前这条渠这么宽，船怎么过去？"),
+                        new DialogueLine(Speaker.MILLER, boatHint + "路上小心蓝芽，一口气吐三颗冰种。真见着对岸试炼台那尊小机灵，稳住手脚应考。"),
+                        new DialogueLine(Speaker.PLAYER, "过渠找桨、躲冰种、稳住应考。麦叔你帮我把船拴稳，过了试炼咱们就回工坊整备，再去磨坊找阿禾。")
+                );
+            }
+            case 4 -> {
+                boolean hasFerry = papers.contains(Paper.FERRY);
+                boolean hasTag = papers.contains(Paper.TAG);
+                yield List.of(
+                        new DialogueLine(Speaker.MILLER, "转机肯认你这个主，枪也改顺手了，我心里踏实多了。咦，等等——轮轴上缠着的那块，是阿禾的红布！"),
+                        new DialogueLine(Speaker.PLAYER, hasTag
+                                ? "货签上阿禾说过水有问题、千万别开闸。你看这渠水越往里越黑，磨轮倒着转，该不会是她自己动的？"
+                                : hasFerry
+                                ? "刚才那把断桨上还刻着你们的暗号，阿禾一定是冲着磨坊来的。你看这渠水越往里越浑，磨轮怎么在倒着转？"
+                                : "你看这渠水越往里越黑，磨轮还在往外倒喷谷子，把水闸的路全堵死了。这大家伙怎么停？"),
+                        new DialogueLine(Speaker.MILLER, "八成是那丫头想把脏水挡在村外！咱们不动水闸，先把逆水磨偶停住——脚下冒红圈赶紧躲，哪根轴亮就打哪根，卡死了照肚子招呼。"),
+                        new DialogueLine(Speaker.PLAYER, "明白。前头场子里还竖着五根大轴，那是干嘛用的？"),
+                        new DialogueLine(Speaker.MILLER, "开枪拨动五根轴一块转起来，才能去北边轴座，小心别让刀片扫着。重刀卫会连砍两刀，躲完头一刀别急着贴脸。"),
+                        new DialogueLine(Speaker.PLAYER, "五轴齐转、防两连劈、亮哪根轴打哪根。我去把磨偶停了，看看渠水能不能清回来，顺手取下那块红布。")
+                );
+            }
+            case 5 -> {
+                boolean hasFerry = papers.contains(Paper.FERRY);
+                boolean hasOrder = papers.contains(Paper.ORDER);
+                yield List.of(
+                        new DialogueLine(Speaker.MILLER, "灯罩摸着还是热的，绳结也是阿禾的手法，她刚走没多久。灯底下还压着张饼纸呢。"),
+                        new DialogueLine(Speaker.PLAYER, hasFerry
+                                ? "麦叔，刚才那把断桨上阿禾刻着“爹耳背，得敲两遍”。你其实第一遍就听见了吧？"
+                                : hasOrder
+                                ? "麦叔，五轴工单上写着给装箱的人留块饼，阿禾这回是不是偷偷替你装的箱？"
+                                : "这盏灯我认得，是阿禾常提着的那盏吧？"),
+                        new DialogueLine(Speaker.MILLER, hasFerry
+                                ? "第一遍就听见了……就是想让她多敲一遍，多听两声。灯就在前头，可水面底下怎么晃着三道影子？"
+                                : hasOrder
+                                ? "可不是，那丫头嘴上不说，心里惦记着呢。今晚怪了，岸上只有一盏灯，水里怎么晃着三道影？"
+                                : "可不是。你小时候在工坊学手艺晚归，天一黑她就提着这灯去接你。今晚怪了，一盏灯怎么在水里照出三道影？"),
+                        new DialogueLine(Speaker.PLAYER, "青的、紫的、金的，还在水里绕圈。阿禾平时提过水底下有这东西吗？"),
+                        new DialogueLine(Speaker.MILLER, "她提过两嘴——青影结冰、紫影带毒、金影起火。路上还有紫芽，一回吐四颗种弹，打死后地上也留毒，绕着走。你盯紧水面，我守住闸绳。"),
+                        new DialogueLine(Speaker.PLAYER, "好，闸绳交给你，水里的家伙我来解决。拿回那张饼纸，咱们带阿禾回家。")
+                );
+            }
+            default -> throw new IllegalArgumentException("Unknown stage: " + stage);
+        };
+    }
     Topic localTip(int stage) {
         return switch (stage) {
             case 1 -> new Topic("面袋能打破吗？", "打吧，袋子破了还能补。面粉一扬，红芽就瞄不着你了。\n趁这五秒赶紧走，别让怪物近身。");
             case 2 -> props.all().contains(RiverProp.MUSHROOM)
                     ? new Topic("紫菇能碰吗？", "上回阿禾拿桨碰了一朵，整片林子都冒紫烟。\n等怪物凑过去再打，你自己可得站远点。")
                     : new Topic("货签去哪儿了？", "刚才箱子在水里打了个转，货签就漂走了。到出口找找，兴许还认得出字。");
-            case 3 -> new Topic("五根轴有什么用？", "哪根轴没转，阿禾一听就知道。你开枪让五根轴一起转，再去北边的轴座看看。\n离刀片远点，扫着你也得挨一下。");
-            case 4 -> new Topic("这渠怎么过？", props.all().contains(RiverProp.FERRY)
+            case 3 -> new Topic("这渠怎么过？", props.all().contains(RiverProp.FERRY)
                     ? "岸上有拉杆，拉一下就能叫船。上了甲板，按 E 开船。" + (props.all().contains(RiverProp.SHUTTLE) ? "\n横移船不用叫，等它靠岸就行。" : "")
                     : "横移船自己来回跑。等它靠岸，走上甲板就行。");
+            case 4 -> new Topic("五根轴有什么用？", "哪根轴没转，阿禾一听就知道。你开枪让五根轴一起转，再去北边的轴座看看。\n离刀片远点，扫着你也得挨一下。");
             case 5 -> new Topic("水里怎么会有三道影子？", "阿禾说过，青色的会结冰，紫色的带毒，金色的会起火。\n你盯紧水面，我去看着闸绳。");
             default -> throw new IllegalArgumentException("Unknown stage: " + stage);
         };
@@ -169,8 +275,9 @@ final class MillStory {
     String question(int stage, Page page) {
         if (stage == 2 && papers.contains(Paper.PACKING)) return "金盖箱进水了？";
         if (stage == 3 && papers.contains(Paper.TAG)) return "这是谁写的？";
-        if (stage == 4 && papers.contains(Paper.ORDER)) return "给谁留的饼？";
+        if (stage == 4 && papers.contains(Paper.FERRY)) return "断桨上刻了啥？";
         if (stage == 5 && papers.contains(Paper.FERRY)) return "真要敲两遍？";
+        if (stage == 5 && papers.contains(Paper.ORDER)) return "给谁留的饼？";
         return page.question();
     }
 
@@ -178,11 +285,13 @@ final class MillStory {
         if (stage == 2 && papers.contains(Paper.PACKING))
             return "还记得纸条上怎么写的吧？金盖箱装新谷。你看，水都从箱底渗上来了。";
         if (stage == 3 && papers.contains(Paper.TAG))
-            return "阿禾的字，我认得。她说千万别开闸，咱们就只停磨偶，别动闸。";
-        if (stage == 4 && papers.contains(Paper.ORDER))
-            return "阿禾非让我在工单上添一句：“给装箱的人留块饼。”你猜谁装的箱？她自己。";
+            return "阿禾的字，我认得。她说水有问题别开闸。先过眼前这关，咱们直奔磨坊！";
+        if (stage == 4 && papers.contains(Paper.FERRY))
+            return "那是阿禾小时候跟我定下的敲船暗号。她人就在上游，先把眼前这磨偶停了。";
         if (stage == 5 && papers.contains(Paper.FERRY))
             return "第一遍我就听见了。只是想让她再敲一遍……多听一会儿。";
+        if (stage == 5 && papers.contains(Paper.ORDER))
+            return "阿禾非让我在工单上添一句：“给装箱的人留块饼。”你猜谁装的箱？她自己。";
         return page.answer();
     }
 
@@ -198,20 +307,21 @@ final class MillStory {
                     "晒谷坪", "装箱台旁有张纸条，走近按 E 就能读。",
                     "阿禾的船怎么认？", "船头那块红布，是从我围裙上撕下来的。阿禾小时候总嫌围裙丑，偏偏把这块布留到了现在。");
             case 2 -> secondPage(map);
-            case 3 -> new Page("倒转的磨坊", "你循着响声走出工坊。磨轮果然在倒着转。\n磨偶不停地往外喷谷子，挡住了去水闸的路。\n轮轴上缠着一块红布。是阿禾的！",
-                    "穿过五轴场，让逆水磨偶停下来。", EnemyKind.BLUE_BUD,
-                    "五轴场和磨坊", "开枪让转轴转起来。磨偶要砸下来时，打那根发亮的轴。",
-                    "怎么让它停下来？", "脚下冒红圈就躲。盯着磨偶两边，哪根轴亮了就打哪根。等它卡住，照着肚子打！");
-            case 4 -> {
+            case 3 -> {
                 var ferry = forRoom(ferryRoom(map));
                 boolean both = map.rooms().stream().map(MeadowStudyLayout::forRoom)
                         .anyMatch(r -> r != null && r.hasBoat() && r != ferry);
-                yield new Page("空船逆流", "你和老麦拉着缆绳，一点点把船拖上岸。\n船是空的。阿禾一个人去了上游。\n老麦把绳子往胳膊上一绕：「你先过渠！」",
-                        "坐船过渠，去上游追阿禾。", EnemyKind.GUARD, both ? "浅渠货场和渠口草场" : ferry.title,
+                yield new Page("空船与试炼", "暮色里，阿禾的空船拴在渠口，人已经先一步往上游去了。\n你刚踏上木栈道，掌心铜印骤然发烫，渠边试炼柱接连亮起。\n工坊的「转机」带灵性，正要在对岸试一试你的身手。",
+                        "坐船过渠，通过转机的认主试炼。", EnemyKind.BLUE_BUD,
+                        (both ? "浅渠货场、渠口草场" : ferry.title) + "与试炼台",
                         both ? "横移船靠岸就能上。坐渡船要先拉杆叫船，上船后按 E 出发。" :
                         ferry == SHUTTLE_YARD ? "等横移船靠岸，直接走上甲板就行。" : "先拉动拉杆把船叫过来，上船后按 E 开船。",
-                        "过了渠，怎么找她？", "对岸有把旧桨，上头刻着我跟阿禾的暗号。她小时候一找不着我，就拿桨敲船舷。");
+                        "转机怎么会有试炼？", "师父说过，这台转机认主才出全力。过了它的考校，回工坊就能开启全部本事。");
             }
+            case 4 -> new Page("倒转的磨坊", "转机认主后，你刚改好枪赶到上游，磨轮果然在倒着转。\n越靠近磨坊，渠水越发漆黑浑浊，逆水磨偶正堵在水闸前。\n轮轴上缠着一块红布。是阿禾的！",
+                    "穿过五轴场，让逆水磨偶停下来。", EnemyKind.GUARD,
+                    "五轴场和磨坊", "打转五根轴。磨偶重碾时，集中打那根发亮的轮轴。",
+                    "怎么让它停下来？", "脚下冒红圈就躲。盯着磨偶两边，哪根轴亮了就打哪根。等它卡住，照着肚子打！");
             case 5 -> new Page("一盏灯，三道影", "闸绳在木桩上绕了三圈，岸上却不见阿禾。\n灯下压着一张饼纸。你刚伸手去拿，水面就翻腾起来。\n岸上只有一盏灯，水里怎么会有三道影子？",
                     "击败失形之心，看看灯下留了什么。", EnemyKind.VIOLET_BUD,
                     "河水的源头", "盯着水面，看清三道影子各是什么颜色。",

@@ -68,7 +68,7 @@ final class BestiaryPanel extends FieldGuidePanel {
             return;
         }
         var kinds = tab == 0 ? GrassRoster.introduced(stage) : GrassRoster.available(stage);
-        boolean boss = tab == 0 && (stage == 3 || stage == 5);
+        boolean boss = tab == 0 && (stage == 4 || stage == 5);
         for (var kind : kinds) {
             if (isKnown(kind, EliteType.NONE)) {
                 addCard(MillStory.entry(kind), Badge.normal(), animatedEnemy(art, kind, EliteType.NONE));
@@ -79,7 +79,7 @@ final class BestiaryPanel extends FieldGuidePanel {
         }
         if (boss) {
             if (isKnown(null, EliteType.NONE)) {
-                var bossEntry = stage == 3
+                var bossEntry = stage == 4
                         ? new MillStory.Entry(MillBattle.NAME, "躲开红圈，打中发亮的轮轴就能打断重碾。")
                         : new MillStory.Entry(SlimeIntroduction.NAME, "青色结冰，紫色带毒，金色起火。");
                 addCard(bossEntry, Badge.boss(), animatedBoss(stage));
@@ -128,9 +128,9 @@ final class BestiaryPanel extends FieldGuidePanel {
         };
     }
 
-    /** Living Boss portrait: reverse-rotating Millstone wheel (stage 3) or staggered tri-Slime idle (stage 5). */
+    /** Living Boss portrait: reverse-rotating Millstone wheel (stage 4) or staggered tri-Slime idle (stage 5). */
     static Portrait animatedBoss(int stage) {
-        if (stage == 3) {
+        if (stage == 4) {
             return new Portrait() {
                 @Override public void draw(GraphicsContext g, int x, int y, int size) {
                     drawAnimated(g, x, y, size, 0);
@@ -258,7 +258,7 @@ final class BestiaryPanel extends FieldGuidePanel {
     }
 
     static void drawBossSilhouette(GraphicsContext g, int stage, int x, int y, int size) {
-        if (stage == 3) {
+        if (stage == 4) {
             double cx = x + size / 2.0, cy = y + size / 2.0, r = size * 0.36;
             g.setFill(Color.web("#2D4866"));
             g.fillOval(cx - r - 2, cy - r - 2, (r + 2) * 2, (r + 2) * 2);

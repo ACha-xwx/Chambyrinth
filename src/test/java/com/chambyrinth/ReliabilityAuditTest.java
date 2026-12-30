@@ -37,15 +37,15 @@ class ReliabilityAuditTest {
                     assertTrue(map.mustPass(yard));
                 }
                 if (floor == 3) {
-                    var rotor = map.rooms().stream().filter(room -> room.template().id().equals("meadow-rotor-yard"))
-                            .findFirst().orElseThrow(() -> new AssertionError("missing 1-3 rotor yard"));
-                    assertTrue(map.mustPass(rotor));
-                }
-                if (floor == 4) {
                     assertTrue(map.rooms().stream().anyMatch(room -> {
                         var layout = MeadowStudyLayout.forRoom(room);
                         return layout != null && layout.hasBoat() && map.mustPass(room);
                     }), "missing mandatory ferry room seed=" + seed);
+                }
+                if (floor == 4) {
+                    var rotor = map.rooms().stream().filter(room -> room.template().id().equals("meadow-rotor-yard"))
+                            .findFirst().orElseThrow(() -> new AssertionError("missing 1-4 rotor yard"));
+                    assertTrue(map.mustPass(rotor));
                 }
                 if (floor >= 2 && floor <= 4) {
                     assertEquals(1, map.rooms().stream().filter(room -> room.kind() == RoomKind.EVENT).count());
