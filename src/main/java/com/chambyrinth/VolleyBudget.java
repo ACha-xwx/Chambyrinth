@@ -23,6 +23,26 @@ final class VolleyBudget {
     private boolean sniperRefunded, hitStopClaimed;
     private int pendingMainRounds;
     private boolean mainHit, criticalHit;
+    Object orbitTarget;
+    boolean mainContact, bouncedThunder;
+    private IdentityHashMap<Object,Boolean> burned, backfireHits;
+    int registerBackfire(Object owner) {
+        if (burned==null) burned=new IdentityHashMap<>();
+        return burned.put(owner,true)==null ? burned.size() : 0;
+    }
+    boolean backfireHit(Object owner) {
+        if (backfireHits==null) backfireHits=new IdentityHashMap<>();
+        return backfireHits.put(owner,true)==null;
+    }
+    boolean firstModHit() {
+        if (original!=null) return original.firstModHit();
+        if (automatic!=null) {
+            if (automatic.modHit) return false;
+            automatic.modHit=true;
+        }
+        if (mainContact) return false;
+        return mainContact=true;
+    }
     boolean arcReady, scoped, comboImpactShown;
     private VolleyBudget original;
     private IdentityHashMap<Object,Boolean> marked, pulled;
@@ -53,7 +73,7 @@ final class VolleyBudget {
 
     // One instance shared by the rounds of a free technique, including delayed impacts.
     static final class AutomaticEffects {
-        private boolean impact, trajectory, heat, hitStop;
+        private boolean impact, trajectory, heat, hitStop, modHit;
     }
     AutomaticEffects automatic;
 

@@ -61,6 +61,20 @@ final class CodexPanel extends PauseSubmenu {
     private final VBox details = new VBox(12);
     private Entry selected;
     private TextArea editorText;
+    private PauseButton equip;
+    private DeveloperLoadout preset;
+    private final Label preview=label("",15,"#8FEAF4");
+    private Runnable loadoutChanged=()->{};
+
+    void onLoadoutChanged(Runnable action) { loadoutChanged=action; }
+
+    private void equipPreset() {
+        if (!editor || preset==null) return;
+        preset.apply(weapons);
+        loadoutChanged.run();
+        preview.setText("已装配  "+preset.preview());
+        preview.setTextFill(Color.web("#B0F8E0"));
+    }
 
     private record Entry(String key, String category, String name, String description, boolean unlocked,
                          WeaponMod mod, RunEconomy.Passive passive, WeaponState.Profile weapon, SwitchCombo.Skill skill, WeaponMod.Theme theme) {
@@ -85,7 +99,7 @@ final class CodexPanel extends PauseSubmenu {
 
     CodexPanel(WeaponState weapons, RunEconomy economy, String font, Button back, boolean editor, Button save,
                PlayerProfile profile, InputRouter router) {
-        super(920, 608, 100, editor ? "图鉴文案" : "图鉴", font);
+        super(920, 608, 100, editor ? "开发者图鉴" : "图鉴", font);
         GameUi.theme(this);
         this.profile=profile;
         this.router=router;
@@ -96,14 +110,14 @@ final class CodexPanel extends PauseSubmenu {
         counter.setId("codex-count");
         place(counter,42,55,132,26);
         int x = 182;
-        for (String category : new String[]{"全部","配件","能力","枪械","快切战技","流派共鸣","绝境转机"}) {
+        for (String category : new String[]{"全部","配件","能力","枪械","快切战技","流派共鸣","联动","绝境转机"}) {
             var button = new Button(category);
             button.setFont(Font.font(font,14));
             GameUi.bindActionSound(button);
             button.getStyleClass().add("codex-tab");
             button.setOnAction(event -> filter(category));
             filters.add(button);
-            int width = category.length()==2 ? 78 : 112;
+            int width = category.length()==2 ? 68 : 98;
             place(button,x,53,width,28);
             x += width+8;
         }
@@ -144,6 +158,14 @@ final class CodexPanel extends PauseSubmenu {
             if (old != null && next != null && !old.key().equals(next.key())) GameSound.MENU.play();
             show(next);
         });
+        if (editor) {
+            equip=new PauseButton("一键装配",font,PauseButton.Tier.DEV,194,40,
+                    PauseButton.Decoration.NONE,weapons,this::equipPreset);
+            equip.setId("codex-equip");
+            equip.setFont(Font.font(font,14));
+            place(equip,256,540,194,40);
+            preview.setId("codex-loadout-preview");
+        }
         filter("全部");
         details.setPadding(new Insets(18,20,18,20));
         details.setAlignment(Pos.TOP_LEFT);
@@ -158,7 +180,7 @@ final class CodexPanel extends PauseSubmenu {
         rule(42, 528, 836);
         if(save!=null) place(save, 470, 540, 194, 40);
         place(back, 684, 540, 194, 40);
-        guide("↑ ↓ 选择条目", 42, 550, 300);
+        guide("↑ ↓ 选择条目", 42, 550, 200);
         // Let the list and the multiline editor handle their own arrow keys.
     }
 
@@ -196,6 +218,12 @@ final class CodexPanel extends PauseSubmenu {
             all.add(new Entry(key,"流派共鸣",theme.name,economy.manualDescription(key,CombatManual.resonance(theme)),
                     economy.resonance(theme) || profile != null && profile.resonances.contains(theme),null,null,null,null,theme));
         }
+        for (var link:ModLink.values()) {
+            String key="link:"+link.name();
+            String text=(link.parts.size()==3?"同枪三件":"双件可跨枪")+"  ·  "+link.recipe()+"\n\n"+link.effect;
+            all.add(new Entry(key,"联动",link.title,economy.manualDescription(key,text),
+                    profile!=null && profile.modLinks.contains(link),null,null,null));
+        }
         all.add(new Entry("turnaround","绝境转机","绝境转机指南",
                 economy.manualDescription("turnaround",CombatManual.turnaround(router.bracketKey(InputRouter.Action.BATTLE_SLOT))),true,null,null,null));
         return all;
@@ -206,6 +234,13 @@ final class CodexPanel extends PauseSubmenu {
         selected=entry;
         editorText=null;
         details.getChildren().clear();
+        preset=null;
+        if (editor) {
+            if (entry!=null && entry.skill!=null) preset=DeveloperLoadout.technique(weapons,entry.skill);
+            else if (entry!=null && entry.key.startsWith("link:"))
+                preset=DeveloperLoadout.recipe(weapons,ModLink.valueOf(entry.key.substring(5)));
+            equip.setVisible(preset!=null);
+        }
         if(entry==null) return;
         if(!entry.unlocked && !editor) {
             var badge = lockedBadge(entry, 60);
@@ -217,7 +252,8 @@ final class CodexPanel extends PauseSubmenu {
             details.getChildren().addAll(head, divider(), unlockClueCard(entry), label("尚未收录", 14, SEAL_TAG));
             return;
         }
-        Node badge = entry.mod != null ? partBadge(entry.mod, 60)
+        Node badge = entry.key.startsWith("link:") ? partBadge(ModLink.valueOf(entry.key.substring(5)).parts.getFirst(),60)
+                : entry.mod != null ? partBadge(entry.mod, 60)
                 : entry.passive != null ? EconomyPanel.passiveBadge(entry.passive, 60)
                 : entry.weapon != null ? EconomyPanel.weaponBadge(entry.weapon, 60)
                 : CombatManual.badge(entry.skill,entry.theme);
@@ -228,12 +264,19 @@ final class CodexPanel extends PauseSubmenu {
         head.setAlignment(Pos.CENTER_LEFT);
         details.getChildren().addAll(head, divider());
         if(editor) {
+            if (preset!=null) {
+                preview.setText(preset.preview());
+                preview.setTextFill(Color.web("#8FEAF4"));
+                equip.setAccessibleHelp(preset.preview());
+                var info=new VBox(4,preview,label(preset.note(),13,SEAL_COPY));
+                details.getChildren().add(info);
+            }
             editorText=new TextArea(entry.description);
             editorText.setId("codex-description-editor");
             editorText.getStyleClass().add("codex-editor");
             editorText.setWrapText(true);
             editorText.setPrefRowCount(9);
-            editorText.setPrefHeight(236);
+            editorText.setPrefHeight(preset==null ? 236 : 176);
             editorText.setMaxWidth(448);
             editorText.setFont(Font.font(font,16));
             details.getChildren().add(editorText);
@@ -407,6 +450,7 @@ final class CodexPanel extends PauseSubmenu {
     }
 
     private String unlockClue(Entry entry) {
+        if (entry.key.startsWith("link:")) return "搭配不同配件，在战斗中触发隐藏效果后解锁。";
         if (entry.mod != null) return "在工坊改枪机、宝箱或事件房中遭遇后解锁";
         if (entry.passive != null) return "在能力台出现后解锁";
         if (entry.skill != null) return CombatManual.route(entry.skill,router.keyLabel(InputRouter.Action.SWITCH_WEAPON))+"即可解锁。";
@@ -456,6 +500,7 @@ final class CodexPanel extends PauseSubmenu {
             return SILHOUETTES.computeIfAbsent("passive:" + entry.passive.icon,
                     k -> silhouette(STOCK, entry.passive.icon * 24, 0, 24, 24));
         }
+        if (entry.key.startsWith("link:")) return silhouette(AttachmentIcons.PRISM,0,0,7,7);
         return SILHOUETTES.computeIfAbsent(entry.key, k -> {
             Image sprite = entry.theme != null ? ModArt.themeIcon(entry.theme)
                     : PixelArt.weaponSprite(entry.skill == null ? entry.weapon : entry.skill.to);

@@ -30,7 +30,7 @@ final class PlayerProfile {
 
     record State(int schemaVersion, Set<WeaponMod> mods, Set<RunEconomy.Passive> passives,
                  Set<WeaponState.Profile> weapons, Set<String> enemies, Set<String> rooms,
-                 Set<MillStory.Paper> papers, Set<SwitchCombo.Skill> switchCombos,
+                 Set<MillStory.Paper> papers, Set<SwitchCombo.Skill> switchCombos, Set<ModLink> modLinks,
                  Set<WeaponMod.Theme> resonances, Set<Keepsake> keepsakes,
                  int totalRuns, int totalWins, int loop2Wins, int dailyRuns, int dailyWins,
                  Double fastestWinSeconds, Double fastestLoop2WinSeconds, Daily bestDaily,
@@ -50,6 +50,7 @@ final class PlayerProfile {
     final Set<WeaponState.Profile> weapons = EnumSet.of(WeaponState.Profile.PISTOL);
     final Set<String> enemies = new TreeSet<>(), rooms = new TreeSet<>();
     final Set<MillStory.Paper> papers = EnumSet.noneOf(MillStory.Paper.class);
+    final Set<ModLink> modLinks=EnumSet.noneOf(ModLink.class);
     final Set<SwitchCombo.Skill> switchCombos = EnumSet.noneOf(SwitchCombo.Skill.class);
     final Set<WeaponMod.Theme> resonances = EnumSet.noneOf(WeaponMod.Theme.class);
     final Set<Keepsake> keepsakes = EnumSet.noneOf(Keepsake.class);
@@ -71,6 +72,7 @@ final class PlayerProfile {
         rooms.addAll(s.rooms);
         papers.addAll(s.papers);
         switchCombos.addAll(s.switchCombos);
+        modLinks.addAll(s.modLinks);
         resonances.addAll(s.resonances);
         keepsakes.addAll(s.keepsakes);
         totalRuns = s.totalRuns;
@@ -96,7 +98,7 @@ final class PlayerProfile {
 
     State save() {
         return new State(1, Set.copyOf(mods), Set.copyOf(passives), Set.copyOf(weapons), Set.copyOf(enemies),
-                Set.copyOf(rooms), Set.copyOf(papers), Set.copyOf(switchCombos), Set.copyOf(resonances),
+                Set.copyOf(rooms), Set.copyOf(papers), Set.copyOf(switchCombos), Set.copyOf(modLinks), Set.copyOf(resonances),
                 Set.copyOf(keepsakes), totalRuns, totalWins, loop2Wins, dailyRuns, dailyWins,
                 fastestWinSeconds, fastestLoop2WinSeconds, bestDaily, totalClearedRooms, totalChestsOpened,
                 totalParries, totalPerfectParries, totalTrapKills, totalMimicsDefeated, jackpotCount,

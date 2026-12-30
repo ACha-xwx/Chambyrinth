@@ -199,6 +199,8 @@ final class SlimeEncounter {
         default void absorbed(Point2D at) {}
         default void reflected(Point2D at, ReflectShield.ContactResult result) {}
         default void slamLanded(Point2D at) {}
+        default void pass(Bolt bolt,Point2D chest,Point2D end,boolean misses) {}
+        default void returned(Bolt bolt,Body hit) {}
         default void freezePlayer(double duration) {}
         default void specialFx(SlimeSpecials.Skill skill,Point2D at) {}
         ReflectShield reflector();
@@ -208,7 +210,8 @@ final class SlimeEncounter {
         Bolt from(Body source) { owner=source; return this; }
         Point2D at,velocity;
         final boolean marked;
-        boolean friendly;
+        boolean friendly,grazed;
+        WeaponState.Profile nest;
         final int damage;
         final boolean freezes;
         final boolean poisons;
@@ -821,7 +824,12 @@ final class SlimeEncounter {
                     double t=box(s).hit(from.getX(),from.getY(),to.getX()-from.getX(),to.getY()-from.getY());
                     if(t<nearest) {nearest=t;hit=s;}
                 }
-                if(hit!=null) {damage(hit,ReflectShield.returnedDamage(b.damage));it.remove();continue;}
+                if(hit!=null) {
+                    events.returned(b,hit);
+                    damage(hit,ReflectShield.returnedDamage(b.damage));
+                    it.remove();
+                    continue;
+                }
             } else {
                 Point2D chest=player.add(0,-10);
                 Point2D step=to.subtract(from);
@@ -843,6 +851,8 @@ final class SlimeEncounter {
                         continue;
                     }
                 }
+                events.pass(b,chest,from.add(step.multiply(Math.min(body,1))),body>1);
+                if (b.friendly) continue;
                 if(body<=1) {
                     if(b.freezes) events.freezePlayer(.55);
                     else if(b.poisons) events.poisonPlayer(2);

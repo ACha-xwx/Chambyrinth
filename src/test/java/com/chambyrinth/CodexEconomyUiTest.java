@@ -47,7 +47,7 @@ class CodexEconomyUiTest {
         // focusFirst posts its request to the next FX turn.
         runFx(() -> {
             assertSame(scene.get().lookup("#codex-entries"),scene.get().getFocusOwner());
-            assertEquals(7,scene.get().getRoot().lookupAll(".codex-tab").size());
+            assertEquals(8,scene.get().getRoot().lookupAll(".codex-tab").size());
             assertEquals("全部",((Button)scene.get().lookup(".codex-tab-active")).getText());
             return null;
         });
@@ -65,6 +65,7 @@ class CodexEconomyUiTest {
             GameUi.theme(root);
             for (boolean known : new boolean[]{false,true}) {
                 if (known) {
+                    profile.modLinks.addAll(List.of(ModLink.values()));
                     profile.switchCombos.addAll(List.of(SwitchCombo.Skill.values()));
                     profile.resonances.addAll(List.of(WeaponMod.Theme.values()));
                 }
@@ -74,9 +75,9 @@ class CodexEconomyUiTest {
                 root.layout();
                 var list = (ListView<?>)panel.lookup("#codex-entries");
                 var all = List.copyOf(list.getItems());
-                assertEquals(prefix+23,all.size());
+                assertEquals(prefix+39,all.size());
                 int offset = 0;
-                for (var category : List.of("配件","能力","枪械","快切战技","流派共鸣","绝境转机","全部")) {
+                for (var category : List.of("配件","能力","枪械","快切战技","流派共鸣","联动","绝境转机","全部")) {
                     var tab = panel.lookupAll(".button").stream().filter(Button.class::isInstance)
                             .map(Button.class::cast).filter(b->category.equals(b.getText())).findFirst().orElseThrow();
                     tab.fire();
@@ -84,7 +85,7 @@ class CodexEconomyUiTest {
                         case "配件" -> mods;
                         case "能力" -> passives;
                         case "枪械" -> 4;
-                        case "快切战技" -> 16;
+                        case "快切战技","联动" -> 16;
                         case "流派共鸣" -> 6;
                         case "绝境转机" -> 1;
                         default -> all.size();
@@ -103,6 +104,13 @@ class CodexEconomyUiTest {
                             assertTrue(labels.contains("绝境转机指南"));
                             for (var result : BattleSlot.Result.values())
                                 assertTrue(labels.stream().anyMatch(t->t.contains(result.effect)));
+                            continue;
+                        }
+                        if (category.equals("联动")) {
+                            var link=ModLink.values()[i];
+                            assertEquals(known,labels.contains(link.title));
+                            assertEquals(known,labels.stream().anyMatch(t->t.contains(link.effect) && t.contains(link.recipe())));
+                            assertEquals(!known,panel.lookup("#codex-unlock-clue")!=null);
                             continue;
                         }
                         var skill = count == 16 ? SwitchCombo.Skill.values()[i] : null;
@@ -136,7 +144,7 @@ class CodexEconomyUiTest {
                 }
             }
             var editor = new CodexPanel(guns,economy,pixelFont(),new Button(),true,new Button(),profile);
-            assertEquals(prefix+23,((ListView<?>)editor.lookup("#codex-entries")).getItems().size());
+            assertEquals(prefix+39,((ListView<?>)editor.lookup("#codex-entries")).getItems().size());
             return null;
         });
     }
@@ -183,6 +191,48 @@ class CodexEconomyUiTest {
             ((ListView<?>)player.lookup("#codex-entries")).getSelectionModel().select(skill.ordinal());
             assertTrue(player.lookup("#codex-details").lookupAll(".label").stream()
                     .map(Labeled.class::cast).anyMatch(label -> "震荡测试".equals(label.getText())));
+            return null;
+        });
+    }
+
+    @Test void developerEquipLeavesTheDraftAndDiscoveryRecordsUntouched() throws Exception {
+        runFx(() -> {
+            var guns=new WeaponState();
+            var economy=new RunEconomy(7,new PlayerVitals(guns),guns,n->{});
+            var profile=new PlayerProfile();
+            var editor=new CodexPanel(guns,economy,pixelFont(),new Button(),true,new Button(),profile);
+            var root=new StackPane(editor);
+            new Scene(root,1280,720);
+            root.applyCss();
+            root.layout();
+            int[] refreshes={0};
+            editor.onLoadoutChanged(()->refreshes[0]++);
+            var button=(Button)editor.lookup("#codex-equip");
+            assertFalse(button.isVisible());
+            selectCategory(editor,"联动");
+            assertTrue(button.isVisible());
+            var draft=(TextArea)editor.lookup("#codex-description-editor");
+            draft.setText("未保存的测试文案");
+            button.fire();
+            assertEquals("未保存的测试文案",draft.getText());
+            assertTrue(ModLink.FLAME.matches(guns,guns.equipped()));
+            assertTrue(((Labeled)editor.lookup("#codex-loadout-preview")).getText().startsWith("已装配"));
+            assertTrue(profile.modLinks.isEmpty());
+            selectCategory(editor,"快切战技");
+            ((ListView<?>)editor.lookup("#codex-entries")).getSelectionModel().select(SwitchCombo.Skill.SHOCK.ordinal());
+            button.fire();
+            assertEquals(WeaponState.Profile.SMG,guns.equipped());
+            assertEquals(WeaponState.Profile.SHOTGUN,guns.nextUnlockedWeapon());
+            assertTrue(profile.switchCombos.isEmpty());
+            assertEquals(2,refreshes[0]);
+            root.applyCss();
+            root.layout();
+            assertNoTruncation(editor);
+            selectCategory(editor,"配件");
+            assertFalse(button.isVisible());
+            var normal=new CodexPanel(guns,economy,pixelFont(),new Button(),false,null,profile);
+            selectCategory(normal,"联动");
+            assertNull(normal.lookup("#codex-equip"));
             return null;
         });
     }

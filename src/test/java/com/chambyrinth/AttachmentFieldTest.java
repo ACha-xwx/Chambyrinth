@@ -445,7 +445,7 @@ class AttachmentFieldTest {
                     assertEquals(cancelled, launched);
                     assertEquals(i % 3 == 0, launched.homingBee());
                     assertEquals(action == HIVE_SCHEDULER && i % 4 == 0, launched.scheduledBee());
-                    assertEquals(action == ALTERNATOR && i % 2 == 0, launched.power() == 0);
+                    assertEquals(action == ALTERNATOR && i % 2 == 0, launched.power() == .2);
                     w.automaticFired(launched,practice);
                 }
             }

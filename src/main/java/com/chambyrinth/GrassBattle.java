@@ -1046,6 +1046,16 @@ final class GrassBattle {
                     }
                 }
             }
+            if (!b.reflected) {
+                if (shots.mods.intercept(b,chest,step,wall,hit,null)) {
+                    world.remove(m.entity);
+                    return true;
+                }
+                if (b.reflected) {
+                    m.sprite.setImage(returnedSeed);
+                    return false;
+                }
+            }
             if (b.reflected) {
                 hit=Double.POSITIVE_INFINITY;
                 Actor target=null;
@@ -1053,7 +1063,10 @@ final class GrassBattle {
                     double t=a.mob.hurtbox().hit(b.position.getX(),b.position.getY(),step.getX(),step.getY());
                     if(t<hit && t<wall) {hit=t;target=a;}
                 }
-                if(target!=null) shots.damageOwner(target.mob,ReflectShield.returnedDamage(b.damage),step.normalize());
+                if(target!=null) {
+                    shots.mods.reflectedHit(b.nest,target.mob,null);
+                    shots.damageOwner(target.mob,ReflectShield.returnedDamage(b.damage),step.normalize());
+                }
             } else if(hit<wall && hit<=1) {
                 world.hurt(b.damage, m.owner == null ? "SEED" : source(m.owner));
                 if(b.freezes) world.freezePlayerFromSeed();

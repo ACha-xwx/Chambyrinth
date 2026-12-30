@@ -95,6 +95,11 @@ final class CombatLoadoutHud extends Group {
     private final Font labelFont;
     private double clock;
     private String readout = "";
+    private final java.util.Queue<ModLink> discoveries=new java.util.ArrayDeque<>();
+    private double discoveryTime;
+    private String discoveryText;
+
+    void discover(ModLink link) { discoveries.add(link); }
 
     private record BadgeTones(Color white, Color highlight, Color mid, Color dark) {
         BadgeTones(String white, String highlight, String mid, String dark) {
@@ -165,11 +170,26 @@ final class CombatLoadoutHud extends Group {
         String summary = "能量 " + amount + " " + cost + "，" + secondary + "，" + slotText + "，" + router.keyLabel(InputRouter.Action.DASH) + " "
                 + dashText + "，" + weapons.equipped().displayName
                 + (weapons.canSwitchWeapon() ? "，"+router.keyLabel(InputRouter.Action.SWITCH_WEAPON)+" 换枪" : "") + (economy.carried() == null ? "，药槽空" :  "，"+router.keyLabel(InputRouter.Action.DRINK_POTION)+" " + potionText)
-                + resonanceText + drawShootingTalents(weapons.shootingStatus());
+                + resonanceText + drawShootingTalents(weapons.shootingStatus()) + drawDiscovery(dt);
         if (!summary.equals(readout)) {
             readout = summary;
             setAccessibleText(summary);
         }
+    }
+
+    private String drawDiscovery(double dt) {
+        discoveryTime=Math.max(0,discoveryTime-dt);
+        if (discoveryTime==0) {
+            if (discoveries.isEmpty()) return "";
+            discoveryText="发现联动  ·  "+discoveries.remove().title;
+            discoveryTime=2;
+        }
+        brush.save();
+        brush.setGlobalAlpha(Math.min(1,discoveryTime/.25));
+        plaque(0,200,174,20,GOLD);
+        centeredWords(discoveryText,87,204,160,GOLD_LIGHT);
+        brush.restore();
+        return "，"+discoveryText;
     }
 
     private String drawShootingTalents(ShootingTalents.Status status) {

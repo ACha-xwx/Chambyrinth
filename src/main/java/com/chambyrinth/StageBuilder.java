@@ -409,6 +409,11 @@ final class StageBuilder {
                 : app.dailyRun ? new Random(app.runSeed ^ 0x53484F545F524E47L)
                 : RandomGenerator.getDefault();
         app.shots = new ShotField(app.solidBounds, shotRandom, app.uiLayer);
+        app.shots.mods.weapons=app.weapons;
+        app.shots.mods.discovered=link -> {
+            if (app.saves.profile.modLinks.add(link) && app.combatLoadout!=null)
+                app.combatLoadout.discover(link);
+        };
         app.shots.setLoop(app.loop);
         app.shots.useBattleSlot(app.weapons.slot);
         app.shots.onSniperHit(amount -> app.weapons.restore(amount));
