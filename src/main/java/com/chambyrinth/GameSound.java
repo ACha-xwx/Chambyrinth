@@ -55,6 +55,8 @@ enum GameSound {
     TWIN_DOWNED("twin-downed", 200),
     TWIN_REVIVE("twin-revive", 300),
     TWIN_SHATTER("twin-shatter", 260),
+    MOLE_DIG("mole-dig", 140),
+    MOLE_POP("mole-pop", 140),
     MIMIC_REVEAL("mimic-reveal", 250),
     MIMIC_STUN("mimic-stun", 250),
 

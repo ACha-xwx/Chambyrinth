@@ -512,7 +512,9 @@ final class GrassBattle {
     }
 
     private static boolean canBeElite(EnemyKind kind) {
-        return kind != EnemyKind.THORN_CANNON && kind != EnemyKind.SCAVENGER && kind != EnemyKind.BOAR && kind != EnemyKind.SHIELD_ORC;
+        return kind != EnemyKind.THORN_CANNON && kind != EnemyKind.SCAVENGER
+                && kind != EnemyKind.BOAR && kind != EnemyKind.SHIELD_ORC
+                && kind != EnemyKind.MOLE_GOBLIN;
     }
 
     static GrassEnemy.EliteType[] selectEliteTypes(boolean eliteRoom, List<EnemyKind> kinds, Random spawn) {
@@ -625,13 +627,14 @@ final class GrassBattle {
     static void refreshSupportBuffs(List<GrassEnemy> enemies) {
         List<GrassEnemy> supports=enemies.stream().filter(GrassEnemy::isSupportElite).toList();
         for(GrassEnemy enemy:enemies) {
-            boolean buffed=!enemy.isSupportElite() && !enemy.isScavenger() && !enemy.isTwinDowned() && supports.stream()
+            boolean buffed=!enemy.isSupportElite() && !enemy.isScavenger() && !enemy.isTwinDowned()
+                    && !enemy.isMoleUnderground() && supports.stream()
                     .anyMatch(support->support.feet.distance(enemy.feet)<=SUPPORT_AURA_RANGE);
             enemy.setSupportBuffed(buffed);
         }
         for(GrassEnemy support:supports) {
             boolean hasAlly=enemies.stream().anyMatch(enemy->!enemy.isSupportElite() && !enemy.isScavenger()
-                    && !enemy.isTwinDowned()
+                    && !enemy.isTwinDowned() && !enemy.isMoleUnderground()
                     && support.feet.distance(enemy.feet)<=SUPPORT_AURA_RANGE);
             support.setSupportingAllies(hasAlly);
         }
@@ -640,7 +643,8 @@ final class GrassBattle {
     private static Point2D supportAllyCenter(List<GrassEnemy> enemies) {
         double x=0,y=0;
         int count=0;
-        for(GrassEnemy enemy:enemies) if(!enemy.isSupportElite() && !enemy.isScavenger() && !enemy.isTwinDowned()) {
+        for(GrassEnemy enemy:enemies) if(!enemy.isSupportElite() && !enemy.isScavenger()
+                && !enemy.isTwinDowned() && !enemy.isMoleUnderground()) {
             x+=enemy.feet.getX();
             y+=enemy.feet.getY();
             count++;
@@ -757,7 +761,7 @@ final class GrassBattle {
                     }
                     return false;
                 }, () -> shatterOrcShield(a.mob), (damage,direction,critical,volley)->{
-            if (a.mob.isTwinDowned()) return 0;
+            if (a.mob.isTwinDowned() || a.mob.isMoleUnderground()) return 0;
             boolean backstab = a.mob.isBackstabHit(direction);
             double effectiveDamage = backstab ? damage * 2 : damage;
             if (backstab && volley != null && volley.spec.impact() == WeaponMod.BACKSTAB) {
@@ -1047,7 +1051,7 @@ final class GrassBattle {
     void bladeStrike(Point2D center,double distance,Map<GrassEnemy,Double> damageReadyAt,double time) {
         for (Actor actor : List.copyOf(active.actors)) {
             var mob = actor.mob;
-            if (mob.isTwinDowned() || mob.hp <= 0) continue;
+            if (mob.isTwinDowned() || mob.isMoleUnderground() || mob.hp <= 0) continue;
             Point2D delta = mob.feet.subtract(center);
             if (mob.arrival>0 || delta.magnitude()>MeadowStudyRoom.BLADE_RADIUS
                     || !active.grid.sight(center,mob.feet)) continue;
@@ -1061,6 +1065,7 @@ final class GrassBattle {
     void explodeNearby(int roomId, Point2D center, double radius, double amount) {
         if (active == null || active.grid.room.id()!=roomId) return;
         for (Actor actor : List.copyOf(active.actors)) {
+            if (actor.mob.isTwinDowned() || actor.mob.isMoleUnderground() || actor.mob.hp <= 0) continue;
             if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet)) {
                 shatterOrcShield(actor.mob);
                 shots.damageOwner(actor.mob,amount,ShotField.DamageSource.TRAP);
@@ -1074,7 +1079,7 @@ final class GrassBattle {
     void damageNearby(int roomId, Point2D center, double radius, double amount,java.util.Set<GrassEnemy> alreadyHit) {
         if (active == null || active.grid.room.id()!=roomId) return;
         for (Actor actor : List.copyOf(active.actors)) {
-            if (actor.mob.isTwinDowned() || actor.mob.hp <= 0) continue;
+            if (actor.mob.isTwinDowned() || actor.mob.isMoleUnderground() || actor.mob.hp <= 0) continue;
             if (actor.mob.feet.distance(center) <= radius && active.grid.sight(center, actor.mob.feet)
                     && (alreadyHit==null || alreadyHit.add(actor.mob)))
                 shots.damageOwner(actor.mob,amount,ShotField.DamageSource.TRAP);
@@ -1414,7 +1419,7 @@ final class GrassBattle {
             if (mob.hp<=0) continue;
             Point2D push=Point2D.ZERO;
             List<SolidBounds> occupied=new ArrayList<>();
-            for(Actor other:r.actors) if(other!=a && !other.mob.isTwinDowned()){
+            for(Actor other:r.actors) if(other!=a && !other.mob.isTwinDowned() && !other.mob.isMoleUnderground()){
                 Point2D delta=mob.feet.subtract(other.mob.feet);
                 if(delta.magnitude()<19) push=push.add(delta.normalize().multiply(1-delta.magnitude()/19));
                 occupied.add(other.mob.collisionbox());
@@ -1494,9 +1499,38 @@ final class GrassBattle {
                 smashBoarChargeProps(r, mob, dt);
             }
             Point2D escortTarget = nearestSupportAlly(mob, enemies);
+            boolean wasMoleDive = mob.action == GrassEnemy.Action.MOLE_DIVE;
+            boolean wasMoleUnderground = mob.isMoleUnderground();
+            boolean wasMoleWarn = mob.isMoleWarning();
             boolean strike=mob.isSupportElite()
                     ? mob.updateSupport(dt,r.grid,allyCenter,push,occupied)
                     : mob.update(dt,r.grid,p,push,occupied,escortTarget);
+            if (mob.isMoleGoblin()) {
+                boolean nowDive = mob.action == GrassEnemy.Action.MOLE_DIVE;
+                boolean nowUnderground = mob.isMoleUnderground();
+                boolean nowWarn = mob.isMoleWarning();
+                if (!wasMoleDive && nowDive) {
+                    world.sound(GameSound.MOLE_DIG);
+                    shots.effects.play("impacts/wood-crate-break", mob.feet.getX(), mob.feet.getY() - 2, 24, .24);
+                }
+                if (!wasMoleUnderground && nowUnderground) {
+                    shots.untrack(mob);
+                    a.health.setVisible(false);
+                    a.buffMarker.setVisible(false);
+                    a.cue.setVisible(false);
+                }
+                if (!wasMoleWarn && nowWarn) {
+                    world.sound(GameSound.MOLE_DIG);
+                    shots.effects.play("impacts/wood-crate-break", mob.feet.getX(), mob.feet.getY() - 2, 28, .22);
+                }
+                if (wasMoleUnderground && !nowUnderground) {
+                    trackActor(a, r);
+                    a.health.setVisible(mob.hp < mob.maxHp());
+                    a.health.setWidth(16.0 * mob.hp / mob.maxHp());
+                    world.sound(GameSound.MOLE_POP);
+                    shots.effects.play("impacts/wood-crate-break", mob.feet.getX(), mob.feet.getY() - 4, 36, .30);
+                }
+            }
             if (mob.isThornCannon() && mob.consumeCannonGlint()) {
                 world.sound(GameSound.CANNON_GLINT);
             }
@@ -1549,7 +1583,10 @@ final class GrassBattle {
                     double angle=Math.toDegrees(Math.atan2(mob.facing.getY(),mob.facing.getX()));
                     shots.effects.play("melee/sword-slash",blade.getX(),blade.getY(),30,.22,angle);
                 }
-                if(mob.meleeConnects(r.grid,p)) world.hurt(mob.attackDamage(), source(mob));
+                boolean hitsPlayer = mob.action == GrassEnemy.Action.MOLE_POP
+                        ? mob.feet.distance(p) <= GrassEnemy.MOLE_POP_REACH && r.grid.sight(mob.feet, p)
+                        : mob.meleeConnects(r.grid, p);
+                if(hitsPlayer) world.hurt(mob.attackDamage(), source(mob));
                 else breakCrate(r,firstBarrier(r,mob.feet,mob.facing.multiply(mob.meleeAttackRange())));
             }
             art.draw(a.sprite,mob);
@@ -1560,8 +1597,13 @@ final class GrassBattle {
             a.buffMarker.setVisible(mob.isSupportBuffed());
             a.buffMarker.setOpacity(.65+.35*(.5+.5*Math.sin(mob.time*8)));
             updateEmergence(a);
-            a.cue.setVisible(!mob.isBoar() && mob.action==GrassEnemy.Action.WINDUP);
-            a.cue.setWidth(2+12*Math.min(1,mob.time/mob.attackWindup(mob.rangedAttack())));
+            if (mob.isMoleWarning()) {
+                a.cue.setVisible(true);
+                a.cue.setWidth(2 + 12 * mob.moleWarnProgress());
+            } else {
+                a.cue.setVisible(!mob.isBoar() && mob.action==GrassEnemy.Action.WINDUP);
+                a.cue.setWidth(2+12*Math.min(1,mob.time/mob.attackWindup(mob.rangedAttack())));
+            }
             if(a.chargeLine!=null) {
                 boolean warning=mob.action==GrassEnemy.Action.WINDUP;
                 a.chargeLine.setVisible(warning);
@@ -1582,7 +1624,8 @@ final class GrassBattle {
                 a.weakpoint.setVisible(mob.isVulnerable());
                 a.weakpoint.setOpacity(.7+.3*Math.abs(Math.sin(mob.time*8)));
             }
-            a.entity.setPosition(mob.feet);a.entity.setZIndex(depth(mob.feet));
+            a.entity.setPosition(mob.feet);
+            a.entity.setZIndex(mob.isMoleUnderground() ? depth(mob.feet) - 2 : depth(mob.feet));
         }
         updateTwinTethers(r, dt, p);
         Point2D chest=p.add(0,-10);
@@ -1677,7 +1720,7 @@ final class GrassBattle {
                 hit=Double.POSITIVE_INFINITY;
                 Actor target=null;
                 for (var a:r.actors) {
-                    if (a.mob.isTwinDowned() || a.mob.hp <= 0) continue;
+                    if (a.mob.isTwinDowned() || a.mob.isMoleUnderground() || a.mob.hp <= 0) continue;
                     double t=a.mob.hurtbox().hit(b.position.getX(),b.position.getY(),step.getX(),step.getY());
                     if(t<hit && t<wall) {hit=t;target=a;}
                 }
@@ -1718,7 +1761,7 @@ final class GrassBattle {
             }
             if (room != active) continue;
             for (var actor : List.copyOf(room.actors)) {
-                if (actor.mob.arrival<=0 && !actor.mob.isTwinDowned() && actor.mob.hp > 0
+                if (actor.mob.arrival<=0 && !actor.mob.isTwinDowned() && !actor.mob.isMoleUnderground() && actor.mob.hp > 0
                         && group.spikes.stream().anyMatch(spike -> spike.hits(actor.mob.feet))
                         && group.victims.add(actor.mob))
                     shots.damageOwner(actor.mob,4,ShotField.DamageSource.TRAP);
@@ -1769,7 +1812,7 @@ final class GrassBattle {
         for (Actor other : List.copyOf(room.actors)) {
             if (boar.hp <= 0) break;
             GrassEnemy victim = other.mob;
-            if (victim == boar || victim.hp <= 0 || victim.arrival > 0) continue;
+            if (victim == boar || victim.hp <= 0 || victim.arrival > 0 || victim.isTwinDowned() || victim.isMoleUnderground()) continue;
             if (victim.feet.distance(boar.feet) > 22) continue;
             if (!boar.claimChargeAllyHit(victim)) continue;
             Point2D side = victim.feet.subtract(boar.feet);
@@ -1835,7 +1878,7 @@ final class GrassBattle {
                 world.vortexPull(playerStep);
             for(Actor actor:room.actors) {
                 GrassEnemy mob=actor.mob;
-                if(mob==vortex.owner || mob.hp<=0 || mob.arrival>0) continue;
+                if(mob==vortex.owner || mob.hp<=0 || mob.arrival>0 || mob.isTwinDowned() || mob.isMoleUnderground()) continue;
                 Point2D mobStep=vortex.enemyPull(mob.feet,mob.elite,dt);
                 if(mobStep.magnitude()>1e-9 && room.grid.sight(vortex.center,mob.feet))
                     mob.pushMagnetic(mobStep);
@@ -1902,7 +1945,7 @@ final class GrassBattle {
 
         if(axe.reflected && !axe.returning) {
             for(Actor target:room.actors) {
-                if (target.mob.isTwinDowned() || target.mob.hp <= 0) continue;
+                if (target.mob.isTwinDowned() || target.mob.isMoleUnderground() || target.mob.hp <= 0) continue;
                 double hit=target.mob.hurtbox().hit(axe.position.getX(),axe.position.getY(),step.getX(),step.getY());
                 if(hit<=1 && hit<wall) {
                     if (target.mob.blocksFrontHit(step)) blockOrcShield(target.mob);
@@ -1995,7 +2038,7 @@ final class GrassBattle {
             double hit = Double.POSITIVE_INFINITY;
             Actor target = null;
             for (Actor actor : room.actors) {
-                if (actor.mob.isTwinDowned() || actor.mob.hp <= 0) continue;
+                if (actor.mob.isTwinDowned() || actor.mob.isMoleUnderground() || actor.mob.hp <= 0) continue;
                 double t = actor.mob.hurtbox().hit(blade.position.getX(), blade.position.getY(), step.getX(), step.getY());
                 if (t < hit && t < wall) {
                     hit = t;
@@ -2212,7 +2255,7 @@ final class GrassBattle {
                 double hit = Double.POSITIVE_INFINITY;
                 Actor target = null;
                 for (Actor a : List.copyOf(r.actors)) {
-                    if (a.mob.hp <= 0) continue;
+                    if (a.mob.isTwinDowned() || a.mob.hp <= 0 || a.mob.isMoleUnderground()) continue;
                     SolidBounds box = a.mob.hurtbox();
                     SolidBounds padded = new SolidBounds(
                             box.x() - CannonOrb.HIT_PADDING, box.y() - CannonOrb.HIT_PADDING,
@@ -2284,7 +2327,7 @@ final class GrassBattle {
         shots.damageOwner(directTarget, directDamage, impactDir);
         for (Actor other : List.copyOf(r.actors)) {
             GrassEnemy mob = other.mob;
-            if (mob == directTarget || mob.hp <= 0 || mob.arrival > 0) continue;
+            if (mob == directTarget || mob.hp <= 0 || mob.arrival > 0 || mob.isTwinDowned() || mob.isMoleUnderground()) continue;
             if (mob.feet.distance(center) > radius || !r.grid.sight(center, mob.feet)) continue;
             Point2D outward = mob.feet.subtract(center);
             Point2D dir = outward.magnitude() > 1e-6 ? outward.normalize() : impactDir;

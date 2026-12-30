@@ -10,7 +10,8 @@ enum EnemyKind {
     GUARD("orc3", 124, 37, .25, .44, 0),
     SCAVENGER("slime4", 125, 0, 0, 0, 0),
     BOAR("orc6", 78, 58, .20, .44, 0),
-    SHIELD_ORC("orc7", 62, 34, .20, .37, 0);
+    SHIELD_ORC("orc7", 62, 34, .20, .37, 0),
+    MOLE_GOBLIN("mole1", 92, 34, .28, .44, 0);
 
     final String sheet;
     final double speed, reach, windup, recovery, turnRate;
@@ -43,8 +44,9 @@ enum EnemyKind {
     }
     int hp(boolean elite) {
         if (this == SCAVENGER) return 6;
+        if (this == MOLE_GOBLIN) return 8;
         int base = this == BOAR ? 24 : this == SHIELD_ORC ? 16 : 12;
         return elite ? base * 2 : base;
     }
-    int damage(boolean elite) { return this == SCAVENGER ? 0 : elite ? 2 : 1; }
+    int damage(boolean elite) { return this == SCAVENGER ? 0 : this == MOLE_GOBLIN ? 1 : elite ? 2 : 1; }
 }
