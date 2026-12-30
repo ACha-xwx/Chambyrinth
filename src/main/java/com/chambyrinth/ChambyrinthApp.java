@@ -1249,6 +1249,20 @@ public final class ChambyrinthApp extends GameApplication {
                 damageEnemy(1);
                 bladePush.start(push);
             }
+            public void knockback(Point2D direction,double distance) {
+                if(developer.ignoreDamage || dash.immuneToDirectHit() || direction.magnitude()<.001) return;
+                Point2D unit=direction.normalize();
+                double moved=0;
+                while(moved<distance) {
+                    double step=Math.min(4,distance-moved);
+                    double beforeX=playerX,beforeY=playerY;
+                    if(!tryMove(unit.getX()*step,unit.getY()*step)) break;
+                    double actual=Math.hypot(playerX-beforeX,playerY-beforeY);
+                    if(actual<.001) break;
+                    moved+=actual;
+                }
+                player.setZIndex(StageBuilder.depth(playerY));
+            }
             public void bossZoneDamage(SlimeEncounter.ZoneElement element) {
                 if(dash.immuneToDirectHit() || element==SlimeEncounter.ZoneElement.POISON && economy.poisonImmune()
                         || element==SlimeEncounter.ZoneElement.FIRE && economy.fireImmune()) return;
