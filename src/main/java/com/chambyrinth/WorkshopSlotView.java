@@ -405,7 +405,7 @@ final class WorkshopSlotView extends Canvas {
         if (machine.guidedWorkshop()) return "练习配装  ·  " + machine.lessonRecipe().title
                 + "\n" + machine.lessonRecipe().recipe()
                 + "\n三枚相同图案连成一线，获得一件配件。"
-                + "\n放弃配件后，重新打开练习机可补领练习券。"
+                + "\n未装完的配件会保留，按 E 重开练习机可继续安装。"
                 + "\n正式工坊还能锁格、拨轮和锻造。";
         return "奖池  " + machine.pool() + "\n横、竖或斜向连成三个相同符号，每条线出一件配件。"
                 + "\n已转 " + machine.spins() + " 次，可抽 " + poolSize + " 种配件，可重复获得"
