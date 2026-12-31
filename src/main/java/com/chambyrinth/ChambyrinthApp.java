@@ -897,6 +897,7 @@ public final class ChambyrinthApp extends GameApplication {
             if (shots.fireAutomatic(move, volley, new Point2D(playerX, playerY), muzzle,
                     equippedGun.angleRadians(), closedDoor())) {
                 weapons.automaticFired(spec,workshop);
+                if (training != null) training.automaticFired(move, spec);
                 (wide ? GameSound.SHOTGUN : move.skill().to == WeaponState.Profile.SMG
                         ? GameSound.SMG : GameSound.BURST_PISTOL).play();
                 shots.emitMuzzleResidue(wide, muzzle, equippedGun.angleRadians());
@@ -925,7 +926,8 @@ public final class ChambyrinthApp extends GameApplication {
                 : dash.active() ? playerVelocity : walkMotion.slingReady() ? walkMotion.velocity() : Point2D.ZERO;
         boolean moving = dash.active() || launchVelocity.magnitude() > 1e-9;
         shots.playerPose(new Point2D(playerX,playerY),router.aimPoint(),weapons.equipped());
-        var shot = weapons.shoot(workshop,vitals.shield()==vitals.shieldCapacity(),
+        boolean trainingRange = training != null && training.area == WorkshopTraining.Area.MACHINE;
+        var shot = weapons.shoot(workshop || trainingRange,vitals.shield()==vitals.shieldCapacity(),
                 moving,economy.power(),economy.saving(),weapons.slot.active(BattleSlot.Result.ARC),
                 chamberPress == weapons.equipped() ? vitals : null);
         if (shot == null) return;
@@ -1834,15 +1836,15 @@ public final class ChambyrinthApp extends GameApplication {
                 GameSound.INTERACT.play();
                 boolean practice=training!=null && training.area==WorkshopTraining.Area.MACHINE;
                 if (practice) training.machineOpened();
-                if (practice && training.step==WorkshopTraining.Step.MACHINE && machine.prizes().isEmpty()) tickets=1;
+                if (practice && training.step==WorkshopTraining.Step.MACHINE && machine.prizes().isEmpty()
+                        && !AttachmentLesson.assembled(weapons, machine.lessonRecipe())) tickets=1;
                 var slot=workshop || practice ? machine : session.themeMachines.get(currentRoomId);
                 overlays.panel(WorkshopPanel.create(slot,weapons,()->tickets,()->tickets--,()->{
                     refreshStats();
                     var group=(Group)closest.entity().getViewComponent().getChildren().getFirst();
                     WorkshopPanel.circuit(group,closest.sprite().getFitWidth(),closest.sprite().getFitHeight(),weapons);
-                    if (practice && training.step==WorkshopTraining.Step.MACHINE
-                            && java.util.Arrays.stream(WeaponMod.Slot.values()).anyMatch(part->weapons.installed(part)!=null)) {
-                        training.passage("改件已安装");
+                    if (practice && training.startAttachmentPractice(weapons, machine)) {
+                        stages.addAttachmentTarget();
                         refreshTrainingGuide();
                     }
                 },overlays::closeInteraction,pixelFontFamily,settingsStore.visuals()));

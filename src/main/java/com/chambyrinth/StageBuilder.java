@@ -333,6 +333,23 @@ final class StageBuilder {
 
     private void spawnShotgunTargetCrate() {
         Point2D at = WorkshopTraining.TARGET;
+        var targetEntity = addTargetCrate(at);
+        app.shots.onPlateHit(WorkshopTraining.TARGET_PLATE, profile -> {
+            if (!app.training.targetHit(profile)) return;
+            app.shots.forgetPlate(WorkshopTraining.TARGET_PLATE);
+            app.combatWorld.remove(targetEntity);
+            app.shots.effects.play("impacts/wood-crate-break", at.getX(), at.getY() - 4, 62, .48);
+            GameSound.CRATE_BREAK.play();
+        });
+    }
+
+    void addAttachmentTarget() {
+        var target = addTargetCrate(AttachmentLesson.TARGET.add(0, 4));
+        // A regular hit receiver (not a breakable plate) lets the real two-tile combo rule run.
+        app.shots.trackHit(target, () -> AttachmentLesson.HITBOX, (amount, direction, critical) -> amount);
+    }
+
+    private Entity addTargetCrate(Point2D at) {
         var box = MeadowStudyRoom.image("crate");
         box.setFitWidth(30);
         box.setFitHeight(31);
@@ -349,13 +366,7 @@ final class StageBuilder {
         var targetEntity = addWorldNode(group, null, at.getX() - 15, at.getY() - 21, false);
         targetEntity.setZIndex(depth(at.getY() + 4));
         app.shots.effects.play("pickups/collect-burst", at.getX(), at.getY() - 6, 44, .42);
-        app.shots.onPlateHit(WorkshopTraining.TARGET_PLATE, profile -> {
-            if (!app.training.targetHit(profile)) return;
-            app.shots.forgetPlate(WorkshopTraining.TARGET_PLATE);
-            app.combatWorld.remove(targetEntity);
-            app.shots.effects.play("impacts/wood-crate-break", at.getX(), at.getY() - 4, 62, .48);
-            GameSound.CRATE_BREAK.play();
-        });
+        return targetEntity;
     }
 
     private ImageView addTrainingLauncher() {
@@ -502,6 +513,10 @@ final class StageBuilder {
         app.shots = new ShotField(app.solidBounds, shotRandom, app.uiLayer);
         app.shots.mods.weapons=app.weapons;
         app.shots.mods.discovered=link -> {
+            if (app.training != null) {
+                if (app.training.linkActivated(link)) app.tickets = 1;
+                return;
+            }
             if (app.saves.profile.modLinks.add(link) && app.combatLoadout!=null)
                 app.combatLoadout.discover(link);
         };

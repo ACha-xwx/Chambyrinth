@@ -163,6 +163,105 @@ class TutorialFlowTest {
         });
     }
 
+    @Test void guidedRecipesOnlyReplaceMissingPartsAndLeaveTheCampaignMachineAlone() {
+        for (long seed : new long[]{1, 16, 968}) {
+            var machine = SlotMachine.trainingWorkshop(seed);
+            var guns = new WeaponState();
+            guns.unlock(WeaponState.Profile.SHOTGUN);
+            var spent = new AtomicInteger();
+            assertFalse(machine.spin(guns, 0, spent::incrementAndGet));
+            for (var recipe : java.util.List.of(ModLink.FLAME, ModLink.KALEIDOSCOPE)) {
+                assertEquals(recipe, machine.lessonRecipe());
+                assertTrue(machine.spin(guns, 1, spent::incrementAndGet));
+                assertEquals(java.util.List.of(0, 2), machine.winningLines());
+                assertEquals(recipe.parts, machine.prizes().stream().map(SlotMachine.Prize::mod).toList());
+                assertFalse(machine.spin(guns, 1, spent::incrementAndGet));
+                for (var prize : machine.prizes()) {
+                    for (int cell : SlotMachine.LINES[prize.line()]) assertEquals(prize.mod().theme.ordinal(), machine.cell(cell));
+                }
+                var first = machine.prizes().getFirst();
+                var second = machine.prizes().getLast();
+                assertTrue(machine.install(second, guns));
+                assertFalse(machine.install(second, guns));
+                assertTrue(machine.discard(first));
+                assertTrue(machine.spin(guns, 1, spent::incrementAndGet));
+                assertEquals(java.util.List.of(first.line()), machine.winningLines());
+                assertEquals(1, machine.prizes().size());
+                assertEquals(first.mod(), machine.prizes().getFirst().mod());
+                assertTrue(machine.install(machine.prizes().getFirst(), guns));
+                assertTrue(AttachmentLesson.assembled(guns, recipe));
+                assertFalse(machine.spin(guns, 1, spent::incrementAndGet));
+                if (recipe == ModLink.FLAME) assertTrue(machine.nextLesson(recipe));
+                assertFalse(machine.nextLesson(recipe));
+            }
+            assertEquals(4, spent.get());
+            assertEquals(1, guns.reserveCount(WeaponMod.SWARM_VOLLEY));
+            var campaign = SlotMachine.workshopStrategy(true, seed);
+            assertFalse(campaign.guidedWorkshop());
+            assertFalse(campaign.nextLesson(ModLink.FLAME));
+            assertFalse(SlotMachine.training(seed).guidedWorkshop());
+        }
+    }
+
+    @Test void attachmentLessonChecksTheShotAndSwitchWindowAndUsesReboundKeys() throws Exception {
+        onFx(() -> {
+            var machine = SlotMachine.trainingWorkshop(16);
+            var guns = new WeaponState();
+            var pistol = WeaponState.Profile.PISTOL;
+            var shotgun = WeaponState.Profile.SHOTGUN;
+            guns.unlock(shotgun);
+            var router = new InputRouter(null);
+            assertTrue(router.rebind(InputRouter.Action.SWITCH_WEAPON, javafx.scene.input.KeyCode.T));
+            var room = new GrassBattle(Area.MACHINE.room, java.util.List.of(), new ShotField(java.util.List.of()), null, null);
+            var lesson = new WorkshopTraining(Area.MACHINE, null, room, router);
+            var feet = AttachmentLesson.STANCE;
+            var shield = new ReflectShield();
+            assertFalse(lesson.allowsBattleSlot());
+            assertTrue(machine.spin(guns, 1, () -> {}));
+            assertTrue(machine.install(machine.prizes().getFirst(), guns));
+            assertFalse(lesson.startAttachmentPractice(guns, machine));
+            assertTrue(machine.install(machine.prizes().getFirst(), guns));
+            assertTrue(lesson.startAttachmentPractice(guns, machine));
+            assertFalse(lesson.startAttachmentPractice(guns, machine));
+            assertEquals(WorkshopTraining.Focus.FLAME_LINK, lesson.activeFocus(feet, shield, guns));
+            assertFalse(lesson.linkActivated(ModLink.MIRROR));
+            assertTrue(lesson.linkActivated(ModLink.FLAME));
+            assertFalse(lesson.linkActivated(ModLink.FLAME));
+            assertTrue(lesson.hint(feet).contains("改枪机"));
+            assertTrue(machine.spin(guns, 1, () -> {}));
+            for (var prize : machine.prizes()) assertTrue(machine.install(prize, guns));
+            assertEquals(shotgun, guns.equipped());
+            guns.select(pistol);
+            assertEquals(WorkshopTraining.Focus.SWITCH_COMBO, lesson.activeFocus(feet, shield, guns));
+            assertTrue(lesson.hint(feet).contains("T"));
+            guns.select(shotgun);
+            assertTrue(lesson.hint(Point2D.ZERO).contains("靠近"));
+            guns.advance(.55);
+            var hit = new SwitchCombo.Hit(this, 1.5, 1, false, false, false, 1, 1);
+            guns.shoot(true, true, false, false, false).round().hit(hit);
+            assertFalse(lesson.hint(feet).contains("现在"), "a single shot does not store a prism");
+            var early = guns.switchTo(pistol);
+            lesson.automaticFired(early, guns.automaticShot(true, true, false, false));
+            assertEquals(Step.MACHINE, lesson.step);
+            assertTrue(lesson.feedbackText(shield).contains("切早"));
+            guns.select(shotgun);
+            guns.advance(SwitchCombo.COOLDOWN + .1);
+            for (int i=0; i<2; i++) {
+                guns.advance(.50, true);
+                guns.shoot(true, true, false, false, false).round().hit(hit);
+            }
+            assertTrue(lesson.hint(feet).contains("现在按 T"));
+            lesson.update(.016, feet, false, shield);
+            guns.advance(5);
+            assertTrue(lesson.hint(feet).contains("现在按 T"));
+            assertEquals(Step.MACHINE, lesson.step);
+            var burst = guns.switchTo(pistol);
+            lesson.automaticFired(burst, guns.automaticShot(true, true, false, false));
+            assertEquals(Step.PASSAGE, lesson.step);
+            assertFalse(lesson.allowsBattleSlot());
+        });
+    }
+
     @Test void homeKeepsakesRenderOnCpuAndCodexDeskRecoversCleanly() throws Exception {
         onFx(() -> {
             for (var display : HomeKeepsakes.ALL) {

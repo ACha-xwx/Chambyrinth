@@ -402,6 +402,11 @@ final class WorkshopSlotView extends Canvas {
     }
 
     String rulesText() {
+        if (machine.guidedWorkshop()) return "练习配装  ·  " + machine.lessonRecipe().title
+                + "\n" + machine.lessonRecipe().recipe()
+                + "\n三枚相同图案连成一线，获得一件配件。"
+                + "\n放弃配件后，重新打开练习机可补领练习券。"
+                + "\n正式工坊还能锁格、拨轮和锻造。";
         return "奖池  " + machine.pool() + "\n横、竖或斜向连成三个相同符号，每条线出一件配件。"
                 + "\n已转 " + machine.spins() + " 次，可抽 " + poolSize + " 种配件，可重复获得"
                 + "\n每把枪独立配装，卸下的配件可装到另一把枪。"
@@ -423,7 +428,7 @@ final class WorkshopSlotView extends Canvas {
     }
 
     private int strategyTarget(double x, double y) {
-        if (machine.strategy == null || spinning || visualDemo || machine.spins() == 0) return -1;
+        if (machine.strategy == null || machine.guidedWorkshop() || spinning || visualDemo || machine.spins() == 0) return -1;
         for (int col = 0; col < 3; col++) {
             double dx = x - WINDOW_X - col * STEP;
             if (dx < 0 || dx >= COL) continue;
@@ -554,7 +559,7 @@ final class WorkshopSlotView extends Canvas {
                 machine.theme == null ? null : accent, intensity(VisualOptions.Channel.LIGHT));
         effects.drawFront(brush, celebration, jackpot, warning == 6, wheelAngle, wheelSpeed, accent);
         brush.restore();
-        if (machine.strategy != null) WorkshopBrass.draw(brush, machine, rules.getFont().getFamily(),
+        if (machine.strategy != null && !machine.guidedWorkshop()) WorkshopBrass.draw(brush, machine, rules.getFont().getFamily(),
                 spinning || visualDemo, displayedHeat, displayedRebates, hoveredCell, hoveredNudge);
         if (celebrated) drawPrizeCues(brush);
         drawOverlay();

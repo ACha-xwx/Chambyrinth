@@ -6,6 +6,7 @@ import static com.chambyrinth.WeaponState.Profile.*;
 /** Per-run switch windows use gameplay time, including the pause during hit stop. */
 final class SwitchCombo {
     static final double PERFECT = .15, WINDOW = .60, COOLDOWN = 2;
+    static final double BURST_TILES = 2;
     static final double AUTO_INTERVAL = .065;
     private static final double EPS = 1e-9;
     static final double EXECUTE_HEALTH = .40;
@@ -117,6 +118,14 @@ final class SwitchCombo {
     private int sequence, rounds, shotNumber, lastFocusedShot = -1;
     private Object focusedTarget;
     private Skill window;
+    private boolean heldForLesson;
+
+    boolean holdPracticeBurst() {
+        if (heldForLesson || window != Skill.BURST) return false;
+        heldForLesson = true;
+        return true;
+    }
+
     private boolean perfectParry, lowEnergy;
     private Object target;
     private Move active, feedback;
@@ -124,7 +133,7 @@ final class SwitchCombo {
     void advance(double dt) {
         if (!Double.isFinite(dt) || dt <= 0) return;
         now += dt;
-        if (window != null && now > opened + WINDOW + EPS) closeWindow();
+        if (window != null && !heldForLesson && now > opened + WINDOW + EPS) closeWindow();
         if (now + EPS >= shockAt) {
             if (now <= shockAt + WINDOW + EPS) offer(Skill.SHOCK, null, false, shockAt);
             shockAt = Double.POSITIVE_INFINITY;
@@ -150,6 +159,7 @@ final class SwitchCombo {
     }
 
     private void closeWindow() {
+        heldForLesson = false;
         window = null;
         target = null;
     }
@@ -169,7 +179,7 @@ final class SwitchCombo {
             case FOCUS -> now <= dashUntil + EPS;
             case RAPID -> hit.health <= 0 || hit.boss && hit.critical;
             case MARK -> hit.tiles + EPS >= 6;
-            case BURST -> hit.tiles <= 2 + EPS;
+            case BURST -> hit.tiles <= BURST_TILES + EPS;
             case PURSUIT -> hit.targets >= 2 || hit.boss && hit.pellets >= 3;
             case PIERCE -> hit.pellets >= 4;
             case FINISHER -> round.sprayTime + EPS >= .8;

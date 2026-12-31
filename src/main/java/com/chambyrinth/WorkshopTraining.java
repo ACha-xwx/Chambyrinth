@@ -26,6 +26,8 @@ final class WorkshopTraining {
         NONE,
         WEAPON_SLOT,
         TICKET_MACHINE,
+        FLAME_LINK,
+        SWITCH_COMBO,
         DASH_INVINCIBLE,
         VITALS_FINITE,
         REFLECT_SHIELD,
@@ -108,6 +110,8 @@ final class WorkshopTraining {
     private boolean armed, flying, respondNow;
     private boolean blocked;
     private boolean shotgunSelected;
+    private AttachmentLesson attachments;
+    private AttachmentLesson.Phase paintedLesson;
     private boolean targetCleared;
     private boolean parried;
     private boolean perfect;
@@ -350,6 +354,25 @@ final class WorkshopTraining {
         dismissedFocus.add(Focus.TICKET_MACHINE);
     }
 
+    boolean startAttachmentPractice(WeaponState guns, SlotMachine machine) {
+        if (step != Step.MACHINE || attachments != null || !AttachmentLesson.assembled(guns, machine.lessonRecipe())) return false;
+        attachments = new AttachmentLesson(guns, machine);
+        return true;
+    }
+
+    boolean linkActivated(ModLink link) {
+        if (step != Step.MACHINE || attachments == null || !attachments.activated(link)) return false;
+        GameSound.PICKUP.play();
+        feedback("点着了！再领一张券");
+        return true;
+    }
+
+    void automaticFired(SwitchCombo.Move move, ShotSpec shot) {
+        if (step != Step.MACHINE || attachments == null || move.skill() != SwitchCombo.Skill.BURST) return;
+        if (attachments.completed(move, shot)) passage("极速点射  ·  万花筒");
+        else if (shot.extras().prisms() == 0) feedback("切早了，换回霰弹枪再试");
+    }
+
     void dismissFocus(Focus focus) {
         if (focus != null && focus != Focus.NONE) dismissedFocus.add(focus);
     }
@@ -359,6 +382,13 @@ final class WorkshopTraining {
             case SWITCH_WEAPON -> !shotgunSelected && !dismissedFocus.contains(Focus.WEAPON_SLOT)
                     ? Focus.WEAPON_SLOT : Focus.NONE;
             case MACHINE -> {
+                if (attachments != null) {
+                    yield switch (attachments.phase(feet)) {
+                        case EQUIP_PISTOL, HEAT -> Focus.FLAME_LINK;
+                        case SHOTGUN -> Focus.SWITCH_COMBO;
+                        default -> Focus.NONE;
+                    };
+                }
                 if (dismissedFocus.contains(Focus.TICKET_MACHINE)) yield Focus.NONE;
                 if (guideClock > 0.65 && feet != null && feet.distance(MACHINE) <= 68) {
                     dismissedFocus.add(Focus.TICKET_MACHINE);
@@ -552,6 +582,10 @@ final class WorkshopTraining {
 
     void update(double dt, Point2D feet, boolean dashing, ReflectShield shield) {
         guideClock += dt;
+        if (step == Step.MACHINE && attachments != null && attachments.holdChargedBurst()) {
+            GameSound.PICKUP.play();
+            feedback("棱镜已就绪！");
+        }
         correctionTime=Math.max(0,correctionTime-dt);
         if (step==Step.WALK && feet.distance(RANGE_STANCE)<34) {
             step=Step.CRATE;
@@ -623,7 +657,8 @@ final class WorkshopTraining {
             case WALK -> router.movementKeys(" ")+"　走到靶位线";
             case CRATE -> "准心瞄准木箱开枪 (" + (RANGE_CRATES.size() - rangeCratesRemaining) + "/" + RANGE_CRATES.size() + ")";
             case SWITCH_WEAPON -> shotgunSelected ? "瞄准靶箱，左键试射" : "按 "+router.keyLabel(InputRouter.Action.SWITCH_WEAPON)+" 换霰弹枪";
-            case MACHINE -> "给枪装一件改件";
+            case MACHINE -> attachments == null ? "在改枪机上装好两件配件"
+                    : attachments.hint(feet, router.keyLabel(InputRouter.Action.SWITCH_WEAPON));
             case DASH -> "按" + router.keyLabel(InputRouter.Action.DASH) + "无敌冲刺，冲到亮标";
             case MELEE_READY -> "冲刺练习完成";
             case MELEE -> router.keyLabel(InputRouter.Action.DASH) + "冲刺无敌躲弹，清光怪物";
@@ -656,7 +691,7 @@ final class WorkshopTraining {
             case WALK -> "移动热身";
             case CRATE -> "准心手枪 " + (RANGE_CRATES.size() - rangeCratesRemaining) + "/" + RANGE_CRATES.size();
             case SWITCH_WEAPON -> shotgunSelected ? "霰弹试射" : "双枪快切";
-            case MACHINE -> "转机改枪";
+            case MACHINE -> attachments == null ? "工坊改枪机" : attachments.topic(feet);
             case DASH -> "冲刺无敌 " + (dashTarget + 1) + "/3";
             case MELEE_READY -> "血盾与实战";
             case MELEE -> "冲刺无敌躲弹";
@@ -684,7 +719,9 @@ final class WorkshopTraining {
             case SWITCH_WEAPON -> shotgunSelected
                     ? "霰弹贴近才疼，把准心套上东边靶箱开枪。实战条件够了按 " + sw + " 快切还能出免费战技。"
                     : "三个箱子都碎了，霰弹枪归你。按 " + sw + " 换上试试——手枪中距离稳，霰弹近身扇面狠。";
-            case MACHINE -> "过去按 " + interact + " 试试这台“转机”。投券摇出三连就掉配件，点格子能锁能拨轮，多余件还能进熔炉锻造。";
+            case MACHINE -> attachments == null
+                    ? "走近老虎机，按 " + interact + " 打开。咱们先给手枪装两件配件。"
+                    : attachments.line(feet, sw);
             case DASH -> switch (dashTarget) {
                 case 0 -> "看左下和正下方的冲刺条。按住 " + router.keyLabel(DASH_KEYS.get(0)) + " 点 " + dashKey
                         + " 冲过去——起手 0.16 秒全身无敌，子弹、近战和地刺毒雾陷阱都能直接穿过，不掉血。";
@@ -714,11 +751,11 @@ final class WorkshopTraining {
             case CHEST -> "清完战斗房常掉宝箱。走近按 " + interact + " 打开，先拿瓶能量药放身上。";
             case SUPPLY -> "看左下角亮起的药水槽。能量满时不会浪费，先朝空地开一枪，再按 " + potion + " 喝药回能。";
             case EXIT -> battleSlotTested
-                    ? "三连出强效，混搭也能清弹满盾；平时多靠完美弹反、2血以下杀怪和机关连杀攒槽。去东边传送门按 " + interact + " 进 1-1，帮老麦找阿禾吧。"
-                    : "看左侧亮起的转机槽。实战靠完美弹反、2血以下杀怪或机关连杀攒满 100，已帮你灌满，按 " + slotKey + " 摇一把战斗老虎机试试。";
+                    ? "摇出三连有特殊效果，没凑齐也能清掉弹幕、回满护盾。去东边传送门按 " + interact + " 进 1-1，帮老麦找阿禾吧。"
+                    : "战斗老虎机不用券。完美弹反、2血以下杀怪、机关连杀都能给转机槽充能。已经攒满 100 了，按 " + slotKey + " 摇一把！";
             case PASSAGE -> switch (area) {
                 case RANGE -> "移动、准心和换枪都顺手了。进东门去改枪间，看看我那台“转机”。";
-                case MACHINE -> "配件装好了。野外宝箱房还有免费转 3 次的主题机。进东门练冲刺和拉扯。";
+                case MACHINE -> "手枪自动连射是「极速点射」，多出的三束光是「万花筒」。实战中，霰弹枪近身命中后要在 0.6 秒内切枪。";
                 case MELEE -> "躲弹和拉扯都稳了，群怪困不住你。进东门试盾场，教你举盾和弹反。";
                 case SHIELD -> "弹反和转机充能都上手了。进最后一间补给站，试完绝境转机就能出发。";
                 case SUPPLIES -> "收拾妥当就去东边传送门出发吧。";
@@ -742,6 +779,11 @@ final class WorkshopTraining {
         return mask;
     }
 
+    private Point2D attachmentTarget(Point2D feet) {
+        return attachments == null || attachments.phase(feet) == AttachmentLesson.Phase.REFIT
+                ? MACHINE : AttachmentLesson.TARGET;
+    }
+
     void drawGuide(Point2D feet, DashState dash, Label marker) {
         Point2D target=switch(step) {
             case WALK -> RANGE_STANCE;
@@ -750,7 +792,7 @@ final class WorkshopTraining {
             case DASH -> DASH_TARGETS.get(dashTarget);
             case MELEE_READY -> feet;
             case PARRY -> readyForFight() ? feet : null;
-            case MACHINE -> MACHINE;
+            case MACHINE -> attachmentTarget(feet);
             case CHEST -> CHEST;
             case EXIT -> EXIT;
             case PASSAGE -> area==Area.SHIELD ? SHIELD_PASSAGE : area.eastDoor();
@@ -768,7 +810,15 @@ final class WorkshopTraining {
                     +"   "+(dashTarget+1)+"/3";
             case MELEE_READY -> interact+"开始实战";
             case PARRY -> interact+"继续";
-            case MACHINE -> interact+"打开改枪机";
+            case MACHINE -> {
+                if (attachments == null) yield interact+"打开改枪机";
+                yield switch (attachments.phase(feet)) {
+                    case EQUIP_PISTOL, SHOTGUN, SWITCH -> "按 "+router.keyLabel(InputRouter.Action.SWITCH_WEAPON)+" 换枪";
+                    case HEAT, CHARGE -> "按住左键";
+                    case REFIT -> interact+"打开改枪机";
+                    case CLOSE_IN -> "贴近靶子";
+                };
+            }
             case CHEST -> interact+"开宝箱";
             case EXIT -> interact+"进入 1-1";
             case PASSAGE -> passageKey;
@@ -782,7 +832,7 @@ final class WorkshopTraining {
             case MELEE_READY, PARRY -> 52;
             case SWITCH_WEAPON -> shotgunSelected ? 48 : 44;
             case PASSAGE -> 27;
-            case MACHINE -> 74;
+            case MACHINE -> target.equals(MACHINE) ? 74 : 44;
             default -> 44;
         };
         marker.setLayoutY(target.getY()-lift);
@@ -790,7 +840,7 @@ final class WorkshopTraining {
 
     private void drawGround(Point2D feet, DashState dash, Point2D target) {
         int phase = switch (step) {
-            case WALK, CRATE, SWITCH_WEAPON, DASH, PASSAGE, BLOCK, PARRY -> (int) (guideClock * 12) % 12;
+            case WALK, CRATE, SWITCH_WEAPON, MACHINE, DASH, PASSAGE, BLOCK, PARRY -> (int) (guideClock * 12) % 12;
             default -> 0;
         };
         if (step == Step.PARRY && perfect) phase = -1;
@@ -801,8 +851,11 @@ final class WorkshopTraining {
             default -> null;
         };
         int mask = area == Area.RANGE ? cratesMask() : 0;
+        var lesson = step == Step.MACHINE && attachments != null ? attachments.phase(feet) : null;
         if (step == paintedStep && phase == paintedPhase && dashTarget == paintedTarget
-                && window == paintedWindow && tone == paintedTone && mask == paintedCratesMask) return;
+                && window == paintedWindow && tone == paintedTone && mask == paintedCratesMask
+                && lesson == paintedLesson) return;
+        paintedLesson = lesson;
         paintedStep = step;
         paintedPhase = phase;
         paintedTarget = dashTarget;
@@ -832,6 +885,12 @@ final class WorkshopTraining {
             case PASSAGE -> {
                 double startX = area.halfW() - 84;
                 for (int i = 0; i < 5; i++) arrow(g, startX + 16 * i, target.getY(), 1, 0, i, GREEN);
+            }
+            case MACHINE -> {
+                if (target.equals(MACHINE)) break;
+                drawAimReticle(g, target.getX(), target.getY(), lesson == AttachmentLesson.Phase.SWITCH ? GREEN : GOLD);
+                if (lesson == AttachmentLesson.Phase.CLOSE_IN || lesson == AttachmentLesson.Phase.CHARGE)
+                    drawPad(g, AttachmentLesson.STANCE, CYAN);
             }
             case DASH -> drawDash(g, target, tone);
             case BLOCK, PARRY -> {

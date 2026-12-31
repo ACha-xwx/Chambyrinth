@@ -36,6 +36,7 @@ final class SlotMachine {
     private int spins;
     private boolean everWon;
     private boolean training;
+    private ModLink lessonRecipe;
 
     SlotMachine(WeaponMod.Theme theme, boolean starter,long seed) {
         this(theme,starter,seed,0);
@@ -62,6 +63,7 @@ final class SlotMachine {
     static SlotMachine trainingWorkshop(long seed) {
         var machine=workshopStrategy(true,seed);
         machine.training=true;
+        machine.lessonRecipe=ModLink.FLAME;
         return machine;
     }
     static SlotMachine chestMachine(long seed) {
@@ -139,7 +141,38 @@ final class SlotMachine {
         strategy.award(weapons, previous);
     }
 
+    ModLink lessonRecipe() { return lessonRecipe; }
+    boolean guidedWorkshop() { return lessonRecipe != null; }
+    boolean nextLesson(ModLink activated) {
+        if (lessonRecipe != ModLink.FLAME || activated != lessonRecipe) return false;
+        lessonRecipe = ModLink.KALEIDOSCOPE;
+        return true;
+    }
+
+    // One horizontal line per part. A retry only replaces a discarded part.
+    private boolean spinLesson(WeaponState weapons, int tickets, Runnable spend) {
+        if (tickets < 1 || !pending.isEmpty() || AttachmentLesson.assembled(weapons, lessonRecipe)) return false;
+        spend.run();
+        spins++;
+        // Filler symbols are distinct from both recipes, so no extra line can win by accident.
+        var filler = List.of(WeaponMod.Theme.MIRROR, WeaponMod.Theme.ARC, WeaponMod.Theme.MAGNET);
+        for (int i = 0; i < cells.length; i++) cells[i] = filler.get((i / 3 + i % 3) % 3).ordinal();
+        for (int i = 0; i < lessonRecipe.parts.size(); i++) {
+            var part = lessonRecipe.parts.get(i);
+            if (!AttachmentLesson.fitted(weapons, part)) awardLessonLine(i * 2, part);
+        }
+        winningLines = lines(cells);
+        everWon = true;
+        return true;
+    }
+
+    private void awardLessonLine(int line, WeaponMod part) {
+        for (int cell : LINES[line]) cells[cell] = part.theme.ordinal();
+        pending.add(new Prize(spins, line, part));
+    }
+
     boolean spin(WeaponState weapons,int tickets,Runnable spend) {
+        if (guidedWorkshop()) return spinLesson(weapons, tickets, spend);
         if (strategy != null) return strategy.spin(weapons, tickets, spend);
         if(!hasAvailablePart(weapons)) return false;
         if(freeMachine()) {
@@ -214,7 +247,15 @@ final class SlotMachine {
         return true;
     }
     boolean install(Prize prize,WeaponState weapons) {
-        if(!pending.contains(prize) || !weapons.receive(prize.mod())) return false;
+        if (!pending.contains(prize)) return false;
+        if (guidedWorkshop()) {
+            var gun = AttachmentLesson.gunFor(prize.mod());
+            if (!weapons.unlocked(gun)) return false;
+            weapons.select(gun);
+        }
+        if (!weapons.receive(prize.mod())) return false;
+        if (lessonRecipe == ModLink.KALEIDOSCOPE && AttachmentLesson.assembled(weapons, lessonRecipe))
+            weapons.select(WeaponState.Profile.SHOTGUN);
         return discard(prize);
     }
 

@@ -90,20 +90,51 @@ public class WorkshopTrainingPlaythrough {
         var slot=(SlotMachine)state("machine");
         check(!slot.winningLines().isEmpty() && doorClosed(),"spinning guarantees a line and keeps the door closed");
         layoutScene();
-        while (!slot.prizes().isEmpty()) {
-            button("永久放弃");
-            layoutScene();
-        }
-        esc();press(KeyCode.E);
-        check((int)state("tickets")==1,"discarded practice prize can be retried");
-        button("投入 1 张券");esc();press(KeyCode.E);
-        layoutScene();
-        var prize=slot.prizes().getFirst();
-        var install=(javafx.scene.control.Button)getPrimaryStage().getScene().getRoot().lookup("#install-"+prize.mod().name());
-        install.fire();esc();tick(1);
-        check(trainingWeapons.owns(prize.mod()) && yard().step==WorkshopTraining.Step.PASSAGE,
-                "actual installation opens the door");
-        move(KeyCode.S,9);move(KeyCode.D,36);
+        var target=AttachmentLesson.TARGET;
+        var stance=AttachmentLesson.STANCE;
+        var startEnergy=trainingWeapons.remainingEnergy();
+        snapshot("training-attachment-bees");
+        button("装到手枪");layoutScene();button("装到手枪");button("去试射");tick(20);
+        check(AttachmentLesson.assembled(trainingWeapons,ModLink.FLAME) && doorClosed(), "first recipe mounted on pistol");
+        move(KeyCode.W,9);tick(12);
+        snapshot("training-attachment-flame");
+        hold(target.getX(),target.getY());tick(24);
+        check(slot.lessonRecipe()==ModLink.FLAME,"a cold hit cannot complete the lesson");
+        for(int i=0;i<150 && slot.lessonRecipe()==ModLink.FLAME;i++) tick(1);
+        release(target.getX(),target.getY());tick(3);
+        check(slot.lessonRecipe()==ModLink.KALEIDOSCOPE && (int)state("tickets")==1 && doorClosed(),
+                "actual burning bee hit grants one second voucher at "+feet());
+        snapshot("training-attachment-burning");
+        move(KeyCode.S,9);tick(8);press(KeyCode.E);layoutScene();
+        button("投入 1 张券");esc();press(KeyCode.E);layoutScene();
+        snapshot("training-attachment-prizes");
+        button("装到霰弹枪");esc();tick(1);
+        check(doorClosed() && slot.prizes().size()==1 && AttachmentLesson.fitted(trainingWeapons,WeaponMod.CONSTANT),
+                "one installed part cannot finish the lesson");
+        press(KeyCode.E);layoutScene();button("装到手枪");
+        snapshot("training-attachment-plan");
+        button("去试射");tick(20);
+        check(AttachmentLesson.assembled(trainingWeapons,ModLink.KALEIDOSCOPE) && doorClosed(), "assembly alone keeps the east door closed");
+        check(trainingWeapons.reserveCount(WeaponMod.SWARM_VOLLEY)==1,"replaced volley goes to inventory");
+        check(trainingWeapons.equipped()==WeaponState.Profile.SHOTGUN,"shotgun ready without manual switching");
+        move(KeyCode.W,9);tick(12);
+        for (int i=0;i<44 && feet().getX()<stance.getX()-5;i++) move(KeyCode.D,1);
+        tick(8);
+        for (int i=0;i<8 && feet().getY()<stance.getY()-4;i++) move(KeyCode.S,1);
+        tick(12);
+        snapshot("training-attachment-charge");
+        hold(target.getX(),target.getY());tick(64);
+        var prompt = (Label)state("trainingHint");
+        check(trainingWeapons.prisms()>0 && prompt.getText().contains("现在按") && doorClosed(),
+                "close shotgun hit readies the real burst window: "+feet()+" / "+prompt.getText());
+        release(target.getX(),target.getY());tick(180);
+        check(prompt.getText().contains("现在按") && doorClosed(),"green ring waits after releasing the mouse");
+        snapshot("training-attachment-ready");
+        press(KeyCode.Q);tick(9);
+        check(yard().step==WorkshopTraining.Step.PASSAGE && !doorClosed() && trainingWeapons.remainingEnergy()==startEnergy,
+                "real burst fires the prism link without using campaign ammo");
+        snapshot("training-attachment-linked");
+        System.out.println("ATTACHMENT LESSON PASS: four installs, burning swarm, guided shotgun, delayed burst and kaleidoscope");
         nextRoom(WorkshopTraining.Area.MELEE);
 
         yard=yard();
@@ -229,13 +260,19 @@ public class WorkshopTrainingPlaythrough {
         check(yard.step==WorkshopTraining.Step.EXIT && trainingEconomy.carried()==null
                 && trainingWeapons.remainingEnergy()>depleted,"F consumes the potion and restores energy");
         check(marker.isVisible() && marker.getText().equals("按 E 进入 1-1"),"the exit portal shows the destination and key");
+        check(yard.allowsBattleSlot() && trainingWeapons.slot.full(),"turnaround appears after the attachment lesson");
+        press(KeyCode.R);tick(150);
+        check(yard.battleSlotTested() && !trainingWeapons.slot.spinning(),"practice battle slot completes");
         move(KeyCode.S,11);move(KeyCode.D,40);move(KeyCode.W,9);press(KeyCode.E);finishTransfer();
         check(state("gameMap")!=null,"training exit leads straight into 1-1");
         check(field(state("music"),"indoor")==null && field(state("music"),"meadow")!=null,
                 "finishing training switches to meadow theme");
         check(state("weapons")==kit && state("economy")==economy && state("vitals")==vitals,"training preserved run state");
-        check(!kit.unlocked(WeaponState.Profile.SHOTGUN) && !kit.owns(prize.mod()),"practice equipment stays in training");
-        System.out.println("PASS five rooms, real slot installation and retry, melee cover and dash, stable parry prompts, one flower defeated by its own reflected seed, supplies, 1-1");
+        check(!kit.unlocked(WeaponState.Profile.SHOTGUN),"practice shotgun stays in training");
+        for (var recipe : java.util.List.of(ModLink.FLAME, ModLink.KALEIDOSCOPE)) {
+            for (var part : recipe.parts) check(!kit.owns(part),"practice equipment stays in training: "+part);
+        }
+        System.out.println("PASS five rooms, real slot installation, melee cover and dash, stable parry prompts, one flower defeated by its own reflected seed, supplies, 1-1");
     }
 
     private static void layoutScene() {
