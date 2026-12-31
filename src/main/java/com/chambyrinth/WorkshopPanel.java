@@ -708,10 +708,10 @@ final class WorkshopPanel {
     private void refresh() {
         refreshWallet(tickets.getAsInt());
         if (bet != null) {
-            forgeTab.setDisable(false);
+            forgeTab.setDisable(machine.guidedWorkshop());
             if (tickets.getAsInt() < 2 && machine.strategy.overclock()) machine.strategy.toggleOverclock(tickets.getAsInt());
             boolean active = machine.strategy.overclock();
-            boolean disabled = tickets.getAsInt() < 2;
+            boolean disabled = machine.guidedWorkshop() || tickets.getAsInt() < 2;
             bet.setDisable(disabled);
             bet.setText(active ? "已加注 2券" : "过载×2");
             GameUi.button(bet, active);
@@ -735,6 +735,15 @@ final class WorkshopPanel {
         refreshSlots();
         updateTabs();
         renderList();
+        if (machine.guidedWorkshop()) {
+            boolean done = AttachmentLesson.assembled(weapons, machine.lessonRecipe());
+            closeButton.setText(done ? "去试射" : "返回改枪间");
+            receipt.setTooltip(null);
+            receipt.setText(done ? "师父：装好了！点「去试射」，试试右边的红心靶。"
+                    : !machine.prizes().isEmpty() ? "师父：点配件下方的按钮，把两件都装上。"
+                    : tickets.getAsInt() > 0 ? "师父：点左下方的「投入 1 张券」。练习券和配件只在教程里用。"
+                    : "师父：还缺配件？先退出，再打开改枪机，我给你补张练习券。");
+        }
     }
 
     private void refreshSpinControls() {
@@ -777,6 +786,10 @@ final class WorkshopPanel {
         boolean active=guaranteed || theme!=null || !setup.isEmpty();
         badge.setVisible(active);
         badge.setManaged(active);
+        if (machine.guidedWorkshop()) {
+            badge.setText("练习机  ·  " + (AttachmentLesson.assembled(weapons, machine.lessonRecipe()) ? "装配完成" : "指定配件"));
+            return;
+        }
         if(active) {
             String accent=theme == null ? BRASS : theme.color;
             badge.setText(!setup.isEmpty() ? setup : guaranteed?"下一转保底三连":theme.name+"专属");
@@ -876,6 +889,14 @@ final class WorkshopPanel {
             return;
         }
         var offers=machine.prizes();
+        if (machine.guidedWorkshop()) {
+            if (offers.isEmpty()) {
+                showLessonPlan();
+                return;
+            }
+            choices.getChildren().add(label(machine.lessonRecipe() == ModLink.FLAME
+                    ? "第一轮  ·  把两件配件都装到手枪上" : "第二轮  ·  给两把枪各装一件", 17, BRASS));
+        }
         if(offers.isEmpty()) {
             String next=machine.exhausted()?"免费次数已用完":!machine.hasAvailablePart(weapons)?"暂无适用配件":
                     !machine.freeMachine() && tickets.getAsInt()<1?"改枪券不足":
@@ -886,6 +907,35 @@ final class WorkshopPanel {
                         .thenComparingInt(SlotMachine.Prize::line))
                 .forEach(prize->choices.getChildren().add(prizeCard(prize)));
     }
+    private void showLessonPlan() {
+        boolean ready = AttachmentLesson.assembled(weapons, machine.lessonRecipe());
+        var plan = new VBox(18);
+        plan.setId("training-loadout");
+        plan.setAlignment(Pos.CENTER_LEFT);
+        plan.setPadding(new Insets(20));
+        plan.setPrefHeight(414);
+        boolean first = machine.lessonRecipe() == ModLink.FLAME;
+        plan.getChildren().add(label((first ? "1 / 2  ·  " : "2 / 2  ·  ") + machine.lessonRecipe().title, 21, BRASS));
+        for (var mod : machine.lessonRecipe().parts) {
+            boolean fitted = AttachmentLesson.fitted(weapons, mod);
+            String title = AttachmentLesson.gunFor(mod).displayName + "  ·  " + mod.name;
+            var description = new VBox(4, label(title, 18, PAPER),
+                    label(AttachmentLesson.effect(mod), 16, MUTED));
+            var row = new HBox(12, crispModBadge(mod, WorkshopFramePainter.PART_BADGE_SIZE), description,
+                    gap(), label(fitted ? "已安装" : mod.slot.name + "槽", 15, fitted ? mod.theme.color : BRASS));
+            row.setAlignment(Pos.CENTER_LEFT);
+            plan.getChildren().add(row);
+        }
+        String intro = first ? "投一张券，摇出两件配件，都装到手枪上。"
+                : "这回两把枪各装一件。换下的蜂群齐射会放进库存。";
+        String result = first ? "两件配件都装在手枪上了。连续开火，等枪管一热，蜂群弹也能点着目标。"
+                : "已换好霰弹枪。先靠近靶子，按住左键打到靶圈变绿。";
+        var tip = label(ready ? result : intro, 17, PAPER);
+        tip.setWrapText(true);
+        plan.getChildren().add(tip);
+        choices.getChildren().add(plan);
+    }
+
     private void emptyList(String message) {
         var empty=new VBox(label(message,17,MUTED));
         empty.setAlignment(Pos.CENTER);
@@ -916,10 +966,11 @@ final class WorkshopPanel {
     }
     private VBox prizeCard(SlotMachine.Prize prize) {
         var mod=prize.mod();
-        var required=weapons.compatibleProfile(mod);
+        var required=machine.guidedWorkshop() ? AttachmentLesson.gunFor(mod) : weapons.compatibleProfile(mod);
         var previous=weapons.installed(required,mod.slot);
         boolean store=required==null || previous==mod;
         String action=store?"收入库存":required!=weapons.equipped()?"切枪安装":previous==null?"安装":"替换";
+        if (machine.guidedWorkshop()) action = "装到" + required.displayName;
         var pick=button(action,()->{
             if(machine.install(prize,weapons)) {
                 if(store) received("已入库  "+mod.name,mod);
@@ -943,8 +994,9 @@ final class WorkshopPanel {
         var position=label(context,14,MUTED);
         if(previous!=null && !store) position.setTooltip(new Tooltip(previous.name+"\n"+previous.detailsFor(required)+"\n替换后收入「我的配件」。"));
         position.setWrapText(true);
-        var actions=new HBox(8,position,gap(),pick,skip);
-        if (machine.strategy != null) {
+        var actions=new HBox(8,position,gap(),pick);
+        if (!machine.guidedWorkshop()) actions.getChildren().add(skip);
+        if (machine.strategy != null && !machine.guidedWorkshop()) {
             boolean canReroll = machine.strategy.canReroll(prize, weapons);
             var reroll = button("重摇 4G", () -> {
                 if (machine.strategy.reroll(prize, weapons)) {
@@ -993,6 +1045,7 @@ final class WorkshopPanel {
                 if(weapons.equipped()==gun && weapons.installed(mod.slot)==mod && weapons.uninstall(mod.slot))
                     received("已卸下并收回  "+mod.name,mod);
             },false);
+            remove.setDisable(machine.guidedWorkshop());
             remove.setAccessibleText("卸下 "+mod.name);
             remove.setAccessibleHelp(mod.detailsFor(gun));
             remove.getStyleClass().add("workshop-card-secondary");
@@ -1007,7 +1060,7 @@ final class WorkshopPanel {
                     target==weapons.equipped()?"重新安装":"切枪安装",()->{
                 if(weapons.installFromReserve(mod)) installed(mod,replacement);
             },true);
-            restore.setDisable(!available);
+            restore.setDisable(machine.guidedWorkshop() || !available);
             restore.setAccessibleText(restore.getText()+" "+mod.name);
             restore.setAccessibleHelp(mod.detailsFor(target)+(!available || replacement==null?"":"，将收纳 "+replacement.name));
             restore.getStyleClass().add("workshop-card-action");
@@ -1033,8 +1086,9 @@ final class WorkshopPanel {
         origin.setTextAlignment(TextAlignment.RIGHT);
         var title=new HBox(8,name,quality,gap(),origin);
         title.setAlignment(Pos.CENTER_LEFT);
-        var effect=label(mod.theme.name+"流派 · "+mod.slot.name+"槽 · "
-                +mod.descriptionFor(target),14,PAPER);
+        var effect=label(machine.guidedWorkshop() ? AttachmentLesson.effect(mod)
+                : mod.theme.name+"流派 · "+mod.slot.name+"槽 · "+mod.descriptionFor(target),
+                machine.guidedWorkshop() ? 16 : 14, PAPER);
         effect.setWrapText(true);
         var details=new VBox(3,title,effect);
         details.setAlignment(Pos.CENTER_LEFT);

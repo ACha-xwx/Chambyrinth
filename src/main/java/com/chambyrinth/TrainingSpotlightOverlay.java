@@ -173,12 +173,28 @@ final class TrainingSpotlightOverlay extends Pane {
                         266, 66, 368, 132, GOLD,
                         "改枪券与“转机”",
                         List.of(
-                                new LineSpec("• 左上角蓝字是改枪券，这里先给你 1 张", BODY, 15),
-                                new LineSpec("• 走近按 [" + interactKey + "] 投券，摇出三连就掉配件", BODY, 15)
+                                new LineSpec("左上角是改枪券，投一张就能摇一次。", BODY, 15),
+                                new LineSpec("三个相同图案连成一线，就能拿到配件。", BODY, 15)
                         ),
                         "走近改枪机按 [" + interactKey + "]"
                 );
             }
+            case FLAME_LINK -> new Spec(
+                    List.of(new HighlightBox(lx, ly + 204, 196, 112, GOLD)),
+                    224, ly + 101, 370, ly + 250, GOLD,
+                    "同枪联动  ·  燃烧蜂群",
+                    List.of(new LineSpec("「蜂群齐射」每枪多打出三枚蜂群弹。", BODY, 15),
+                            new LineSpec("配上「空燃比」，枪管一热，蜂群弹就能点火。", GOLD, 15)),
+                    "用手枪瞄准红心靶，按住左键"
+            );
+            case SWITCH_COMBO -> new Spec(
+                    List.of(new HighlightBox(lx, ly + 204, 196, 118, GOLD)),
+                    224, ly + 101, 376, ly + 270, GOLD,
+                    "切枪连携技  ·  极速点射",
+                    List.of(new LineSpec("先换回霰弹枪，靠近靶子再开火。", BODY, 15),
+                            new LineSpec("等靶圈变绿，再切回手枪。", GOLD, 15)),
+                    "按 [" + swKey + "] 换上霰弹枪"
+            );
             case DASH_INVINCIBLE -> new Spec(
                     List.of(
                             new HighlightBox(lx + 80, ly + 142, 118, 44, CYAN),
@@ -348,7 +364,12 @@ final class TrainingSpotlightOverlay extends Pane {
         g.clearRect(0, 0, screenWidth, screenHeight);
         if (renderedSpec == null || fade <= 0.001) return;
 
-        g.setFill(Color.rgb(4, 9, 18, DIM_ALPHA * fade));
+        // Live aiming and projectile effects must remain legible during both trials.
+        double dim = switch (renderedFocus) {
+            case FLAME_LINK, SWITCH_COMBO -> .23;
+            default -> DIM_ALPHA;
+        };
+        g.setFill(Color.rgb(4, 9, 18, dim * fade));
         g.fillRect(0, 0, screenWidth, screenHeight);
 
         // Keep the bottom-right Workshop Master dialogue panel 100% bright and readable.
