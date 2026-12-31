@@ -210,7 +210,7 @@ final class RiverDialogue extends PauseSubmenu {
         g.drawImage(portrait, drawX, drawY, pw, ph);
 
         // Inlaid bottom brass/cyan nameplate strip inside the portrait bay.
-        String plateText = spirit ? "转机机灵" : leftSide ? "磨坊主 老麦" : "工坊学徒";
+        String plateText = spirit ? "转机机灵" : leftSide ? "磨坊主 老麦" : "你";
         g.setFill(INK);
         g.fillRect(bayX + 4, 186, 152, 2);
         g.setFill(Color.web("#101D2A", .96));
@@ -231,7 +231,7 @@ final class RiverDialogue extends PauseSubmenu {
         drawSpeechNotch(leftSide ? 192 : 822, 92, leftSide, rim);
         rule(folioX, 158, 792);
 
-        heading.setText(spirit ? "转机机灵" : leftSide ? "老麦" : "学徒");
+        heading.setText(spirit ? "转机机灵" : leftSide ? "老麦" : "你");
         heading.setTextFill(Color.web(spirit ? "#FFE68A" : leftSide ? "#FFE6A8" : "#9CEBFF"));
 
         fullLine = router.storyKeys(entry.text());

@@ -158,10 +158,10 @@ final class CombatLoadoutHud extends Group {
         drawEnergy(energy / weapons.capacity(), weapons.capacity() > WeaponState.CAPACITY, emergency, amount, cost, flash);
 
         boolean sniper = weapons.equipped() == WeaponState.Profile.SNIPER;
-        String secondary = sniper ? "右键开镜" : "右键盾 " + drawReflect(reflect);
+        String secondary = sniper ? "按住右键开镜，左键射击" : "右键盾 " + drawReflect(reflect);
         if (sniper) {
             plaque(84, 92, 106, 24, STEEL);
-            words("[右键] 开镜", 92, 98, WHITE);
+            words("按住右键开镜", 92, 98, WHITE);
         }
         String slotText = drawTurnaround(weapons.slot, inBattle, flash);
         String dashText = drawDash(dash.cooldownProgress(), frozen);
