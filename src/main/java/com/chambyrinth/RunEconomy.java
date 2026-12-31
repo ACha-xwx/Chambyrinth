@@ -167,7 +167,7 @@ final class RunEconomy {
             case PISTOL -> "单发手枪，射速稳定，适合精准点射。";
             case SHOTGUN -> "近距离霰弹枪，一次发射多枚弹丸。";
             case SMG -> "冲锋枪，射速较快，适合持续压制。";
-            case SNIPER -> "狙击枪，射程远，暴击威力高。";
+            case SNIPER -> "狙击枪射程远，暴击伤害高。按住右键开镜，点左键射击。";
             case EMERGENCY -> "能量耗尽时使用的应急弹。";
         };
     }

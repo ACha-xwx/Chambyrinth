@@ -69,7 +69,7 @@ final class WeaponGuidePanel extends FieldGuidePanel {
             case PISTOL -> "中距离稳定点射，能耗低，适合边移动边补刀。";
             case SHOTGUN -> "近身 5 发扇面爆发，贴脸破阵极猛，远距离会衰减。";
             case SMG -> "高速连续倾泻弹雨，压制群怪和追击最顺手。";
-            case SNIPER -> "超远射程高爆单发，可破木盾，按住可开镜远狙。";
+            case SNIPER -> "按住右键开镜，点左键射击。射程远，单发威力大，能击穿木盾。";
             case EMERGENCY -> "枪能见底时自动应急发射，不耗能量。";
         };
     }

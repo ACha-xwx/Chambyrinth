@@ -158,12 +158,12 @@ final class MillStory {
     /** Placeholder story conversation with the cute Slot Spirit waiting at the 1-3 exit trial altar. */
     static List<DialogueLine> slotSpiritDialogue() {
         return List.of(
-                new DialogueLine(Speaker.SPIRIT, "叮当！可算等到你啦——你就是老匠新带的徒弟？把掌心伸出来给我瞅瞅。"),
-                new DialogueLine(Speaker.PLAYER, "你就是师父说的那个「转机」机灵？怎么看着比工坊那台小了一大圈？"),
-                new DialogueLine(Speaker.SPIRIT, "哼，工坊那台笨铁壳子哪搬得动嘛！我挑主子可挑剔着呢，先借你半枚印记，一路上我都在暗处盯着你走位开枪。"),
-                new DialogueLine(Speaker.PLAYER, "阿禾还在上游磨坊等着，我没功夫绕弯子。你的试炼要考什么，直说吧。"),
-                new DialogueLine(Speaker.SPIRIT, "哟，倒是个急脾气的好苗子！真动起手来的考场回头再摆开跟你好好玩一局——今儿看你护着掌印闯到这里，先算你过关啦！"),
-                new DialogueLine(Speaker.PLAYER, "这就认主了？多谢啦。那我这就回工坊找师父把枪改顺手，马上赶去上游找阿禾。")
+                new DialogueLine(Speaker.SPIRIT, "叮当！你就是老匠新收的徒弟？来，伸手让我瞧瞧。"),
+                new DialogueLine(Speaker.PLAYER, "你就是转机里的小机灵？怎么比工坊那台小了这么多？"),
+                new DialogueLine(Speaker.SPIRIT, "那副铁壳子多沉呀！我借了你半枚印记。一路上你怎么躲、怎么打，我可都看着呢。"),
+                new DialogueLine(Speaker.PLAYER, "阿禾还在上游磨坊等我。你要考什么？"),
+                new DialogueLine(Speaker.SPIRIT, "急什么，你已经过关啦！能护着印记走到这儿，我就认你这个主。真要比划，咱们下回再来！"),
+                new DialogueLine(Speaker.PLAYER, "原来这一路就是试炼。那我先回工坊改枪，再去上游找阿禾。")
         );
     }
 
@@ -175,29 +175,29 @@ final class MillStory {
     List<DialogueLine> dialogue(int stage, Page page) {
         return switch (stage) {
             case 1 -> List.of(
-                    new DialogueLine(Speaker.MILLER, "饼炉我都添了两回柴，锅边都烫手了。阿禾送谷子从来没这么晚过，八成是半路出事了。"),
-                    new DialogueLine(Speaker.PLAYER, "麦叔别急，刚过晌午。师父把转机借我带上了，这就沿河去找，阿禾那条船怎么认？"),
+                    new DialogueLine(Speaker.MILLER, "炉子都添了两回柴了，还不见阿禾回来。她送谷子从没这么晚过，怕是半路出了事。"),
+                    new DialogueLine(Speaker.PLAYER, "麦叔，我带上师父借我的转机，沿河去找她。她那条船怎么认？"),
                     new DialogueLine(Speaker.MILLER, "船头系着块红布，从我旧围裙上撕的。她小时候总嫌围裙难看，偏把那块布留到了现在。"),
-                    new DialogueLine(Speaker.PLAYER, "成，见着红布我就认得出。前头晒谷坪堆着不少面袋，打起来碰破了没关系吧？"),
-                    new DialogueLine(Speaker.MILLER, "破了就破了，回头再补。面粉扬起来能糊住红芽的眼；它一回吐两颗种弹，挡完头一颗别急着收盾，绿皮斥候跑得快，趁乱赶紧脱身。"),
-                    new DialogueLine(Speaker.PLAYER, "记住了，红芽连吐两颗、斥候别让贴身。麦叔你在门口照应着，我先往晒谷坪走。")
+                    new DialogueLine(Speaker.PLAYER, "我记住了。晒谷坪堆着那么多面袋，打起来弄破了怎么办？"),
+                    new DialogueLine(Speaker.MILLER, "破了再补，扬起的面粉正好能糊住红芽的眼。它一回吐两颗种弹，挡住第一颗可别急着收盾。"),
+                    new DialogueLine(Speaker.PLAYER, "绿皮斥候跑得快，我正好借着面粉甩开它。麦叔，我先去晒谷坪。")
             );
             case 2 -> {
                 boolean hasPacking = papers.contains(Paper.PACKING);
                 boolean hasMushroom = hasProp(RiverProp.MUSHROOM);
                 yield List.of(
-                        new DialogueLine(Speaker.MILLER, "还好你手快，差一点箱子就漂远了。谷子倒是没坏，可这河水怎么一股铁锈味？"),
+                        new DialogueLine(Speaker.MILLER, "还好你捞得快，差点让这箱谷子漂走了。你闻闻，河水里怎么有股铁锈味？"),
                         new DialogueLine(Speaker.PLAYER, hasPacking
-                                ? "我在装箱台看到纸条了，金盖箱装的都是新谷。箱底这会儿都渗湿了，谷子还能要吗？"
+                                ? "装箱台的纸条上说，金盖箱里都是新谷。箱底都湿透了，谷子还能吃吗？"
                                 : "箱底泡得发紫了，里面的谷子还能吃吗？"),
-                        new DialogueLine(Speaker.MILLER, "谷子闻着还香，坏不了。怪的是水里这股铁锈味——我以前只在磨坊地窖闻见过。"),
+                        new DialogueLine(Speaker.MILLER, "谷子闻着还香，没坏。倒是这股铁锈味，我以前只在磨坊地窖里闻过。"),
                         new DialogueLine(Speaker.PLAYER, hasMushroom
-                                ? "水边还冒出一片紫蘑菇，看着就不对劲，那玩意能碰吗？"
-                                : "箱子捞上来了，可拴在上头的货签不见了，估计被水冲走了吧？"),
+                                ? "水边还长了一片紫蘑菇，能碰吗？"
+                                : "那得去磨坊看看。咦，箱子上的货签呢？"),
                         new DialogueLine(Speaker.MILLER, hasMushroom
-                                ? "千万离远点！上回阿禾拿桨戳了一朵，整片林子全是紫烟，等怪凑过去再打爆。路上留神投斧手，见他抬手立马往旁边闪。"
-                                : "刚才箱子在水里打了个转，货签顺流漂走了，到前头出口找找兴许还在。路上留神投斧手，他一抬手你就往侧面让。"),
-                        new DialogueLine(Speaker.PLAYER, "明白，货箱和铁锈味都指向前面河口。我顺着水往上查，麦叔你看好这箱谷子。")
+                                ? "离远点！上回阿禾拿桨一戳，紫烟就漫了整片林子。等怪靠近再开枪打蘑菇。碰上投斧手，他一抬手你就往旁边闪。"
+                                : "箱子打了个转，货签就漂走了。去前头出口找找。路上留神投斧手，他一抬手你就往旁边闪。"),
+                        new DialogueLine(Speaker.PLAYER, "麦叔，你看好这箱谷子。我从河口往上游找，看看这股铁锈味是从哪儿来的。")
                 );
             }
             case 3 -> {
@@ -208,50 +208,50 @@ final class MillStory {
                         ? "拉一下岸边拉杆叫渡船，上甲板按 E 开船" + (hasShuttle ? "；横移船不用叫，等它靠岸直接走上去。" : "。")
                         : "横移船自己来回跑，等它靠岸直接走上去就行。";
                 yield List.of(
-                        new DialogueLine(Speaker.MILLER, "船是空的，阿禾肯定弃船往磨坊去了！咦，你掌心的印记怎么烫得发亮，河边那些铜柱也跟着亮起来了？"),
+                        new DialogueLine(Speaker.MILLER, "船是空的，阿禾肯定往磨坊去了。你瞧，河边的铜柱怎么跟你掌心的印记一起亮了？"),
                         new DialogueLine(Speaker.PLAYER, hasTag
-                                ? "麦叔，刚才货签背面阿禾写了字，说水有问题千万别开闸。至于这些铜柱……师父说过，转机里住着个挑嘴的小机灵，头一回上路总要考一考新主子。"
-                                : "师父提过，工坊那台转机里住着个小机灵，肯认主才出全力。前头铜柱摆成一路，八成是在等我过去见它。"),
-                        new DialogueLine(Speaker.MILLER, "原来如此！对岸还留着把旧桨，上头刻着我和阿禾的暗号，过渠时顺手帮我看看。"),
-                        new DialogueLine(Speaker.PLAYER, "行，过岸我先找那把桨。眼前这条渠这么宽，船怎么过去？"),
-                        new DialogueLine(Speaker.MILLER, boatHint + "路上小心蓝芽，一口气吐三颗冰种。真见着对岸试炼台那尊小机灵，稳住手脚应考。"),
-                        new DialogueLine(Speaker.PLAYER, "过渠找桨、躲冰种、稳住应考。麦叔你帮我把船拴稳，过了试炼咱们就回工坊整备，再去磨坊找阿禾。")
+                                ? "师父说转机里的小机灵要考我，八成就是这儿。麦叔，阿禾在货签背面留了句话：水有问题，千万别开闸。"
+                                : "师父说转机里的小机灵认了主才肯出全力。这一路铜柱，八成是它在给我引路。"),
+                        new DialogueLine(Speaker.MILLER, "对岸有把旧桨，刻着我和阿禾的暗号。你过了渠，帮我看看她留了什么话。"),
+                        new DialogueLine(Speaker.PLAYER, "好。这渠这么宽，我怎么坐船过去？"),
+                        new DialogueLine(Speaker.MILLER, boatHint + "当心蓝芽，它一口气能吐三颗冰种。到了对岸的试炼台，见着小机灵别慌。"),
+                        new DialogueLine(Speaker.PLAYER, "麦叔，帮我把船拴稳。我过了试炼就回工坊改枪，再去磨坊找阿禾。")
                 );
             }
             case 4 -> {
                 boolean hasFerry = papers.contains(Paper.FERRY);
                 boolean hasTag = papers.contains(Paper.TAG);
                 yield List.of(
-                        new DialogueLine(Speaker.MILLER, "转机肯认你这个主，枪也改顺手了，我心里踏实多了。咦，等等——轮轴上缠着的那块，是阿禾的红布！"),
+                        new DialogueLine(Speaker.MILLER, "转机认了主，枪也改好了，这下我放心了。等等，轮轴上缠着的那块红布，是阿禾船头的！"),
                         new DialogueLine(Speaker.PLAYER, hasTag
-                                ? "货签上阿禾说过水有问题、千万别开闸。你看这渠水越往里越黑，磨轮倒着转，该不会是她自己动的？"
+                                ? "阿禾在货签上说水有问题，千万别开闸。你看这渠水越往里越黑，磨轮倒着转，该不会是她自己动的？"
                                 : hasFerry
                                 ? "刚才那把断桨上还刻着你们的暗号，阿禾一定是冲着磨坊来的。你看这渠水越往里越浑，磨轮怎么在倒着转？"
                                 : "你看这渠水越往里越黑，磨轮还在往外倒喷谷子，把水闸的路全堵死了。这大家伙怎么停？"),
-                        new DialogueLine(Speaker.MILLER, "八成是那丫头想把脏水挡在村外！咱们不动水闸，先把逆水磨偶停住——脚下冒红圈赶紧躲，哪根轴亮就打哪根，卡死了照肚子招呼。"),
-                        new DialogueLine(Speaker.PLAYER, "明白。前头场子里还竖着五根大轴，那是干嘛用的？"),
-                        new DialogueLine(Speaker.MILLER, "开枪拨动五根轴一块转起来，才能去北边轴座，小心别让刀片扫着。重刀卫会连砍两刀，躲完头一刀别急着贴脸。"),
-                        new DialogueLine(Speaker.PLAYER, "五轴齐转、防两连劈、亮哪根轴打哪根。我去把磨偶停了，看看渠水能不能清回来，顺手取下那块红布。")
+                        new DialogueLine(Speaker.MILLER, "她八成想把脏水挡在村外。别碰水闸，先让逆水磨偶停下来。脚下冒红圈就躲，哪根轴亮就打哪根。等它卡住了，再打肚子。"),
+                        new DialogueLine(Speaker.PLAYER, "那前面竖着的五根大轴呢？"),
+                        new DialogueLine(Speaker.MILLER, "开枪打那五根轴，让它们一起转，才能去北边的轴座。小心刀片。重刀卫也会连砍两刀，躲过第一刀先别靠近。"),
+                        new DialogueLine(Speaker.PLAYER, "我去停下磨偶，看看渠水能不能变清。麦叔，那块红布我也会带回来。")
                 );
             }
             case 5 -> {
                 boolean hasFerry = papers.contains(Paper.FERRY);
                 boolean hasOrder = papers.contains(Paper.ORDER);
                 yield List.of(
-                        new DialogueLine(Speaker.MILLER, "灯罩摸着还是热的，绳结也是阿禾的手法，她刚走没多久。灯底下还压着张饼纸呢。"),
+                        new DialogueLine(Speaker.MILLER, "灯罩还是热的，绳结也是阿禾打的。她刚走不久。你看，灯下还压着张饼纸。"),
                         new DialogueLine(Speaker.PLAYER, hasFerry
-                                ? "麦叔，刚才那把断桨上阿禾刻着“爹耳背，得敲两遍”。你其实第一遍就听见了吧？"
+                                ? "阿禾在断桨上刻了句“爹耳背，得敲两遍”。麦叔，你第一遍就听见了吧？"
                                 : hasOrder
                                 ? "麦叔，五轴工单上写着给装箱的人留块饼，阿禾这回是不是偷偷替你装的箱？"
                                 : "这盏灯我认得，是阿禾常提着的那盏吧？"),
                         new DialogueLine(Speaker.MILLER, hasFerry
-                                ? "第一遍就听见了……就是想让她多敲一遍，多听两声。灯就在前头，可水面底下怎么晃着三道影子？"
+                                ? "听见了……就是想多听她敲两声。咦，岸上只有一盏灯，水里怎么有三道影子？"
                                 : hasOrder
                                 ? "可不是，那丫头嘴上不说，心里惦记着呢。今晚怪了，岸上只有一盏灯，水里怎么晃着三道影？"
                                 : "可不是。你小时候在工坊学手艺晚归，天一黑她就提着这灯去接你。今晚怪了，一盏灯怎么在水里照出三道影？"),
-                        new DialogueLine(Speaker.PLAYER, "青的、紫的、金的，还在水里绕圈。阿禾平时提过水底下有这东西吗？"),
-                        new DialogueLine(Speaker.MILLER, "她提过两嘴——青影结冰、紫影带毒、金影起火。路上还有紫芽，一回吐四颗种弹，打死后地上也留毒，绕着走。你盯紧水面，我守住闸绳。"),
-                        new DialogueLine(Speaker.PLAYER, "好，闸绳交给你，水里的家伙我来解决。拿回那张饼纸，咱们带阿禾回家。")
+                        new DialogueLine(Speaker.PLAYER, "一道青，一道紫，还有一道金的，都在水里绕圈。阿禾跟你提过吗？"),
+                        new DialogueLine(Speaker.MILLER, "提过。青影会结冰，紫影带毒，金影会起火。还得当心紫芽，一回吐四颗种弹，死后地上也有毒。你盯着水面，我守闸绳。"),
+                        new DialogueLine(Speaker.PLAYER, "麦叔，守好闸绳。我去对付水里那家伙，拿回饼纸，咱们就去接阿禾回家。")
                 );
             }
             default -> throw new IllegalArgumentException("Unknown stage: " + stage);

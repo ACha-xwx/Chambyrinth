@@ -54,7 +54,7 @@ class StageSwapDialogueTest {
             for (int i = 0; i < total; i++) {
                 var expected = (i % 2 == 0) ? MillStory.Speaker.MILLER : MillStory.Speaker.PLAYER;
                 assertEquals(expected, dialogue.currentSpeaker(), "Turn " + i + " must alternate speaker");
-                assertEquals(expected == MillStory.Speaker.MILLER ? "老麦" : "学徒", dialogue.heading.getText());
+                assertEquals(expected == MillStory.Speaker.MILLER ? "老麦" : "你", dialogue.heading.getText());
                 assertEquals(0, closed.get());
                 dialogue.advance();
             }
@@ -83,7 +83,7 @@ class StageSwapDialogueTest {
             for (int i = 0; i < spiritScript.size(); i++) {
                 var expected = (i % 2 == 0) ? MillStory.Speaker.SPIRIT : MillStory.Speaker.PLAYER;
                 assertEquals(expected, spiritDialogue.currentSpeaker());
-                assertEquals(expected == MillStory.Speaker.SPIRIT ? "转机机灵" : "学徒", spiritDialogue.heading.getText());
+                assertEquals(expected == MillStory.Speaker.SPIRIT ? "转机机灵" : "你", spiritDialogue.heading.getText());
                 spiritDialogue.advance();
             }
             assertEquals(1, spiritClosed.get());
