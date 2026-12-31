@@ -47,7 +47,7 @@ class CombatLoadoutHudTest {
             guns.advance(.55);
             prompt.update(guns);
             assertEquals("[Q] 普通快切 · 收束爆发",prompt.getAccessibleText());
-            guns.advance(.051);
+            guns.advance(.451);
             prompt.update(guns);
             assertFalse(prompt.isVisible());
         });

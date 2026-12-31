@@ -48,8 +48,9 @@ class CombatNavigationHudTest {
             var bounds = prompt.getBoundsInParent();
             assertTrue(bounds.getMinX() >= 58 && bounds.getMaxX() <= CombatLoadoutHud.WIDTH);
             assertTrue(bounds.getMinY() >= 282 && bounds.getMaxY() <= 320);
-            guns.advance(.3);
+            guns.advance(.8);
             prompt.update(guns);
+            assertTrue(prompt.getAccessibleText().contains("普通快切"));
             assertEquals(bounds,prompt.getBoundsInParent());
             guns.switchTo(WeaponState.Profile.SNIPER);
             prompt.update(guns);

@@ -510,7 +510,8 @@ final class OverlayCoordinator {
                 : """
                 工坊师父：「举盾顺手了，放株吐籽花练练真家伙。」
                 鼠标指着飞来的种弹，贴近时轻点右键完美弹反；
-                弹反后 0.6 秒内按 %s 还能顺手接一记快切反击。""".formatted(app.router.keyLabel(InputRouter.Action.SWITCH_WEAPON));
+                弹反后 %s 秒内按 %s 接快切反击，前 %s 秒算完美切枪。""".formatted(
+                        CombatManual.SWITCH_SECONDS, app.router.keyLabel(InputRouter.Action.SWITCH_WEAPON), CombatManual.PERFECT_SECONDS);
         setMode(RunMode.INTERACTION);
         showOverlay(melee ? "机动拉扯实战" : "弹反实战",instructions,
                 List.of(overlayButton("知道了", Tier.PRIMARY, Decoration.NONE, () -> {

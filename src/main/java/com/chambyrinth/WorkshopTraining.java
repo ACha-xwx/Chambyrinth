@@ -740,7 +740,7 @@ final class WorkshopTraining {
                 if (perfect)
                     yield "看左侧转机槽，刚才的完美弹反加了 10 点还回了盾。按 " + interact + " 放吐籽花练实战。";
                 if (parried)
-                    yield "弹反成了。按 " + interact + " 放吐籽花练实战，完美弹反后 0.6 秒内按 " + sw + " 还能接快切反击。";
+                    yield "弹反成了。按 " + interact + " 放吐籽花练实战，弹反后 " + CombatManual.SWITCH_SECONDS + " 秒内按 " + sw + " 还能接快切反击。";
                 if (shield != null && shield.broken())
                     yield "盾碎了别急，等左侧盾条 7 秒恢复完再试。弹反轻点右键就行，别一直按着。";
                 yield atPad(feet)
@@ -755,7 +755,7 @@ final class WorkshopTraining {
                     : "战斗老虎机不用券。完美弹反、2血以下杀怪、机关连杀都能给转机槽充能。已经攒满 100 了，按 " + slotKey + " 摇一把！";
             case PASSAGE -> switch (area) {
                 case RANGE -> "移动、准心和换枪都顺手了。进东门去改枪间，看看我那台“转机”。";
-                case MACHINE -> "手枪自动连射是「极速点射」，多出的三束光是「万花筒」。实战中，霰弹枪近身命中后要在 0.6 秒内切枪。";
+                case MACHINE -> "手枪自动连射是「极速点射」，多出的三束光是「万花筒」。实战中，霰弹枪近身命中后要在 " + CombatManual.SWITCH_SECONDS + " 秒内切枪。";
                 case MELEE -> "躲弹和拉扯都稳了，群怪困不住你。进东门试盾场，教你举盾和弹反。";
                 case SHIELD -> "弹反和转机充能都上手了。进最后一间补给站，试完绝境转机就能出发。";
                 case SUPPLIES -> "收拾妥当就去东边传送门出发吧。";

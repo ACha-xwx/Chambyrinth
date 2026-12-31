@@ -161,25 +161,57 @@ class SwitchComboTest {
         }
     }
 
-    @Test void perfectParryOverridesGunWindowForEntireSixTenths() {
+    @Test void perfectParryUsesTheSameSwitchTimingAsNormalParry() {
         for (var to:WeaponState.WEAPONS) {
             var from=to==PISTOL?SHOTGUN:PISTOL;
             var guns=pair(from,to);
             trigger(guns,this);
-            guns.combos.parry(to,new Object(),true);
-            guns.advance(.2);
-            guns.combos.parry(to,new Object(),false);
-            guns.advance(.4);
+            guns.combos.parry(to,this,true);
+            guns.advance(.8);
             var move=guns.switchTo(to);
             assertNull(move.skill().from);
-            assertTrue(move.perfect());
+            assertFalse(move.perfect());
         }
     }
 
-    @Test void extraHitsDoNotRefreshOrRetargetAndMissDoesNotCancelParry() {
+    @Test void latestQualifyingHitRefreshesBothGradeAndTarget() {
+        var guns=pair(SHOTGUN,PISTOL);
+        trigger(guns,this);
+        guns.advance(.7);
+        assertFalse(guns.combos.preview(SHOTGUN,PISTOL).perfect());
+        var latest=new Object();
+        trigger(guns,latest);
+        guns.advance(.5);
+        var move=guns.switchTo(PISTOL);
+        assertSame(latest,move.target());
+        assertTrue(move.perfect());
+        assertEquals(3,move.automaticRounds());
+    }
+
+    @Test void lastEligibleEventWinsEvenWhenAShotLandsAfterParry() {
+        var guns=pair(PISTOL,SNIPER);
+        var shot=shoot(guns);
+        guns.combos.parry(SNIPER,new Object(),true);
+        guns.advance(.7);
+        guns.combos.parry(SNIPER,this,false);
+        guns.advance(.4);
+        var counter=guns.combos.preview(PISTOL,SNIPER);
+        assertEquals(RIPOSTE,counter.skill());
+        assertTrue(counter.perfect());
+        assertSame(this,counter.target());
+        guns.advance(.2);
+        var victim=new Object();
+        shot.round().hit(new SwitchCombo.Hit(victim,7,1,false,false,false,1,1));
+        var move=guns.switchTo(SNIPER);
+        assertEquals(MARK,move.skill());
+        assertTrue(move.perfect());
+        assertSame(victim,move.target());
+    }
+
+    @Test void ineligibleHitsDoNotRefreshOrRetargetAndMissDoesNotCancelParry() {
         var guns=pair(SMG,SHOTGUN);
         trigger(guns,this);
-        guns.advance(.28,true);
+        guns.advance(.68,true);
         shoot(guns).round().hit(new SwitchCombo.Hit(new Object(),3,1,false,false,false,1,1));
         assertNull(guns.combos.preview(SMG,SHOTGUN).target());
         assertFalse(guns.combos.preview(SMG,SHOTGUN).perfect());
@@ -192,23 +224,24 @@ class SwitchComboTest {
 
     @Test void everyDirectionHasTwoGradesAndRejectsLateOrInvalidSwitches() {
         assertEquals(16,SwitchCombo.Skill.values().length);
-        for(var skill:SwitchCombo.Skill.values()) for(double delay:new double[]{0,.15,.151,.35,.60,.601}) {
+        for(var skill:SwitchCombo.Skill.values()) for(double delay:new double[]{0,.5,.501,.8,1,1.001}) {
             var from=skill.from!=null?skill.from:skill.to==PISTOL?SHOTGUN:PISTOL;
             var guns=pair(from,skill.to);
             var target=new Object();
             if(skill.from==null) {
                 var shot=shoot(guns);
                 guns.combos.parry(skill.to,target,false);
-                shot.round().hit(new SwitchCombo.Hit(new Object(),1,0,false,false,false,1,1));
+                // A nonlethal mid-range hit cannot replace the parry with a gun skill.
+                shot.round().hit(new SwitchCombo.Hit(new Object(),4,1,false,false,false,1,1));
             } else trigger(guns, target);
             guns.advance(delay);
             assertNull(guns.switchTo(from));
             assertNull(guns.switchTo(EMERGENCY));
             var move=guns.switchTo(skill.to);
-            if(delay>.60) {assertNull(move);continue;}
+            if(delay>1) {assertNull(move);continue;}
             assertEquals(skill,move.skill());
             assertSame(skill==SHOCK ? null : target,move.target());
-            assertEquals(delay<=.15,move.perfect());
+            assertEquals(delay<=.5,move.perfect());
             assertNull(guns.combos.preview(skill.to,from));
             if(move.automaticRounds()>0) {
                 double before=guns.remainingEnergy();
@@ -222,6 +255,24 @@ class SwitchComboTest {
                 assertEquals(move.sustained(),guns.combos.active()!=null);
             }
         }
+    }
+
+    @Test void coolingSkillCannotDisplaceAnAvailableParryAndMissedWindowsAreFree() {
+        var guns=pair(PISTOL,SNIPER);
+        trigger(guns,this);
+        guns.advance(1.001);
+        trigger(guns,this);
+        assertEquals(MARK,guns.switchTo(SNIPER).skill());
+        guns.select(PISTOL);
+        guns.advance(1.999);
+        guns.combos.parry(SNIPER,this,false);
+        trigger(guns,new Object());
+        assertEquals(RIPOSTE,guns.combos.preview(PISTOL,SNIPER).skill());
+        guns.advance(.001);
+        assertEquals(RIPOSTE,guns.combos.preview(PISTOL,SNIPER).skill());
+        guns.advance(PISTOL.interval);
+        trigger(guns,this);
+        assertEquals(MARK,guns.switchTo(SNIPER).skill());
     }
 
     @Test void reverseManualShotCanChainButCooldownAndLateImpactsCannotReopen() {
@@ -254,7 +305,7 @@ class SwitchComboTest {
             var other=target(field,this,55,24);
             if(parry) guns.combos.parry(SNIPER,attacker,false);
             else trigger(guns,attacker);
-            if(!perfect) guns.advance(.2);
+            if(!perfect) guns.advance(.8);
             guns.switchTo(SNIPER);
             guns.advance(.1);
             var shot=shoot(guns);
@@ -361,7 +412,7 @@ class SwitchComboTest {
             var guns=pair(PISTOL,SMG);
             if (parry) guns.combos.parry(SMG,this,false);
             else trigger(guns,this);
-            if (!perfect) guns.advance(.25);
+            if (!perfect) guns.advance(.8);
             guns.switchTo(SMG);
             guns.advance(.09);
             var shot=shoot(guns);
@@ -424,7 +475,7 @@ class SwitchComboTest {
                 guns.advance(.2);
                 trigger(guns,this);
             }
-            if(!perfect) guns.advance(.2);
+            if(!perfect) guns.advance(.8);
             var move=guns.switchTo(SHOTGUN);
             assertEquals(low,move.lowEnergy());
             assertEquals(low?(perfect?160:112):(perfect?120:84),move.angle());
@@ -437,19 +488,49 @@ class SwitchComboTest {
         }
     }
 
-    @Test void lowEnergyHitWidensAnOpenShockWithoutRefreshingItsGrade() {
+    @Test void uninterruptedSprayRefreshesAtEachWholeSecondAndStopsOnRelease() {
+        var guns=pair(SMG,SHOTGUN);
+        shoot(guns);
+        guns.advance(1.8,true);
+        assertFalse(guns.combos.preview(SMG,SHOTGUN).perfect());
+        guns.advance(.2,true);
+        assertTrue(guns.combos.preview(SMG,SHOTGUN).perfect());
+        guns.advance(2.6,true);
+        assertFalse(guns.combos.preview(SMG,SHOTGUN).perfect());
+        guns.advance(.4,true);
+        assertTrue(guns.combos.preview(SMG,SHOTGUN).perfect());
+        guns.advance(1.001,false);
+        assertNull(guns.combos.preview(SMG,SHOTGUN));
+    }
+
+    @Test void sprayTickDoesNotCutShortOrExtendLowEnergyBonus() {
+        var guns=pair(SMG,SHOTGUN);
+        guns.spendEnergy(180);
+        var shot=shoot(guns);
+        guns.advance(.7,true);
+        shot.round().hit(new SwitchCombo.Hit(this,2,1,false,false,false,1,1));
+        guns.advance(.3,true);
+        assertTrue(guns.combos.preview(SMG,SHOTGUN).lowEnergy());
+        guns.advance(.701,true);
+        var move=guns.switchTo(SHOTGUN);
+        assertFalse(move.lowEnergy());
+        assertFalse(move.perfect());
+    }
+
+    @Test void lowEnergyHitWidensAnOpenShockAndRefreshesItsGrade() {
         var guns=pair(SMG,SHOTGUN);
         trigger(guns,this);
-        guns.advance(.20,true);
+        guns.advance(.70,true);
+        assertFalse(guns.combos.preview(SMG,SHOTGUN).perfect());
         assertTrue(guns.spendEnergy(guns.energy()-60));
         var field=field();
         target(field,this,35,0);
         launch(field,shoot(guns));
         var move=guns.switchTo(SHOTGUN);
         assertTrue(move.lowEnergy());
-        assertFalse(move.perfect());
-        assertEquals(112,move.angle());
-        assertEquals(5.5,move.radiusTiles());
+        assertTrue(move.perfect());
+        assertEquals(160,move.angle());
+        assertEquals(7,move.radiusTiles());
     }
 
     @Test void automaticRoundsUseIncomingGunAndOnlyOneCoilDischarge() {
