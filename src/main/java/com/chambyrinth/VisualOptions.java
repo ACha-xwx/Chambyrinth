@@ -80,9 +80,9 @@ final class VisualOptions {
         boolean chest=id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱");
         if(!forge && !altar && !portal && !chest) return;
         Color color=id.equals("主题机") && accent!=null ? accent
-                : altar ? Color.web("#e84858")
+                : altar ? Color.web("#f49c4e")
                 : forge ? Color.web("#ffad4e") : portal ? Color.web("#86efdf") : Color.web("#ffd78a");
-        Canvas glow=glow(chest?64:altar?92:140,chest?36:altar?52:96,color,chest?.30:altar?.40:.52);
+        Canvas glow=glow(chest?64:altar?148:140,chest?36:altar?80:96,color,chest?.30:altar?.44:.52);
         glow.setId("fixture-light");
         glow.setTranslateX((width-glow.getWidth())/2);
         glow.setTranslateY(height-glow.getHeight()*.60);

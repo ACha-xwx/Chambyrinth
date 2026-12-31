@@ -1086,6 +1086,9 @@ final class StageBuilder {
             caption.setVisible(false);
             caption.setManaged(false);
             prompt.setTranslateY(-20);
+        } else if (id.equals("event-altar")) {
+            // Keep the [E] cue inside the sanctuary arch above the lotus flame instead of clipping into the north wall.
+            prompt.setTranslateY(12);
         } else if (captionAbove) {
             prompt.translateYProperty().bind(caption.translateYProperty().subtract(ChestInteractCue.HEIGHT + 1));
         } else {
@@ -1118,7 +1121,7 @@ final class StageBuilder {
             addSolidShape(x - 20, top + 54, 40, 22, Color.TRANSPARENT);
             entity.setZIndex(depth(top + 76));
         } else if (id.equals("event-altar")) {
-            addSolidShape(x - 26, y - 9, 52, 12, Color.TRANSPARENT);
+            addSolidShape(x - 40, y - 14, 80, 18, Color.TRANSPARENT);
             entity.setZIndex(depth(y));
         } else if (id.startsWith("event-")) {
             addSolidShape(x - 21, y - 7, 42, 10, Color.TRANSPARENT);
