@@ -947,7 +947,7 @@ final class OverlayCoordinator {
             app.shots.playAltarAscension(
                     new Point2D(app.playerX, app.playerY - 12),
                     () -> new Point2D(app.playerX, app.playerY - 12),
-                    new Point2D(altar.x(), altar.y() - 12),
+                    new Point2D(altar.x(), altar.y() - 24),
                     mod, app.settingsStore.visuals(), extinguish);
         } else {
             extinguish.run();

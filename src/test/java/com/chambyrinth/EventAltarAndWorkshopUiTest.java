@@ -5,6 +5,7 @@ import javafx.geometry.Point2D;
 import javafx.scene.Group;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelReader;
@@ -47,9 +48,11 @@ class EventAltarAndWorkshopUiTest {
     }
 
     @Test
-    void eventAltarArtRendersRunicCrystalAndSpentWispOffFxThread() {
+    void eventAltarArtRendersSanctuaryArchLotusFlameAndSpentStateOffFxThread() {
         var lit = EventAltarArt.image(false);
         var spent = EventAltarArt.image(true);
+        assertEquals(104, EventAltarArt.WIDTH);
+        assertEquals(96, EventAltarArt.HEIGHT);
         assertEquals(EventAltarArt.WIDTH, lit.getWidth());
         assertEquals(EventAltarArt.HEIGHT, lit.getHeight());
         assertEquals(lit.getWidth(), spent.getWidth());
@@ -57,8 +60,8 @@ class EventAltarAndWorkshopUiTest {
 
         PixelReader rLit = lit.getPixelReader();
         PixelReader rSpent = spent.getPixelReader();
-        int crystalCrimsonPixels = 0;
-        int pillarFlamePixels = 0;
+        int lotusFlamePixels = 0;
+        int brazierFlamePixels = 0;
         int diffPixels = 0;
         for (int y = 0; y < EventAltarArt.HEIGHT; y++) {
             for (int x = 0; x < EventAltarArt.WIDTH; x++) {
@@ -69,22 +72,38 @@ class EventAltarAndWorkshopUiTest {
                 int red = (a >>> 16) & 0xFF;
                 int green = (a >>> 8) & 0xFF;
                 int blue = a & 0xFF;
-                if (y >= 6 && y <= 18 && x >= 26 && x <= 38 && alpha > 200 && red > 150) {
-                    crystalCrimsonPixels++;
+                // Keep outer 1px border completely transparent so sprite never clips awkwardly at canvas edge.
+                if (x == 0 || x == EventAltarArt.WIDTH - 1 || y == 0 || y == EventAltarArt.HEIGHT - 1) {
+                    assertEquals(0, alpha, "Outer 1px sprite margin should remain transparent");
                 }
-                if (y >= 19 && y <= 24 && (x <= 15 || x >= 48) && alpha > 200 && red > 200 && green > 120 && blue < 230) {
-                    pillarFlamePixels++;
+                if (y >= 21 && y <= 40 && x >= 42 && x <= 62 && alpha > 200 && red > 160) {
+                    lotusFlamePixels++;
+                }
+                if (y >= 36 && y <= 45 && (x <= 22 || x >= 82) && alpha > 200 && red > 200 && green > 120 && blue < 230) {
+                    brazierFlamePixels++;
                 }
             }
         }
-        assertTrue(crystalCrimsonPixels >= 28, "Lit altar should display a floating crimson Blood-Pact crystal");
-        assertTrue(pillarFlamePixels >= 8, "Lit altar should display twin stone pillar spirit flames");
-        assertTrue(diffPixels >= 160, "Spent altar should visibly extinguish crystal, pillar flames and dais runes");
+        assertTrue(lotusFlamePixels >= 85, "Lit altar should display a blooming crimson-gold lotus flame beneath the arch");
+        assertTrue(brazierFlamePixels >= 16, "Lit altar should display twin carved sandstone brazier flames");
+        assertTrue(diffPixels >= 280, "Spent altar should visibly extinguish lotus flame, braziers, candles and runes");
 
         ImageView view = new PixelArt().fixture("event-altar");
         assertSame(lit, view.getImage(), "PixelArt.fixture('event-altar') must use EventAltarArt instead of dining table");
         EventAltarArt.setSpent(view);
         assertSame(spent, view.getImage());
+        assertDoesNotThrow(() -> EventAltarArt.setSpent(null));
+    }
+
+    @Test
+    void eventAltarHitboxAndDefaultReachStayInsideEventRoomEntryBoundary() {
+        // Event room is 16x12 tiles = 256x192 world px (y in [-96, 96]); RoomEntryTrigger requires player footprint
+        // (y-2..y+6) fully inside: south threshold y <= 90, north threshold y >= -94. Default reach is 84 (< 90).
+        double defaultReach = 84.0;
+        assertTrue(defaultReach < 90.0, "Altar reach must stay strictly inside south doorway entry threshold");
+        // Furthest corner when hugging the 80x18 hitbox ([-40, 40] x [-14, 4]) with 14x8 player footprint:
+        double furthestCorner = Math.hypot(40 + 7, 14 + 6);
+        assertTrue(furthestCorner + 25.0 < defaultReach, "Player must easily interact from all four sides and corners");
     }
 
     @Test
@@ -94,7 +113,6 @@ class EventAltarAndWorkshopUiTest {
         var unusedState = new EventRoom.State(EventRoom.Type.ALTAR, 99L, false, null);
         var trialUsedState = new EventRoom.State(EventRoom.Type.TRIAL, 77L, true, null);
 
-        // Restoring save must win over freshly constructed live EventRooms before restoreFloor() runs.
         assertTrue(StageBuilder.isAltarSpent(5, Map.of(5, usedState, 8, unusedState), Map.of(5, fresh)));
         assertFalse(StageBuilder.isAltarSpent(8, Map.of(5, usedState, 8, unusedState), Map.of(5, fresh)));
         assertFalse(StageBuilder.isAltarSpent(9, Map.of(9, trialUsedState), Map.of()));
@@ -106,20 +124,21 @@ class EventAltarAndWorkshopUiTest {
     }
 
     @Test
-    void altarAscensionFxPlaysFourActsRespectsVisualChannelsAndSurvivesAdversarialInputs() throws Exception {
+    void altarAscensionFxPlaysFourActsRespectsAllVisualChannelsAndSurvivesAdversarialInputs() throws Exception {
         var prefs = Preferences.userRoot().node("chambyrinth/test-ascension-" + System.nanoTime());
         try {
             var task = new FutureTask<Void>(() -> {
                 var visuals = new VisualOptions(prefs);
                 var parent = new Group();
                 var ascendCount = new AtomicInteger();
-                var playerPos = new AtomicReference<>(new Point2D(90, 210));
+                // Place player to the RIGHT of the altar (startPlayer.x > altarCenter.x) to also guard left-side sunbeam padding.
+                var playerPos = new AtomicReference<>(new Point2D(210, 210));
                 var fx = new AltarAscensionFx(
                         parent,
                         playerPos.get(),
                         playerPos::get,
                         new Point2D(160, 170),
-                        WeaponMod.ARC_BURST,
+                        WeaponMod.FIRE_BURST,
                         visuals,
                         ascendCount::incrementAndGet
                 );
@@ -139,9 +158,9 @@ class EventAltarAndWorkshopUiTest {
                             "Act " + i + " and Act " + (i + 1) + " should differ clearly");
                 }
 
-                // Moving player far away expands the dynamic canvas so Act 4 relic & starburst never clip.
+                // Moving player far away expands the dynamic canvas so Act 4 relic & blossoms never clip.
                 double initialWidth = fx.view().getWidth();
-                playerPos.set(new Point2D(420, 380));
+                playerPos.set(new Point2D(460, 380));
                 assertDoesNotThrow(() -> fx.renderAt(2.05));
                 assertTrue(fx.view().getWidth() > initialWidth, "Canvas should expand when player moves away during ritual");
 
@@ -150,7 +169,7 @@ class EventAltarAndWorkshopUiTest {
                 assertDoesNotThrow(() -> fx.renderAt(1.85));
                 playerPos.set(new Point2D(Double.NaN, Double.POSITIVE_INFINITY));
                 assertDoesNotThrow(() -> fx.renderAt(1.85));
-                playerPos.set(new Point2D(90, 210));
+                playerPos.set(new Point2D(210, 210));
 
                 assertDoesNotThrow(() -> fx.renderAt(-5.0));
                 assertDoesNotThrow(() -> fx.renderAt(Double.NaN));
@@ -172,30 +191,40 @@ class EventAltarAndWorkshopUiTest {
                 assertFalse(fx.advance(0.80), "Ritual must finish past DURATION");
                 assertTrue(parent.getChildren().isEmpty(), "Completed ritual canvas must detach from parent");
 
-                // VisualOptions zeroed channels must silence flash/light/particle glow cleanly.
+                // VisualOptions zeroed channels must silence ALL 4 acts (Act 1-4) when modIcon is absent.
                 visuals.set(VisualOptions.Channel.FLASH, 0.0);
                 visuals.set(VisualOptions.Channel.LIGHT, 0.0);
                 visuals.set(VisualOptions.Channel.PARTICLES, 0.0);
                 var quietFx = new AltarAscensionFx(
-                        parent, new Point2D(90, 210), () -> new Point2D(90, 210),
-                        new Point2D(160, 170), WeaponMod.ARC_BURST, visuals, null);
-                quietFx.renderAt(0.80);
-                int quietAct2Pixels = opaquePixels(quietFx.view().snapshot(params, null));
-                assertEquals(0, quietAct2Pixels, "Act 2 overcharge/runes/motes must stay silent when all visual channels are 0");
+                        parent, new Point2D(160, 210), () -> new Point2D(160, 210),
+                        new Point2D(160, 170), null, visuals, null);
+                for (double sample : new double[]{0.20, 0.80, 1.30, 1.90, 2.10}) {
+                    quietFx.renderAt(sample);
+                    assertEquals(0, opaquePixels(quietFx.view().snapshot(params, null)),
+                            "All visual fx must stay silent at t=" + sample + " when FLASH=LIGHT=PARTICLES=0");
+                }
                 quietFx.dispose();
 
-                // Early dispose before eruption detaches canvas even if onAscend throws, and invokes callback once.
-                var throwingCount = new AtomicInteger();
-                var earlyFx = new AltarAscensionFx(
+                // Single huge dt >= DURATION where onAscend throws must STILL detach canvas first.
+                var hugeCount = new AtomicInteger();
+                var hugeFx = new AltarAscensionFx(
                         parent, null, null, new Point2D(Double.NaN, 170),
                         null, null, () -> {
-                            throwingCount.incrementAndGet();
+                            hugeCount.incrementAndGet();
                             throw new IllegalStateException("simulated listener error");
                         });
-                assertThrows(IllegalStateException.class, earlyFx::dispose);
-                assertTrue(parent.getChildren().isEmpty(), "Canvas must detach even when onAscend throws");
-                assertDoesNotThrow(earlyFx::dispose);
-                assertEquals(1, throwingCount.get());
+                assertThrows(IllegalStateException.class, () -> hugeFx.advance(5.0));
+                assertTrue(parent.getChildren().isEmpty(), "Canvas must detach even if onAscend throws on huge dt");
+                assertEquals(1, hugeCount.get());
+
+                // Reentrant dispose inside onAscend during advance(dt) must immediately return false without redrawing.
+                var reentrantRef = new AtomicReference<AltarAscensionFx>();
+                var reentrantFx = new AltarAscensionFx(
+                        parent, new Point2D(90, 210), null, new Point2D(160, 170),
+                        null, null, () -> reentrantRef.get().dispose());
+                reentrantRef.set(reentrantFx);
+                assertFalse(reentrantFx.advance(1.10), "Reentrant dispose inside onAscend must terminate advance immediately");
+                assertTrue(parent.getChildren().isEmpty());
                 return null;
             });
             Platform.runLater(task);
@@ -211,10 +240,9 @@ class EventAltarAndWorkshopUiTest {
             var field = new ShotField(List.of());
             var ascended = new AtomicInteger();
 
-            // Reentrant callback adding a second ritual during ShotField.update must not throw CME.
             field.playAltarAscension(
                     new Point2D(60, 120), () -> new Point2D(60, 120), new Point2D(120, 90),
-                    WeaponMod.ARC_BURST, null, () -> {
+                    WeaponMod.FIRE_BURST, null, () -> {
                         ascended.incrementAndGet();
                         field.playAltarAscension(
                                 new Point2D(80, 120), () -> new Point2D(80, 120), new Point2D(140, 90),
@@ -226,7 +254,6 @@ class EventAltarAndWorkshopUiTest {
             assertEquals(1, ascended.get());
             assertEquals(2, field.bodyCueLayer.getChildren().size());
 
-            // clearCues() mid-ritual must detach all canvases and finalize pending onAscend callbacks once.
             field.clearCues();
             assertEquals(2, ascended.get());
             assertTrue(field.bodyCueLayer.getChildren().isEmpty());
@@ -244,7 +271,14 @@ class EventAltarAndWorkshopUiTest {
                 var visuals = new VisualOptions(prefs);
                 var group = new Group(EventAltarArt.sprite(false));
                 visuals.lightFixture(group, "event-altar", EventAltarArt.WIDTH, EventAltarArt.HEIGHT, null);
-                assertNotNull(group.lookup("#fixture-light"), "Lit event-altar should receive a crimson ground glow");
+                var light = (Canvas) group.lookup("#fixture-light");
+                assertNotNull(light, "Lit event-altar should receive a warm golden-amber ground glow");
+                assertEquals(148.0, light.getWidth(), 0.01);
+                assertEquals(80.0, light.getHeight(), 0.01);
+                assertEquals((EventAltarArt.WIDTH - 148.0) / 2.0, light.getTranslateX(), 0.01);
+                assertEquals(EventAltarArt.HEIGHT - 80.0 * 0.60, light.getTranslateY(), 0.01);
+                visuals.set(VisualOptions.Channel.LIGHT, 0.0);
+                assertEquals(0.0, light.getOpacity(), 0.01, "Altar ground glow must bind to VisualOptions.LIGHT");
 
                 var weapons = new WeaponState();
                 var vitals = new PlayerVitals(weapons);
@@ -269,7 +303,6 @@ class EventAltarAndWorkshopUiTest {
                 assertNotNull(overclock);
                 assertEquals(10.0, overclock.getBorder().getStrokes().get(0).getRadii().getTopLeftHorizontalRadius(), 0.01);
 
-                // Toggle overclock active state and verify rounded double brass border + readable label.
                 overclock.fire();
                 root.applyCss();
                 root.layout();

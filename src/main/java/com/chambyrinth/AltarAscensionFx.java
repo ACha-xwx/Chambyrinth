@@ -5,16 +5,19 @@ import javafx.scene.Group;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.Image;
+import javafx.scene.image.PixelWriter;
+import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 
 import java.util.function.Supplier;
 
 /**
- * 4-act pure-pixel sacrificial ascension ceremony played in world coordinates when claiming an Old Furnace Altar:
- * 1) Blood-pact orb arcs from player into the floating altar crystal with a rich crimson ember comet (0.00-0.55s)
- * 2) Dais octagram rune ring blazes crimson->gold, motes spiral in, and the diamond crystal overcharges in place (0.55-1.05s)
- * 3) Sacred tapered pixel ascension spire erupts from the brass offering tray, raising the WeaponMod in a starlight halo (1.05-1.68s)
- * 4) Ascended relic arcs to the player with a luminous golden-theme comet stream and bursts into absorption stars (1.68-2.25s)
+ * 100% crisp pixel-art 4-act fantasy sanctuary ascension ceremony (ZERO anti-aliased fillOval, ZERO UI bubbles,
+ * ZERO sci-fi laser columns or glowing projector discs — pure pixel flame tongues, hand-shaped 6x5 petals & sunbeams):
+ * 1) Living 13x15 teardrop soul-flame & billowing ember plume weave from hero into the archway lotus flame (0.00-0.55s)
+ * 2) Sculpted 8-petal pixel fire lotus blooms fiercely as swirling 6x5 petals & fireflies converge (0.55-1.05s)
+ * 3) Crisp pixel braided twin fire ribbons, smooth 1px canopy sunbeams, swirling 6x5 petals & openwork 34x28 laurel wreath manifest the WeaponMod (1.05-1.68s)
+ * 4) Bold intertwined crimson & gold pixel fire ribbons + 6x5 petal shower deliver the relic in a pixel lotus blossom (1.68-2.25s)
  */
 final class AltarAscensionFx {
     static final double DURATION = 2.25;
@@ -22,18 +25,209 @@ final class AltarAscensionFx {
     private static final double ACT2_END = 1.05;
     private static final double ACT3_END = 1.68;
     private static final double MAX_CANVAS = 1024.0;
-    private static final double PLAYER_PAD = 36.0;
-    private static final double STARBURST_MARGIN = 28.0;
+    private static final double PLAYER_PAD = 40.0;
+    private static final double STARBURST_MARGIN = 30.0;
 
-    private static final Color INK = Color.web("#050A14");
-    private static final Color BLOOD_DEEP = Color.web("#5C0B20");
-    private static final Color BLOOD_DARK = Color.web("#9A1636");
-    private static final Color BLOOD_RED = Color.web("#F43860");
-    private static final Color BLOOD_HI = Color.web("#FFA8BC");
-    private static final Color GOLD_DARK = Color.web("#B07020");
-    private static final Color GOLD = Color.web("#E8AE42");
-    private static final Color GOLD_HI = Color.web("#FFE88C");
-    private static final Color WHITE = Color.web("#FFFFFF");
+    private static final Color INK = Color.web("#2E1D15");
+    private static final Color FLAME_DEEP = Color.web("#9E1F1E");
+    private static final Color FLAME_RED = Color.web("#E8422C");
+    private static final Color FLAME_ORANGE = Color.web("#FF8E34");
+    private static final Color GOLD_DARK = Color.web("#B8761E");
+    private static final Color GOLD = Color.web("#F4B83E");
+    private static final Color GOLD_HI = Color.web("#FFE680");
+    private static final Color CREAM = Color.web("#FFFBE4");
+    private static final Color PETAL_ROSE = Color.web("#F7766A");
+    private static final Color PETAL_DEEP = Color.web("#B62E34");
+
+    // Pre-rendered pixel-art sprite cache so Act 1-4 stay silky 60 FPS without per-pixel fillRect / Color churn.
+    private static final int PETAL_GOLD = 0;
+    private static final int PETAL_CRIMSON = 1;
+    private static final int PETAL_ORANGE = 2;
+
+    private static final class Sprites {
+        static final Image TEARDROP = renderTeardrop();
+        static final Image WREATH = renderWreath();
+        static final Image SUNBEAMS = renderSunbeams();
+        static final int SUNBEAMS_ANCHOR_X = 148;
+        static final int SUNBEAMS_ANCHOR_Y = 186;
+        static final Image[][] PETALS = {
+                renderPetalSet(GOLD_HI, GOLD_DARK),
+                renderPetalSet(PETAL_ROSE, PETAL_DEEP),
+                renderPetalSet(FLAME_ORANGE, FLAME_DEEP)
+        };
+
+        private static Image renderTeardrop() {
+            String[] drop = {
+                    "......G......",
+                    ".....ORO.....",
+                    "....ROGOR....",
+                    "...ROGGOR.R..",
+                    "..KROGGOGOR..",
+                    ".KDRGGCCGGOK.",
+                    ".KDRGCCCCGDK.",
+                    "KDRGGCCCCGGDK",
+                    "KDRGGCCCCGGDK",
+                    ".KDRGGCCGGDK.",
+                    ".KDRRGGGGRDK.",
+                    "..KDRRRRRDK..",
+                    "...KDDDDDK...",
+                    "....KDDDK....",
+                    ".....KKK....."
+            };
+            var img = new WritableImage(13, 15);
+            PixelWriter px = img.getPixelWriter();
+            for (int r = 0; r < drop.length; r++) {
+                for (int c = 0; c < drop[r].length(); c++) {
+                    Color col = switch (drop[r].charAt(c)) {
+                        case 'K' -> INK;
+                        case 'D' -> FLAME_DEEP;
+                        case 'R' -> FLAME_RED;
+                        case 'O' -> FLAME_ORANGE;
+                        case 'G' -> GOLD_HI;
+                        case 'C' -> CREAM;
+                        default -> null;
+                    };
+                    if (col != null) px.setColor(c, r, col);
+                }
+            }
+            return img;
+        }
+
+        private static Image renderWreath() {
+            String[] wreath = {
+                    ".........CO............OC.........",
+                    "........RHG............GHR........",
+                    ".......DRH....O....O....HRD.......",
+                    ".....ODGH....RH....HR....HGDO.....",
+                    "....DRGH.....DG....GD.....HGRD....",
+                    "....DGH....................HGD....",
+                    "..O.DRH....................HRD.O..",
+                    ".RH.DGH....................HGD.HR.",
+                    ".DG.DRH....................HRD.GD.",
+                    "..DGH........................HGD..",
+                    "O.DRH........................HRD.O",
+                    "RH.DGH......................HGD.HR",
+                    "DG.DRH......................HRD.GD",
+                    "..DGH........................HGD..",
+                    ".ORGH........................HGRO.",
+                    ".DRGH........................HGRD.",
+                    "..DGH........................HGD..",
+                    "..ORGH......................HGRO..",
+                    "...DRGH....................HGRD...",
+                    "....DGH....................HGD....",
+                    "....ORGH..................HGRO....",
+                    ".....DRGH................HGRD.....",
+                    "......DORGH............HGROD......",
+                    ".......DDORGH........HGRODD.......",
+                    ".........DDORGH....HGRODD.........",
+                    "...........DDGGRRRGGDD............",
+                    ".............DRRCRRD..............",
+                    "..............DRRRD..............."
+            };
+            var img = new WritableImage(34, 28);
+            PixelWriter px = img.getPixelWriter();
+            for (int r = 0; r < wreath.length; r++) {
+                for (int c = 0; c < wreath[r].length(); c++) {
+                    Color col = switch (wreath[r].charAt(c)) {
+                        case 'D' -> GOLD_DARK;
+                        case 'G' -> GOLD;
+                        case 'H' -> GOLD_HI;
+                        case 'C' -> CREAM;
+                        case 'R' -> FLAME_RED;
+                        case 'O' -> FLAME_ORANGE;
+                        default -> null;
+                    };
+                    if (col != null) px.setColor(c, r, col);
+                }
+            }
+            return img;
+        }
+
+        private static Image[] renderPetalSet(Color fill, Color edge) {
+            String[][] shapes = {
+                    {"..EEE.", ".EFFCE", "EFFFCE", "EFFFE.", ".EEE.."},
+                    {".EEE..", "ECFFE.", "ECFFFE", ".EFFFE", "..EEE."},
+                    {"..EE..", ".EFCE.", "EFFFCE", "EFFFFE", ".EEEE."},
+                    {".EE...", "EFCE..", "EFFFE.", ".EFFCE", "..EEE."}
+            };
+            Image[] out = new Image[shapes.length];
+            for (int v = 0; v < shapes.length; v++) {
+                var img = new WritableImage(6, 5);
+                PixelWriter px = img.getPixelWriter();
+                for (int r = 0; r < shapes[v].length; r++) {
+                    for (int c = 0; c < shapes[v][r].length(); c++) {
+                        Color col = switch (shapes[v][r].charAt(c)) {
+                            case 'E' -> edge;
+                            case 'F' -> fill;
+                            case 'C' -> CREAM;
+                            default -> null;
+                        };
+                        if (col != null) px.setColor(c, r, col);
+                    }
+                }
+                out[v] = img;
+            }
+            return out;
+        }
+
+        /** Pre-rendered 1px-scanline smooth diagonal sunlit forest canopy shafts (eliminates ~1,250 fillRect/frame). */
+        private static Image renderSunbeams() {
+            int w = 192, h = 190;
+            var img = new WritableImage(w, h);
+            PixelWriter px = img.getPixelWriter();
+            int[][] argb = new int[h][w];
+            double[][] shafts = {{-30, 11, 0.20}, {-4, 17, 0.28}, {22, 10, 0.18}};
+            int totalH = 184;
+            for (int b = 0; b < shafts.length; b++) {
+                double xOff = shafts[b][0];
+                double bw = shafts[b][1];
+                double baseA = shafts[b][2];
+                for (int dy = 0; dy < totalH; dy++) {
+                    double frac = dy / (double) totalH;
+                    double fade = frac < 0.16 ? frac / 0.16 : 1.0 - 0.15 * frac;
+                    int ry = SUNBEAMS_ANCHOR_Y - dy;
+                    if (ry < 0 || ry >= h) continue;
+                    int rx = (int) Math.round(SUNBEAMS_ANCHOR_X + xOff - dy * 0.52);
+                    int rw = Math.max(4, (int) Math.round(bw * (0.82 + 0.36 * frac)));
+                    blendSpan(argb[ry], w, rx - rw / 2 - 1, rw + 2, GOLD, baseA * fade * 0.45);
+                    blendSpan(argb[ry], w, rx - rw / 2, rw, GOLD_HI, baseA * fade);
+                    if (b == 1) {
+                        int coreW = Math.max(2, rw / 3);
+                        blendSpan(argb[ry], w, rx - coreW / 2, coreW, CREAM, baseA * fade * 0.65);
+                    }
+                }
+            }
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    if (argb[y][x] != 0) px.setArgb(x, y, argb[y][x]);
+                }
+            }
+            return img;
+        }
+
+        private static void blendSpan(int[] row, int w, int startX, int span, Color src, double alpha) {
+            double sa = Math.clamp(alpha, 0, 1);
+            if (sa <= 0.01) return;
+            double sr = src.getRed(), sg = src.getGreen(), sb = src.getBlue();
+            int end = Math.min(w, startX + span);
+            for (int x = Math.max(0, startX); x < end; x++) {
+                int dst = row[x];
+                double da = ((dst >>> 24) & 0xFF) / 255.0;
+                double dr = ((dst >>> 16) & 0xFF) / 255.0;
+                double dg = ((dst >>> 8) & 0xFF) / 255.0;
+                double db = (dst & 0xFF) / 255.0;
+                double outA = sa + da * (1.0 - sa);
+                if (outA <= 1e-4) continue;
+                double outR = (sr * sa + dr * da * (1.0 - sa)) / outA;
+                double outG = (sg * sa + dg * da * (1.0 - sa)) / outA;
+                double outB = (sb * sa + db * da * (1.0 - sa)) / outA;
+                row[x] = ((int) Math.round(outA * 255) << 24)
+                        | ((int) Math.round(outR * 255) << 16)
+                        | ((int) Math.round(outG * 255) << 8)
+                        | (int) Math.round(outB * 255);
+            }
+        }
+    }
 
     private final Group parent;
     private final Canvas canvas;
@@ -47,8 +241,7 @@ final class AltarAscensionFx {
     private final Point2D altarBase;
     private final Point2D altarFocus;
     private final Image modIcon;
-    private final Color themeColor;
-    private final Color themeLight;
+    private final Color themeWarm;
     private final VisualOptions visuals;
     private final Runnable onAscend;
 
@@ -60,21 +253,22 @@ final class AltarAscensionFx {
                      Point2D altarCenter, WeaponMod mod, VisualOptions visuals, Runnable onAscend) {
         this.parent = parent;
         this.altarBase = finitePoint(altarCenter, Point2D.ZERO);
-        this.startPlayer = finitePoint(startPlayer, this.altarBase.add(-48, 32));
+        this.startPlayer = finitePoint(startPlayer, this.altarBase.add(-52, 34));
         this.livePlayer = livePlayer;
-        // altarCenter = (altar.x, altar.y - 12) => sprite y_local = 40 (center of octagonal dais).
-        // altarFocus  = altarCenter + (0, -28) => sprite y_local = 12 (dead center of floating Blood-Pact Crystal).
-        // Brass offering tray sits at fy + 11  => sprite y_local = 23.
-        this.altarFocus = this.altarBase.add(0, -28);
+        // For 104x96 sanctuary arch altar (top = altar.y - 90):
+        // altarCenter = (altar.x, altar.y - 24) => sprite sy = 66 (dais & runner carpet heart)
+        // altarFocus  = altarCenter + (0, -35)  => sprite sy = 31 (blooming lotus flame under the arch)
+        // Stone bowl rim sits at fy + 12        => sprite sy = 43.
+        this.altarFocus = this.altarBase.add(0, -35);
         this.modIcon = mod == null ? null : ModArt.icon(mod);
-        this.themeColor = mod == null ? GOLD_HI : Color.web(mod.theme.color);
-        this.themeLight = themeColor.interpolate(WHITE, 0.50);
+        this.themeWarm = mod == null ? GOLD_HI : Color.web(mod.theme.color).interpolate(GOLD_HI, 0.58);
         this.visuals = visuals;
         this.onAscend = onAscend;
 
-        double minX = Math.min(this.startPlayer.getX(), this.altarBase.getX()) - 112;
-        double maxX = Math.max(this.startPlayer.getX(), this.altarBase.getX()) + 112;
-        double minY = Math.min(this.startPlayer.getY(), this.altarBase.getY()) - 156;
+        // Generous left pad (156px) keeps slanted canopy sunbeams unclipped even when player stands right of the altar.
+        double minX = Math.min(this.startPlayer.getX(), this.altarBase.getX()) - 156;
+        double maxX = Math.max(this.startPlayer.getX(), this.altarBase.getX()) + 128;
+        double minY = Math.min(this.startPlayer.getY(), this.altarBase.getY()) - 196;
         double maxY = Math.max(this.startPlayer.getY(), this.altarBase.getY()) + 96;
         this.originX = Math.floor(minX);
         this.originY = Math.floor(minY);
@@ -98,13 +292,15 @@ final class AltarAscensionFx {
         if (disposed) return false;
         if (!Double.isFinite(dt)) return true;
         if (dt > 0.0) age += dt;
-        if (age >= ACT2_END && !ascended) {
-            ascended = true;
-            if (onAscend != null) onAscend.run();
-        }
+        // Finish first so dispose() detaches canvas before invoking any pending onAscend callback.
         if (age >= DURATION) {
             dispose();
             return false;
+        }
+        if (age >= ACT2_END && !ascended) {
+            ascended = true;
+            if (onAscend != null) onAscend.run();
+            if (disposed) return false;
         }
         renderAt(age);
         return true;
@@ -145,11 +341,12 @@ final class AltarAscensionFx {
         return p != null && Double.isFinite(p.getX()) && Double.isFinite(p.getY()) ? p : fallback;
     }
 
-    /** Deterministic pixel frame at elapsed seconds (used both live and in tests / preview GIFs). */
+    /** Deterministic 100% crisp pixel frame at elapsed seconds. */
     void renderAt(double seconds) {
         double t = Double.isFinite(seconds) ? Math.clamp(seconds, 0.0, DURATION) : 0.0;
         Point2D curPlayer = finitePoint(livePlayer == null ? null : livePlayer.get(), startPlayer);
         ensureCoverage(curPlayer);
+        g.setGlobalAlpha(1.0);
         g.clearRect(0, 0, width, height);
 
         double flash = visuals == null ? 1.0 : visuals.get(VisualOptions.Channel.FLASH);
@@ -160,7 +357,7 @@ final class AltarAscensionFx {
         double ay = altarBase.getY() - originY;
         double fx = altarFocus.getX() - originX;
         double fy = altarFocus.getY() - originY;
-        double bowlY = fy + 11.0;
+        double bowlY = fy + 12.0;
 
         double px0 = startPlayer.getX() - originX;
         double py0 = startPlayer.getY() - originY;
@@ -169,118 +366,105 @@ final class AltarAscensionFx {
         double pxNow = Math.clamp(curPlayer.getX() - originX, padX, width - padX);
         double pyNow = Math.clamp(curPlayer.getY() - originY, padY, height - padY);
 
-        // Act 1 (0.00 -> 0.55s): Blood essence orb released from player arcs directly into the floating crystal.
+        // Act 1 (0.00 -> 0.55s): Billowing 13x15 teardrop soul-flame & glowing 6x5 petals weave from hero into the arch.
         if (t < ACT1_END) {
             double u = t / ACT1_END;
-            if (flash > 0 && u < 0.48) {
-                double pu = u / 0.48;
-                drawPixelRing(px0, py0, 5 + pu * 15, 3 + pu * 7, BLOOD_RED, (1.0 - pu) * 0.90 * flash);
-                if (pu < 0.6) {
-                    drawPixelRing(px0, py0, 3 + pu * 10, 2 + pu * 5, GOLD_HI, (1.0 - pu / 0.6) * 0.72 * flash);
+            if (particles > 0 && u < 0.58) {
+                double pu = u / 0.58;
+                for (int i = 0; i < 6; i++) {
+                    double ang = i * (Math.PI / 3.0) + pu * 2.8;
+                    int wx = snap(px0 + Math.cos(ang) * (6 + pu * 14));
+                    int wy = snap(py0 + Math.sin(ang) * (3 + pu * 7) - pu * 10);
+                    drawCrispPetal(wx, wy, i & 3, i % 2 == 0 ? PETAL_ORANGE : PETAL_GOLD, (1.0 - pu) * particles);
                 }
             }
             double wake = Math.max(0.0, (u - 0.25) / 0.75);
-            if (wake > 0 && light > 0) drawRunicDaisCircle(ax, ay - 1, 19.5, wake * 0.88 * light, t, BLOOD_DARK, BLOOD_RED, BLOOD_HI);
-            drawBloodArc(px0, py0, fx, fy, u, particles);
+            if (wake > 0 && particles > 0) drawSanctuaryFireflies(ax, ay, wake * 0.85 * particles, t);
+            drawLivingSoulFlameArc(px0, py0, fx, fy, u, particles, Math.max(particles, Math.max(light, flash)));
         }
 
-        // Act 2 (0.55 -> 1.05s): Crystal overcharges crimson->gold in place, dais runes blaze & motes converge.
+        // Act 2 (0.55 -> 1.05s): Sculpted multi-petal pixel fire lotus blooms fiercely as 6x5 petals & fireflies spiral in!
         if (t >= ACT1_END && t < ACT2_END) {
             double u = (t - ACT1_END) / (ACT2_END - ACT1_END);
-            Color ringDeep = BLOOD_DARK.interpolate(GOLD_DARK, u * 0.85);
-            Color ringMid = BLOOD_RED.interpolate(GOLD, u * 0.90);
-            Color ringHi = BLOOD_HI.interpolate(GOLD_HI, u);
-            if (light > 0) drawRunicDaisCircle(ax, ay - 1, 20.0, 0.94 * light, t, ringDeep, ringMid, ringHi);
-
-            // Faceted diamond impact pulse centered directly on the floating crystal.
-            if (flash > 0 && u < 0.36) {
-                double iu = u / 0.36;
-                drawDiamondRing(fx, fy, 6 + iu * 12, BLOOD_HI.interpolate(GOLD_HI, iu), (1.0 - iu) * 0.92 * flash);
+            if (particles > 0) {
+                drawSanctuaryFireflies(ax, ay, particles, t);
             }
 
-            // Inward-spiralling crimson/gold pixel motes converging into the crystal.
-            int count = particles > 0 ? Math.max(1, (int) Math.round(14 * particles)) : 0;
+            int count = particles > 0 ? Math.max(2, (int) Math.round(14 * particles)) : 0;
             for (int i = 0; i < count; i++) {
                 double ang = (i * Math.PI * 2.0 / count) + u * 4.2;
-                double dist = (1.0 - u * u) * 28.0 + 4.0;
-                double distTail = dist + 4.5 * (1.0 - u * 0.4);
+                double dist = (1.0 - Math.pow(u, 1.45)) * 46.0 + 7.0;
                 int mx = snap(fx + Math.cos(ang) * dist);
-                int my = snap(fy + Math.sin(ang) * dist * 0.56);
-                int tx = snap(fx + Math.cos(ang - 0.16) * distTail);
-                int ty = snap(fy + Math.sin(ang - 0.16) * distTail * 0.56);
-                Color mc = i % 3 == 0 ? GOLD_HI : i % 3 == 1 ? BLOOD_RED : BLOOD_HI;
-                double alpha = Math.min(1.0, (0.48 + u * 0.52) * particles);
-                g.setFill(Color.color(mc.getRed(), mc.getGreen(), mc.getBlue(), alpha * 0.58));
-                g.fillRect(tx, ty, 2, 2);
-                g.setFill(Color.color(mc.getRed(), mc.getGreen(), mc.getBlue(), alpha));
-                g.fillRect(mx, my, 2, 2);
-            }
-
-            // In-place faceted crimson->gold resonance hugging the floating crystal at (fx, fy).
-            drawCrystalOvercharge(fx, fy, u, flash, light);
-        }
-
-        // Act 3 (1.05 -> 1.68s): Tapered sacred pixel ascension spire erupts from the brass offering tray!
-        if (t >= ACT2_END && t < ACT3_END) {
-            double u = (t - ACT2_END) / (ACT3_END - ACT2_END);
-            double ease = 1.0 - Math.pow(1.0 - Math.min(1.0, u * 2.3), 3);
-
-            // Illuminated dais rune circle shifts to sanctified gold & theme accent.
-            if (light > 0) drawRunicDaisCircle(ax, ay - 1, 20.5, (1.0 - u * 0.30) * light, t, GOLD_DARK, themeColor, GOLD_HI);
-
-            // Twin expanding elliptical pixel shockwaves across the stone dais on eruption.
-            if (flash > 0 && u < 0.55) {
-                double su = u / 0.55;
-                drawPixelRing(ax, ay - 1, 10 + su * 24, 3 + su * 7.5, GOLD_HI, (1.0 - su) * 0.92 * flash);
-                if (u > 0.08) {
-                    double su2 = (u - 0.08) / 0.47;
-                    drawPixelRing(ax, ay - 1, 8 + su2 * 20, 2.5 + su2 * 6.5, themeLight, (1.0 - su2) * 0.85 * flash);
+                int my = snap(fy + Math.sin(ang) * dist * 0.70 - Math.sin(u * Math.PI) * 5);
+                double a = Math.min(1.0, (0.60 + u * 0.40) * particles);
+                if (i % 3 == 0) {
+                    int tx = snap(fx + Math.cos(ang - 0.16) * (dist + 5));
+                    int ty = snap(fy + Math.sin(ang - 0.16) * (dist + 5) * 0.70);
+                    fillPix(tx, ty, 2, 2, GOLD, a * 0.65);
+                    fillPix(mx - 1, my - 1, 3, 3, GOLD_HI, a);
+                    fillPix(mx, my, 1, 1, CREAM, a);
+                } else {
+                    drawCrispPetal(mx, my, (i + (int) (t * 8)) & 3,
+                            i % 2 == 0 ? PETAL_GOLD : PETAL_CRIMSON, a);
                 }
             }
 
-            // Organic tapered ascension spire rising cleanly out of the brass offering bowl and dissolving well inside frame.
+            drawPixelLotusBloom(fx, fy, u, flash, light);
+        }
+
+        // Act 3 (1.05 -> 1.68s): Smooth canopy sunbeams, braided hard-edge fire ribbons, 6x5 petals & 34x28 laurel wreath!
+        if (t >= ACT2_END && t < ACT3_END) {
+            double u = (t - ACT2_END) / (ACT3_END - ACT2_END);
+            double ease = 1.0 - Math.pow(1.0 - Math.min(1.0, u * 2.1), 3);
+
             if (light > 0) {
-                double pillarFade = u < 0.72 ? 1.0 : 1.0 - (u - 0.72) / 0.28;
-                int halfW = Math.max(5, (int) Math.round((10 + 2 * Math.sin(u * 16)) * pillarFade));
-                int spireH = (int) Math.round(90 * ease);
-                drawAscensionSpire(ax, bowlY, halfW, spireH, u, pillarFade * light);
+                double rayFade = u < 0.74 ? Math.min(1.0, u * 3.0) : 1.0 - (u - 0.74) / 0.26;
+                drawFullCanopySunbeams(fx, bowlY + 26, u, rayFade * light);
             }
 
-            // Rising golden/theme pixel embers & star motes floating above the spire tips.
+            if (flash > 0 && u < 0.60) {
+                double bu = u / 0.60;
+                drawStepPetalRipple(ax, ay - 2, 12 + bu * 36, (1.0 - bu) * flash, t);
+            }
+
+            if (light > 0 || particles > 0) {
+                double ribbonFade = u < 0.74 ? 1.0 : 1.0 - (u - 0.74) / 0.26;
+                double strength = Math.max(light, particles);
+                drawCrispTwinFireRibbons(fx, bowlY, 84 * ease, u, ribbonFade * strength);
+            }
+
             if (particles > 0) {
-                for (int i = 0; i < 16; i++) {
-                    double cycle = (u * 1.55 + i * 0.095) % 1.0;
-                    double spread = (1.0 - cycle * 0.45) * (5 + (i % 3) * 4);
-                    int sx = snap(ax + Math.sin(i * 2.3 + u * 5.2) * spread);
-                    int sy = snap(bowlY - 2 - cycle * 96);
-                    double a = Math.sin(cycle * Math.PI) * particles;
-                    if (a > 0.14) {
-                        Color c = i % 3 == 0 ? WHITE : i % 3 == 1 ? GOLD_HI : themeLight;
-                        g.setFill(Color.color(c.getRed(), c.getGreen(), c.getBlue(), a));
-                        g.fillRect(sx, sy, i % 4 == 0 ? 2 : 1, i % 2 == 0 ? 3 : 2);
+                for (int i = 0; i < 18; i++) {
+                    double cycle = (u * 1.15 + i * 0.091) % 1.0;
+                    double ang = i * 1.65 + u * 3.2;
+                    double spread = 14 + (i % 4) * 11 + Math.sin(cycle * Math.PI) * 10;
+                    int pxPos = snap(fx + Math.cos(ang) * spread);
+                    int pyPos = snap(bowlY - 4 - cycle * 94 + Math.sin(ang * 2) * 5);
+                    double pa = Math.sin(cycle * Math.PI) * particles;
+                    if (pa > 0.14) {
+                        int kind = i % 3 == 0 ? PETAL_GOLD : i % 3 == 1 ? PETAL_CRIMSON : PETAL_ORANGE;
+                        drawCrispPetal(pxPos, pyPos, (i + (int) (t * 7)) & 3, kind, pa);
                     }
                 }
             }
 
-            // Newly ascended WeaponMod rises directly above the offering tray in its celestial starlight halo.
-            double relicY = bowlY - 12 - ease * 26;
-            drawAscendedRelic(fx, relicY, t, 1.0, flash, light);
+            double relicY = bowlY - 14 - ease * 30;
+            drawPixelWreathRelic(fx, relicY, t, flash, light, particles);
         }
 
-        // Act 4 (1.68 -> 2.25s): Ascended relic arcs to player with vivid golden-theme comet ribbon & absorption starburst.
+        // Act 4 (1.68 -> 2.25s): Bold twin intertwined crimson & gold pixel fire ribbons + 6x5 petal shower to hero!
         if (t >= ACT3_END) {
             double u = (t - ACT3_END) / (DURATION - ACT3_END);
-            double startX = fx, startY = bowlY - 38;
+            double startX = fx, startY = bowlY - 44;
 
-            // Delicate fading star dust at launch crest (zero wireframe box!).
-            if (particles > 0 && u < 0.34) {
-                double lu = u / 0.34;
+            if (particles > 0 && u < 0.50) {
+                double lu = u / 0.50;
                 for (int i = 0; i < 6; i++) {
-                    double ang = i * Math.PI / 3.0 + 0.4;
-                    int sx = snap(startX + Math.cos(ang) * (4 + lu * 12));
-                    int sy = snap(startY + Math.sin(ang) * (3 + lu * 9));
-                    g.setFill(Color.color(GOLD_HI.getRed(), GOLD_HI.getGreen(), GOLD_HI.getBlue(), (1.0 - lu) * 0.85 * particles));
-                    g.fillRect(sx, sy, 2, 2);
+                    double ang = i * (Math.PI / 3.0) + lu * 1.3;
+                    int sx = snap(startX + Math.cos(ang) * (8 + lu * 18));
+                    int sy = snap(startY + Math.sin(ang) * (5 + lu * 10) + lu * 6);
+                    drawCrispPetal(sx, sy, (i + (int) (t * 6)) & 3,
+                            i % 2 == 0 ? PETAL_GOLD : PETAL_CRIMSON, (1.0 - lu) * particles);
                 }
             }
 
@@ -288,318 +472,269 @@ final class AltarAscensionFx {
                 double f = u / 0.66;
                 double ease = f * f * (3 - 2 * f);
                 double rx = startX + (pxNow - startX) * ease;
-                double ry = startY + (pyNow - startY) * ease - Math.sin(f * Math.PI) * 20;
+                double ry = startY + (pyNow - startY) * ease - Math.sin(f * Math.PI) * 26;
 
-                // Continuous high-contrast golden + theme pixel comet ribbon tracing from altar crest to flying relic.
                 if (particles > 0) {
-                    int steps = 28;
+                    int steps = 30;
                     for (int k = steps; k >= 1; k--) {
-                        double kf = Math.max(0.0, f - k * 0.018);
+                        double kf = Math.max(0.0, f - k * 0.017);
                         if (kf <= 0.001) continue;
                         double ke = kf * kf * (3 - 2 * kf);
-                        double tx = startX + (pxNow - startX) * ke;
-                        double ty = startY + (pyNow - startY) * ke - Math.sin(kf * Math.PI) * 20;
+                        double bx = startX + (pxNow - startX) * ke;
+                        double by = startY + (pyNow - startY) * ke - Math.sin(kf * Math.PI) * 26;
                         double frac = 1.0 - (k / (double) (steps + 1));
-                        double a = Math.pow(frac, 0.72) * 0.96 * particles;
-                        // Warm golden outer glow + luminous core so comet pops brightly against green grass.
-                        int outerSz = frac > 0.65 ? 5 : frac > 0.32 ? 4 : 3;
-                        Color outerC = frac > 0.55 ? GOLD : themeColor;
-                        g.setFill(Color.color(outerC.getRed(), outerC.getGreen(), outerC.getBlue(), a * 0.58));
-                        g.fillRect(snap(tx) - outerSz / 2, snap(ty) - outerSz / 2, outerSz, outerSz);
-                        int coreSz = frac > 0.6 ? 3 : 2;
-                        Color coreC = frac > 0.72 ? WHITE : GOLD_HI;
-                        g.setFill(Color.color(coreC.getRed(), coreC.getGreen(), coreC.getBlue(), a));
-                        g.fillRect(snap(tx) - coreSz / 2, snap(ty) - coreSz / 2, coreSz, coreSz);
-                        if (k % 5 == 0) {
-                            int ox = snap(tx + Math.sin(k * 2.1 + t * 9) * 5.5);
-                            int oy = snap(ty + Math.cos(k * 1.7 + t * 7) * 4.5);
-                            g.setFill(Color.color(GOLD_HI.getRed(), GOLD_HI.getGreen(), GOLD_HI.getBlue(), a * 0.9));
-                            g.fillRect(ox - 1, oy, 3, 1);
-                            g.fillRect(ox, oy - 1, 1, 3);
+                        double a = Math.pow(frac, 0.55) * particles;
+                        double wave = Math.sin(k * 0.42 - t * 14.0) * (5.0 * (1.0 - frac * 0.25));
+
+                        int ax1 = snap(bx + wave), ay1 = snap(by - wave * 0.55);
+                        int w1 = frac > 0.55 ? 4 : frac > 0.25 ? 3 : 2;
+                        fillPix(ax1 - w1 / 2 - 1, ay1 - 1, w1 + 2, w1 + 1, GOLD_DARK, a * 0.85);
+                        fillPix(ax1 - w1 / 2, ay1, w1, Math.max(2, w1 - 1), frac > 0.65 ? CREAM : GOLD_HI, a);
+
+                        int ax2 = snap(bx - wave), ay2 = snap(by + wave * 0.55);
+                        int w2 = frac > 0.50 ? 4 : frac > 0.22 ? 3 : 2;
+                        fillPix(ax2 - w2 / 2 - 1, ay2 - 1, w2 + 2, w2 + 1, FLAME_DEEP, a * 0.85);
+                        fillPix(ax2 - w2 / 2, ay2, w2, Math.max(2, w2 - 1), frac > 0.55 ? FLAME_ORANGE : FLAME_RED, a);
+
+                        if (k % 4 == 0 && frac > 0.18) {
+                            int pxOff = snap(bx + Math.sin(k * 1.9 + t * 5) * 9);
+                            int pyOff = snap(by + 5 + Math.cos(k * 1.3) * 5);
+                            drawCrispPetal(pxOff, pyOff, (k / 4) & 3,
+                                    (k % 8 == 0) ? PETAL_GOLD : PETAL_CRIMSON, a);
                         }
                     }
                 }
-                drawAscendedRelic(rx, ry, t, 1.0 - 0.12 * f, flash, light);
+                drawPixelWreathRelic(rx, ry, t, flash, light, particles);
             } else {
-                // Hero absorption starburst on arrival.
                 double bu = (u - 0.66) / 0.34;
                 if (flash > 0) {
-                    drawPixelRing(pxNow, pyNow, 6 + bu * 22, 4 + bu * 11, GOLD_HI, (1.0 - bu) * 0.92 * flash);
+                    drawStepPetalRipple(pxNow, pyNow + 6, 8 + bu * 22, (1.0 - bu) * flash, t);
                 }
                 if (particles > 0) {
                     for (int i = 0; i < 10; i++) {
-                        double ang = i * Math.PI / 5.0 + 0.25;
-                        int sx = snap(pxNow + Math.cos(ang) * (5 + bu * 24));
-                        int sy = snap(pyNow + Math.sin(ang) * (4 + bu * 19));
-                        double a = (1.0 - bu) * particles;
-                        Color c = i % 3 == 0 ? WHITE : i % 3 == 1 ? GOLD_HI : themeLight;
-                        g.setFill(Color.color(c.getRed(), c.getGreen(), c.getBlue(), a));
-                        g.fillRect(sx - 2, sy, 5, 1);
-                        g.fillRect(sx, sy - 2, 1, 5);
+                        double ang = i * (Math.PI / 5.0) + bu * 1.4;
+                        int sx = snap(pxNow + Math.cos(ang) * (6 + bu * 24));
+                        int sy = snap(pyNow + Math.sin(ang) * (4 + bu * 16) - bu * 14);
+                        drawCrispPetal(sx, sy, (i + (int) (t * 8)) & 3,
+                                i % 2 == 0 ? PETAL_GOLD : PETAL_CRIMSON, (1.0 - bu) * particles);
                     }
                 }
             }
-            // Quiet fading sanctified gold afterglow on the dais.
-            if (light > 0) drawRunicDaisCircle(ax, ay - 1, 20.0, Math.max(0.0, (1.0 - u) * 0.42 * light), t, GOLD_DARK, GOLD, GOLD_HI);
+            if (particles > 0) {
+                drawSanctuaryFireflies(ax, ay, Math.max(0.0, (1.0 - u) * 0.50 * particles), t);
+            }
         }
+        g.setGlobalAlpha(1.0);
     }
 
-    private void drawBloodArc(double x0, double y0, double x1, double y1, double u, double particles) {
+    /** Bold, billowing 13x15 pixel teardrop soul-flame weaving along an organic S-curve from hero into the arch. */
+    private void drawLivingSoulFlameArc(double x0, double y0, double x1, double y1, double u,
+                                        double particles, double bodyAlpha) {
         double ease = u * u * (3 - 2 * u);
-        double bx = x0 + (x1 - x0) * ease;
-        double by = y0 + (y1 - y0) * ease - Math.sin(u * Math.PI) * 26;
+        double bx = x0 + (x1 - x0) * ease + Math.sin(u * Math.PI * 2.0) * 6.0;
+        double by = y0 + (y1 - y0) * ease - Math.sin(u * Math.PI) * 28.0;
 
-        // Dense luminous crimson-gold pixel comet stream popping cleanly over meadow turf.
         if (particles > 0) {
-            int steps = 28;
+            int steps = 26;
             for (int k = steps; k >= 1; k--) {
-                double ku = Math.max(0.0, u - k * 0.016);
+                double ku = Math.max(0.0, u - k * 0.017);
                 if (ku <= 0.001) continue;
                 double ke = ku * ku * (3 - 2 * ku);
-                double tx = x0 + (x1 - x0) * ke;
-                double ty = y0 + (y1 - y0) * ke - Math.sin(ku * Math.PI) * 26;
+                double tx = x0 + (x1 - x0) * ke + Math.sin(ku * Math.PI * 2.0) * 6.0;
+                double ty = y0 + (y1 - y0) * ke - Math.sin(ku * Math.PI) * 28.0;
                 double frac = 1.0 - k / (double) (steps + 1);
-                double a = Math.pow(frac, 0.72) * 0.96 * particles;
-                // Dark crimson silhouette backdrop gives strong contrast against mid-tone grass.
-                int bgSz = frac > 0.55 ? 5 : frac > 0.28 ? 4 : 3;
-                g.setFill(Color.color(BLOOD_DEEP.getRed(), BLOOD_DEEP.getGreen(), BLOOD_DEEP.getBlue(), a * 0.65));
-                g.fillRect(snap(tx) - bgSz / 2, snap(ty) - bgSz / 2, bgSz, bgSz);
-                int coreSz = frac > 0.65 ? 3 : 2;
-                Color coreC = frac > 0.78 ? GOLD_HI : frac > 0.48 ? BLOOD_HI : BLOOD_RED;
-                g.setFill(Color.color(coreC.getRed(), coreC.getGreen(), coreC.getBlue(), a));
-                g.fillRect(snap(tx) - coreSz / 2, snap(ty) - coreSz / 2, coreSz, coreSz);
+                double a = Math.pow(frac, 0.55) * particles;
+                double sway = Math.sin(k * 0.52 - u * 16.0) * (3.0 * (1.0 - frac * 0.4));
+
+                int sz = frac > 0.65 ? 6 : frac > 0.35 ? 4 : 3;
+                int pxPos = snap(tx + sway);
+                int pyPos = snap(ty);
+                fillPix(pxPos - sz / 2 - 1, pyPos - sz / 2, sz + 2, sz, FLAME_DEEP, a * 0.85);
+                fillPix(pxPos - sz / 2, pyPos - sz / 2, sz, sz, frac > 0.50 ? FLAME_ORANGE : FLAME_RED, a);
+                if (frac > 0.40) {
+                    fillPix(pxPos - 1, pyPos - 1, 2, 2, frac > 0.72 ? CREAM : GOLD_HI, a);
+                }
                 if (k % 5 == 0) {
-                    int ex = snap(tx + Math.sin(k * 2.5 + u * 9) * 5);
-                    int ey = snap(ty + Math.cos(k * 2.0 + u * 7) * 4);
-                    Color ec = k % 10 == 0 ? GOLD_HI : BLOOD_HI;
-                    g.setFill(Color.color(ec.getRed(), ec.getGreen(), ec.getBlue(), a * 0.92));
-                    g.fillRect(ex, ey, 2, 2);
+                    drawCrispPetal(snap(tx - sway * 2.0), snap(ty - 4), k & 3, PETAL_GOLD, a * 0.9);
                 }
             }
         }
-        // Faceted glowing crimson blood-pact orb with golden star glints.
-        int cx = snap(bx), cy = snap(by);
-        drawFilledDiamond(cx, cy, 5, INK, 0.92);
-        drawFilledDiamond(cx, cy, 4, BLOOD_DARK, 1.0);
-        drawFilledDiamond(cx, cy, 3, BLOOD_RED, 1.0);
-        drawFilledDiamond(cx, cy - 1, 2, BLOOD_HI, 1.0);
-        g.setFill(WHITE);
-        g.fillRect(cx - 1, cy - 2, 2, 2);
-        g.setFill(GOLD_HI);
-        g.fillRect(cx - 6, cy, 2, 1);
-        g.fillRect(cx + 5, cy, 2, 1);
-        g.fillRect(cx, cy - 6, 1, 2);
-        g.fillRect(cx, cy + 5, 1, 2);
-    }
-
-    /**
-     * Fits strictly onto the upper octagonal stone dais surface (rx <= 20.5, ry <= 5.6),
-     * centered on sprite (32, 39) and depth-masked behind the central stone pedestal.
-     */
-    private void drawRunicDaisCircle(double cx, double cy, double rx, double alpha, double t,
-                                     Color deep, Color main, Color accent) {
-        if (alpha <= 0.02) return;
-        double ry = rx * 0.27;
-        int steps = 48;
-        for (int i = 0; i < steps; i++) {
-            double ang = t * 1.8 + i * (Math.PI * 2.0 / steps);
-            double sin = Math.sin(ang);
-            double dx = Math.cos(ang) * rx;
-            double dy = sin * ry;
-            // Depth-mask rear arc behind the central pedestal waist & offering slab.
-            if (sin < -0.10 && Math.abs(dx) < 8.5) continue;
-            int x = snap(cx + dx);
-            int y = snap(cy + dy);
-            Color c = (i % 6 == 0) ? accent : (i % 2 == 0) ? main : deep;
-            g.setFill(Color.color(c.getRed(), c.getGreen(), c.getBlue(), Math.clamp(alpha * (sin > 0 ? 1.0 : 0.78), 0, 1)));
-            g.fillRect(x, y, i % 6 == 0 ? 2 : 1, i % 6 == 0 ? 2 : 1);
-        }
-        // Inner counter-rotating cardinal rune glyphs strictly inside the dais top.
-        for (int i = 0; i < 8; i++) {
-            double ang = -t * 1.5 + i * (Math.PI / 4.0);
-            double dx = Math.cos(ang) * (rx * 0.70);
-            double dy = Math.sin(ang) * (ry * 0.70);
-            if (Math.sin(ang) < 0 && Math.abs(dx) < 7.0) continue;
-            int x = snap(cx + dx);
-            int y = snap(cy + dy);
-            g.setFill(Color.color(accent.getRed(), accent.getGreen(), accent.getBlue(), Math.clamp(alpha * 0.92, 0, 1)));
-            g.fillRect(x, y, 2, 2);
+        if (bodyAlpha > 0.02) {
+            g.setGlobalAlpha(Math.clamp(bodyAlpha, 0, 1));
+            g.drawImage(Sprites.TEARDROP, snap(bx) - 6, snap(by) - 7);
+            g.setGlobalAlpha(1.0);
         }
     }
 
-    /** Preserves the sharp diamond crystal silhouette right at (fx, fy) while pulsing crimson -> blazing gold -> white cross-flare. */
-    private void drawCrystalOvercharge(double cx, double cy, double u, double flash, double light) {
-        double glowStrength = Math.max(flash, light);
-        if (glowStrength <= 0.02) return;
+    /** Warm floating forest fireflies rising gently from the mossy sandstone steps. */
+    private void drawSanctuaryFireflies(double cx, double cy, double strength, double t) {
+        if (strength <= 0.02) return;
+        for (int i = 0; i < 12; i++) {
+            double ang = i * (Math.PI / 6.0) + Math.sin(t * 1.3 + i) * 0.14;
+            double cycle = (t * 0.80 + i * 0.21) % 1.0;
+            double rx = 26 + (i % 3) * 6;
+            double ry = 7 + (i % 2) * 2.5;
+            int ex = snap(cx + Math.cos(ang) * rx + Math.sin(cycle * Math.PI * 2 + i) * 2);
+            int ey = snap(cy + Math.sin(ang) * ry - cycle * 18);
+            double a = Math.sin(cycle * Math.PI) * strength;
+            if (a <= 0.10) continue;
+            fillPix(ex - 1, ey, 3, 1, GOLD, a * 0.65);
+            fillPix(ex, ey - 1, 1, 3, GOLD, a * 0.65);
+            fillPix(ex, ey, 1, 1, CREAM, a);
+        }
+    }
+
+    /** Crisp sculpted 8-petal pixel Fire Lotus blooming fiercely in Act 2. */
+    private void drawPixelLotusBloom(double cx, double cy, double u, double flash, double light) {
+        double strength = Math.max(flash, light);
+        if (strength <= 0.02) return;
         int x = snap(cx), y = snap(cy);
-        Color outer = BLOOD_RED.interpolate(GOLD, u);
-        Color inner = BLOOD_HI.interpolate(GOLD_HI, u);
-        // Faceted diamond halo hugging the exact 12x12 floating crystal silhouette.
-        drawFilledDiamond(x, y, 6, outer, (0.35 + 0.48 * u) * glowStrength);
-        drawFilledDiamond(x, y, 4, inner, (0.58 + 0.38 * u) * glowStrength);
-        drawFilledDiamond(x, y, 2, WHITE, (0.55 + 0.45 * u) * glowStrength);
 
-        if (flash > 0 && u > 0.38) {
-            double fu = (u - 0.38) / 0.62;
-            int armH = 4 + (int) Math.round(fu * 14);
-            int armV = 4 + (int) Math.round(fu * 12);
-            g.setFill(Color.color(GOLD_HI.getRed(), GOLD_HI.getGreen(), GOLD_HI.getBlue(), fu * 0.88 * flash));
-            g.fillRect(x - armH, y, armH * 2 + 1, 1);
-            g.fillRect(x, y - armV, 1, armV * 2 + 1);
-            g.setFill(Color.color(1, 1, 1, fu * 0.96 * flash));
-            g.fillRect(x - armH / 2, y, armH + 1, 1);
-            g.fillRect(x, y - armV / 2, 1, armV + 1);
+        double spread = 5.0 + u * 8.0;
+        for (int i = 0; i < 8; i++) {
+            double ang = -Math.PI / 2.0 + i * (Math.PI / 4.0) + Math.sin(u * 3.5) * 0.12;
+            int pxPos = snap(x + Math.cos(ang) * spread);
+            int pyPos = snap(y + Math.sin(ang) * spread * 0.90);
+            drawCrispPetal(pxPos, pyPos, i & 3, i % 2 == 0 ? PETAL_ORANGE : PETAL_GOLD,
+                    (0.65 + 0.35 * u) * strength);
+        }
+        int r = 4 + (int) Math.round(u * 3);
+        drawPixelDiamond(x, y, r + 1, FLAME_RED, (0.65 + 0.30 * u) * strength);
+        drawPixelDiamond(x, y, r - 1, GOLD_HI, (0.85 + 0.15 * u) * strength);
+        drawPixelDiamond(x, y, Math.max(2, r - 3), CREAM, strength);
+    }
+
+    /** Pre-rendered 1px-scanline smooth warm sunlit forest canopy sunbeams + drifting golden dust motes. */
+    private void drawFullCanopySunbeams(double cx, double groundY, double u, double alpha) {
+        if (alpha <= 0.02) return;
+        double pulse = alpha * (0.90 + 0.10 * Math.sin(u * 6.5));
+        g.setGlobalAlpha(Math.clamp(pulse, 0, 1));
+        g.drawImage(Sprites.SUNBEAMS,
+                snap(cx) - Sprites.SUNBEAMS_ANCHOR_X,
+                snap(groundY) - Sprites.SUNBEAMS_ANCHOR_Y);
+        g.setGlobalAlpha(1.0);
+        for (int i = 0; i < 8; i++) {
+            double cycle = (u * 0.9 + i * 0.17) % 1.0;
+            int dy = 24 + (int) Math.round(cycle * 130);
+            int mx = snap(cx - 10 - dy * 0.52 + Math.sin(i * 2.5 + u * 4) * 20);
+            int my = snap(groundY - dy);
+            fillPix(mx, my, 2, 2, CREAM, Math.sin(cycle * Math.PI) * 0.72 * alpha);
         }
     }
 
-    /**
-     * Organic tapered pixel ascension spire rising directly from the brass offering tray (zero flat top/bottom cuts!):
-     * - Curved luminous cradle nested inside the brass offering bowl;
-     * - Tapered 3-layer energy shaft dissolving vertically into feathery staggered light needles well inside frame;
-     * - Rising vertical gold streaming filaments + 3 gliding elliptical ascension rings.
-     */
-    private void drawAscensionSpire(double cx, double bowlY, int baseHalfW, int spireH, double u, double alpha) {
-        if (spireH < 10 || alpha <= 0.02) return;
+    /** Hard-edge stepped-palette twin braided pixel fire ribbons dancing up from roaring bowl flames. */
+    private void drawCrispTwinFireRibbons(double cx, double bowlY, double height, double u, double alpha) {
+        if (height < 8 || alpha <= 0.02) return;
         int x = snap(cx), by = snap(bowlY);
 
-        // 1. Curved luminous cradle nested cleanly inside the 16px brass offering bowl (no harsh wide bottom bar).
-        for (int row = 0; row < 5; row++) {
-            int ry = by + 1 - row;
-            int rw = Math.max(4, (baseHalfW - 1) - (row == 0 ? 3 : row == 4 ? 1 : 0));
-            double ra = (row <= 2 ? 0.78 : 0.56) * alpha;
-            g.setFill(Color.color(GOLD_HI.getRed(), GOLD_HI.getGreen(), GOLD_HI.getBlue(), Math.clamp(ra, 0, 1)));
-            g.fillRect(x - rw, ry, rw * 2, 1);
-            int coreW = Math.max(2, rw - 3);
-            g.setFill(Color.color(1, 1, 1, Math.clamp(ra * 1.1, 0, 1)));
-            g.fillRect(x - coreW, ry, coreW * 2, 1);
-        }
-
-        // 2. Row-by-row tapered 3-layer pixel energy spire fading smoothly to 0 alpha at the upper spire needles.
-        for (int h = 2; h < spireH; h += 2) {
-            double frac = h / (double) spireH; // 0 at bowl -> 1 at sky tip
-            double fade = frac < 0.55 ? 1.0 : Math.pow(Math.max(0.0, 1.0 - (frac - 0.55) / 0.45), 1.35);
-            if (fade <= 0.03) continue;
-            int ry = by - h;
-            int jitter = (int) Math.round(Math.sin(h * 0.24 - u * 18.0));
-
-            // Outer theme energy veil with soft organic taper & pixel-stepped breathing edge.
-            int outerW = Math.max(2, (int) Math.round(baseHalfW * (1.0 - 0.62 * frac)) + (frac < 0.7 ? jitter / 2 : 0));
-            g.setFill(Color.color(themeColor.getRed(), themeColor.getGreen(), themeColor.getBlue(),
-                    Math.clamp(0.42 * fade * alpha, 0, 1)));
-            g.fillRect(x - outerW, ry, outerW * 2, 2);
-            // Feathery dithered 1px outer pixel shimmer on alternating rows (eliminates straight hard edges).
-            if ((h / 2) % 2 == 0 && frac < 0.80) {
-                g.setFill(Color.color(themeLight.getRed(), themeLight.getGreen(), themeLight.getBlue(),
-                        Math.clamp(0.28 * fade * alpha, 0, 1)));
-                g.fillRect(x - outerW - 1, ry, 1, 2);
-                g.fillRect(x + outerW, ry, 1, 2);
-            }
-
-            // Mid warm golden luminous inner stream.
-            int goldW = Math.max(1, (int) Math.round(baseHalfW * 0.62 * (1.0 - 0.72 * frac)));
-            g.setFill(Color.color(GOLD_HI.getRed(), GOLD_HI.getGreen(), GOLD_HI.getBlue(),
-                    Math.clamp(0.68 * fade * alpha, 0, 1)));
-            g.fillRect(x - goldW, ry, goldW * 2, 2);
-
-            // Blazing white axial core filament.
-            if (frac < 0.82) {
-                int coreW = frac < 0.45 ? 2 : 1;
-                g.setFill(Color.color(1, 1, 1, Math.clamp(0.95 * fade * alpha, 0, 1)));
-                g.fillRect(x - coreW, ry, coreW * 2, 2);
-            }
-        }
-
-        // 3. Staggered pixel light needles streaming upward from the dissolving upper spire crown.
         for (int i = -3; i <= 3; i++) {
-            double distNorm = Math.abs(i) / 3.5;
-            int nx = x + i * 2;
-            int tipStart = by - (int) Math.round(spireH * (0.64 - distNorm * 0.16));
-            int len = 10 + (int) Math.round((1.0 - distNorm) * 16 + 4 * Math.sin(i * 2.1 + u * 14));
-            Color nc = i == 0 ? WHITE : (Math.abs(i) == 1 ? GOLD_HI : themeLight);
-            for (int seg = 0; seg < 3; seg++) {
-                int segLen = Math.max(2, len / 3);
-                double sa = (1.0 - seg * 0.30) * 0.72 * alpha;
-                g.setFill(Color.color(nc.getRed(), nc.getGreen(), nc.getBlue(), Math.clamp(sa, 0, 1)));
-                g.fillRect(nx, tipStart - (seg + 1) * segLen, 1, segLen);
+            int fxPos = x + i * 3;
+            int tongueH = (9 - Math.abs(i) * 2) + (int) Math.round(2.5 * Math.sin(u * 18.0 + i * 1.9));
+            if (tongueH < 3) continue;
+            fillPix(fxPos - 2, by - tongueH + 1, 4, tongueH, FLAME_DEEP, alpha * 0.90);
+            fillPix(fxPos - 1, by - tongueH + 2, 3, Math.max(2, tongueH - 1),
+                    Math.abs(i) <= 1 ? FLAME_ORANGE : FLAME_RED, alpha);
+            if (Math.abs(i) <= 1) {
+                fillPix(fxPos, by - tongueH + 4, 2, Math.max(2, tongueH - 3), GOLD_HI, alpha);
             }
         }
 
-        // 4. Rapidly rising vertical pixel streaming filaments inside the column.
-        for (int i = 0; i < 10; i++) {
-            double cycle = (u * 2.2 + i * 0.11) % 1.0;
-            int fxOff = (int) Math.round(((i - 4.5) / 4.5) * (baseHalfW - 2) * (1.0 - cycle * 0.55));
-            int fyPos = by - 4 - (int) Math.round(cycle * (spireH - 10));
-            int len = 5 + (i % 3) * 3;
-            double fa = Math.sin(cycle * Math.PI) * 0.92 * alpha;
-            Color fc = i % 3 == 0 ? WHITE : i % 3 == 1 ? GOLD_HI : themeLight;
-            g.setFill(Color.color(fc.getRed(), fc.getGreen(), fc.getBlue(), Math.clamp(fa, 0, 1)));
-            g.fillRect(x + fxOff, fyPos - len, 1, len);
-        }
+        int samples = 38;
+        for (int s = 0; s < samples; s++) {
+            double frac = s / (double) samples;
+            double fade = frac < 0.72 ? 1.0 : Math.max(0.0, 1.0 - (frac - 0.72) / 0.28);
+            if (fade <= 0.10) continue;
+            double y = bowlY - 4 - frac * height;
+            double amp = (15.0 - 5.0 * frac) * (0.88 + 0.12 * Math.sin(u * 10));
+            double phase = frac * Math.PI * 3.0 - u * 10.5;
 
-        // 5. Three gliding elliptical pixel ascension halos climbing gracefully around the spire.
-        for (int r = 0; r < 3; r++) {
-            double rc = (u * 1.45 + r * 0.33) % 1.0;
-            int ry = by - 6 - (int) Math.round(rc * (spireH * 0.76));
-            double ra = Math.sin(rc * Math.PI) * 0.90 * alpha;
-            double rw = (baseHalfW + 3) * (1.0 - rc * 0.35);
-            drawPixelRing(x, ry, rw, 2.6, r % 2 == 0 ? GOLD_HI : themeLight, ra);
+            for (int strand = 0; strand < 2; strand++) {
+                double ang = phase + strand * Math.PI;
+                double sx = cx + Math.sin(ang) * amp;
+                boolean front = Math.cos(ang) >= 0;
+                double sa = fade * alpha * (front ? 1.0 : 0.78);
+                int w = frac < 0.50 ? (front ? 5 : 4) : (front ? 4 : 3);
+                int h = 3;
+                int rx = snap(sx), ry = snap(y);
+
+                // Strand 0: Royal crimson -> tangerine -> sunlit gold pixel fire ribbon
+                // Strand 1: Warm amber-gold -> theme-warm gold -> cream pixel fire ribbon
+                Color edge = strand == 0 ? FLAME_DEEP : GOLD_DARK;
+                Color mid = strand == 0 ? FLAME_RED : themeWarm;
+                Color core = strand == 0 ? GOLD_HI : CREAM;
+
+                fillPix(rx - w / 2 - 1, ry, w + 2, h, edge, sa * 0.88);
+                fillPix(rx - w / 2, ry, w, h, mid, sa);
+                if (front && frac < 0.80) {
+                    fillPix(rx - 1, ry, 2, Math.max(1, h - 1), core, sa);
+                }
+                if (s % 6 == 0 && front && frac > 0.15 && frac < 0.85) {
+                    int sparkX = rx + (Math.cos(ang) > 0 ? w : -w);
+                    fillPix(sparkX, ry - 1, 2, 2, GOLD_HI, sa * 0.90);
+                }
+            }
         }
     }
 
-    /** Sacred celestial 8-point starlight halo framing the newly ascended WeaponMod icon (zero UI box!). */
-    private void drawAscendedRelic(double cx, double cy, double t, double scale, double flash, double light) {
+    /** Unfurling ring of crisp 6x5 hand-shaped golden petals gliding across the stone dais / around the hero. */
+    private void drawStepPetalRipple(double cx, double cy, double rx, double alpha, double t) {
+        if (alpha <= 0.04) return;
+        double ry = rx * 0.30;
+        int petals = 10;
+        for (int i = 0; i < petals; i++) {
+            double ang = t * 1.4 + i * (Math.PI * 2.0 / petals);
+            int pxPos = snap(cx + Math.cos(ang) * rx);
+            int pyPos = snap(cy + Math.sin(ang) * ry);
+            drawCrispPetal(pxPos, pyPos, (i + (int) (t * 6)) & 3,
+                    i % 2 == 0 ? PETAL_GOLD : PETAL_CRIMSON, alpha);
+        }
+    }
+
+    /**
+     * Openwork 34x28 symmetrical pixel Golden-and-Crimson Flame-Petal Laurel Wreath cradling the native 16x16 WeaponMod
+     * icon at integer coordinates (fully honors VisualOptions channels when muted to 0.0).
+     */
+    private void drawPixelWreathRelic(double cx, double cy, double t,
+                                      double flash, double light, double particles) {
         int x = snap(cx), y = snap(cy);
-        int r = Math.max(9, (int) Math.round(12 * scale));
+        int bob = (int) Math.round(Math.sin(t * 7.0));
 
         if (light > 0) {
-            drawFilledDiamond(x, y, r + 4, themeColor, 0.28 * light);
-            drawFilledDiamond(x, y, r + 1, GOLD_HI, 0.36 * light);
+            drawPixelDiamond(x, y, 14, GOLD, 0.16 * light);
+            drawPixelDiamond(x, y, 10, GOLD_HI, 0.24 * light);
+            drawPixelDiamond(x, y, 7, CREAM, 0.26 * light);
         }
 
-        if (flash > 0) {
-            int pulse = (int) Math.round(2 * Math.sin(t * 10));
-            int cardLen = r + 7 + pulse;
-            int diagLen = r + 3 - pulse / 2;
-            g.setFill(Color.color(GOLD_HI.getRed(), GOLD_HI.getGreen(), GOLD_HI.getBlue(), 0.90 * flash));
-            g.fillRect(x - cardLen, y, cardLen * 2 + 1, 1);
-            g.fillRect(x, y - cardLen, 1, cardLen * 2 + 1);
-            g.setFill(Color.color(1, 1, 1, 0.94 * flash));
-            g.fillRect(x - (cardLen - 3), y, (cardLen - 3) * 2 + 1, 1);
-            g.fillRect(x, y - (cardLen - 3), 1, (cardLen - 3) * 2 + 1);
-            g.setFill(Color.color(themeLight.getRed(), themeLight.getGreen(), themeLight.getBlue(), 0.85 * flash));
-            for (int d = r - 1; d <= diagLen; d++) {
-                int dd = (int) Math.round(d * 0.72);
-                g.fillRect(x - dd, y - dd, 1, 1);
-                g.fillRect(x + dd, y - dd, 1, 1);
-                g.fillRect(x - dd, y + dd, 1, 1);
-                g.fillRect(x + dd, y + dd, 1, 1);
-            }
-        }
-
-        drawPixelRing(x, y, r, r, GOLD_DARK, 0.92);
-        drawPixelRing(x, y, r - 1, r - 1, GOLD_HI, 0.96);
-        drawFilledDiamond(x, y, r - 2, Color.web("#0D1828"), 0.84);
-
+        // Crisp 1:1 native 16x16 pixel WeaponMod icon at exact integer top-left (zero half-pixel shimmer!).
         if (modIcon != null) {
-            int iconSize = Math.max(12, (int) Math.round(16 * scale));
-            g.drawImage(modIcon, x - iconSize / 2.0, y - iconSize / 2.0, iconSize, iconSize);
+            g.drawImage(modIcon, x - 8, y - 8, 16, 16);
+        }
+
+        double wreathA = Math.max(particles, Math.max(light, flash));
+        int oy = y - 14;
+        if (wreathA > 0.02) {
+            g.setGlobalAlpha(Math.clamp(wreathA, 0, 1));
+            g.drawImage(Sprites.WREATH, x - 17, oy);
+            g.setGlobalAlpha(1.0);
         }
 
         if (flash > 0) {
-            for (int i = 0; i < 2; i++) {
-                double ang = t * 5.0 + i * Math.PI;
-                int sx = snap(x + Math.cos(ang) * (r + 5));
-                int sy = snap(y + Math.sin(ang) * (r + 5));
-                Color c = i == 0 ? WHITE : GOLD_HI;
-                g.setFill(Color.color(c.getRed(), c.getGreen(), c.getBlue(), Math.clamp(flash, 0, 1)));
-                g.fillRect(sx - 1, sy, 3, 1);
-                g.fillRect(sx, sy - 1, 1, 3);
-            }
+            fillPix(x - 6, oy - 2 + bob, 2, 2, GOLD_HI, 0.90 * flash);
+            fillPix(x + 4, oy - 2 - bob, 2, 2, GOLD_HI, 0.90 * flash);
+            fillPix(x - 1, oy - 3, 2, 2, CREAM, 0.92 * flash);
         }
     }
 
-    private void drawFilledDiamond(int cx, int cy, int r, Color color, double alpha) {
-        if (r <= 0 || alpha <= 0.01) return;
+    /** Draws a pre-rendered 6x5 hand-shaped pixel crescent/blossom petal in 4 tumbling orientations. */
+    private void drawCrispPetal(int cx, int cy, int variant, int paletteKind, double alpha) {
+        if (alpha <= 0.05) return;
+        g.setGlobalAlpha(Math.clamp(alpha, 0, 1));
+        g.drawImage(Sprites.PETALS[paletteKind][variant & 3], cx - 3, cy - 2);
+        g.setGlobalAlpha(1.0);
+    }
+
+    private void drawPixelDiamond(int cx, int cy, int r, Color color, double alpha) {
+        if (r <= 0 || alpha <= 0.02) return;
         g.setFill(Color.color(color.getRed(), color.getGreen(), color.getBlue(), Math.clamp(alpha, 0, 1)));
         for (int dy = -r; dy <= r; dy++) {
             int span = r - Math.abs(dy);
@@ -607,27 +742,10 @@ final class AltarAscensionFx {
         }
     }
 
-    private void drawDiamondRing(double cx, double cy, double r, Color color, double alpha) {
-        if (r < 2 || alpha <= 0.02) return;
-        int x = snap(cx), y = snap(cy), ir = (int) Math.round(r);
-        g.setFill(Color.color(color.getRed(), color.getGreen(), color.getBlue(), Math.clamp(alpha, 0, 1)));
-        for (int dy = -ir; dy <= ir; dy++) {
-            int dx = ir - Math.abs(dy);
-            g.fillRect(x - dx, y + dy, 2, 1);
-            g.fillRect(x + dx - 1, y + dy, 2, 1);
-        }
-    }
-
-    private void drawPixelRing(double cx, double cy, double rx, double ry, Color color, double alpha) {
+    private void fillPix(int x, int y, int w, int h, Color color, double alpha) {
         if (alpha <= 0.02) return;
-        g.setFill(Color.color(color.getRed(), color.getGreen(), color.getBlue(), Math.clamp(alpha, 0.0, 1.0)));
-        int steps = 32;
-        for (int i = 0; i < steps; i++) {
-            double ang = i * (Math.PI * 2.0 / steps);
-            int x = snap(cx + Math.cos(ang) * rx);
-            int y = snap(cy + Math.sin(ang) * ry);
-            g.fillRect(x, y, 2, 2);
-        }
+        g.setFill(Color.color(color.getRed(), color.getGreen(), color.getBlue(), Math.clamp(alpha, 0, 1)));
+        g.fillRect(x, y, w, h);
     }
 
     private static int snap(double v) {
