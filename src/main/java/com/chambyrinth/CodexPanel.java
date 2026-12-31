@@ -304,7 +304,7 @@ final class CodexPanel extends PauseSubmenu {
 
     private void addSwitchComboCards(SwitchCombo.Skill skill) {
         var triggerCard = manualCard("触发窗口", "#58E6FF", "#284A66",
-                CombatManual.route(skill,router.keyLabel(InputRouter.Action.SWITCH_WEAPON)) + "。", CombatManual.timing(skill) + " 此方向独立冷却 2 秒。", "#B8E6D0");
+                CombatManual.route(skill,router.keyLabel(InputRouter.Action.SWITCH_WEAPON)) + "。", CombatManual.timing(skill) + CombatManual.SWITCH_COOLDOWN, "#B8E6D0");
         var normalCard = manualCard("普通派生", "#ADC5DA", "#365280",
                 CombatManual.effectText(skill, false), null, null);
         var perfectCard = manualCard("完美派生", GOLD, "#D6A03E",

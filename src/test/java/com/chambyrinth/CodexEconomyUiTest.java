@@ -118,7 +118,7 @@ class CodexEconomyUiTest {
                         var skill = count == 16 ? SwitchCombo.Skill.values()[i] : null;
                         var theme = skill == null ? WeaponMod.Theme.values()[i] : null;
                         String title = skill == null ? theme.name : skill.title;
-                        String effect = skill == null ? theme.resonanceEffect : "前 0.15 秒为完美，之后至 0.6 秒为普通";
+                        String effect = skill == null ? theme.resonanceEffect : "前 0.5 秒为完美，之后至 1 秒为普通";
                         assertEquals(known,labels.contains(title));
                         if (known && skill != null) {
                             var description = CombatManual.technique(skill);

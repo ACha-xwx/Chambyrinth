@@ -25,7 +25,7 @@ final class TacticalSandbox {
                     new RoomTemplate.Point(-156,0), List.of()), new EnumMap<>(DoorSide.class));
 
     enum Drill {
-        SWITCH_COMBO("双枪快切派生靶", "达成下方条件按 %s　0.15s 完美 / 0.6s 普通", "切换枪组"),
+        SWITCH_COMBO("双枪快切派生靶", "达成条件后 " + CombatManual.SWITCH_SECONDS + " 秒内按 %s　前 " + CombatManual.PERFECT_SECONDS + " 秒完美，之后普通", "切换枪组"),
         PARRY_RESCUE("节奏弹反与空盾救援", "手枪朝右举盾　0.07s 完美 / 0.15s 弹反　空盾仍可抢救后按 %s", "模拟破盾 / 压低盾条"),
         SNIPER_SCOPE("狙击开镜远靶", "按住右键开镜消除散布，点左键射击。每轮命中回能 +10", null),
         BATTLE_SLOT("满充绝境转机演练", "按 %s 发动　补充后依次体验电弧、镜面、燃点、蜂巢、混搭", "再次满充转机");

@@ -5,8 +5,9 @@ import static com.chambyrinth.WeaponState.Profile.*;
 
 /** Per-run switch windows use gameplay time, including the pause during hit stop. */
 final class SwitchCombo {
-    static final double PERFECT = .15, WINDOW = .60, COOLDOWN = 2;
+    static final double PERFECT = .5, WINDOW = 1, COOLDOWN = 2;
     static final double BURST_TILES = 2;
+    private static final double SHOCK_INTERVAL = 1;
     static final double AUTO_INTERVAL = .065;
     private static final double EPS = 1e-9;
     static final double EXECUTE_HEALTH = .40;
@@ -126,7 +127,7 @@ final class SwitchCombo {
         return true;
     }
 
-    private boolean perfectParry, lowEnergy;
+    private double enhancedUntil = -1;
     private Object target;
     private Move active, feedback;
 
@@ -135,8 +136,10 @@ final class SwitchCombo {
         now += dt;
         if (window != null && !heldForLesson && now > opened + WINDOW + EPS) closeWindow();
         if (now + EPS >= shockAt) {
-            if (now <= shockAt + WINDOW + EPS) offer(Skill.SHOCK, null, false, shockAt);
-            shockAt = Double.POSITIVE_INFINITY;
+            // Keep the cadence tied to the trigger pull, even when a frame spans several ticks.
+            double at = shockAt + Math.floor((now + EPS - shockAt) / SHOCK_INTERVAL) * SHOCK_INTERVAL;
+            shockAt = at + SHOCK_INTERVAL;
+            if (now <= at + WINDOW + EPS) offer(Skill.SHOCK, null, false, at);
         }
         if (now + EPS >= expires) { active = null; rounds = 0; }
         if (now >= feedbackUntil) feedback = null;
@@ -162,6 +165,7 @@ final class SwitchCombo {
         heldForLesson = false;
         window = null;
         target = null;
+        enhancedUntil = -1;
     }
 
     // Count consecutive trigger pulls on one enemy, never branches or late hits from older shots.
@@ -193,32 +197,24 @@ final class SwitchCombo {
     }
 
     private void offer(Skill skill, Object victim, boolean enhanced, double at) {
-        if (window != null) {
-            // A low-energy hit can widen the ongoing shock without resetting its timing.
-            if (window == Skill.SHOCK && skill == window && enhanced) lowEnergy = true;
-            return;
-        }
         if (at + EPS < readyAt[skill.ordinal()]) return;
+        // A new spray tick refreshes the grade without erasing or extending a recent low-energy hit.
+        if (skill != window) closeWindow();
+        if (enhanced) enhancedUntil = at + WINDOW;
         window = skill;
         target = victim;
         opened = at;
-        perfectParry = false;
-        lowEnergy = enhanced;
     }
 
-    void parry(Profile to, Object attacker, boolean perfect) {
+    void parry(Profile to, Object attacker, boolean ignoredPerfect) {
         var skill = route(null, to);
-        if (skill == null || now + EPS < readyAt[skill.ordinal()]) return;
-        if (window == skill && perfectParry && !perfect) return;
-        closeWindow();
-        offer(skill, attacker, false, now);
-        perfectParry = perfect;
+        if (skill != null) offer(skill, attacker, false, now);
     }
 
     Move preview(Profile from, Profile to) {
         if (window == null || from == to || window.to != to || window.from != null && window.from != from)
             return null;
-        return new Move(window,perfectParry || now <= opened + PERFECT + EPS,target,lowEnergy);
+        return new Move(window, now <= opened + PERFECT + EPS, target, now <= enhancedUntil + EPS);
     }
     java.util.function.Consumer<Skill> onActivated = skill -> {};
 
@@ -249,7 +245,7 @@ final class SwitchCombo {
         if (move != null && !move.sustained()) active = null;
         if (from == SMG && sprayStart < 0) {
             sprayStart = now;
-            if (to == SHOTGUN) shockAt = now + 1;
+            if (to == SHOTGUN) shockAt = now + SHOCK_INTERVAL;
         }
         return new Round(this,sequence,move,route(from,to),now,
                 from == SMG ? now - sprayStart : 0,++shotNumber,lowEnergy);

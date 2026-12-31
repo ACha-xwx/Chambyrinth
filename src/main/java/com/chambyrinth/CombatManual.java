@@ -12,6 +12,10 @@ import java.util.stream.Collectors;
 final class CombatManual {
     private CombatManual() {}
 
+    static final String SWITCH_SECONDS = DamageNumbers.format(SwitchCombo.WINDOW);
+    static final String PERFECT_SECONDS = DamageNumbers.format(SwitchCombo.PERFECT);
+    static final String SWITCH_COOLDOWN = "出招后独立冷却 " + DamageNumbers.format(SwitchCombo.COOLDOWN) + " 秒。";
+
     static String condition(SwitchCombo.Skill skill) {
         return switch (skill) {
             case FOCUS -> "冲刺结束 0.5 秒内命中";
@@ -21,7 +25,7 @@ final class CombatManual {
             case PURSUIT -> "一枪命中两敌或 3 枚命中同一首领";
             case PIERCE -> "一枪 4 枚命中同一目标";
             case FINISHER -> "扫射满 0.8 秒后命中";
-            case SHOCK -> "扫射满 1 秒，或开火后能量低于 60 且命中";
+            case SHOCK -> "连续扫射每满 1 秒，或开火后能量低于 60 且命中";
             case STEADY -> "持续扫射同一目标 0.6 秒";
             case EXECUTE -> "命中后目标存活且剩余生命不超过 40%";
             case RING -> "4 格内有可见敌人时开火，打空也可";
@@ -34,19 +38,20 @@ final class CombatManual {
 
     static String route(SwitchCombo.Skill skill, String key) {
         String start = skill.from == null ? "" : "持" + skill.from.displayName + "，";
-        return start + condition(skill) + "，0.6 秒内按 " + key + " 切至" + skill.to.displayName;
+        return start + condition(skill) + "，" + SWITCH_SECONDS + " 秒内按 " + key + " 切至" + skill.to.displayName;
     }
 
     static String technique(SwitchCombo.Skill skill) { return technique(skill, "Q"); }
 
     static String technique(SwitchCombo.Skill skill, String key) {
-        return route(skill, key) + "。\n" + timing(skill) + "\n此方向独立冷却 2 秒。\n\n普通　" + effectText(skill,false)
+        return route(skill, key) + "。\n" + timing(skill) + "\n" + SWITCH_COOLDOWN + "\n\n普通　" + effectText(skill,false)
                 + "\n完美　" + effectText(skill,true) + "\n\n" + attachment(skill);
     }
 
     static String timing(SwitchCombo.Skill skill) {
-        return "前 0.15 秒为完美，之后至 0.6 秒为普通。"
-                + (skill.from == null ? "\n完美弹反后 0.6 秒内全程为完美。" : "");
+        return "前 " + PERFECT_SECONDS + " 秒为完美，之后至 " + SWITCH_SECONDS + " 秒为普通。"
+                + (skill.from == null ? "完美弹反也按切枪时机判定。" : "")
+                + "\n以最近一次达成的条件为准。";
     }
 
     static String attachment(SwitchCombo.Skill skill) {
