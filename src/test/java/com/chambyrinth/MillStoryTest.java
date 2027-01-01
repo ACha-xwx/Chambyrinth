@@ -111,10 +111,10 @@ class MillStoryTest {
                     }
                 }
                 var exit = map.room(map.exitId()).template();
-                assertEquals(stage==4 || stage==5, exit.shape()==RoomShape.CIRCLE);
-                if (stage==4 || stage==5) {
+                assertEquals(stage==3 || stage==4 || stage==5, exit.shape()==RoomShape.CIRCLE);
+                if (stage==3 || stage==4 || stage==5) {
                     assertTrue(exit.obstacles().isEmpty());
-                    assertEquals(stage==4 ? 26 : 32, exit.widthTiles());
+                    assertEquals(stage==5 ? 32 : 26, exit.widthTiles());
                 }
             }
         }

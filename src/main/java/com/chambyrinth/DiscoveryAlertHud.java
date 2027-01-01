@@ -122,15 +122,27 @@ final class DiscoveryAlertHud extends Pane {
     }
 
     void enqueueBoss(boolean millBoss) {
-        String name = millBoss ? MillBattle.NAME : "失形之心";
-        List<StatChip> stats = millBoss
-                ? List.of(new StatChip("首领", "#FFE080"), new StatChip("弱点亮轴", "#6BE4FF"))
-                : List.of(new StatChip("首领", "#FFE080"), new StatChip("三色形态", "#6BE4FF"));
-        String tip = millBoss
-                ? "红圈重碾时躲开，优先打亮起的轮轴打断蓄力。"
-                : "青影结冰、紫影留毒、金影起火，看色走位躲弹。";
+        enqueueBoss(millBoss ? 4 : 5);
+    }
+
+    void enqueueBoss(int stage) {
+        String name = switch (stage) {
+            case 3 -> DealerBattle.NAME;
+            case 4 -> MillBattle.NAME;
+            default -> "失形之心";
+        };
+        List<StatChip> stats = switch (stage) {
+            case 3 -> List.of(new StatChip("首领", "#FFE080"), new StatChip("靶盘抢拍", "#6BE4FF"));
+            case 4 -> List.of(new StatChip("首领", "#FFE080"), new StatChip("弱点亮轴", "#6BE4FF"));
+            default -> List.of(new StatChip("首领", "#FFE080"), new StatChip("三色形态", "#6BE4FF"));
+        };
+        String tip = switch (stage) {
+            case 3 -> "射击亮起的靶盘锁定九宫滚轮，凑出双故障炸膛可打出 2× 易伤爆发。";
+            case 4 -> "红圈重碾时躲开，优先打亮起的轮轴打断蓄力。";
+            default -> "青影结冰、紫影留毒、金影起火，看色走位躲弹。";
+        };
         enqueue(new Card(Category.BOSS, name, stats, tip,
-                (g, x, y, size) -> BestiaryPanel.drawBoss(g, millBoss, x, y, size)));
+                (g, x, y, size) -> BestiaryPanel.drawBoss(g, stage, x, y, size)));
     }
 
     void enqueueWeapon(WeaponState.Profile profile) {

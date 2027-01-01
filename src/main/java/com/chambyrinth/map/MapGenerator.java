@@ -143,11 +143,11 @@ public final class MapGenerator {
 
     private RoomTemplate template(int id, RoomKind kind, Random random, long meadowSeed) {
         boolean combat = kind == RoomKind.COMBAT || kind == RoomKind.ELITE;
-        boolean boss = kind==RoomKind.EXIT && (stage==4 || stage==5);
+        boolean boss = kind==RoomKind.EXIT && (stage==3 || stage==4 || stage==5);
         boolean circle = boss || combat && (id == 3 || id == 4 || id > 4 && random.nextBoolean());
         RoomShape shape = circle ? RoomShape.CIRCLE : RoomShape.RECTANGLE;
         int width;
-        if (boss) width=stage==4 ? 26 : 32;
+        if (boss) width=stage==5 ? 32 : 26;
         else if (circle) width = id == 3 || id != 4 && random.nextBoolean() ? 24 : 30;
         else if (combat) width = id == 1 || id != 2 && random.nextBoolean() ? 32 : 24;
         else width = kind == RoomKind.EXIT ? 14 : 16;

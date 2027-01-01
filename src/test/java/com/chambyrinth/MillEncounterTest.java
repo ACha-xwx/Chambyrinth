@@ -46,7 +46,7 @@ class MillEncounterTest {
 
     @Test void bothLoopsClampBurstDamageAndEitherAxleInterruptsTheHalfHealthWindow() {
         for (var loop : CampaignLoop.values()) {
-            double max = loop == CampaignLoop.FIRST ? 600 : 850;
+            double max = loop == CampaignLoop.FIRST ? 750 : 1000;
             assertEquals(max, loop.millBossHealth());
             for (int axle=0; axle<2; axle++) {
                 var mill = new MillEncounter(loop.millBossHealth());
@@ -87,7 +87,7 @@ class MillEncounterTest {
         assertTrue(mill.lit(0) && mill.lit(1));
         assertEquals(3,mill.marks().size());
         assertEquals(SACKS, mill.sacks());
-        assertEquals(299, mill.damage(999));
+        assertEquals(MAX_HP / 2 - 1, mill.damage(999));
     }
 
     @Test void openingTeachesCrushThenSurgeAndShockSweepOnceEach() {
@@ -180,7 +180,7 @@ class MillEncounterTest {
             var world = new World();
             var fight = new MillBattle(Point2D.ZERO,new ShotField(List.of()),world,() -> world.wins++,CampaignLoop.SECOND);
             fight.activate();
-            assertEquals(850, fight.model.hp());
+            assertEquals(1000, fight.model.hp());
             fight.completeRoom(BANK);
             assertFalse(fight.model.halfPhaseTriggered());
             assertTrue(fight.finished());

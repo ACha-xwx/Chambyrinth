@@ -1208,7 +1208,7 @@ final class CombatNavigationHud {
         return false;
     }
 
-    /** Matches MapGenerator's boss exit contract (circle arena width >= 26 on stages 4 and 5). */
+    /** Matches MapGenerator's boss exit contract (circle arena width >= 26 on stages 3, 4 and 5). */
     static boolean isBossRoom(RoomNode room) {
         return room != null && room.template() != null
                 && room.kind() == RoomKind.EXIT

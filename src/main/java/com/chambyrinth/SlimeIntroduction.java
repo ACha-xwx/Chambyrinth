@@ -77,6 +77,8 @@ final class SlimeIntroduction {
     private final GraphicsContext g = fxCanvas.getGraphicsContext2D();
     private final String fontFamily;
     private final Font chipFont;
+    private final int stage;
+    private final boolean dealer;
     private final boolean mill;
     private final String dashKey;
     private final VisualOptions visuals;
@@ -93,21 +95,27 @@ final class SlimeIntroduction {
     private double lastPaintedElapsed = -1;
 
     SlimeIntroduction(String fontFamily, boolean mill, Runnable finished) {
-        this(fontFamily, mill, "空格", finished, null);
+        this(fontFamily, mill ? 4 : 5, "空格", finished, null);
     }
 
     SlimeIntroduction(String fontFamily, boolean mill, String dashKey, Runnable finished) {
-        this(fontFamily, mill, dashKey, finished, null);
+        this(fontFamily, mill ? 4 : 5, dashKey, finished, null);
     }
 
     SlimeIntroduction(String fontFamily, boolean mill, String dashKey, Runnable finished, VisualOptions visuals) {
+        this(fontFamily, mill ? 4 : 5, dashKey, finished, visuals);
+    }
+
+    SlimeIntroduction(String fontFamily, int stage, String dashKey, Runnable finished, VisualOptions visuals) {
         this.fontFamily = fontFamily;
         this.chipFont = Font.font(fontFamily, 15);
-        this.mill = mill;
+        this.stage = stage;
+        this.dealer = stage == 3;
+        this.mill = stage == 4;
         this.dashKey = dashKey;
         this.visuals = visuals;
         this.finished = finished;
-        this.slimeIdle = mill ? null : new Image[]{
+        this.slimeIdle = (dealer || mill) ? null : new Image[]{
                 SlimeBattle.sheet(0, "Idle"),
                 SlimeBattle.sheet(1, "Idle"),
                 SlimeBattle.sheet(2, "Idle")
@@ -130,8 +138,9 @@ final class SlimeIntroduction {
         overlay.setPadding(new Insets(0, 24, 34, 24));
         overlay.setStyle("-fx-background-color: rgba(5,10,20,.26);");
         overlay.setFocusTraversable(true);
-        overlay.setAccessibleText((mill ? MillBattle.NAME : NAME) + " · " + (mill ? "逆流的守闸人" : EPITHET)
-                + " · 按 " + dashKey + " 跳过");
+        String introName = dealer ? DealerBattle.NAME : mill ? MillBattle.NAME : NAME;
+        String introEpithet = dealer ? "九宫转机 · 机关佛炉" : mill ? "逆流的守闸人" : EPITHET;
+        overlay.setAccessibleText(introName + " · " + introEpithet + " · 按 " + dashKey + " 跳过");
         overlay.getChildren().add(card);
         overlay.setOpacity(0);
         overlay.setMouseTransparent(false);
@@ -194,7 +203,7 @@ final class SlimeIntroduction {
         WorkshopFramePainter.fillOctagon(bg, 4, 22, right + 2, bottom + 4, 16, Color.web("#02050C", .62));
         WorkshopFramePainter.drawFrame(bg, right, bottom, false, INNER_RULE, LINING);
 
-        Color aura = mill ? Color.web("#C84458", .22) : Color.web("#2B8BB2", .24);
+        Color aura = dealer ? Color.web("#D6A03E", .24) : mill ? Color.web("#C84458", .22) : Color.web("#2B8BB2", .24);
         var glow = new RadialGradient(0, 0, MEDALLION_X + MEDALLION_SIZE / 2.0, MEDALLION_Y + MEDALLION_SIZE / 2.0,
                 160, false, CycleMethod.NO_CYCLE,
                 new Stop(0, aura), new Stop(.65, Color.color(aura.getRed(), aura.getGreen(), aura.getBlue(), .07)),
@@ -204,7 +213,7 @@ final class SlimeIntroduction {
         WorkshopFramePainter.drawOrnaments(bg, right, bottom);
         WorkshopFramePainter.drawTitlePlate(bg, CARD_WIDTH / 2, 148, false);
 
-        String epithet = mill ? "逆流的守闸人" : EPITHET;
+        String epithet = dealer ? "九宫转机 · 机关佛炉" : mill ? "逆流的守闸人" : EPITHET;
         bg.setFont(Font.font(fontFamily, 20));
         bg.setTextAlign(TextAlignment.CENTER);
         bg.setTextBaseline(VPos.CENTER);
@@ -213,9 +222,9 @@ final class SlimeIntroduction {
         bg.setFill(GOLD_HI);
         bg.fillText(epithet, CARD_WIDTH / 2.0, 26, 236);
 
-        drawMedallionFrame(bg, MEDALLION_X, MEDALLION_Y, MEDALLION_SIZE, mill ? CRIMSON : CYAN);
+        drawMedallionFrame(bg, MEDALLION_X, MEDALLION_Y, MEDALLION_SIZE, dealer ? GOLD_HI : mill ? CRIMSON : CYAN);
 
-        String bossName = mill ? MillBattle.NAME : NAME;
+        String bossName = dealer ? DealerBattle.NAME : mill ? MillBattle.NAME : NAME;
         bg.setFont(Font.font(fontFamily, 36));
         bg.setTextAlign(TextAlignment.LEFT);
         bg.setTextBaseline(VPos.TOP);
@@ -224,11 +233,11 @@ final class SlimeIntroduction {
         bg.setFill(GOLD_HI);
         bg.fillText(bossName, DOSSIER_X, 52);
 
-        String crest = mill ? "首领 · 机关巨像" : "终幕首领 · 三位一体";
+        String crest = dealer ? "首领 · 暴走改枪炉" : mill ? "首领 · 机关巨像" : "终幕首领 · 三位一体";
         PauseFramePainter.drawTagPill(bg, crest, fontFamily, DOSSIER_RIGHT, 62,
-                mill ? Color.web("#2A121C") : Color.web("#102436"),
-                mill ? CRIMSON : CYAN,
-                mill ? CRIMSON_HI : CYAN_HI);
+                dealer ? Color.web("#2B1F10") : mill ? Color.web("#2A121C") : Color.web("#102436"),
+                dealer ? BRASS : mill ? CRIMSON : CYAN,
+                dealer ? GOLD_HI : mill ? CRIMSON_HI : CYAN_HI);
 
         int cueW = PauseFramePainter.measureKeyCue(dashKey, "跳过", fontFamily);
         int cueX = Math.max(DOSSIER_X + 120, DOSSIER_RIGHT - cueW);
@@ -237,7 +246,7 @@ final class SlimeIntroduction {
         bg.setFont(Font.font(fontFamily, 13));
         bg.setTextAlign(TextAlignment.LEFT);
         bg.setTextBaseline(VPos.CENTER);
-        String lore = mill ? "水闸失控 · 断轴破防" : "三体共生 · 同源异相";
+        String lore = dealer ? "抢拍靶盘 · 炸膛破防" : mill ? "水闸失控 · 断轴破防" : "三体共生 · 同源异相";
         bg.setFill(INK);
         bg.fillText(lore, DOSSIER_X + 1, 173, loreMaxW);
         bg.setFill(Color.web("#8CA8C2"));
@@ -270,7 +279,18 @@ final class SlimeIntroduction {
         g.setFill(INK);
         g.fillRect(left, y, w, 6);
 
-        if (mill) {
+        if (dealer) {
+            int shift = 2 * Math.floorMod((int) Math.floor(seconds * 28), 16);
+            for (int sx = left - 32 + shift, k = 0; sx < right + 32; sx += 16, k++) {
+                boolean gold = (k & 1) == 0;
+                g.setFill(gold ? DARK_GOLD : Color.web("#17465A"));
+                g.fillRect(sx, y + 2, 12, 2);
+                g.setFill(gold ? GOLD_HI : CYAN);
+                g.fillRect(sx + 2, y + 2, 8, 2);
+                g.setFill(WHITE_85);
+                g.fillRect(sx + 4, y + 2, 4, 2);
+            }
+        } else if (mill) {
             int shift = 2 * Math.floorMod((int) Math.floor(seconds * 26), 12);
             for (int sx = left - 24 + shift; sx < right + 24; sx += 24) {
                 for (int row = 0; row < 6; row += 2) {
@@ -362,10 +382,32 @@ final class SlimeIntroduction {
         g.rect(x, y + 8, size, size - 16);
         g.clip();
 
-        g.setFill(mill ? MILL_WELL : SLIME_WELL);
+        g.setFill(dealer ? Color.web("#221712") : mill ? MILL_WELL : SLIME_WELL);
         g.fillRect(x, y, size, size);
 
-        if (mill) {
+        if (dealer) {
+            double bgAngle = seconds * 2.1;
+            for (int i = 0; i < 8; i++) {
+                double a = bgAngle + i * (Math.PI / 4.0);
+                int gx = cx + 2 * (int) Math.round(Math.cos(a) * 40 / 2.0);
+                int gy = cy + 2 * (int) Math.round(Math.sin(a) * 40 / 2.0);
+                boolean lit = (i % 2 == 0);
+                g.setFill(lit ? BRASS : Color.web("#3D2B18"));
+                g.fillRect(gx - 4, gy - 4, 8, 8);
+                g.setFill(lit ? GOLD_HI : CYAN);
+                g.fillRect(gx - 2, gy - 2, 4, 4);
+            }
+            if (particles > 0) {
+                drawSteamPuff(x + 16, y + size - 12, seconds, 0.1, GOLD_HI, particles);
+                drawSteamPuff(x + size - 22, y + size - 16, seconds, 0.6, CYAN_HI, particles);
+            }
+            g.save();
+            g.translate(x, y + 2);
+            double scale = size / 120.0;
+            g.scale(scale, scale);
+            DealerBattle.drawPortrait(g, seconds, false);
+            g.restore();
+        } else if (mill) {
             double bgAngle = seconds * 2.3;
             for (int i = 0; i < 8; i++) {
                 double a = bgAngle + i * (Math.PI / 4.0);
@@ -477,7 +519,12 @@ final class SlimeIntroduction {
         int y = 113, h = 36;
         double flash = PauseSubmenu.visualFactor(visuals, VisualOptions.Channel.FLASH);
         double pulse = (0.5 + 0.5 * Math.sin(seconds * 7.5)) * flash;
-        if (mill) {
+        if (dealer) {
+            drawMillChip(chipReveal(seconds, 0.16), DOSSIER_X, y, 250, h, "射击亮盘 · 锁图标拆连",
+                    Color.web("#122430"), CYAN, CYAN_HI, false, pulse, seconds, flash);
+            drawMillChip(chipReveal(seconds, 0.34), DOSSIER_X + 262, y, 268, h, "双故障炸膛 · 2× 易伤",
+                    MILL_CHIP_2, BRASS, GOLD_HI, true, pulse, seconds, flash);
+        } else if (mill) {
             drawMillChip(chipReveal(seconds, 0.16), DOSSIER_X, y, 222, h, "避开脚下红圈",
                     MILL_CHIP_1, CRIMSON, CRIMSON_HI, true, pulse, seconds, flash);
             drawMillChip(chipReveal(seconds, 0.34), DOSSIER_X + 234, y, 296, h, "射击亮轴 · 打断重碾",

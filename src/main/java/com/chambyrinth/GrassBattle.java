@@ -48,6 +48,8 @@ final class GrassBattle {
         ReflectShield reflector();
         void hazard(FloorHazard.Type type);
         void reward(int coins, int energy);
+        default void chargeBattleSlot(int amount) {}
+        default void healPlayer(int amount) {}
         void cleared(int roomId, Point2D chest);
         default void trialExpired() { }
         default void trialFinished(int roomId, boolean success) { }

@@ -101,7 +101,7 @@ final class ProfileRecordsPanel {
         keepsakeRow.setStyle("-fx-background-color: #0D1A26; -fx-background-insets: 2;"
                 + " -fx-border-color: #050A14, #2B455D; -fx-border-insets: 0, 2; -fx-border-width: 2;");
 
-        int enemyTotal = EnemyKind.values().length + GrassEnemy.EliteType.values().length + 2;
+        int enemyTotal = EnemyKind.values().length + GrassEnemy.EliteType.values().length + 3;
         int[][] counts = {
                 {p.weapons.size(), WeaponState.WEAPONS.size()},
                 {p.mods.size(), WeaponMod.values().length},

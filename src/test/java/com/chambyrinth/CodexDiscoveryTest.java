@@ -138,6 +138,10 @@ class CodexDiscoveryTest {
             profile.enemies.addAll(java.util.List.of("MILL_PUPPET", "SLIME_HEART"));
             var trial = bossTabLabels(3, profile);
             assertFalse(trial.contains(MillBattle.NAME) || trial.contains(SlimeIntroduction.NAME));
+            assertFalse(trial.contains(DealerBattle.NAME));
+
+            profile.enemies.add(ChambyrinthApp.bossKey(3));
+            assertTrue(bossTabLabels(3, profile).contains(DealerBattle.NAME));
 
             profile.enemies.clear();
             profile.enemies.add(ChambyrinthApp.bossKey(4));

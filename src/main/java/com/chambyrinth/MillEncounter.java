@@ -12,7 +12,7 @@ final class MillEncounter {
         Kernel(Point2D at, Point2D velocity) { this(at, velocity, false); }
         int counter(boolean perfect) { return heavy ? (perfect ? 45 : 28) : (perfect ? 24 : 12); }
     }
-    static final double MAX_HP = 600, LOOP2_MAX_HP = 850, RADIUS = 49;
+    static final double MAX_HP = 750, LOOP2_MAX_HP = 1000, RADIUS = 49;
     static final double SURGE_HALF_WIDTH = 55, DUST_RADIUS = 44;
     static final Point2D SPOUT = new Point2D(0, -12);
     static final List<Point2D> BRAKES = List.of(new Point2D(-94, 40), new Point2D(94, 40));

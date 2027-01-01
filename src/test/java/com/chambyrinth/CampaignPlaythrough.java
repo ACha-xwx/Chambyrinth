@@ -266,8 +266,7 @@ public final class CampaignPlaythrough {
             check(installed.size()==authored.size(),"handcrafted room props must load on floor "+stage);
             System.out.println("AUTHORED FLOOR "+stage+" "+authored.stream().map(room -> room.template().id()).toList());
         }
-        if (stage==3) check(state("boss")==null, "slot spirit must not start a boss encounter");
-        if(stage==4 || stage==5) {
+        if(stage==3 || stage==4 || stage==5) {
             var encounter=(BossBattle)state("boss");
             check(encounter!=null && !encounter.active() && !((javafx.scene.Node)state("bossHud")).isVisible(),"boss must be waiting");
             press(KeyCode.Z);
@@ -327,21 +326,20 @@ public final class CampaignPlaythrough {
             }
         }
         RoomNode exit=map.room(map.exitId());
-        if (stage==3 && Boolean.getBoolean("play.riverPapers")) {
-            double spiritSide = exit.template().obstacles().stream().anyMatch(o -> o.x() < 0) ? 1 : -1;
-            go((int) (exit.centerX()*16 + 72 * spiritSide), exit.centerY()*16 + 52, 8);
-            snapshot(capture("slot-spirit-exit"));
-            press(KeyCode.E);
-            check(state("mode")==RunMode.INTERACTION,"slot spirit dialogue did not open");
-            revealDialogueLine();
-            snapshot(capture("slot-spirit-dialogue"));
-            finishDialogue(null);
-            check(state("mode")==RunMode.PLAYING,"slot spirit dialogue did not close");
-        }
-        if(stage==4 || stage==5) {
+        if(stage==3 || stage==4 || stage==5) {
             check((boolean)state("bossDefeated"),"boss did not unlock exit");
             check(field(state("music"),"boss")==null && (field(state("music"),"meadow")==null)==(stage==5),
                     "only the final boss should leave the arena silent");
+            if (stage==3 && Boolean.getBoolean("play.riverPapers")) {
+                go(exit.centerX()*16 - 68, exit.centerY()*16 + 28, 16);
+                snapshot(capture("slot-spirit-exit"));
+                press(KeyCode.E);
+                check(state("mode")==RunMode.INTERACTION,"slot spirit dialogue did not open");
+                revealDialogueLine();
+                snapshot(capture("slot-spirit-dialogue"));
+                finishDialogue(null);
+                check(state("mode")==RunMode.PLAYING,"slot spirit dialogue did not close");
+            }
             if (stage==4) {
                 go(exit.centerX()*16-84,exit.centerY()*16+36,16);
                 snapshot(capture("mill-cleared"));
