@@ -1464,6 +1464,21 @@ public final class ChambyrinthApp extends GameApplication {
                     tickets += earned;
                     GameSound.CHEST.play();
                 }
+                var bell = interactables.stream().filter(f -> "event-trial".equals(f.id()))
+                        .min(java.util.Comparator.comparingDouble(f -> Math.hypot(f.x() - playerX, f.y() - playerY)))
+                        .orElse(null);
+                if (bell != null && bell.sprite() != null) {
+                    if (bell.sprite().getImage() != EventTrialBellArt.imageFrameOnly()) {
+                        EventTrialBellArt.setSpent(bell.sprite());
+                    }
+                    if (bell.sprite().getParent() instanceof javafx.scene.Group group) {
+                        var light = group.lookup("#fixture-light");
+                        if (light != null) {
+                            light.opacityProperty().unbind();
+                            group.getChildren().remove(light);
+                        }
+                    }
+                }
                 saves.cleared(roomId);
                 noticeText.setText(earned > 0 ? "试炼完成  ·  改枪券 +" + earned
                         : "试炼结束  ·  未获得改枪券");
