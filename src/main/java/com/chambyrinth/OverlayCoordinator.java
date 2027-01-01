@@ -1062,7 +1062,43 @@ final class OverlayCoordinator {
             return;
         }
         GameSound.EVENT_FORGE.play();
-        claimCue("event-forge");
+        var forge = app.interactables.stream().filter(f -> "event-forge".equals(f.id()))
+                .min(java.util.Comparator.comparingDouble(f -> Math.hypot(f.x() - app.playerX, f.y() - app.playerY)))
+                .orElse(null);
+        Runnable extinguish = () -> {
+            if (forge != null && forge.sprite() != null) {
+                EventForgeArt.setSpent(forge.sprite());
+                if (forge.sprite().getParent() instanceof javafx.scene.Group group) {
+                    var light = group.lookup("#fixture-light");
+                    if (light != null) {
+                        light.opacityProperty().unbind();
+                        group.getChildren().remove(light);
+                    }
+                }
+            }
+        };
+        if (app.shots != null && forge != null) {
+            var visuals = app.settingsStore.visuals();
+            app.shots.playForgeAnvil(
+                    new Point2D(app.playerX, app.playerY - 12),
+                    () -> new Point2D(app.playerX, app.playerY - 12),
+                    new Point2D(forge.x(), forge.y()),
+                    offer.first(), offer.second(), offer.result(), visuals,
+                    power -> {
+                        double shake = visuals.get(VisualOptions.Channel.SHAKE);
+                        if (shake > 1e-4) app.shootingCamera.slam(power * shake);
+                    },
+                    extinguish,
+                    active -> {
+                        if (forge.sprite() != null) {
+                            forge.sprite().setImage(active
+                                    ? EventForgeArt.imageFrameOnly()
+                                    : EventForgeArt.image(false));
+                        }
+                    });
+        } else {
+            extinguish.run();
+        }
         closeInteraction();
         app.noticeText.setText("改件熔炉  ·  "+offer.result().name+" 已入库\n"+app.economy.partDetails(offer.result()));
         app.noticeTime=5;

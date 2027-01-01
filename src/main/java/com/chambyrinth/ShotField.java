@@ -50,10 +50,18 @@ final class ShotField {
     final Group bodyCueLayer = new Group();
     final PixelFxLayer bodyCues = new PixelFxLayer(bodyCueLayer);
     private final List<AltarAscensionFx> altarRituals = new ArrayList<>();
+    private final List<ForgeAnvilFx> forgeRituals = new ArrayList<>();
 
     void playAltarAscension(Point2D startPlayer, Supplier<Point2D> livePlayer,
                             Point2D altarCenter, WeaponMod mod, VisualOptions options, Runnable onAscend) {
         altarRituals.add(new AltarAscensionFx(bodyCueLayer, startPlayer, livePlayer, altarCenter, mod, options, onAscend));
+    }
+
+    void playForgeAnvil(Point2D startPlayer, Supplier<Point2D> livePlayer, Point2D forgeBase,
+                        WeaponMod first, WeaponMod second, WeaponMod result, VisualOptions options,
+                        DoubleConsumer onStrike, Runnable onQuench, Consumer<Boolean> onOverlayProps) {
+        forgeRituals.add(new ForgeAnvilFx(bodyCueLayer, startPlayer, livePlayer, forgeBase,
+                first, second, result, options, onStrike, onQuench, onOverlayProps));
     }
 
     BattleSlot.Result advanceSlot(double dt) {
@@ -68,6 +76,9 @@ final class ShotField {
         var rituals = List.copyOf(altarRituals);
         altarRituals.clear();
         for (var ritual : rituals) ritual.dispose();
+        var forges = List.copyOf(forgeRituals);
+        forgeRituals.clear();
+        for (var forge : forges) forge.dispose();
     }
     final CombatFeedbackHud feedback;
     private final RandomGenerator rolls;
@@ -1079,6 +1090,9 @@ final class ShotField {
         slotCues.update(dt);
         for (var ritual : List.copyOf(altarRituals)) {
             if (!ritual.advance(dt)) altarRituals.remove(ritual);
+        }
+        for (var forge : List.copyOf(forgeRituals)) {
+            if (!forge.advance(dt)) forgeRituals.remove(forge);
         }
         numbers.update(dt);
         flashes.removeIf(f->{
