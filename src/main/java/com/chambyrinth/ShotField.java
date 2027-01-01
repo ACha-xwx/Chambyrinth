@@ -50,10 +50,17 @@ final class ShotField {
     final Group bodyCueLayer = new Group();
     final PixelFxLayer bodyCues = new PixelFxLayer(bodyCueLayer);
     private final List<AltarAscensionFx> altarRituals = new ArrayList<>();
+    private final List<TrialBellTollFx> trialTolls = new ArrayList<>();
 
     void playAltarAscension(Point2D startPlayer, Supplier<Point2D> livePlayer,
                             Point2D altarCenter, WeaponMod mod, VisualOptions options, Runnable onAscend) {
         altarRituals.add(new AltarAscensionFx(bodyCueLayer, startPlayer, livePlayer, altarCenter, mod, options, onAscend));
+    }
+
+    void playTrialBellToll(Point2D bellBase, Group fixtureGroup, VisualOptions options,
+                           Runnable onImpact, Runnable onComplete, Consumer<Boolean> onOverlayProps) {
+        trialTolls.add(new TrialBellTollFx(cueLayer, fixtureGroup, bodyCueLayer, bellBase, options,
+                onImpact, onComplete, onOverlayProps));
     }
 
     BattleSlot.Result advanceSlot(double dt) {
@@ -68,6 +75,9 @@ final class ShotField {
         var rituals = List.copyOf(altarRituals);
         altarRituals.clear();
         for (var ritual : rituals) ritual.dispose();
+        var tolls = List.copyOf(trialTolls);
+        trialTolls.clear();
+        for (var toll : tolls) toll.dispose();
     }
     final CombatFeedbackHud feedback;
     private final RandomGenerator rolls;
@@ -1079,6 +1089,9 @@ final class ShotField {
         slotCues.update(dt);
         for (var ritual : List.copyOf(altarRituals)) {
             if (!ritual.advance(dt)) altarRituals.remove(ritual);
+        }
+        for (var toll : List.copyOf(trialTolls)) {
+            if (!toll.advance(dt)) trialTolls.remove(toll);
         }
         numbers.update(dt);
         flashes.removeIf(f->{

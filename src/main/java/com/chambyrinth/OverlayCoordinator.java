@@ -963,8 +963,36 @@ final class OverlayCoordinator {
         if (!event.used() && app.battle != null) app.saves.beforeCombat();
         if (!event.used() && app.battle != null
                 && app.battle.startEventTrial(app.currentRoomId, new Point2D(app.playerX,app.playerY))) {
-            GameSound.EVENT_TRIAL_BELL.play();
             app.economy.beginBattle();
+            var bell = app.interactables.stream().filter(f -> "event-trial".equals(f.id()))
+                    .min(java.util.Comparator.comparingDouble(f -> Math.hypot(f.x() - app.playerX, f.y() - app.playerY)))
+                    .orElse(null);
+            if (app.shots != null && bell != null) {
+                var visuals = app.settingsStore.visuals();
+                javafx.scene.Group fixtureGroup = bell.sprite() != null
+                        && bell.sprite().getParent() instanceof javafx.scene.Group g ? g : null;
+                app.shots.playTrialBellToll(
+                        new Point2D(bell.x(), bell.y()),
+                        fixtureGroup,
+                        visuals,
+                        () -> {
+                            GameSound.EVENT_TRIAL_BELL.play();
+                            double shake = visuals.get(VisualOptions.Channel.SHAKE);
+                            if (shake > 1e-4) app.shootingCamera.slam(0.55 * shake);
+                        },
+                        () -> {
+                            if (bell.sprite() != null) bell.sprite().setImage(EventTrialBellArt.image(event.used()));
+                        },
+                        active -> {
+                            if (bell.sprite() != null) {
+                                bell.sprite().setImage(active
+                                        ? EventTrialBellArt.imageFrameOnly()
+                                        : EventTrialBellArt.image(event.used()));
+                            }
+                        });
+            } else {
+                GameSound.EVENT_TRIAL_BELL.play();
+            }
         }
         closeInteraction();
     }
