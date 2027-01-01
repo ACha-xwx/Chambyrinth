@@ -518,6 +518,33 @@ final class DealerBattle extends BossBattle {
 
     // --- Floor Layer Rendering ---
 
+    static Canvas spentDais() {
+        var canvas = new Canvas(256, 192);
+        var g = canvas.getGraphicsContext2D();
+        g.translate(128, 64);
+        drawDisk(g, Point2D.ZERO, 54, Color.web("#2B2330", .36));
+        drawRing(g, Point2D.ZERO, 54, 4, Color.web("#1C1726", .72));
+        drawRing(g, Point2D.ZERO, 50, 2, BRASS);
+        for (Point2D plate : PLATES) {
+            drawConduit(g, plate);
+            for (int i = 1; i < 9; i++) {
+                double t = i / 10.0;
+                stamp(g, plate.getX() * t, 12 + (plate.getY() - 12) * t, 3, 3, GOLD);
+            }
+        }
+        canvas.setMouseTransparent(true);
+        return canvas;
+    }
+
+    private static void drawConduit(GraphicsContext g, Point2D p) {
+        for (int step = 0; step <= 22; step++) {
+            double t = step / 22.0;
+            double x = p.getX() * t, y = 12 + (p.getY() - 12) * t;
+            stamp(g, x, y, 8, 8, Color.web("#1B1624"));
+            stamp(g, x, y, 4, 4, Color.web("#5C4630"));
+        }
+    }
+
     private void drawFloor() {
         var g = floor.getGraphicsContext2D();
         g.clearRect(0, 0, 2 * HALF, 2 * HALF);
@@ -544,17 +571,23 @@ final class DealerBattle extends BossBattle {
                 Point2D p = PLATES.get(c);
                 boolean lit = model.isPlateLit(c);
                 boolean cheat = model.step() == Step.CHEAT_WINDOW && model.cheatColumn() == c;
-                Color pulseColor = cheat ? PURPLE : lit ? CYAN : BRASS;
-                for (int step = 0; step <= 22; step++) {
-                    double t = step / 22.0;
-                    double x = p.getX() * t, y = 12 + (p.getY() - 12) * t;
-                    stamp(g, x, y, 8, 8, Color.web("#1B1624"));
-                    stamp(g, x, y, 4, 4, Color.web("#5C4630"));
-                }
+                boolean locked = model.columnLocked(c);
+                Color pulseColor = cheat ? PURPLE : lit ? CYAN : locked ? GOLD : BRASS;
+                drawConduit(g, p);
                 for (int k = 0; k < 5; k++) {
-                    double t = ((k / 5.0) + (lit || cheat ? (clock * 1.8) % 0.2 : 0)) % 1.0;
+                    double t = ((k / 5.0) + (lit ? (clock * 1.8) % 0.2 : 0)) % 1.0;
+                    if (locked && !cheat) t = 1 - (k + (clock * 5) % 1) / 5.0;
                     double x = p.getX() * t, y = 12 + (p.getY() - 12) * t;
                     stamp(g, x, y, 4, 4, pulseColor);
+                }
+                if (engaged && (lit || locked)) {
+                    // The three lamps below each plate echo that column of the bridge seal.
+                    for (int row = 0; row < 3; row++) {
+                        boolean payline = row == 1 || model.phase2() && c != 1;
+                        double y = p.getY() + 32 + row * 6; // Below the reel timer and shield pips.
+                        stamp(g, p.getX(), y, 6, 6, INK);
+                        stamp(g, p.getX(), y, 4, 4, locked || payline ? pulseColor : HUD_TICK);
+                    }
                 }
             }
 
@@ -1032,20 +1065,20 @@ final class DealerBattle extends BossBattle {
         g.setFont(badgeFont);
         g.setTextAlign(TextAlignment.LEFT);
         String trayText = overheat ? "炸膛 2× 易伤"
-                : phase2 ? "九宫斜线激活" : "双故障可炸膛";
+                : phase2 ? "九宫斜线激活" : "中排两处故障炸膛";
         hudShadowText(g, trayText, bx + 104, by + 13, 114, overheat ? CYAN : phase2 ? RED_HI : GOLD);
     }
 
     private String tacticalCue() {
         return switch (model.step()) {
-            case TRANSITION -> "拉杆蓄势 · 准备抢拍靶盘";
+            case TRANSITION -> model.phase2() ? "机灵：斜线也能让它炸膛！" : "机灵：盯紧中间一排！";
             case SPIN_REELS -> model.isColumnShielded(model.activeColumn())
-                    ? "佛手护盾 · 连射2次或狙击穿透"
-                    : "第 " + (model.activeColumn() + 1) + " 轴转动 · 射击亮盘锁图标";
+                    ? "连打两次破盾，或用狙击枪穿透"
+                    : "打亮起的靶盘，停住第 " + (model.activeColumn() + 1) + " 列";
             case RESULT_HOLD -> "九宫定格 · 结算连线";
-            case CHEAT_WINDOW -> "老千偷牌！速射紫框抓现行";
-            case OVERHEAT -> "炉心炸膛 · 2× 易伤爆发！";
-            case PHASE_SHIFT -> "半血翻面 · 九宫斜线激活！";
+            case CHEAT_WINDOW -> "机灵：它要换牌，快打紫色靶盘！";
+            case OVERHEAT -> "机灵：趁现在，打炉心！";
+            case PHASE_SHIFT -> "机灵：这回斜线也算！";
             case ATTACK -> {
                 if (model.mirrorShieldActive()) yield "镜面护盾 · 弹反重球破盾！";
                 StringBuilder sb = new StringBuilder();

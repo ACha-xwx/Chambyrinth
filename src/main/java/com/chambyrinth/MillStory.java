@@ -85,12 +85,12 @@ final class MillStory {
                     "你拉下摇杆。咔、咔、咔。三个蜂纹排成一行，炉口掉出一件枪械配件。",
                     "「那张铜签叫改枪券，路上记得捡。一张转一次。三个相同的图案连成一线就出配件，斜着也算。」", "伸出手"),
                 new Beat(Picture.SEAL, "把「转机」带上",
-                    "师父在你掌心烙下九格铜印。「印记先借你。等路上过了那小机灵的试炼，工坊深处和野外的主题机才会替你全开。」",
+                    "师父把九格铜印按在你掌心，只有中间一排亮了。「先借你用。哪天九格都亮了，就是那小家伙认你当主人了。」",
                     "老麦站在门口，攥着围裙的一角。\n「带上转机，替我沿河找找阿禾。你俩那份饼，我留着。」", "我去找她"));
             case 4 -> List.of(
                 new Beat(Picture.HIVE, "转机认主了",
-                    "你掌心的九格印记泛着暖金。师父笑着从案底摸出一枚蜂群晶芯，案上的改枪机立刻叮当轻响。",
-                    "「过了那小机灵的考校？好小子，它总算认你这个主了。往后在宝箱房碰见主题转机，最多免费转三次，亮哪系晶芯就只出哪系配件。」", "再听一句"),
+                    "你把手往改枪机上一搭，九盏灯全亮了。师父从案底摸出一枚蜂群晶芯，笑着塞进槽里。",
+                    "「连千手庄家都难不倒你！拿券试试这台吧。宝箱房里的主题转机最多能免费转三次，哪系晶芯亮，就出哪系配件。」", "再听一句"),
                 new Beat(Picture.ABILITY, "能力老虎机",
                     "「既然它肯听你的，摊开手，看看它还藏着什么本事。」三个光纹从轮上落进你掌心。",
                     "「挑一项能力，这一路都能用，不花改枪券。上游磨坊动静不对，把枪改顺手再出发。」", "选择能力"));
@@ -116,9 +116,9 @@ final class MillStory {
                     "你刚踏上木栈道，掌心的九格印记突然发烫发亮。\n老麦急了：「那是阿禾的船！前面渠里怎么立起几根发光的铜柱？」");
             case 3 -> new Crossing("转机认主",
                     answeredKnock
-                        ? "转机机灵化作微光，落回掌心点透了九格印记。\n放下断桨，船底那三声回音仿佛还在耳边。"
-                        : "转机机灵冲你眨眨眼，叮当一声化作暖金微光落进掌心。\n九格印记彻底亮透，工坊那头立刻传来清脆的共鸣。",
-                    "就在这时，上游磨坊轰然作响。\n老麦脸色一变：「磨轮在倒着转！印记正拉咱们回工坊，先去找师父把枪改顺手！」");
+                        ? "千手庄家停了，桥边的铜柱泛起金光。\n笃、笃、笃。跟船底传来的那三声一样。\n这回，响的是你掌心的铜印。"
+                        : "千手庄家停了，桥边的铜柱泛起金光。\n机灵跳回你掌心，九格铜印全亮了。",
+                    "机灵：「我认你啦！回工坊改枪去。」\n上游传来一声闷响。老麦抬起头：\n「磨轮怎么倒着转了？」");
             case 4 -> new Crossing("磨坊解围",
                     "逆水磨偶停了，漆黑的渠水慢慢转清。你擦净红布上的机油，认出阿禾的字：\n「爹，我让磨偶倒着转，好把脏水挡在村外。我去上游看看。」",
                     "水闸远处亮着一盏孤灯，你掌心的印记再次亮起。\n老麦稳住声音：「先回工坊整备好。今晚，咱们接她回家。」");
@@ -155,15 +155,27 @@ final class MillStory {
     enum Speaker { MILLER, PLAYER, SPIRIT }
     record DialogueLine(Speaker speaker, String text) {}
 
-    /** Placeholder story conversation with the cute Slot Spirit waiting at the 1-3 exit trial altar. */
-    static List<DialogueLine> slotSpiritDialogue() {
+    static List<DialogueLine> trialChallenge(boolean rangBell) {
         return List.of(
-                new DialogueLine(Speaker.SPIRIT, "叮当！你就是老匠新收的徒弟？来，伸手让我瞧瞧。"),
-                new DialogueLine(Speaker.PLAYER, "你就是转机里的小机灵？怎么比工坊那台小了这么多？"),
-                new DialogueLine(Speaker.SPIRIT, "那副铁壳子多沉呀！我借了你半枚印记。一路上你怎么躲、怎么打，我可都看着呢。"),
-                new DialogueLine(Speaker.PLAYER, "阿禾还在上游磨坊等我。你要考什么？"),
-                new DialogueLine(Speaker.SPIRIT, "急什么，你已经过关啦！能护着印记走到这儿，我就认你这个主。真要比划，咱们下回再来！"),
-                new DialogueLine(Speaker.PLAYER, "原来这一路就是试炼。那我先回工坊改枪，再去上游找阿禾。")
+                new DialogueLine(Speaker.SPIRIT, rangBell
+                        ? "那口钟是你敲的吧？震得我差点从炉子里掉出来！来，把千手庄家打停，我就认你这个主。"
+                        : "桥边的灯是我点的。看见千手庄家了吗？让它停下来，我就认你这个主。"),
+                new DialogueLine(Speaker.PLAYER, "跟工坊的转机一样，也是九个格子。可这么高，我怎么够得着摇杆？"),
+                new DialogueLine(Speaker.SPIRIT, "用你的枪呀！打亮起的靶盘，转轮就会停。中间那排有两个「故障」，炉子就会炸膛。"),
+                new DialogueLine(Speaker.PLAYER, "趁它炸膛，打炉心。来吧！")
+        );
+    }
+
+    List<DialogueLine> slotSpiritDialogue() {
+        return List.of(
+                new DialogueLine(Speaker.SPIRIT, "停了，停了！手伸过来。瞧，九格全亮了。"),
+                new DialogueLine(Speaker.PLAYER, "连桥边的铜柱也变成金色了。你一直跟着我？"),
+                new DialogueLine(Speaker.SPIRIT, answeredKnock
+                        ? "你敲了两遍桨，老麦在岸上答你。我怕你听不见，也在船底敲了三下。"
+                        : "你上船的时候，我就躲在船底。你光顾着看对岸，哪会发现我？"),
+                new DialogueLine(Speaker.PLAYER, "那你见过阿禾吗？"),
+                new DialogueLine(Speaker.SPIRIT, "没见着。可你听，上游的磨轮响得不对。走，回工坊，我帮你改枪。"),
+                new DialogueLine(Speaker.PLAYER, "好。麦叔，咱们改好枪就去磨坊！")
         );
     }
 
@@ -214,7 +226,7 @@ final class MillStory {
                                 : "师父说转机里的小机灵认了主才肯出全力。这一路铜柱，八成是它在给我引路。"),
                         new DialogueLine(Speaker.MILLER, "对岸有把旧桨，刻着我和阿禾的暗号。你过了渠，帮我看看她留了什么话。"),
                         new DialogueLine(Speaker.PLAYER, "好。这渠这么宽，我怎么坐船过去？"),
-                        new DialogueLine(Speaker.MILLER, boatHint + "当心蓝芽，它一口气能吐三颗冰种。到了对岸的试炼台，见着小机灵别慌。"),
+                        new DialogueLine(Speaker.MILLER, boatHint + "当心蓝芽，它一口气能吐三颗冰种。过桥看看铜柱，中间那排灯，跟你手上的一模一样。"),
                         new DialogueLine(Speaker.PLAYER, "麦叔，帮我把船拴稳。我过了试炼就回工坊改枪，再去磨坊找阿禾。")
                 );
             }
@@ -311,12 +323,12 @@ final class MillStory {
                 var ferry = forRoom(ferryRoom(map));
                 boolean both = map.rooms().stream().map(MeadowStudyLayout::forRoom)
                         .anyMatch(r -> r != null && r.hasBoat() && r != ferry);
-                yield new Page("空船与试炼", "暮色里，阿禾的空船拴在渠口，人已经先一步往上游去了。\n你刚踏上木栈道，掌心铜印骤然发烫，渠边试炼柱接连亮起。\n工坊的「转机」带灵性，正要在对岸试一试你的身手。",
-                        "坐船过渠，通过转机的认主试炼。", EnemyKind.BLUE_BUD,
+                yield new Page("空船与试炼", "阿禾的船拴在渠口，船上没人。\n桥边的铜柱上亮起一排蓝灯。你掌心的铜印也亮了。\n对岸响起转轮声。有人在你手心里喊：「这边！」",
+                        "过渠，打停千手庄家，通过机灵的试炼。", EnemyKind.BLUE_BUD,
                         (both ? "浅渠货场、渠口草场" : ferry.title) + "与试炼台",
                         both ? "横移船靠岸就能上。坐渡船要先拉杆叫船，上船后按 E 出发。" :
                         ferry == SHUTTLE_YARD ? "等横移船靠岸，直接走上甲板就行。" : "先拉动拉杆把船叫过来，上船后按 E 开船。",
-                        "转机怎么会有试炼？", "师父说过，这台转机认主才出全力。过了它的考校，回工坊就能开启全部本事。");
+                        "对岸的炉子怎么也会转？", "听师父说，机灵用它考人。等你手上九格全亮了，咱们就回工坊改枪。");
             }
             case 4 -> new Page("倒转的磨坊", "转机认主后，你刚改好枪赶到上游，磨轮果然在倒着转。\n越靠近磨坊，渠水越发漆黑浑浊，逆水磨偶正堵在水闸前。\n轮轴上缠着一块红布。是阿禾的！",
                     "穿过五轴场，让逆水磨偶停下来。", EnemyKind.GUARD,

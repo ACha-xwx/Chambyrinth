@@ -70,6 +70,16 @@ public final class CampaignPlaythrough {
             }
             check(state("mode")==RunMode.PLAYING,"master did not return control");
         }
+        if (!initial && stage==4) {
+            int tickets = app.tickets;
+            move(KeyCode.D,17);
+            press(KeyCode.E);
+            named("投入 1 张券"::equals).fire();
+            awaitAnimation(1200);
+            check(app.machine.spins()==1 && app.tickets==tickets-1,"post-trial workbench refused the voucher");
+            snapshot(capture("trial-workshop-spin"));
+            esc();
+        }
         if(initial) {
             move(KeyCode.D,17);
             press(KeyCode.E);
@@ -145,11 +155,20 @@ public final class CampaignPlaythrough {
         var encounter=(BossBattle)state("boss");
         var intro=(SlimeIntroduction)state("bossIntroduction");
         if(intro!=null) {
+            if (encounter instanceof DealerBattle) {
+                check(state("mode")==RunMode.INTERACTION && activeDialogue()!=null, "missing spirit challenge");
+                check(!encounter.active() && !((BattleDoors)state("battleDoors")).bars.isEmpty(),"fight during challenge");
+                revealDialogueLine();
+                check(activeDialogue().currentText().contains(DealerBattle.NAME), "spirit did not introduce dealer");
+                snapshot(capture("dealer-challenge"));
+                if (Boolean.getBoolean("play.skipTrial")) esc(); else finishDialogue(null);
+                check(state("mode")==RunMode.PLAYING && !encounter.active(), "challenge bypassed the introduction");
+            }
             check(!encounter.active() && !((BattleDoors)state("battleDoors")).bars.isEmpty(),"entrance must lock before AI starts");
             var music=(GameMusic)state("music");
             check(field(music,"boss")!=null,"boss track missing at doorway");
             awaitAnimation(600);
-            snapshot(capture("boss-introduction"));
+            snapshot(capture(encounter instanceof DealerBattle ? "dealer-introduction" : "boss-introduction"));
             var origin=feet();
             move(KeyCode.W,5);
             check(feet().equals(origin),"player moved during title");
@@ -165,7 +184,14 @@ public final class CampaignPlaythrough {
         }
         boolean boss=encounter!=null && encounter.active();
         if(!active && !boss) return;
-        if (boss) snapshot(capture(encounter instanceof MillBattle ? "mill" : "boss"));
+        if (boss && encounter instanceof DealerBattle) {
+            check(!((List<?>)field(app.stages,"trialLights")).isEmpty(),"trial started without blue lamps");
+            app.overlays.showExitPortal();
+            check(state("mode")==RunMode.PLAYING && app.interactables.stream().noneMatch(f ->
+                    f.id().equals("传送门") || f.id().equals("slot-spirit")),"trial exit opened before victory");
+            tick(90);
+            snapshot(capture("dealer-arena"));
+        } else if (boss) snapshot(capture(encounter instanceof MillBattle ? "mill" : "boss"));
         if(REAL || boss && encounter instanceof MillBattle && Boolean.getBoolean("play.millLive")) {
             CampaignLiveCombat.fight(app,battle,boss);
             cleared++;
@@ -330,8 +356,25 @@ public final class CampaignPlaythrough {
             check((boolean)state("bossDefeated"),"boss did not unlock exit");
             check(field(state("music"),"boss")==null && (field(state("music"),"meadow")==null)==(stage==5),
                     "only the final boss should leave the arena silent");
+            if (stage==3) {
+                check(((List<?>)field(app.stages,"trialLights")).isEmpty(),"trial lamps did not change after victory");
+                check(app.activeFloor.contains("试炼通过"),"trial title not updated");
+            }
+            if (stage==3 && Boolean.getBoolean("play.restoreTrial")) {
+                var saved = app.saves.store.loadRun().orElseThrow();
+                check(saved.bossDefeated() && saved.stageNumber()==3,"trial checkpoint was not committed");
+                app.saves.resume(saved);
+                tick(2);
+                check(app.boss==null && app.bossDefeated && activeDialogue()==null,"trial restarted after victory");
+                for (String id : List.of("slot-spirit","传送门","首领宝箱"))
+                    check(app.interactables.stream().filter(f -> id.equals(f.id())).count()==1,"restored "+id);
+                check(((List<?>)field(app.stages,"trialLights")).isEmpty(),"unlit route after restore");
+                snapshot(capture("trial-restored"));
+                System.out.println("TRIAL RESTORE PASS: no rechallenge, one spirit, portal and chest");
+            }
             if (stage==3 && Boolean.getBoolean("play.riverPapers")) {
                 go(exit.centerX()*16 - 68, exit.centerY()*16 + 28, 16);
+                awaitAnimation(950);
                 snapshot(capture("slot-spirit-exit"));
                 press(KeyCode.E);
                 check(state("mode")==RunMode.INTERACTION,"slot spirit dialogue did not open");
@@ -408,6 +451,11 @@ public final class CampaignPlaythrough {
             snapshot("floor-transfer-arrival");
         }
         if (stage!=5) finishTransfer();
+        if (stage==3) {
+            check((boolean)state("workshop") && (int)state("stageNumber")==4,"trial must lead to workshop");
+            check(((List<?>)state("interactables")).stream().anyMatch(f ->
+                    ((ChambyrinthApp.Fixture)f).id().equals("改枪老虎机")),"no workbench after trial");
+        }
         if (captureTransfer) check(vitals.shield()==vitals.maxShield()-1,"floor transfer restored shield");
         check((int)state("tickets")==ticketsBefore+1,"exit reward was not granted exactly once");
         check(cleared>before,"route had no combat");

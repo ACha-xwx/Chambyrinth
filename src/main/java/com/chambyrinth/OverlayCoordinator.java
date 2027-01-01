@@ -571,9 +571,9 @@ final class OverlayCoordinator {
         openDialogue(new RiverDialogue(ChambyrinthApp.pixelFontFamily,app.story,app.page,app.stageNumber,this::closeInteraction,app.router,app.settingsStore.visuals()));
     }
 
-    void startSpiritDialogue() {
+    void startSpiritDialogue(List<MillStory.DialogueLine> script) {
         GameSound.REEL_LATCH.play();
-        openDialogue(new RiverDialogue(ChambyrinthApp.pixelFontFamily,MillStory.slotSpiritDialogue(),this::closeInteraction,app.router,app.settingsStore.visuals()));
+        openDialogue(new RiverDialogue(ChambyrinthApp.pixelFontFamily,script,this::closeInteraction,app.router,app.settingsStore.visuals()));
     }
 
     private void openDialogue(RiverDialogue dialogue) {
@@ -716,7 +716,7 @@ final class OverlayCoordinator {
     }
     void showExitPortal() {
         boolean finalStage = app.stageNumber == CampaignLoop.LAST_STAGE;
-        if (finalStage && !app.bossDefeated) return;
+        if (app.session.bossFloor() && !app.bossDefeated) return;
         if (app.loop == CampaignLoop.FIRST) {
             String next = CampaignLoop.workshopBefore(app.stageNumber+1) ? "安全工坊" : "运粮河 " + app.loop.label(app.stageNumber+1);
             showStoryScene(StoryScene.crossing(ChambyrinthApp.pixelFontFamily,app.stageNumber,app.story.crossing(app.stageNumber),next,

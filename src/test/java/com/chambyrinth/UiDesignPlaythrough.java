@@ -490,6 +490,7 @@ public final class UiDesignPlaythrough {
 
     private static void openBossExit() throws Exception {
         enter(RoomKind.EXIT);
+        if (state("boss") instanceof DealerBattle && state("mode")==RunMode.INTERACTION) esc();
         if (state("bossIntroduction") != null) press(KeyCode.SPACE);
         press(KeyCode.Z);
         check((boolean)state("bossDefeated"), "boss defeated before using exit");
@@ -507,7 +508,7 @@ public final class UiDesignPlaythrough {
                 else { enter(RoomKind.EXIT); use("传送门"); }
                 actionMatching("确认传送"::equals).fire();
                 finishTransfer();
-                if (currentFloor == 2 || currentFloor == 4) {
+                if (CampaignLoop.workshopBefore(currentFloor + 1)) {
                     check((boolean)state("workshop"), "first-loop workshop after 1-" + currentFloor);
                     use("workshopExit");
                     if (state("mode") == RunMode.INTERACTION) actionMatching("直接离开"::equals).fire();
@@ -650,7 +651,7 @@ public final class UiDesignPlaythrough {
                 else { enter(RoomKind.EXIT); use("传送门"); }
                 actionMatching("确认传送"::equals).fire();
                 finishTransfer();
-                if (floor == 2 || floor == 4) {
+                if (CampaignLoop.workshopBefore(floor + 1)) {
                     check((boolean)state("workshop"), "workshop after 2-"+floor);
                     use("workshopExit");
                     if (state("mode") == RunMode.INTERACTION) actionMatching("直接离开"::equals).fire();

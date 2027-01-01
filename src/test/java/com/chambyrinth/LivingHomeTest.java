@@ -36,7 +36,10 @@ class LivingHomeTest {
         assertTrue(ahe(WIN_LOOP2, NONE, 5).contains("天亮"));
         assertTrue(ahe(WIN_LOOP1, NONE, 5).contains("灯还亮"));
         assertTrue(ahe(DEFEAT, MIMIC, 4).contains("箱盖"));
-        for (int stage : new int[]{3, 5}) assertTrue(ahe(DEFEAT, BOSS, stage).contains("亮轴"));
+        var dealer = ahe(DEFEAT, BOSS, 3);
+        assertTrue(dealer.contains("靶盘") && dealer.contains("炉心"));
+        assertTrue(ahe(DEFEAT, BOSS, 4).contains("亮轴"));
+        assertTrue(ahe(DEFEAT, BOSS, 5).contains("毒"));
         for (var cause : Set.of(POISON, TRAP, FIRE)) assertTrue(ahe(DEFEAT, cause, 4).contains("脚下"));
         assertTrue(ahe(DEFEAT, ENEMY, 3).contains("叫船"));
         assertTrue(ahe(DEFEAT, ENEMY, 2).contains("回来就好"));

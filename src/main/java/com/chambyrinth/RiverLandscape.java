@@ -835,7 +835,7 @@ final class RiverLandscape {
     private static final Image[] MILL_WHEEL_SPRITES = new Image[MILL_WHEEL_PATHS.length];
 
     /** Stage 1-3 Slot Spirit Trial Pillar standing in the canal with a glowing 9-grid bronze seal and crystal core. */
-    static ImageView trialPillarView(boolean grand) {
+    static ImageView trialPillarView(boolean grand, boolean claimed) {
         int w = grand ? 56 : 44;
         int h = grand ? 82 : 66;
         var canvas = new Canvas(w, h);
@@ -845,7 +845,7 @@ final class RiverLandscape {
         int waterY = h - 18;
 
         // Soft glowing reflection strips shimmering on the canal water underneath the pillar
-        Color glowCol = grand ? Color.web("#FFE080") : Color.web("#58E6FF");
+        Color glowCol = claimed ? StoryArt.TRIAL_GOLD : StoryArt.TRIAL_BLUE;
         for (int i = 0; i < 4; i++) {
             int rw = (grand ? 22 : 16) - i * 3;
             g.setFill(glowCol.deriveColor(0, 1, 1, 0.24 - i * 0.05));
@@ -888,13 +888,13 @@ final class RiverLandscape {
 
         // Inlaid glowing 9-grid brass seal plaque on the front of the pillar
         if (grand) {
-            StoryArt.seal(g, cx - 9, sy + 9, 1, Color.web("#FFE080"));
+            StoryArt.trialSeal(g, cx - 9, sy + 9, 1, claimed);
         } else {
             g.setFill(Color.web("#121B28")); g.fillRect(cx - 5, sy + 7, 10, 10);
             g.setFill(Color.web("#D6A03E")); g.fillRect(cx - 4, sy + 8, 8, 8);
             g.setFill(Color.web("#182A3B")); g.fillRect(cx - 3, sy + 9, 6, 6);
             for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) {
-                g.setFill(r == 1 ? Color.web("#FFE080") : Color.web("#58E6FF"));
+                g.setFill(claimed || r == 1 ? glowCol : Color.web("#395265"));
                 g.fillRect(cx - 3 + c * 2, sy + 9 + r * 2, 1, 1);
             }
         }
@@ -928,7 +928,7 @@ final class RiverLandscape {
     }
 
     /** Crisp brass 9-grid floor pedestal inlaid on Stage 1-3 entrance & trial altar as a visual cue of the Slot Spirit trial. */
-    static Canvas entranceTrialSeal() {
+    static Canvas entranceTrialSeal(boolean claimed) {
         var canvas = new Canvas(64, 64);
         var g = canvas.getGraphicsContext2D();
         g.setImageSmoothing(false);
@@ -937,7 +937,7 @@ final class RiverLandscape {
         g.setStroke(Color.web("#D6A03E", 0.78));
         g.setLineWidth(2);
         g.strokeOval(4, 4, 56, 56);
-        g.setStroke(Color.web("#58E6FF", 0.56));
+        g.setStroke(claimed ? StoryArt.TRIAL_GOLD : Color.web("#58E6FF", 0.56));
         g.setLineWidth(1);
         g.strokeOval(10, 10, 44, 44);
         // Clear 3x3 brass grid motif in center
@@ -947,10 +947,12 @@ final class RiverLandscape {
                 int ry = 18 + r * 10;
                 g.setFill(Color.web("#142230", 0.82));
                 g.fillRect(rx, ry, 8, 8);
-                g.setFill(r == 1 ? Color.web("#FFE080", 0.88) : Color.web("#58E6FF", 0.74));
+                g.setFill(claimed ? StoryArt.TRIAL_GOLD : r == 1 ? StoryArt.TRIAL_BLUE : Color.web("#395265"));
                 g.fillRect(rx + 1, ry + 1, 6, 6);
-                g.setFill(Color.web("#FFF8DC", 0.75));
-                g.fillRect(rx + 2, ry + 2, 2, 2);
+                if (claimed || r == 1) {
+                    g.setFill(Color.web("#FFF8DC", 0.75));
+                    g.fillRect(rx + 2, ry + 2, 2, 2);
+                }
             }
         }
         canvas.setMouseTransparent(true);

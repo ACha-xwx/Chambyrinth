@@ -31,6 +31,25 @@ class StageSwapDialogueTest {
         task.get(10, TimeUnit.SECONDS);
     }
 
+    @Test void trialMovesFromOneBlueRowToNineGoldLights() throws Exception {
+        onFx(() -> {
+            var before = RiverLandscape.entranceTrialSeal(false).snapshot(null,null).getPixelReader();
+            var after = RiverLandscape.entranceTrialSeal(true).snapshot(null,null).getPixelReader();
+            for (int row = 0; row < 3; row++) for (int col = 0; col < 3; col++) {
+                int x = 23 + col * 10, y = 23 + row * 10;
+                assertEquals(row == 1, before.getColor(x, y).equals(StoryArt.TRIAL_BLUE));
+                assertEquals(StoryArt.TRIAL_GOLD, after.getColor(x, y));
+            }
+            for (boolean grand : new boolean[]{true,false}) {
+                var cold = RiverLandscape.trialPillarView(grand,false).getImage();
+                var gold = RiverLandscape.trialPillarView(grand,true).getImage();
+                int x = (int) cold.getWidth()/2, y = grand ? 19 : 17;
+                assertEquals(StoryArt.TRIAL_BLUE,cold.getPixelReader().getColor(x,y));
+                assertEquals(StoryArt.TRIAL_GOLD,gold.getPixelReader().getColor(x,y));
+            }
+        });
+    }
+
     @Test void riverDialogueAlternatesBetweenLaoMaiApprenticeAndSlotSpirit() throws Exception {
         onFx(() -> {
             var millerImg = new Image(StageSwapDialogueTest.class.getResource("/art/story/miller.png").toExternalForm());
@@ -75,7 +94,7 @@ class StageSwapDialogueTest {
                 }
             }
 
-            var spiritScript = MillStory.slotSpiritDialogue();
+            var spiritScript = story.slotSpiritDialogue();
             assertTrue(spiritScript.size() >= 6 && spiritScript.size() % 2 == 0);
             var spiritClosed = new AtomicInteger();
             var spiritDialogue = new RiverDialogue(font, spiritScript, spiritClosed::incrementAndGet, new InputRouter(null));

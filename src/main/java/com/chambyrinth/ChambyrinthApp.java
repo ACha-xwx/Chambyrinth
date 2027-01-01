@@ -1888,7 +1888,7 @@ public final class ChambyrinthApp extends GameApplication {
             case "home-note" -> overlays.showInteraction(closest.title(),closest.description(),"#FFE6A8","收好");
             case "试射靶" -> overlays.practiceRange();
             case "miller" -> overlays.startDialogue();
-            case "slot-spirit" -> overlays.startSpiritDialogue();
+            case "slot-spirit" -> overlays.startSpiritDialogue(story.slotSpiritDialogue());
             case "master" -> overlays.showWorkshopStory();
             case "harvest-mark" -> overlays.readPaper(MillStory.Paper.PACKING);
             case "rotor-note" -> overlays.readPaper(MillStory.Paper.ORDER);
@@ -2005,11 +2005,12 @@ public final class ChambyrinthApp extends GameApplication {
             stages.placeRewardChest(room.id(), center.add(48,32),"首领宝箱","草坪战利品");
             battleDoors.open();
             stages.placeBossExit(center);
+            if (stageNumber == 3) activeFloor = loop.label(stageNumber) + "  ·  " + session.roomName(room.kind());
             saves.profile.bossCleared(loop, stageNumber);
             saves.cleared(room.id());
             if (loop == CampaignLoop.FIRST) {
                 noticeText.setText(switch (stageNumber) {
-                    case 3 -> "暴走改枪炉停转了，滚轮散落满地金币，通往上游磨坊的路已开启。";
+                    case 3 -> "试炼通过！九格铜印亮了。走进传送门，回工坊改枪。";
                     case 4 -> "磨偶停了，渠水渐渐转清，一块红布从轴心掉了出来。";
                     default -> "水退了。灯下压着阿禾的信。";
                 });
@@ -2052,6 +2053,12 @@ public final class ChambyrinthApp extends GameApplication {
         bossIntroduction.view().setPrefSize(getAppWidth(),getAppHeight());
         uiLayer.getChildren().add(bossIntroduction.view());
         bossIntroduction.play();
+        // The dialogue uses INTERACTION to pause the introduction. Both E and Esc resume it.
+        if (stageNumber == 3 && loop == CampaignLoop.FIRST && !dailyRun) {
+            boolean rangBell = session.eventRooms.values().stream()
+                    .anyMatch(roomEvent -> roomEvent.type == EventRoom.Type.TRIAL && roomEvent.used());
+            overlays.startSpiritDialogue(MillStory.trialChallenge(rangBell));
+        }
         updateMusic();
     }
 
