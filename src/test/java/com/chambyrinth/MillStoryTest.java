@@ -22,6 +22,25 @@ class MillStoryTest {
         }
     }
 
+    @Test void spiritSetsTheChallengeAndRecallsTheOarOnlyIfItWasAnswered() {
+        var challenge = MillStory.trialChallenge(false);
+        assertTrue(MillStory.trialChallenge(true).getFirst().text().contains("钟"));
+        assertFalse(challenge.getFirst().text().contains("钟"));
+        assertTrue(challenge.getFirst().text().contains(DealerBattle.NAME));
+        assertTrue(challenge.stream().anyMatch(l -> l.text().contains("靶盘") && l.text().contains("故障")));
+        var story = new MillStory();
+        var normal = story.slotSpiritDialogue();
+        assertFalse(normal.stream().anyMatch(l -> l.text().contains("敲")));
+        assertTrue(story.crossing(3).words().contains("工坊"));
+        assertTrue(story.crossing(3).words().contains("磨轮"));
+        story.keep(MillStory.Paper.FERRY);
+        assertEquals(normal, story.slotSpiritDialogue());
+        story.answeredKnock = true;
+        var replay = MillStory.restore(story.save()).slotSpiritDialogue();
+        assertTrue(replay.stream().anyMatch(l -> l.text().contains("船底敲了三下")));
+        assertEquals(normal.getLast(), replay.getLast());
+    }
+
     @Test void gateLeadsToTheCellarEvenWhenTheLetterAndOarAreMissed() {
         var story = new MillStory();
         var end=story.crossing(5);

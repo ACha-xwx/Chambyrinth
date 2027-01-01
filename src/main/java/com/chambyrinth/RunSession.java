@@ -375,7 +375,12 @@ final class RunSession {
             case SHOP -> "商店";
             case ELITE -> "精英房";
             case EVENT -> eventRooms.containsKey(app.currentRoomId)?eventRooms.get(app.currentRoomId).type.title:"事件房";
-            case EXIT -> app.stageNumber==5 ? SlimeIntroduction.NAME : app.stageNumber==4 ? MillBattle.NAME : app.stageNumber==3 ? DealerBattle.NAME : "传送门";
+            case EXIT -> switch (app.stageNumber) {
+                case 3 -> app.bossDefeated ? "试炼通过" : DealerBattle.NAME;
+                case 4 -> MillBattle.NAME;
+                case 5 -> SlimeIntroduction.NAME;
+                default -> "传送门";
+            };
         };
     }
 }

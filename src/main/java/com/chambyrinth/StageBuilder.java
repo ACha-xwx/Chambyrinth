@@ -135,8 +135,8 @@ final class StageBuilder {
         if (app.loop.isOpening(app.stageNumber) && !app.settingsStore.trainingSeen())
             app.showTutorialHint(() -> "右侧出口 "+app.router.bracketKey(InputRouter.Action.INTERACT)+"    新手教程或直接出发");
         else if (app.economy.passivePending(app.stageNumber))
-            app.showTutorialHint(() -> (app.stageNumber == 4 ? "转机已认主    " : "水闸的灯还亮着    ")
-                    +app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 问师父");
+            app.showTutorialHint(() -> (app.stageNumber == 4 ? "走近转机 " + app.router.bracketKey(InputRouter.Action.INTERACT)
+                    + " 改枪    " : "水闸的灯还亮着    ") + app.router.bracketKey(InputRouter.Action.STORY_JOURNAL)+" 问师父");
         app.overlays.setMode(RunMode.PLAYING);
         bindCameraToPlayer();
         app.drawRoomMap();
@@ -419,6 +419,7 @@ final class StageBuilder {
         app.activeFloor = app.loop.label(app.stageNumber)+"  ·  " + app.session.roomName(app.gameMap.room(app.currentRoomId).kind());
         app.uiLayer.getChildren().clear();
         prepareFloor();
+        app.bossDefeated = app.saves.restoring != null && app.saves.restoring.bossDefeated();
         for (RoomNode room : app.gameMap.rooms()) {
             if(room.kind()==RoomKind.SHOP) app.economy.shop(app.stageNumber,room.id());
             RoomBounty bounty=RoomBounty.forRoom(app.loop.seed(app.runSeed),app.stageNumber,room);
@@ -445,7 +446,6 @@ final class StageBuilder {
             if (layout.hasBoat()) app.studyFerries.put(room.id(),new MeadowFerry(room,layout,app.combatWorld));
         }
         app.battle=new GrassBattle(app.gameMap,app.solidBounds,app.shots,app.combatWorld,app.stageNumber,app.battleDoors,app.loop);
-        app.bossDefeated = app.saves.restoring != null && app.saves.restoring.bossDefeated();
         if (app.session.bossFloor()) {
             var exit = app.gameMap.room(app.gameMap.exitId());
             if (app.bossDefeated) {
@@ -506,6 +506,7 @@ final class StageBuilder {
         app.solidBounds.clear();
         app.bridgeRails.clear();
         dirtyWaterLayers.clear();
+        trialLights.clear();
         RandomGenerator shotRandom = ChambyrinthApp.ROOM_STUDY
                 ? new Random(MeadowStudyRoom.SEED)
                 : app.dailyRun ? new Random(app.runSeed ^ 0x53484F545F524E47L)
@@ -790,6 +791,7 @@ final class StageBuilder {
     }
 
     private final List<Node> dirtyWaterLayers = new ArrayList<>();
+    private final List<Node> trialLights = new ArrayList<>();
 
     private static boolean nearRoomDoorway(RoomNode room, double relX, double relY) {
         double hw = room.template().widthTiles() * ChambyrinthApp.TILE / 2.0;
@@ -856,7 +858,7 @@ final class StageBuilder {
         if (app.stageNumber == 3 && length >= 140) {
             boolean bossCrossing = room.kind() == RoomKind.EXIT || next.kind() == RoomKind.EXIT;
             if (bossCrossing) {
-                // Flank the 1-3 Slot Spirit Boss bridge with twin grand golden-crowned Trial Pillars in the canal.
+                // Flank the 1-3 Slot Spirit Boss bridge with twin crowned Trial Pillars in the canal.
                 if (horizontal) {
                     placeTrialPillar(x + length / 2 - 28, y - 78, true);
                     placeTrialPillar(x + length / 2 - 28, y + 66, true);
@@ -931,8 +933,44 @@ final class StageBuilder {
     }
 
     private void placeTrialPillar(double px, double py, boolean grand) {
-        var pillar = RiverLandscape.trialPillarView(grand);
-        addWorldNode(pillar, null, px, py, false).setZIndex(-35);
+        addTrialMark(px, py, -35, claimed -> RiverLandscape.trialPillarView(grand, claimed));
+    }
+
+    // The gold layer is permanent. A cleared save needs neither the blue layer nor a replay of the wave.
+    private void addTrialMark(double x, double y, int z, java.util.function.Function<Boolean, Node> draw) {
+        var mark = new Group(draw.apply(true));
+        if (!app.bossDefeated) {
+            var blue = draw.apply(false);
+            mark.getChildren().add(blue);
+            trialLights.add(blue);
+        }
+        addWorldNode(mark, null, x, y, false).setZIndex(z);
+    }
+
+    private void lightTrialRoute(Point2D center) {
+        for (Node blue : trialLights) {
+            var fade = new javafx.animation.FadeTransition(javafx.util.Duration.millis(650), blue);
+            fade.setToValue(0);
+            fade.setOnFinished(e -> blue.setVisible(false));
+            fade.play();
+        }
+        trialLights.clear();
+        // Keep the scorch ring and three inlaid cables under the portal. Nothing blocks movement.
+        addWorldNode(DealerBattle.spentDais(), null, center.getX()-128, center.getY()-64, false).setZIndex(1);
+        for (int i = 0; i < DealerEncounter.PLATES.size(); i++) {
+            var at = center.add(DealerEncounter.PLATES.get(i));
+            var seal = RiverLandscape.entranceTrialSeal(true);
+            seal.setScaleX(.5);
+            seal.setScaleY(.5);
+            addWorldNode(seal, null, at.getX()-32, at.getY()-32, false).setZIndex(2);
+            if (app.saves.restoring == null) {
+                seal.setOpacity(0);
+                var fade = new javafx.animation.FadeTransition(javafx.util.Duration.millis(480), seal);
+                fade.setDelay(javafx.util.Duration.millis(180 * i));
+                fade.setToValue(1);
+                fade.play();
+            }
+        }
     }
 
     private void placeMillWheel(double wx, double wy, int length, int angle, double pollution) {
@@ -993,9 +1031,8 @@ final class StageBuilder {
             double bankSide = exit.template().obstacles().stream().anyMatch(o -> o.x()<0) ? 1 : -1;
             placePaper(new Point2D(exit.centerX()*ChambyrinthApp.TILE+68*bankSide,exit.centerY()*ChambyrinthApp.TILE+8), MillStory.Paper.TAG);
         } else if (app.stageNumber == 3) {
-            var seal = RiverLandscape.entranceTrialSeal();
-            addWorldNode(seal, null, entry.centerX() * ChambyrinthApp.TILE - 32,
-                    entry.centerY() * ChambyrinthApp.TILE - 32, false).setZIndex(2);
+            addTrialMark(entry.centerX() * ChambyrinthApp.TILE - 32,
+                    entry.centerY() * ChambyrinthApp.TILE - 32, 2, RiverLandscape::entranceTrialSeal);
             var ferry = MillStory.ferryRoom(app.gameMap);
             // Keep the oar on the far bank, away from the recall lever on either orientation.
             var placement = ferry.template().meadow();
@@ -1078,7 +1115,7 @@ final class StageBuilder {
                 + "-fx-border-color: " + plaqueBorder + "; -fx-border-width: 1; -fx-border-radius: 0; "
                 + "-fx-padding: 1 4; -fx-effect: dropshadow(one-pass-box, #050A14, 0, 1, 1, 1);");
         double width = object.getFitWidth();
-        boolean captionAbove = id.equals("商店");
+        boolean captionAbove = id.equals("商店") || id.equals("传送门") && app.stageNumber == 3 && app.bossDefeated;
         if (captionAbove) {
             caption.translateYProperty().bind(caption.heightProperty().negate().subtract(3));
         } else {
@@ -1090,7 +1127,9 @@ final class StageBuilder {
             var stamp = new Canvas(42,22);
             var brush = stamp.getGraphicsContext2D();
             brush.setImageSmoothing(false);
-            StoryArt.seal(brush,12,2,1,color);
+            if (app.workshop && id.equals("改枪老虎机"))
+                StoryArt.trialSeal(brush,12,2,1,app.stageNumber >= 4 || app.loop == CampaignLoop.SECOND);
+            else StoryArt.seal(brush,12,2,1,color);
             if (id.equals("主题机")) object.setOpacity(.78);
             stamp.relocate((width-42)/2,object.getFitHeight()-39);
             fixture.getChildren().add(stamp);
@@ -1204,7 +1243,11 @@ final class StageBuilder {
                 hover.setToY(2);
                 hover.setAutoReverse(true);
                 hover.setCycleCount(javafx.animation.Animation.INDEFINITE);
-                hover.play();
+                object.sceneProperty().addListener((obs, old, scene) -> {
+                    if (scene == null) hover.stop();
+                    else hover.play();
+                });
+                if (object.getScene() != null) hover.play();
             }
         } else if (id.equals("harvest-mark")) {
             addSolidShape(x-width/2+3,top+4,width-6,object.getFitHeight()-5,Color.TRANSPARENT);
@@ -1386,16 +1429,17 @@ final class StageBuilder {
     }
 
     void placeBossExit(Point2D center) {
+        if (app.stageNumber == 3) lightTrialRoute(center);
         if (app.loop == CampaignLoop.SECOND) {
             addFixture("传送门",center.getX(),center.getY(),"草坪出口",
                     app.stageNumber < CampaignLoop.LAST_STAGE ? "领取奖励后继续" : "领取奖励并结束探险",Color.AQUAMARINE);
         } else if (app.stageNumber==5) {
             addFixture("cellar",center.getX(),center.getY(),"磨坊地窖","沿石阶下去",Color.AQUAMARINE);
         } else if (app.stageNumber==3) {
-            addFixture("传送门",center.getX(),center.getY(),"去磨坊","领取奖励后继续",Color.AQUAMARINE);
+            addFixture("传送门",center.getX(),center.getY(),"回工坊改枪","试炼通过，带上改枪券去找师父。",Color.AQUAMARINE);
             double sx = center.getX() - 68, sy = center.getY() + 28;
-            addWorldNode(RiverLandscape.entranceTrialSeal(), null, sx - 32, sy - 32, false).setZIndex(2);
-            addFixture("slot-spirit", sx, sy, "转机机灵", "暴走改枪炉停转后，藏在炉芯里的小机灵探出了头。", Color.GOLD);
+            addWorldNode(RiverLandscape.entranceTrialSeal(true), null, sx - 32, sy - 32, false).setZIndex(2);
+            addFixture("slot-spirit", sx, sy, "转机机灵", "机灵正坐在发亮的铜印上，等你伸手。", Color.GOLD);
         } else {
             addFixture("传送门",center.getX(),center.getY(),"去上游","领取奖励后继续",Color.AQUAMARINE);
         }

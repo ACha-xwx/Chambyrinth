@@ -132,12 +132,12 @@ final class DiscoveryAlertHud extends Pane {
             default -> "失形之心";
         };
         List<StatChip> stats = switch (stage) {
-            case 3 -> List.of(new StatChip("首领", "#FFE080"), new StatChip("靶盘抢拍", "#6BE4FF"));
+            case 3 -> List.of(new StatChip("首领", "#FFE080"), new StatChip("打靶停轮", "#6BE4FF"));
             case 4 -> List.of(new StatChip("首领", "#FFE080"), new StatChip("弱点亮轴", "#6BE4FF"));
             default -> List.of(new StatChip("首领", "#FFE080"), new StatChip("三色形态", "#6BE4FF"));
         };
         String tip = switch (stage) {
-            case 3 -> "射击亮起的靶盘锁定九宫滚轮，凑出双故障炸膛可打出 2× 易伤爆发。";
+            case 3 -> "打亮起的靶盘，让两个「故障」排在同一条线上。炸膛后打炉心，伤害翻倍。";
             case 4 -> "红圈重碾时躲开，优先打亮起的轮轴打断蓄力。";
             default -> "青影结冰、紫影留毒、金影起火，看色走位躲弹。";
         };

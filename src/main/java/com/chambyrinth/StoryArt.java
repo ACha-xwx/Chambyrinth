@@ -120,7 +120,7 @@ final class StoryArt {
         } else WorkshopSlotView.drawLesson(g,font,picture);
         g.restore();
         if (picture == Picture.SEAL || picture == Picture.ABILITY) {
-            seal(g,76,195,4,Color.web("#FFDB74"));
+            trialSeal(g,76,195,4,stage >= 4);
         } else {
             var themes=WeaponMod.Theme.values();
             for (int i=0; i<themes.length; i++) {
@@ -135,6 +135,17 @@ final class StoryArt {
 
     // A single brass stamp recurs on the master's bench, field projections and return journeys.
     static void seal(GraphicsContext g, int x, int y, int unit, Color accent) {
+        seal(g,x,y,unit,accent,Color.web("#FFEEA4"),accent.darker());
+    }
+
+    static final Color TRIAL_BLUE = Color.web("#58E6FF"), TRIAL_GOLD = Color.web("#FFE080");
+
+    static void trialSeal(GraphicsContext g, int x, int y, int unit, boolean claimed) {
+        seal(g,x,y,unit,Color.web("#D6A03E"),claimed ? TRIAL_GOLD : TRIAL_BLUE,
+                claimed ? TRIAL_GOLD : Color.web("#395265"));
+    }
+
+    private static void seal(GraphicsContext g,int x,int y,int unit,Color accent,Color middle,Color other) {
         g.save();
         g.translate(x,y);
         g.scale(unit,unit);
@@ -143,7 +154,7 @@ final class StoryArt {
         g.fillRect(1,1,16,16);
         box(g,"#1E3544",2,2,14,14);
         for (int i=0;i<9;i++) {
-            g.setFill(i/3==1 ? Color.web("#FFEEA4") : accent.darker());
+            g.setFill(i/3==1 ? middle : other);
             g.fillRect(4+i%3*4,4+i/3*4,2,2);
         }
         g.restore();
@@ -160,7 +171,7 @@ final class StoryArt {
             if (stage==1) g.drawImage(view,292,50,320,180,0,0,512,288);
             else g.drawImage(view,0,0,512,288);
             if (stage==3) {
-                seal(g,28,206,3,Color.web("#FFDB74"));
+                trialSeal(g,28,206,3,true);
                 g.drawImage(image("/art/story/slot-spirit.png"),88,194,64,64);
             }
             if (stage==4) {

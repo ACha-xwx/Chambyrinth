@@ -80,7 +80,7 @@ final class BestiaryPanel extends FieldGuidePanel {
         if (boss) {
             if (isKnown(null, EliteType.NONE)) {
                 var bossEntry = switch (stage) {
-                    case 3 -> new MillStory.Entry(DealerBattle.NAME, "依次射击亮起的靶盘锁图标，凑出双故障可触发过载 2× 易伤。");
+                    case 3 -> new MillStory.Entry(DealerBattle.NAME, "机灵出的考题。打亮盘停轮，中排凑出两个「故障」就会炸膛。半血后斜线也算。");
                     case 4 -> new MillStory.Entry(MillBattle.NAME, "躲开红圈，打中发亮的轮轴就能打断重碾。");
                     default -> new MillStory.Entry(SlimeIntroduction.NAME, "青色结冰，紫色带毒，金色起火。");
                 };
