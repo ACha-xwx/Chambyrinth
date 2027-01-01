@@ -51,6 +51,7 @@ final class ShotField {
     final PixelFxLayer bodyCues = new PixelFxLayer(bodyCueLayer);
     private final List<AltarAscensionFx> altarRituals = new ArrayList<>();
     private final List<TrialBellTollFx> trialTolls = new ArrayList<>();
+    private final List<ForgeAnvilFx> forgeRituals = new ArrayList<>();
 
     void playAltarAscension(Point2D startPlayer, Supplier<Point2D> livePlayer,
                             Point2D altarCenter, WeaponMod mod, VisualOptions options, Runnable onAscend) {
@@ -61,6 +62,13 @@ final class ShotField {
                            Runnable onImpact, Runnable onComplete, Consumer<Boolean> onOverlayProps) {
         trialTolls.add(new TrialBellTollFx(cueLayer, fixtureGroup, bodyCueLayer, bellBase, options,
                 onImpact, onComplete, onOverlayProps));
+    }
+
+    void playForgeAnvil(Point2D startPlayer, Supplier<Point2D> livePlayer, Point2D forgeBase,
+                        WeaponMod first, WeaponMod second, WeaponMod result, VisualOptions options,
+                        DoubleConsumer onStrike, Runnable onQuench, Consumer<Boolean> onOverlayProps) {
+        forgeRituals.add(new ForgeAnvilFx(bodyCueLayer, startPlayer, livePlayer, forgeBase,
+                first, second, result, options, onStrike, onQuench, onOverlayProps));
     }
 
     BattleSlot.Result advanceSlot(double dt) {
@@ -78,6 +86,9 @@ final class ShotField {
         var tolls = List.copyOf(trialTolls);
         trialTolls.clear();
         for (var toll : tolls) toll.dispose();
+        var forges = List.copyOf(forgeRituals);
+        forgeRituals.clear();
+        for (var forge : forges) forge.dispose();
     }
     final CombatFeedbackHud feedback;
     private final RandomGenerator rolls;
@@ -1092,6 +1103,9 @@ final class ShotField {
         }
         for (var toll : List.copyOf(trialTolls)) {
             if (!toll.advance(dt)) trialTolls.remove(toll);
+        }
+        for (var forge : List.copyOf(forgeRituals)) {
+            if (!forge.advance(dt)) forgeRituals.remove(forge);
         }
         numbers.update(dt);
         flashes.removeIf(f->{

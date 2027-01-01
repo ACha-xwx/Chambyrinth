@@ -1050,17 +1050,29 @@ final class StageBuilder {
         return room != null && room.type == EventRoom.Type.TRIAL && room.used();
     }
 
+    static boolean isForgeSpent(int roomId, Map<Integer, EventRoom.State> restoringRooms,
+                                Map<Integer, EventRoom> liveRooms) {
+        if (restoringRooms != null) {
+            EventRoom.State saved = restoringRooms.get(roomId);
+            if (saved != null) return saved.type() == EventRoom.Type.FORGE && saved.used();
+        }
+        EventRoom room = liveRooms == null ? null : liveRooms.get(roomId);
+        return room != null && room.type == EventRoom.Type.FORGE && room.used();
+    }
+
     private void installFixture(String id, double x, double y, String title, String description, Color color,
                                 MillStory.Paper paper, int roomId) {
         boolean portal = id.equals("传送门") || id.equals("homeExit") || id.equals("workshopExit");
         Map<Integer, EventRoom.State> restoringEventRooms =
                 app.saves.restoring == null ? null : app.saves.restoring.eventRooms();
         boolean altarSpent = id.equals("event-altar") && isAltarSpent(roomId, restoringEventRooms, app.session.eventRooms);
+        boolean forgeSpent = id.equals("event-forge") && isForgeSpent(roomId, restoringEventRooms, app.session.eventRooms);
         boolean trialSpent = id.equals("event-trial") && isTrialSpent(roomId, restoringEventRooms, app.session.eventRooms);
         ImageView object = id.equals("cellar") ? StoryArt.cellarEntrance() :
                 id.equals("能力选择") ? StoryArt.abilityMachine(app.economy.passives(app.stageNumber)) :
                 id.equals("event-altar") ? EventAltarArt.sprite(altarSpent) :
                 id.equals("event-trial") ? EventTrialBellArt.sprite(trialSpent) :
+                id.equals("event-forge") ? EventForgeArt.sprite(forgeSpent) :
                 paper != null ? app.art.paper(paper) : app.art.fixture(portal ? "传送门" : switch(id){
             case "sandbox-console" -> "home-note"; case "sandbox-pad" -> "weapon-rack";
             case "trainingExit"->"传送门";case "trainingChest","拟态箱"->"宝箱";case "主题机"->"改枪老虎机";default->id;});
@@ -1101,7 +1113,7 @@ final class StageBuilder {
         }
         if(id.equals("主题机") || (app.workshop || app.training==null && app.currentRoomId==WorkshopTraining.Area.MACHINE.room.id()) && id.equals("改枪老虎机"))
             WorkshopPanel.circuit(fixture,width,object.getFitHeight(),app.weapons);
-        if (!altarSpent && !trialSpent) {
+        if (!altarSpent && !trialSpent && !forgeSpent) {
             app.settingsStore.visuals().lightFixture(fixture, id, width, object.getFitHeight(),
                     id.equals("主题机") ? color : null);
         }
@@ -1117,6 +1129,9 @@ final class StageBuilder {
         } else if (id.equals("event-altar")) {
             // Keep the [E] cue inside the sanctuary arch above the lotus flame instead of clipping into the north wall.
             prompt.setTranslateY(12);
+        } else if (id.equals("event-forge")) {
+            // Keep the [E] cue clear of the north wall over the blacksmith chimney shadow.
+            prompt.setTranslateY(8);
         } else if (captionAbove) {
             prompt.translateYProperty().bind(caption.translateYProperty().subtract(ChestInteractCue.HEIGHT + 1));
         } else if (id.equals("event-trial")) {
@@ -1156,6 +1171,9 @@ final class StageBuilder {
             entity.setZIndex(depth(y));
         } else if (id.equals("event-trial")) {
             addSolidShape(x - 30, y - 10, 60, 14, Color.TRANSPARENT);
+            entity.setZIndex(depth(y));
+        } else if (id.equals("event-forge")) {
+            addSolidShape(x - 36, y - 12, 72, 16, Color.TRANSPARENT);
             entity.setZIndex(depth(y));
         } else if (id.startsWith("event-")) {
             addSolidShape(x - 21, y - 7, 42, 10, Color.TRANSPARENT);

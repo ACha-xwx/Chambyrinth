@@ -360,7 +360,7 @@ final class PixelArt {
             case "改枪老虎机" -> crop(forge, 8, 14, 46, 78, 46, 78);
             case "event-altar" -> EventAltarArt.sprite(false);
             case "event-trial" -> EventTrialBellArt.sprite(false);
-            case "event-forge" -> crop(forge, 8, 14, 46, 78, 46, 78);
+            case "event-forge" -> EventForgeArt.sprite(false);
             case "bush" -> crop(bush, 15, 15, 35, 36, 35, 36);
             case "tree" -> crop(tree, 33, 25, 62, 74, 62, 74);
             case "plant" -> crop(plant, 12, 12, 40, 40, 40, 40);

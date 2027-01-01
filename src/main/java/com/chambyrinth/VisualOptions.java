@@ -76,15 +76,17 @@ final class VisualOptions {
     void lightFixture(Group fixture,String id,double width,double height,Color accent) {
         boolean forge=id.equals("改枪老虎机") || id.equals("主题机");
         boolean altar=id.equals("event-altar");
+        boolean eventForge=id.equals("event-forge");
         boolean trial=id.equals("event-trial");
         boolean portal=id.equals("传送门") || id.equals("homeExit") || id.equals("workshopExit");
         boolean chest=id.equals("宝箱") || id.equals("首领宝箱") || id.equals("拟态箱");
-        if(!forge && !altar && !trial && !portal && !chest) return;
+        if(!forge && !altar && !trial && !eventForge && !portal && !chest) return;
         Color color=id.equals("主题机") && accent!=null ? accent
                 : altar ? Color.web("#f49c4e")
                 : trial ? Color.web("#ffb842")
+                : eventForge ? Color.web("#ff8c38")
                 : forge ? Color.web("#ffad4e") : portal ? Color.web("#86efdf") : Color.web("#ffd78a");
-        Canvas glow=glow(chest?64:altar?148:trial?148:140,chest?36:altar?80:trial?80:96,color,chest?.30:altar?.44:trial?.50:.52);
+        Canvas glow=glow(chest?64:altar?148:trial?148:eventForge?146:140,chest?36:altar?80:trial?80:eventForge?78:96,color,chest?.30:altar?.44:trial?.50:eventForge?.46:.52);
         glow.setId("fixture-light");
         glow.setTranslateX((width-glow.getWidth())/2);
         glow.setTranslateY(height-glow.getHeight()*.60);
