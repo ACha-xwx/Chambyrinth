@@ -404,7 +404,34 @@ class DealerBossTest {
             assertEquals(1, world.wins);
             assertEquals(3, world.removed);
 
-            // 3. Stage 3 Boss Intro card, Bestiary portrait/silhouette, and DiscoveryAlertHud
+            // 3. Tier-2 ARC laser telegraph blink + ThunderMark strike must never throw or leak canvas state across rounds
+            var arcWorld = new TestWorld();
+            var arcBattle = new DealerBattle(Point2D.ZERO, new ShotField(List.of()), arcWorld, () -> {});
+            arcBattle.hud(font);
+            arcBattle.activate();
+            arcBattle.model.damage(10_000);
+            arcBattle.update(PHASE_SHIFT_SECONDS, FRONT);
+            arcBattle.update(TRANSITION_SECONDS, FRONT);
+            for (int c = 0; c < 3; c++) arcBattle.update(REEL_WINDOW_SECONDS, FRONT);
+            arcBattle.model.setGridForTest(new Symbol[][]{
+                    {Symbol.ARC, Symbol.FIRE, Symbol.HIVE},
+                    {Symbol.ARC, Symbol.MIRROR, Symbol.JAM},
+                    {Symbol.MIRROR, Symbol.HIVE, Symbol.ARC}
+            });
+            arcBattle.update(RESULT_HOLD_SECONDS, FRONT);
+            assertEquals(Step.ATTACK, arcBattle.model.step());
+            assertFalse(arcBattle.model.lasers().isEmpty());
+            assertFalse(arcBattle.model.thunderMarks().isEmpty());
+            // Tick 360 frames (6.0s) across full laser warning blink, thunder strikes, cooldown, transition, and next spin!
+            for (int f = 0; f < 360; f++) {
+                assertDoesNotThrow(() -> arcBattle.update(1.0 / 60.0, FRONT));
+            }
+            assertEquals(Step.SPIN_REELS, arcBattle.model.step());
+            assertTrue(arcBattle.model.thunderMarks().isEmpty(), "Thunder marks must clear before next spin");
+            assertTrue(arcBattle.model.paylines().isEmpty(), "Previous round paylines must clear on new spin");
+            arcBattle.dispose();
+
+            // 4. Stage 3 Boss Intro card, Bestiary portrait/silhouette, and DiscoveryAlertHud
             var done = new AtomicInteger();
             var intro = new SlimeIntroduction(font, 3, "空格", done::incrementAndGet, null);
             assertTrue(intro.view().getAccessibleText().contains(DealerBattle.NAME));

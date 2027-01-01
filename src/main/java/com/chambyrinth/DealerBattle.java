@@ -367,6 +367,7 @@ final class DealerBattle extends BossBattle {
         for (Point2D thunderAt : model.pollStruckThunders()) {
             Point2D w = center.add(thunderAt);
             world.sound(GameSound.THUNDER_STRIKE);
+            shots.bodyCues.anchored("lightning/lightning-strike", w, 92, .38, .95);
             shots.effects.play("lightning/thunderclap", w.getX(), w.getY(), 86, .42);
         }
         for (Point2D bombAt : model.pollDetonatedBombs()) {
@@ -521,100 +522,110 @@ final class DealerBattle extends BossBattle {
         var g = floor.getGraphicsContext2D();
         g.clearRect(0, 0, 2 * HALF, 2 * HALF);
         g.save();
-        g.translate(HALF, HALF);
+        try {
+            g.translate(HALF, HALF);
 
-        // Ornate brass-and-slate Furnace Casino Dais
-        drawRing(g, Point2D.ZERO, 186, 4, Color.web("#2B2330", .65));
-        drawRing(g, Point2D.ZERO, 182, 2, Color.web("#A87E38", .55));
-        drawRing(g, Point2D.ZERO, 54, 4, Color.web("#1C1726", .85));
-        drawRing(g, Point2D.ZERO, 50, 2, model.phase2() ? RED : BRASS);
+            // Ornate brass-and-slate Furnace Casino Dais
+            drawRing(g, Point2D.ZERO, 186, 4, Color.web("#2B2330", .65));
+            drawRing(g, Point2D.ZERO, 182, 2, Color.web("#A87E38", .55));
+            drawRing(g, Point2D.ZERO, 54, 4, Color.web("#1C1726", .85));
+            drawRing(g, Point2D.ZERO, 50, 2, model.phase2() ? RED : BRASS);
 
-        // 8 radial floor brass inlay ticks
-        for (int i = 0; i < 8; i++) {
-            double a = i * Math.PI / 4;
-            for (int r = 64; r <= 176; r += 16) {
-                stamp(g, Math.cos(a) * r, Math.sin(a) * r, 4, 4, Color.web("#8B6930", .42));
-            }
-        }
-
-        // Brass conduit stalks connecting Boss pedestal to the 3 Target Plates
-        for (int c = 0; c < PLATES.size(); c++) {
-            Point2D p = PLATES.get(c);
-            boolean lit = model.isPlateLit(c);
-            boolean cheat = model.step() == Step.CHEAT_WINDOW && model.cheatColumn() == c;
-            Color pulseColor = cheat ? PURPLE : lit ? CYAN : BRASS;
-            for (int step = 0; step <= 22; step++) {
-                double t = step / 22.0;
-                double x = p.getX() * t, y = 12 + (p.getY() - 12) * t;
-                stamp(g, x, y, 8, 8, Color.web("#1B1624"));
-                stamp(g, x, y, 4, 4, Color.web("#5C4630"));
-            }
-            for (int k = 0; k < 5; k++) {
-                double t = ((k / 5.0) + (lit || cheat ? (clock * 1.8) % 0.2 : 0)) % 1.0;
-                double x = p.getX() * t, y = 12 + (p.getY() - 12) * t;
-                stamp(g, x, y, 4, 4, pulseColor);
-            }
-        }
-
-        if (!engaged) {
-            g.restore();
-            return;
-        }
-
-        // Slow zone (Tier 3 HIVE)
-        if (model.slowZoneRemaining() > 0) {
-            double alpha = Math.min(1, model.slowZoneRemaining()) * 0.22;
-            drawDisk(g, Point2D.ZERO, (int) SLOW_ZONE_RADIUS, Color.web("#66D87A", alpha));
-            drawRing(g, Point2D.ZERO, SLOW_ZONE_RADIUS, 3, Color.web("#86FF98", alpha * 2.5));
-        }
-
-        // Fire pools
-        for (var fp : model.firePools()) {
-            double a = Math.min(1, fp.remaining() / 0.5);
-            drawDisk(g, fp.at(), (int) fp.radius(), Color.web("#FF5020", 0.30 * a));
-            drawRing(g, fp.at(), fp.radius(), 2, Color.web("#FFA840", 0.70 * a));
-            for (int k = 0; k < 6; k++) {
-                double ang = clock * 4 + k * Math.PI / 3;
-                double rr = fp.radius() * 0.55;
-                stamp(g, fp.at().getX() + Math.cos(ang) * rr, fp.at().getY() + Math.sin(ang) * rr,
-                        4, 6, k % 2 == 0 ? FIRE_CORE : FIRE_ORANGE);
-            }
-        }
-
-        // Fire bombs landing telegraph rings
-        for (var fb : model.fireBombs()) {
-            drawDisk(g, fb.target(), (int) fb.blastRadius(), Color.web("#FF4828", 0.18));
-            drawRing(g, fb.target(), fb.blastRadius(), 3, RED);
-            drawRing(g, fb.target(), fb.blastRadius() * fb.progress(), 2, FIRE_CORE);
-        }
-
-        // Fire rings
-        for (var fr : model.fireRings()) {
-            drawRing(g, Point2D.ZERO, fr.radius(), 8, Color.web("#FF5422", .78));
-            drawRing(g, Point2D.ZERO, fr.radius(), 4, FIRE_CORE);
-        }
-
-        // Thunder strike telegraphs
-        for (var tm : model.thunderMarks()) {
-            drawDisk(g, tm.at(), (int) tm.radius(), Color.web("#4CE4FF", 0.18));
-            drawRing(g, tm.at(), tm.radius(), 3, CYAN);
-            drawRing(g, tm.at(), tm.radius() * tm.progress(), 2, CYAN_HI);
-        }
-
-        // Laser telegraph sightlines
-        for (var lb : model.lasers()) {
-            if (!lb.active()) {
-                double cos = Math.cos(lb.angle()), sin = Math.sin(lb.angle());
-                double blink = 0.45 + 0.55 * Math.sin(clock * 28);
-                for (int dist = 24; dist <= ARENA_RADIUS; dist += 6) {
-                    double lx = lb.origin().getX() + cos * dist;
-                    double ly = lb.origin().getY() + sin * dist;
-                    stamp(g, lx, ly, 4, 4, Color.web("#58E6FF", blink * (0.4 + 0.6 * lb.warnProgress())));
+            // 8 radial floor brass inlay ticks
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                for (int r = 64; r <= 176; r += 16) {
+                    stamp(g, Math.cos(a) * r, Math.sin(a) * r, 4, 4, Color.web("#8B6930", .42));
                 }
             }
-        }
 
-        g.restore();
+            // Brass conduit stalks connecting Boss pedestal to the 3 Target Plates
+            for (int c = 0; c < PLATES.size(); c++) {
+                Point2D p = PLATES.get(c);
+                boolean lit = model.isPlateLit(c);
+                boolean cheat = model.step() == Step.CHEAT_WINDOW && model.cheatColumn() == c;
+                Color pulseColor = cheat ? PURPLE : lit ? CYAN : BRASS;
+                for (int step = 0; step <= 22; step++) {
+                    double t = step / 22.0;
+                    double x = p.getX() * t, y = 12 + (p.getY() - 12) * t;
+                    stamp(g, x, y, 8, 8, Color.web("#1B1624"));
+                    stamp(g, x, y, 4, 4, Color.web("#5C4630"));
+                }
+                for (int k = 0; k < 5; k++) {
+                    double t = ((k / 5.0) + (lit || cheat ? (clock * 1.8) % 0.2 : 0)) % 1.0;
+                    double x = p.getX() * t, y = 12 + (p.getY() - 12) * t;
+                    stamp(g, x, y, 4, 4, pulseColor);
+                }
+            }
+
+            if (!engaged) return;
+
+            // Slow zone (Tier 3 HIVE)
+            if (model.slowZoneRemaining() > 0) {
+                double alpha = Math.clamp(Math.min(1, model.slowZoneRemaining()) * 0.22, 0, 1);
+                drawDisk(g, Point2D.ZERO, (int) SLOW_ZONE_RADIUS, Color.web("#66D87A", alpha));
+                drawRing(g, Point2D.ZERO, SLOW_ZONE_RADIUS, 3, Color.web("#86FF98", Math.clamp(alpha * 2.5, 0, 1)));
+            }
+
+            // Fire pools
+            for (var fp : model.firePools()) {
+                double a = Math.clamp(fp.remaining() / 0.5, 0, 1);
+                drawDisk(g, fp.at(), (int) fp.radius(), Color.web("#FF5020", 0.30 * a));
+                drawRing(g, fp.at(), fp.radius(), 2, Color.web("#FFA840", 0.70 * a));
+                for (int k = 0; k < 6; k++) {
+                    double ang = clock * 4 + k * Math.PI / 3;
+                    double rr = fp.radius() * 0.55;
+                    stamp(g, fp.at().getX() + Math.cos(ang) * rr, fp.at().getY() + Math.sin(ang) * rr,
+                            4, 6, k % 2 == 0 ? FIRE_CORE : FIRE_ORANGE);
+                }
+            }
+
+            // Fire bombs landing telegraph rings
+            for (var fb : model.fireBombs()) {
+                drawDisk(g, fb.target(), (int) fb.blastRadius(), Color.web("#FF4828", 0.18));
+                drawRing(g, fb.target(), fb.blastRadius(), 3, RED);
+                drawRing(g, fb.target(), fb.blastRadius() * fb.progress(), 2, FIRE_CORE);
+            }
+
+            // Fire rings
+            for (var fr : model.fireRings()) {
+                drawRing(g, Point2D.ZERO, fr.radius(), 8, Color.web("#FF5422", .78));
+                drawRing(g, Point2D.ZERO, fr.radius(), 4, FIRE_CORE);
+            }
+
+            // Thunder strike telegraphs (unmistakable lightning icon + shrinking/filling charge ring)
+            Image icons = reelIconsSheet();
+            for (var tm : model.thunderMarks()) {
+                double p = Math.clamp(tm.progress(), 0, 1);
+                drawDisk(g, tm.at(), (int) tm.radius(), Color.web("#4CE4FF", 0.16 + 0.14 * p));
+                drawRing(g, tm.at(), tm.radius(), 3, CYAN);
+                drawRing(g, tm.at(), Math.max(4, tm.radius() * p), 2, CYAN_HI);
+                g.drawImage(icons, Symbol.ARC.ordinal() * 20, 0, 20, 20,
+                        Math.rint(tm.at().getX() - 10), Math.rint(tm.at().getY() - 10), 20, 20);
+                for (int k = 0; k < 4; k++) {
+                    double a = clock * 7 + k * (Math.PI / 2);
+                    double r = tm.radius() * (0.85 - 0.35 * p);
+                    stamp(g, tm.at().getX() + Math.cos(a) * r, tm.at().getY() + Math.sin(a) * r, 3, 3, GOLD);
+                }
+            }
+
+            // Laser telegraph sightlines
+            for (var lb : model.lasers()) {
+                if (!lb.active()) {
+                    double cos = Math.cos(lb.angle()), sin = Math.sin(lb.angle());
+                    double blink = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(clock * 28));
+                    double alpha = Math.clamp(blink * (0.4 + 0.6 * lb.warnProgress()), 0.15, 1.0);
+                    Color sightColor = Color.web("#58E6FF", alpha);
+                    for (int dist = 24; dist <= ARENA_RADIUS; dist += 6) {
+                        double lx = lb.origin().getX() + cos * dist;
+                        double ly = lb.origin().getY() + sin * dist;
+                        stamp(g, lx, ly, 4, 4, sightColor);
+                    }
+                }
+            }
+        } finally {
+            g.restore();
+        }
     }
 
     // --- Boss Body + Dynamic 3x3 Drum Window Rendering ---
@@ -675,7 +686,7 @@ final class DealerBattle extends BossBattle {
 
         // Mirror Shield overlay around Boss body
         if (model.mirrorShieldActive()) {
-            double pulse = 0.55 + 0.35 * Math.sin(clock * 12);
+            double pulse = Math.clamp(0.55 + 0.35 * Math.sin(clock * 12), 0.1, 1.0);
             g.setStroke(Color.web("#7CF2FF", pulse));
             g.setLineWidth(3);
             if (model.mirrorFullShield()) {

@@ -455,6 +455,7 @@ final class DealerEncounter {
         cheatReplacement = null;
         diagonalBonusActive = false;
         lastJamCount = 0;
+        paylines.clear();
         Arrays.fill(activeTiers, 0);
         for (int r = 0; r < 3; r++) Arrays.fill(overrideCell[r], null);
         Arrays.fill(locked, false);
@@ -771,6 +772,7 @@ final class DealerEncounter {
             }
             case ATTACK -> {
                 lasers.clear();
+                thunderMarks.clear();
                 fireRings.clear();
                 mirrorShieldRemaining = 0;
                 mirrorFullShield = false;
