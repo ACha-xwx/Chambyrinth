@@ -423,7 +423,7 @@ public final class ChambyrinthApp extends GameApplication {
         else location = GameMusic.Location.HOME;
         // Home is built behind the closed transfer curtain. Start its intro when the curtain opens.
         if (location == GameMusic.Location.HOME && floorTransfer != null) return;
-        music.update(location, bossMusicActive(), stageNumber == 4 ? GameMusic.MILL_BOSS_TRACK : GameMusic.SLIME_BOSS_TRACK,
+        music.update(location, bossMusicActive(), stageNumber == 3 || stageNumber == 4 ? GameMusic.MILL_BOSS_TRACK : GameMusic.SLIME_BOSS_TRACK,
                 mode, settingsStore.musicGainProperty());
     }
 
@@ -1040,7 +1040,11 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     static String bossKey(int stage) {
-        return stage == 4 ? "MILL_PUPPET" : "SLIME_HEART";
+        return switch (stage) {
+            case 3 -> "DEALER_FURNACE";
+            case 4 -> "MILL_PUPPET";
+            default -> "SLIME_HEART";
+        };
     }
 
     private void damageEnemy(int damage) {
@@ -1416,6 +1420,17 @@ public final class ChambyrinthApp extends GameApplication {
                 vitals.addCoins(coins);
                 weapons.restore(energy);
                 updateLoadoutHud(0);
+            }
+            public void chargeBattleSlot(int amount) {
+                weapons.slot.addBonusCharge(amount);
+                updateLoadoutHud(0);
+                if (battleSlotHud != null) battleSlotHud.render(weapons.slot);
+            }
+            public void healPlayer(int amount) {
+                if (amount <= 0 || vitals.health() <= 0) return;
+                vitals.setHealth(vitals.health() + amount);
+                GameSound.POTION.play();
+                updateCombatHud(0);
             }
             public void cleared(int roomId, Point2D p) {
                 GameSound.CHEST.play();
@@ -1993,14 +2008,21 @@ public final class ChambyrinthApp extends GameApplication {
             saves.profile.bossCleared(loop, stageNumber);
             saves.cleared(room.id());
             if (loop == CampaignLoop.FIRST) {
-                noticeText.setText(stageNumber == 4 ? "磨偶停了，渠水渐渐转清，一块红布从轴心掉了出来。" : "水退了。灯下压着阿禾的信。");
+                noticeText.setText(switch (stageNumber) {
+                    case 3 -> "暴走改枪炉停转了，滚轮散落满地金币，通往上游磨坊的路已开启。";
+                    case 4 -> "磨偶停了，渠水渐渐转清，一块红布从轴心掉了出来。";
+                    default -> "水退了。灯下压着阿禾的信。";
+                });
                 noticeTime = 4;
             }
             if (stageNumber == 5) music.silenceAfterBoss();
             else updateMusic();
         };
-        boss = stageNumber == 4 ? new MillBattle(center,shots,combatWorld,victory,loop)
-                : new SlimeBattle(center,shots,combatWorld,victory,loop);
+        boss = switch (stageNumber) {
+            case 3 -> new DealerBattle(center,shots,combatWorld,victory,loop);
+            case 4 -> new MillBattle(center,shots,combatWorld,victory,loop);
+            default -> new SlimeBattle(center,shots,combatWorld,victory,loop);
+        };
         bossHud=boss.hud(pixelFontFamily);
         bossHud.relocate((getAppWidth() - SlimeBattle.HUD_WIDTH) / 2.0, 10);
         uiLayer.getChildren().add(bossHud);
@@ -2017,13 +2039,13 @@ public final class ChambyrinthApp extends GameApplication {
         triggerHeld=false;
         reflect.release();
         updateShieldView();
-        bossIntroduction=new SlimeIntroduction(pixelFontFamily,stageNumber == 4,router.keyLabel(InputRouter.Action.DASH),()->{
+        bossIntroduction=new SlimeIntroduction(pixelFontFamily,stageNumber,router.keyLabel(InputRouter.Action.DASH),()->{
             uiLayer.getChildren().remove(bossIntroduction.view());
             bossIntroduction=null;
             if(vitals.health()>0 && !bossDefeated && boss!=null) {
                 boss.activate();
                 if (newBoss && discoveryHud != null && session.announcedDiscoveries.add("BOSS:" + stageNumber))
-                    discoveryHud.enqueueBoss(stageNumber == 4);
+                    discoveryHud.enqueueBoss(stageNumber);
             }
             updateMusic();
         }, settingsStore.visuals());

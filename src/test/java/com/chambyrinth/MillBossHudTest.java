@@ -50,7 +50,7 @@ class MillBossHudTest {
 
             assertEquals(SlimeBossHud.HUD_WIDTH, hud.getWidth(), .01);
             assertEquals(SlimeBossHud.HUD_HEIGHT, hud.getHeight(), .01);
-            assertEquals("600 / 600", MillBossHud.healthText(model));
+            assertEquals("750 / 750", MillBossHud.healthText(model));
             assertTrue(hud.isMouseTransparent());
 
             // 1. Open sculpted silhouette: top-left & top-right corners outside badge/finial stay transparent (no heavy box!).
@@ -106,10 +106,10 @@ class MillBossHudTest {
                     "Stalled state must render vibrant frost-cyan HP fill");
 
             // 5. Fractional HP rounds up cleanly, and cleared state switches frame & medallion to cold gray without plaque.
-            model.damage(149.95); // 2x damage = 299.9 -> 0.1 HP remaining
-            assertEquals("1 / 600", MillBossHud.healthText(model));
+            model.damage((model.hp() - 0.1) / 2); // 2x damage leaves 0.1 HP
+            assertEquals("1 / 750", MillBossHud.healthText(model));
             model.defeat();
-            assertEquals("0 / 600", MillBossHud.healthText(model));
+            assertEquals("0 / 750", MillBossHud.healthText(model));
             bar.changed(bar.health, 0, 0, 0, null);
             bar.advance(0.6);
             hud.render(model, bar, 2.0, 2.4);
@@ -146,9 +146,9 @@ class MillBossHudTest {
             walk.defeat(); // CLEARED
             assertTrue(hud.statusEndX(walk) <= 309);
 
-            // Loop 2 (850 HP) renders [二周目] chip, then swaps to [2×易伤] when stalled.
+            // Loop 2 (1000 HP) renders [二周目] chip, then swaps to [2×易伤] when stalled.
             var loop2 = new MillEncounter(CampaignLoop.SECOND.millBossHealth());
-            assertEquals("850 / 850", MillBossHud.healthText(loop2));
+            assertEquals("1000 / 1000", MillBossHud.healthText(loop2));
             var bar2 = new SlimeMeterMotion(loop2.maxHp());
             hud.render(loop2, bar2, 0.5, 0.0);
             WritableImage loop2Snap = snap(hud);

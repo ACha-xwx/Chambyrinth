@@ -102,6 +102,10 @@ final class BattleSlot {
         parries.merge(room,1,Integer::sum);
         charge = Math.min(CAPACITY,charge + 10);
     }
+    void addBonusCharge(int amount) {
+        if (amount <= 0 || spinning() || full()) return;
+        charge = Math.min(CAPACITY, charge + amount);
+    }
     void kill(int health, int shield, boolean trap) {
         if (health <= 0 || spinning() || full()) return;
         if (health == 1 && shield == 0) charge += 20;

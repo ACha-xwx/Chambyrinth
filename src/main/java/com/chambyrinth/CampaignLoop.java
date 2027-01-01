@@ -12,6 +12,7 @@ enum CampaignLoop {
     double damageOverflowRetention() { return this == SECOND ? .75 : .50; }
     double enemyHealthMultiplier() { return this == SECOND ? SECOND_LOOP_ENEMY_HEALTH_MULTIPLIER : 1; }
     int scaleEnemyHealth(int base) { return (int)Math.ceil(base * enemyHealthMultiplier()); }
+    double dealerBossHealth() { return this == SECOND ? DealerEncounter.LOOP2_MAX_HP : DealerEncounter.MAX_HP; }
     double millBossHealth() { return this == SECOND ? MillEncounter.LOOP2_MAX_HP : MillEncounter.MAX_HP; }
     int slimeBossHealth() {
         return this == SECOND ? SlimeEncounter.LOOP2_MAX_TOTAL_HEALTH : SlimeEncounter.MAX_TOTAL_HEALTH;

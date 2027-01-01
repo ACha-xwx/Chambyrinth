@@ -996,12 +996,6 @@ final class StageBuilder {
             var seal = RiverLandscape.entranceTrialSeal();
             addWorldNode(seal, null, entry.centerX() * ChambyrinthApp.TILE - 32,
                     entry.centerY() * ChambyrinthApp.TILE - 32, false).setZIndex(2);
-            var exit = app.gameMap.room(app.gameMap.exitId());
-            double spiritSide = exit.template().obstacles().stream().anyMatch(o -> o.x() < 0) ? 1 : -1;
-            double sx = exit.centerX() * ChambyrinthApp.TILE + 62 * spiritSide;
-            double sy = exit.centerY() * ChambyrinthApp.TILE - 4;
-            addWorldNode(RiverLandscape.entranceTrialSeal(), null, sx - 32, sy - 32, false).setZIndex(2);
-            addFixture("slot-spirit", sx, sy, "转机机灵", "转机里的可爱小机灵，正守在试炼台等你认主。", Color.GOLD);
             var ferry = MillStory.ferryRoom(app.gameMap);
             // Keep the oar on the far bank, away from the recall lever on either orientation.
             var placement = ferry.template().meadow();
@@ -1394,13 +1388,18 @@ final class StageBuilder {
     void placeBossExit(Point2D center) {
         if (app.loop == CampaignLoop.SECOND) {
             addFixture("传送门",center.getX(),center.getY(),"草坪出口",
-                    app.stageNumber == 4 ? "领取奖励后继续" : "领取奖励并结束探险",Color.AQUAMARINE);
+                    app.stageNumber < CampaignLoop.LAST_STAGE ? "领取奖励后继续" : "领取奖励并结束探险",Color.AQUAMARINE);
         } else if (app.stageNumber==5) {
             addFixture("cellar",center.getX(),center.getY(),"磨坊地窖","沿石阶下去",Color.AQUAMARINE);
+        } else if (app.stageNumber==3) {
+            addFixture("传送门",center.getX(),center.getY(),"去磨坊","领取奖励后继续",Color.AQUAMARINE);
+            double sx = center.getX() - 68, sy = center.getY() + 28;
+            addWorldNode(RiverLandscape.entranceTrialSeal(), null, sx - 32, sy - 32, false).setZIndex(2);
+            addFixture("slot-spirit", sx, sy, "转机机灵", "暴走改枪炉停转后，藏在炉芯里的小机灵探出了头。", Color.GOLD);
         } else {
             addFixture("传送门",center.getX(),center.getY(),"去上游","领取奖励后继续",Color.AQUAMARINE);
         }
-        if (app.loop == CampaignLoop.FIRST) {
+        if (app.loop == CampaignLoop.FIRST && (app.stageNumber == 4 || app.stageNumber == 5)) {
             placePaper(center.add(-84,36), app.stageNumber == 4 ? MillStory.Paper.BRAKE : MillStory.Paper.LAST);
         }
     }

@@ -68,7 +68,7 @@ final class BestiaryPanel extends FieldGuidePanel {
             return;
         }
         var kinds = tab == 0 ? GrassRoster.introduced(stage) : GrassRoster.available(stage);
-        boolean boss = tab == 0 && (stage == 4 || stage == 5);
+        boolean boss = tab == 0 && (stage == 3 || stage == 4 || stage == 5);
         for (var kind : kinds) {
             if (isKnown(kind, EliteType.NONE)) {
                 addCard(MillStory.entry(kind), Badge.normal(), animatedEnemy(art, kind, EliteType.NONE));
@@ -79,9 +79,11 @@ final class BestiaryPanel extends FieldGuidePanel {
         }
         if (boss) {
             if (isKnown(null, EliteType.NONE)) {
-                var bossEntry = stage == 4
-                        ? new MillStory.Entry(MillBattle.NAME, "躲开红圈，打中发亮的轮轴就能打断重碾。")
-                        : new MillStory.Entry(SlimeIntroduction.NAME, "青色结冰，紫色带毒，金色起火。");
+                var bossEntry = switch (stage) {
+                    case 3 -> new MillStory.Entry(DealerBattle.NAME, "依次射击亮起的靶盘锁图标，凑出双故障可触发过载 2× 易伤。");
+                    case 4 -> new MillStory.Entry(MillBattle.NAME, "躲开红圈，打中发亮的轮轴就能打断重碾。");
+                    default -> new MillStory.Entry(SlimeIntroduction.NAME, "青色结冰，紫色带毒，金色起火。");
+                };
                 addCard(bossEntry, Badge.boss(), animatedBoss(stage));
             } else {
                 addLockedCard("尚未交手，遭遇首领后自动解锁。", Badge.locked(),
@@ -128,8 +130,24 @@ final class BestiaryPanel extends FieldGuidePanel {
         };
     }
 
-    /** Living Boss portrait: reverse-rotating Millstone wheel (stage 4) or staggered tri-Slime idle (stage 5). */
+    /** Living Boss portrait: Thousand-Hand Dealer (stage 3), Millstone (stage 4), or tri-Slime (stage 5). */
     static Portrait animatedBoss(int stage) {
+        if (stage == 3) {
+            return new Portrait() {
+                @Override public void draw(GraphicsContext g, int x, int y, int size) {
+                    drawAnimated(g, x, y, size, 0);
+                }
+                @Override public void drawAnimated(GraphicsContext g, int x, int y, int size, double clock) {
+                    double safe = PauseSubmenu.sanitizeClock(clock);
+                    g.save();
+                    g.translate(x, y);
+                    g.scale(size / 120.0, size / 120.0);
+                    DealerBattle.drawPortrait(g, safe, false);
+                    g.restore();
+                }
+                @Override public boolean animated() { return true; }
+            };
+        }
         if (stage == 4) {
             return new Portrait() {
                 @Override public void draw(GraphicsContext g, int x, int y, int size) {
@@ -213,10 +231,15 @@ final class BestiaryPanel extends FieldGuidePanel {
     }
 
     static void drawBoss(GraphicsContext g, boolean millBoss, int x, int y, int size) {
+        drawBoss(g, millBoss ? 4 : 5, x, y, size);
+    }
+
+    static void drawBoss(GraphicsContext g, int stage, int x, int y, int size) {
         g.save();
         g.translate(x, y);
         g.scale(size / 120., size / 120.);
-        if (millBoss) MillBattle.drawModel(g, 0, false, false);
+        if (stage == 3) DealerBattle.drawPortrait(g, 0, false);
+        else if (stage == 4) MillBattle.drawModel(g, 0, false, false);
         else for (int i : new int[]{0, 2, 1})
             g.drawImage(SlimeBattle.sheet(i, "Idle"), 14, 8, 36, 40, 34 * i - 8, i == 1 ? 46 : 0, 68, 76);
         g.restore();
@@ -258,6 +281,11 @@ final class BestiaryPanel extends FieldGuidePanel {
     }
 
     static void drawBossSilhouette(GraphicsContext g, int stage, int x, int y, int size) {
+        if (stage == 3) {
+            var sil = darkSilhouette("boss:DEALER", DealerBattle.idleSheet(), 0, 0, DealerBattle.CELL_W, DealerBattle.CELL_H);
+            drawFitted(g, sil, x, y, size, .92);
+            return;
+        }
         if (stage == 4) {
             double cx = x + size / 2.0, cy = y + size / 2.0, r = size * 0.36;
             g.setFill(Color.web("#2D4866"));
