@@ -148,7 +148,7 @@ final class CodexPanel extends PauseSubmenu {
                 if (entry.unlocked) drawDiamondIcon(g, Color.web(accent(entry)));
                 else drawLock(g, 0, 0, false);
                 setGraphic(icon);
-                setText((reveal ? entry.name : "????") + "  ·  " + entry.category);
+                setText((reveal ? entry.name : "????") + "  " + entry.category);
                 setFont(Font.font(font,15));
                 setAccessibleText(reveal ? entry.name : "未发现条目");
             }
@@ -189,7 +189,7 @@ final class CodexPanel extends PauseSubmenu {
     private void filter(String category) {
         var rows = allItems.stream().filter(e -> category.equals("全部") || category.equals(e.category)).toList();
         counter.setText(editor ? "可编辑 " + rows.size() + " 项"
-                : "图鉴 · " + rows.stream().filter(Entry::unlocked).count() + "/" + rows.size());
+                : "已收录 " + rows.stream().filter(Entry::unlocked).count() + "/" + rows.size());
         for (var button : filters) {
             button.getStyleClass().remove("codex-tab-active");
             if (category.equals(button.getText())) button.getStyleClass().add("codex-tab-active");
@@ -220,7 +220,7 @@ final class CodexPanel extends PauseSubmenu {
         }
         for (var link:ModLink.values()) {
             String key="link:"+link.name();
-            String text=(link.parts.size()==3?"同枪三件":"双件可跨枪")+"  ·  "+link.recipe()+"\n\n"+link.effect;
+            String text=(link.parts.size()==3?"同枪三件":"双件可跨枪")+"："+link.recipe()+"\n\n"+link.effect;
             all.add(new Entry(key,"联动",link.title,economy.manualDescription(key,text),
                     profile!=null && profile.modLinks.contains(link),null,null,null));
         }
@@ -247,7 +247,7 @@ final class CodexPanel extends PauseSubmenu {
             badge.setId("codex-locked-badge");
             var head = new HBox(14, badge,
                     new VBox(6, label("未发现", 23, SEAL_TITLE),
-                            label(entry.category + "  ·  待解锁", 14, SEAL_SUB)));
+                            label(entry.category + "  待解锁", 14, SEAL_SUB)));
             head.setAlignment(Pos.CENTER_LEFT);
             details.getChildren().addAll(head, divider(), unlockClueCard(entry), label("尚未收录", 14, SEAL_TAG));
             return;
@@ -258,9 +258,25 @@ final class CodexPanel extends PauseSubmenu {
                 : entry.weapon != null ? EconomyPanel.weaponBadge(entry.weapon, 60)
                 : CombatManual.badge(entry.skill,entry.theme);
         String accent = accent(entry);
+        Node subHead;
+        if (entry.mod != null) {
+            String qColor = switch (entry.mod.quality) {
+                case TOP -> "#FFE080";
+                case RARE -> "#58E6FF";
+                case COMMON -> "#ADC5DA";
+                case FLAWED -> "#FF869C";
+            };
+            var tags = new HBox(6,
+                    statusPill(entry.mod.quality.label, qColor, "#0D1A25", qColor),
+                    statusPill(entry.mod.theme.name, entry.mod.theme.color, "#0D1A25", entry.mod.theme.color),
+                    statusPill(entry.mod.slot.name + "槽", "#CFE2F0", "#0F202C", "#52739B"));
+            tags.setAlignment(Pos.CENTER_LEFT);
+            subHead = tags;
+        } else {
+            subHead = label(entry.category + "  " + meta(entry), 14, accent);
+        }
         var head = new HBox(14, badge,
-                new VBox(6, label(entry.name, 23, "#FFF8E0"),
-                        label(entry.category + "  ·  " + meta(entry), 14, accent)));
+                new VBox(6, label(entry.name, 23, "#FFF8E0"), subHead));
         head.setAlignment(Pos.CENTER_LEFT);
         details.getChildren().addAll(head, divider());
         if(editor) {
@@ -333,7 +349,7 @@ final class CodexPanel extends PauseSubmenu {
                     + " -fx-effect: dropshadow(one-pass-box, #050a14, 0, 1, 1, 1);");
             chips.getChildren().add(chip);
         }
-        var poolHead = label("可用配件 · " + mods.size() + " 件", 13, theme.color);
+        var poolHead = label("可用配件（" + mods.size() + " 件）", 13, theme.color);
         var poolCard = new VBox(8, poolHead, chips);
         poolCard.setPadding(new Insets(10, 12, 10, 12));
         poolCard.setMaxWidth(448);
@@ -409,7 +425,7 @@ final class CodexPanel extends PauseSubmenu {
     }
 
     private String meta(Entry entry) {
-        if(entry.mod!=null) return entry.mod.quality.label + "  ·  " + entry.mod.slot.name;
+        if(entry.mod!=null) return entry.mod.quality.label + "  " + entry.mod.slot.name + "槽";
         if(entry.passive!=null) return "角色被动";
         if (entry.skill != null) return entry.skill.from == null ? "弹反派生" : "切枪派生";
         if (entry.theme != null) return "三件套";

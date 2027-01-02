@@ -102,7 +102,7 @@ final class KeybindPanel extends PauseSubmenu {
             back.run();
         });
         place(resetButton, 44, 476, 196, 42);
-        var keysGuide = label("↑↓←→ 选键 · Enter 改键 · Esc 返回", 14, "#ADC5DA");
+        var keysGuide = label("↑↓←→ 选键    Enter 改键    Esc 返回", 14, "#ADC5DA");
         keysGuide.setAlignment(Pos.CENTER);
         place(keysGuide, 252, 487, 364, 20);
         GameUi.keyboardHint(this, keysGuide);
@@ -178,7 +178,7 @@ final class KeybindPanel extends PauseSubmenu {
             captureFrame.setVisible(true);
             paintStatusPlate(rejected ? ERROR_RIM : CAPTURE_RIM);
             message.setTextFill(Color.web(rejected ? "#FF9EB0" : "#FFE080"));
-            message.setText(rejected ? "该按键不可绑定" : "按任意可用键完成修改 · Esc 取消");
+            message.setText(rejected ? "该按键不可绑定" : "按任意可用键完成修改，Esc 取消");
         }
     }
 

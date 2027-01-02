@@ -109,6 +109,7 @@ final class MillArena {
             disk(air,k.at(),r-2,GOLD);
             stamp(air,k.at().getX()-1,k.at().getY()-1,k.heavy()?6:3,3,FOAM);
         }
+        BossEnergyOrb.draw(floor, air, mill.energyOrb(), time);
     }
 
     private void deck(double current) {

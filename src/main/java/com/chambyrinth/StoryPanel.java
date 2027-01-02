@@ -104,7 +104,7 @@ final class StoryPanel extends PauseSubmenu {
         var narrative = text(page.story(), 16, "#E2EEF8", 60, 372, 482, 96, 5);
 
         // Right-top landmark, objective & route dossier card.
-        section("航向 · " + page.landmark(), 582, 62, 400, "#FFE080");
+        section("航向 " + page.landmark(), 582, 62, 400, "#FFE080");
         recess(582, 86, 400, 126);
         g.setFill(Color.web("#0D1926"));
         g.fillRect(586, 90, 392, 118);

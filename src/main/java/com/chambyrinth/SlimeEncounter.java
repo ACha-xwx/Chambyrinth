@@ -872,14 +872,14 @@ final class SlimeEncounter {
 
     String title() {
         return switch(formation) {
-            case STACK -> "叠阵·双环弹幕";
-            case CROSS -> "夹击·交叉弹幕";
-            case SPLIT -> "散阵·各自出招";
+            case STACK -> "叠阵 双环弹幕";
+            case CROSS -> "夹击 交叉弹幕";
+            case SPLIT -> "散阵 各自出招";
             case GIANT -> switch(finalArena()) {
-                case ICE -> "青翡翠终局·冰面滑行";
-                case POISON -> "紫晶终局·击碎毒晶";
-                case FIRE -> "琥珀终局·弹反火球";
-                case NONE -> "巨型·扫射与专属招式";
+                case ICE -> "青翡翠终局 冰面滑行";
+                case POISON -> "紫晶终局 击碎毒晶";
+                case FIRE -> "琥珀终局 弹反火球";
+                case NONE -> "巨型 扫射与专属招式";
             };
             case CLEARED -> "平息";
         };

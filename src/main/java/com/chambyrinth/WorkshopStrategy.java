@@ -11,7 +11,7 @@ final class WorkshopStrategy {
     enum Condition {
         DIAGONAL_ELITE("斜纹淬火", "斜线至少优秀"),
         HALF_PRICE_LOCKS("松榫省铜", "卡榫费用减半"),
-        DOUBLE_LINE_REBATE("双线回券", "两线返券 · 限两次"),
+        DOUBLE_LINE_REBATE("双线回券", "两线返券（限两次）"),
         FREE_FIRST_NUDGE("润轴拨轮", "首次拨轮免费"),
         HOT_FURNACE("旺火炉膛", "炉温增速 +50%");
         final String title, effect;
@@ -127,7 +127,7 @@ final class WorkshopStrategy {
 
     String setup() {
         return (dyedTheme == null ? "" : "染池 " + dyedTheme.name + "  ")
-                + (qualityBoost == 0 ? "" : qualityBoost == 2 ? "提纯 · 顶级" : "提纯 +1");
+                + (qualityBoost == 0 ? "" : qualityBoost == 2 ? "提纯顶级" : "提纯 +1");
     }
 
     boolean forge(WeaponState guns, List<WeaponMod> parts) {

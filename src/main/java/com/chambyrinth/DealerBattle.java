@@ -23,7 +23,7 @@ import static com.chambyrinth.DealerEncounter.*;
  */
 final class DealerBattle extends BossBattle {
     static final String NAME = "千手庄家";
-    static final String FULL_TITLE = "暴走改枪炉 · 千手庄家";
+    static final String FULL_TITLE = "暴走改枪炉 千手庄家";
 
     static final int CELL_W = 176, CELL_H = 152;
     private static final int REEL_X = 55, REEL_Y = 47;
@@ -386,6 +386,11 @@ final class DealerBattle extends BossBattle {
             shots.effects.play("spawn/coin-drop", center.getX(), center.getY() + 18, 72, .50);
             shots.effects.play("pickups/collect-burst", center.getX(), center.getY() - 10, 84, .46);
         }
+        if (model.pollEnergyOrbCollected()) {
+            world.reward(0, BossEnergyOrb.FULL_ENERGY_REFILL);
+            world.sound(GameSound.PICKUP);
+            if (feet != null) shots.effects.play("pickups/collect-burst", feet.getX(), feet.getY() - 10, 56, .42);
+        }
 
         if (finished()) {
             shots.effects.play("explosions/plasma-explosion", center.getX(), center.getY() - 14, 140, .55);
@@ -656,6 +661,7 @@ final class DealerBattle extends BossBattle {
                     }
                 }
             }
+            BossEnergyOrb.drawFloor(g, model.energyOrb(), clock);
         } finally {
             g.restore();
         }
@@ -936,6 +942,7 @@ final class DealerBattle extends BossBattle {
             stamp(g, p.getX() + 3, p.getY(), 2, 4, HIVE_GREEN);
         }
 
+        BossEnergyOrb.drawAir(g, model.energyOrb(), clock);
         g.restore();
     }
 
@@ -1075,23 +1082,23 @@ final class DealerBattle extends BossBattle {
             case SPIN_REELS -> model.isColumnShielded(model.activeColumn())
                     ? "连打两次破盾，或用狙击枪穿透"
                     : "打亮起的靶盘，停住第 " + (model.activeColumn() + 1) + " 列";
-            case RESULT_HOLD -> "九宫定格 · 结算连线";
+            case RESULT_HOLD -> "九宫定格：结算连线";
             case CHEAT_WINDOW -> "机灵：它要换牌，快打紫色靶盘！";
             case OVERHEAT -> "机灵：趁现在，打炉心！";
             case PHASE_SHIFT -> "机灵：这回斜线也算！";
             case ATTACK -> {
-                if (model.mirrorShieldActive()) yield "镜面护盾 · 弹反重球破盾！";
+                if (model.mirrorShieldActive()) yield "镜面护盾：弹反重球破盾！";
                 StringBuilder sb = new StringBuilder();
                 for (Symbol s : new Symbol[]{Symbol.ARC, Symbol.FIRE, Symbol.MIRROR, Symbol.HIVE}) {
                     int tier = model.activeTier(s);
                     if (tier > 0) {
-                        if (!sb.isEmpty()) sb.append(" · ");
+                        if (!sb.isEmpty()) sb.append(" / ");
                         sb.append(s.label).append("×").append(tier);
                     }
                 }
                 yield sb.isEmpty() ? "哑火空转" : sb.toString();
             }
-            case COOLDOWN -> "回收机械臂 · 喘息间隙";
+            case COOLDOWN -> "回收机械臂：喘息间隙";
             case CLEARED -> "停转";
         };
     }

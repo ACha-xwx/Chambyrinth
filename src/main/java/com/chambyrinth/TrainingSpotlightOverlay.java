@@ -182,7 +182,7 @@ final class TrainingSpotlightOverlay extends Pane {
             case FLAME_LINK -> new Spec(
                     List.of(new HighlightBox(lx, ly + 204, 196, 112, GOLD)),
                     224, ly + 101, 370, ly + 250, GOLD,
-                    "同枪联动  ·  燃烧蜂群",
+                    "同枪联动 燃烧蜂群",
                     List.of(new LineSpec("「蜂群齐射」每枪多打出三枚蜂群弹。", BODY, 15),
                             new LineSpec("配上「空燃比」，枪管一热，蜂群弹就能点火。", GOLD, 15)),
                     "用手枪瞄准红心靶，按住左键"
@@ -190,7 +190,7 @@ final class TrainingSpotlightOverlay extends Pane {
             case SWITCH_COMBO -> new Spec(
                     List.of(new HighlightBox(lx, ly + 204, 196, 118, GOLD)),
                     224, ly + 101, 376, ly + 270, GOLD,
-                    "切枪连携技  ·  极速点射",
+                    "切枪连携技 极速点射",
                     List.of(new LineSpec("先换回霰弹枪，靠近靶子再开火。", BODY, 15),
                             new LineSpec("等靶圈变绿，再切回手枪。", GOLD, 15)),
                     "按 [" + swKey + "] 换上霰弹枪"

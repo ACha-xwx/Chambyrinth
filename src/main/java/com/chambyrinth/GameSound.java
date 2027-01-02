@@ -166,6 +166,9 @@ enum GameSound {
     static void prewarmAll() { prewarmNext(CUES.length); }
     static int cachedCountForTest() { return AUDIO.size(); }
     static boolean isPrewarmComplete() { return nextCue == CUES.length; }
+    static double prewarmProgress() {
+        return unavailable || CUES.length == 0 ? 1.0 : (double) nextCue / CUES.length;
+    }
 
     static void observeForTest(Consumer<GameSound> listener) { observer=listener; }
     static void resetCooldownsForTest() {

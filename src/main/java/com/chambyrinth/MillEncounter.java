@@ -29,6 +29,8 @@ final class MillEncounter {
     private int brake;
     private boolean halfPhaseTriggered, dualBrake;
     private boolean opening = true, gateLocked, surgeHit, shockwaveHit;
+    private Point2D energyOrb;
+    private boolean energyOrbSpawned, energyOrbCollected;
     private int bursts;
 
     MillEncounter() { this(MAX_HP); }
@@ -49,6 +51,12 @@ final class MillEncounter {
     double maxHp() { return maxHp; }
     boolean dualBrake() { return dualBrake; }
     boolean halfPhaseTriggered() { return halfPhaseTriggered; }
+    Point2D energyOrb() { return energyOrb; }
+    boolean pollEnergyOrbCollected() {
+        boolean collected = energyOrbCollected;
+        energyOrbCollected = false;
+        return collected;
+    }
     List<Point2D> sacks() { return Collections.unmodifiableList(sacks); }
     double dust(int index) { return dust[index]; }
     void addKernel(Kernel kernel) { kernels.add(kernel); }
@@ -65,6 +73,10 @@ final class MillEncounter {
         if (!halfPhaseTriggered && enraged()) {
             hp = maxHp / 2;
             halfPhaseTriggered = gateLocked = true;
+            if (!energyOrbSpawned) {
+                energyOrbSpawned = true;
+                energyOrb = BossEnergyOrb.spawnPoint(player, 180, 64);
+            }
             kernels.clear();
             mark();
         } else if (hp == 0) defeat();
@@ -73,6 +85,7 @@ final class MillEncounter {
 
     void defeat() {
         hp = 0;
+        energyOrb = null;
         kernels.clear();
         marks.clear();
         sacks.clear();
@@ -170,6 +183,10 @@ final class MillEncounter {
         if (step == Step.CLEARED || !Double.isFinite(dt) || dt <= 0
                 || feet == null || !Double.isFinite(feet.getX()) || !Double.isFinite(feet.getY())) return;
         player = feet;
+        if (energyOrb != null) {
+            energyOrb = BossEnergyOrb.stepPickup(energyOrb, feet, dt);
+            if (energyOrb == null) energyOrbCollected = true;
+        }
         for (int i=0; i<dust.length; i++) dust[i] = Math.max(0, dust[i]-dt);
         if (step == Step.WIND_UP && remaining > .45) {
             Point2D toward = feet.add(0, -10).subtract(SPOUT);

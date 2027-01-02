@@ -22,6 +22,6 @@ final class DailyChallenge {
     }
 
     static String label(LocalDate date) {
-        return "每日挑战 · " + date;
+        return "每日挑战 " + date;
     }
 }

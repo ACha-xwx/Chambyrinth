@@ -51,7 +51,7 @@ final class CombatModHint extends Canvas {
         if (installed != null) {
             Color accent = Color.web(installed.theme.color);
             shown = installed;
-            String message = "已安装 " + installed.name + " · " + installed.theme.name + "流派";
+            String message = "已安装 " + installed.name + "（" + installed.theme.name + "流派）";
             setAccessibleText(message + "，" + installed.detailsFor(gun));
             paint(installed, accent, message);
             remaining = SHOW_TIME;

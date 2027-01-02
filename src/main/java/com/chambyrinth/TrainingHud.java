@@ -206,8 +206,8 @@ final class TrainingHud extends Pane {
             meterText.setText(switch (next) {
                 case DASH_READY -> "冲刺就绪";
                 case CHARGING -> "冲刺冷却中";
-                case BROKEN -> "护盾破损 · 冷却中";
-                default -> "独立盾条 · 耗尽冷却 7 秒";
+                case BROKEN -> "护盾破损，冷却中";
+                default -> "独立盾条，耗尽冷却 7 秒";
             });
             drawInstrument(g);
         }

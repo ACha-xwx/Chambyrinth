@@ -42,8 +42,8 @@ final class ProfileRecordsPanel {
         kpis.setFillHeight(true);
 
         var d = p.bestDaily;
-        String dailyText = d == null ? "暂无记录" : d.date() + "  ·  " + d.stageLabel()
-                + (d.won() ? " 通关" : " 止步") + "  ·  " + time(d.seconds()) + "  ·  清房 " + d.clearedRooms();
+        String dailyText = d == null ? "暂无记录" : d.date() + "  " + d.stageLabel()
+                + (d.won() ? " 通关" : " 止步") + "  " + time(d.seconds()) + "  清房 " + d.clearedRooms();
         var dailyTag = miniTag(panel, "每日最佳", "#FFE080", "#292112", "#BC803B");
         var dailyValue = panel.leftLabel(dailyText, 13, d == null ? "#88A0B8" : "#B8E6D0");
         dailyValue.setMinWidth(Region.USE_PREF_SIZE);
@@ -91,7 +91,7 @@ final class ProfileRecordsPanel {
         sockets.setId("records-keepsake-strip");
         sockets.setAlignment(Pos.CENTER_LEFT);
         for (var display : HomeKeepsakes.ALL) {
-            sockets.getChildren().add(keepsakeSocket(display, p.keepsakes.contains(display.key())));
+            sockets.getChildren().add(keepsakeSocket(display, p.keepsakes.contains(display.key()), font));
         }
         var keepsakeRow = new HBox(10, keepsakeMeta, sockets);
         keepsakeRow.setAlignment(Pos.CENTER_LEFT);
@@ -190,7 +190,7 @@ final class ProfileRecordsPanel {
         return cell;
     }
 
-    private static Canvas keepsakeSocket(HomeKeepsakes.Display display, boolean owned) {
+    private static Canvas keepsakeSocket(HomeKeepsakes.Display display, boolean owned, String font) {
         var socket = new Canvas(44, 44);
         var g = socket.getGraphicsContext2D();
         g.setImageSmoothing(false);
@@ -205,9 +205,9 @@ final class ProfileRecordsPanel {
             CodexPanel.drawTrimmedCrisp(g, sil, 6, 6, 32, 32, 1);
             CodexPanel.drawLock(g, 29, 27, false);
         }
-        Tooltip.install(socket, new Tooltip(owned
-                ? display.title() + " · 已收藏\n" + display.condition()
-                : "未收藏纪念品\n获取条件：" + display.condition()));
+        Tooltip.install(socket, GameUi.tooltip(owned
+                ? display.title() + "（已收藏）\n" + display.condition()
+                : "未收藏纪念品\n获取条件：" + display.condition(), font));
         return socket;
     }
 

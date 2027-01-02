@@ -170,7 +170,6 @@ final class TacticalSandbox {
 
     void update(double dt, Point2D feet) {
         elapsed += dt;
-        if (app.weapons.energy() < 30) app.weapons.refill();
         var g = field.getGraphicsContext2D();
         g.clearRect(0,0,544,288);
         if (drill == Drill.SNIPER_SCOPE) targets.getLast().y = 40 + 36*Math.sin(elapsed);
@@ -370,7 +369,7 @@ final class TacticalSandbox {
         g.setFont(Font.font(ChambyrinthApp.pixelFontFamily, 16));
         shadowText(g, drill.title, 96, 18, 260, GOLD);
 
-        String controls = app.router.bracketKey(InputRouter.Action.INTERACT) + " 切换演练 · Esc 返回工坊";
+        String controls = app.router.bracketKey(InputRouter.Action.INTERACT) + " 切换演练    Esc 返回工坊";
         g.setFill(INK);
         g.fillRect(426, 9, 232, 18);
         g.setFill(Color.web("#112132"));

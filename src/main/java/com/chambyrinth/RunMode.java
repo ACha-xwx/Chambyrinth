@@ -1,6 +1,7 @@
 package com.chambyrinth;
 
 enum RunMode {
+    INTRO,
     DYING,
     DEFEAT,
     TITLE,

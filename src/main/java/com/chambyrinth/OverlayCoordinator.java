@@ -1,17 +1,23 @@
 package com.chambyrinth;
 
+import cover.OpeningIntro;
 import cover.TitleCover;
 import com.chambyrinth.PauseButton.Decoration;
 import com.chambyrinth.PauseButton.Tier;
+import javafx.application.Platform;
+import javafx.event.EventHandler;
 import javafx.geometry.Point2D;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.image.Image;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
@@ -42,8 +48,14 @@ final class OverlayCoordinator {
     private Label interactionBody;
     private PauseButton interactionClose;
     CheckBox fullscreenToggle;
+    private OpeningIntro openingIntro;
+    private TitleCover pendingTitleCover;
+    private Scene introFilterScene;
+    private EventHandler<KeyEvent> introKeyFilter;
+    private javafx.beans.value.ChangeListener<Scene> introSceneListener;
 
     void setMode(RunMode next) {
+        if (next != RunMode.INTRO && next != RunMode.TITLE) disposeOpeningIntro();
         app.triggerHeld = false;
         app.scoped = false;
         app.secondaryScope = false;
@@ -269,7 +281,7 @@ final class OverlayCoordinator {
                     rackPill(panel, "当前开局武器", "#B8E6D0", "#112824", "#3C8870"),
                     panel.leftLabel(equipped.displayName, 15, "#FFE080"));
             if (starterBlocked) {
-                bar.getChildren().add(panel.leftLabel("·  已有副枪或改件，当前不可切换初始枪", 13, "#FFCA7A"));
+                bar.getChildren().add(panel.leftLabel("已有副枪或改件，当前不可切换初始枪", 13, "#FFCA7A"));
             }
         }
         bar.setStyle("-fx-background-color: #0D1A26; -fx-background-insets: 2;"
@@ -376,7 +388,136 @@ final class OverlayCoordinator {
         if (home) app.modalOverlay = app.menuOverlay;
     }
 
+    void showOpeningIntro() {
+        disposeOpeningIntro();
+        app.saves.suspend();
+        continuing = recordsCodex = false;
+        setMode(RunMode.INTRO);
+        app.stages.clearFloor();
+        app.uiLayer.getChildren().clear();
+        app.modalOverlay = null;
+        app.menuOverlay = null;
+
+        // Pre-build TitleCover behind the intro so hero resampling, badge snapshot, and CSS settle before 19.20s.
+        TitleCover cover = buildTitleCover();
+        cover.effects().stop();
+        cover.setVisible(false);
+        cover.setDisable(true);
+        pendingTitleCover = cover;
+
+        openingIntro = new OpeningIntro();
+        openingIntro.setFocusTraversable(true);
+        app.uiLayer.getChildren().addAll(cover, openingIntro);
+        attachIntroSkipFilters(openingIntro);
+    }
+
+    void advanceOpeningIntro(double dt) {
+        if (openingIntro == null) return;
+        double prewarm = 0.45 * GameSound.prewarmProgress()
+                + 0.55 * PixelFxLayer.cachedStripCount() / Math.max(1.0, PixelFxLayer.totalStripCount());
+        boolean dropped = openingIntro.advance(dt, app.music.titlePlaybackSeconds(),
+                app.music.hasTitleTrack(), prewarm);
+        if (dropped && app.mode == RunMode.INTRO) {
+            finishOpeningIntro(false);
+        } else if (openingIntro != null && openingIntro.isVeilFinished()) {
+            app.uiLayer.getChildren().remove(openingIntro);
+            openingIntro = null;
+        }
+    }
+
+    void finishOpeningIntro(boolean skipped) {
+        if (openingIntro == null || app.mode != RunMode.INTRO) return;
+        detachIntroSkipFilters();
+        TitleCover cover = pendingTitleCover;
+        pendingTitleCover = null;
+        if (cover != null) {
+            cover.setVisible(true);
+            cover.setDisable(false);
+            cover.effects().start();
+        }
+        setMode(RunMode.TITLE);
+        if (cover != null) GameUi.navigation(cover);
+        if (openingIntro != null) openingIntro.beginReveal(skipped);
+    }
+
+    private void attachIntroSkipFilters(OpeningIntro intro) {
+        introKeyFilter = event -> {
+            if (app.mode != RunMode.INTRO || openingIntro != intro) return;
+            if (!isIntroSkipKey(event.getCode())) return;
+            event.consume();
+            finishOpeningIntro(true);
+        };
+        Runnable bind = () -> {
+            if (app.mode != RunMode.INTRO || openingIntro != intro) return;
+            Scene scene = intro.getScene();
+            if (scene == null && app.uiLayer != null) scene = app.uiLayer.getScene();
+            if (scene != null) {
+                bindIntroScene(intro, scene);
+            } else {
+                introSceneListener = (obs, oldScene, newScene) -> {
+                    if (newScene != null && app.mode == RunMode.INTRO && openingIntro == intro) {
+                        bindIntroScene(intro, newScene);
+                    }
+                };
+                intro.sceneProperty().addListener(introSceneListener);
+            }
+        };
+        if (Platform.isFxApplicationThread()) {
+            if (intro.getScene() != null) bind.run();
+            else Platform.runLater(bind);
+        } else {
+            Platform.runLater(bind);
+        }
+    }
+
+    private void bindIntroScene(OpeningIntro intro, Scene scene) {
+        if (introSceneListener != null) {
+            intro.sceneProperty().removeListener(introSceneListener);
+            introSceneListener = null;
+        }
+        if (introFilterScene == scene) return;
+        introFilterScene = scene;
+        if (introKeyFilter != null) scene.addEventFilter(KeyEvent.KEY_PRESSED, introKeyFilter);
+        intro.requestFocus();
+    }
+
+    private void detachIntroSkipFilters() {
+        OpeningIntro intro = openingIntro;
+        javafx.beans.value.ChangeListener<Scene> sceneListener = introSceneListener;
+        Scene scene = introFilterScene;
+        EventHandler<KeyEvent> keyFilter = introKeyFilter;
+        introSceneListener = null;
+        introFilterScene = null;
+        introKeyFilter = null;
+        Runnable unbind = () -> {
+            if (intro != null && sceneListener != null) intro.sceneProperty().removeListener(sceneListener);
+            if (scene != null && keyFilter != null) {
+                scene.removeEventFilter(KeyEvent.KEY_PRESSED, keyFilter);
+            }
+        };
+        if (Platform.isFxApplicationThread()) unbind.run();
+        else Platform.runLater(unbind);
+    }
+
+    private void disposeOpeningIntro() {
+        detachIntroSkipFilters();
+        if (openingIntro != null) {
+            app.uiLayer.getChildren().remove(openingIntro);
+            openingIntro = null;
+        }
+        if (pendingTitleCover != null) {
+            pendingTitleCover.effects().stop();
+            app.uiLayer.getChildren().remove(pendingTitleCover);
+            pendingTitleCover = null;
+        }
+    }
+
+    static boolean isIntroSkipKey(KeyCode code) {
+        return code == KeyCode.ESCAPE || code == KeyCode.SPACE || code == KeyCode.ENTER;
+    }
+
     void showTitle() {
+        disposeOpeningIntro();
         app.saves.suspend();
         continuing = recordsCodex = false;
         setMode(RunMode.TITLE);
@@ -384,6 +525,12 @@ final class OverlayCoordinator {
         app.uiLayer.getChildren().clear();
         app.modalOverlay = null;
         app.menuOverlay = null;
+        TitleCover backdrop = buildTitleCover();
+        app.uiLayer.getChildren().add(backdrop);
+        GameUi.navigation(backdrop);
+    }
+
+    private TitleCover buildTitleCover() {
         String packagedVersion = System.getProperty("jpackage.app-version");
         var rows = new ArrayList<Button>();
         if (!ChambyrinthApp.ROOM_STUDY) app.saves.store.loadRun().ifPresent(data ->
@@ -393,13 +540,11 @@ final class OverlayCoordinator {
         rows.add(button("总图鉴与战绩", this::showRecords, false));
         rows.add(button("设置", () -> showSettings(false), false));
         rows.add(button("退出", app::exitGame, false));
-        Pane backdrop = new TitleCover(rows,
+        return new TitleCover(rows,
                 packagedVersion == null ? "\u5f00\u53d1\u7248" : "V" + packagedVersion,
                 target -> {
                     if (app.mode == RunMode.TITLE) GameUi.focusFromKeyboard(target);
                 });
-        app.uiLayer.getChildren().add(backdrop);
-        GameUi.navigation(backdrop);
     }
 
     void trainingMenu() {
@@ -442,10 +587,10 @@ final class OverlayCoordinator {
 
     OverlayPanel sandboxMenuPanel() {
         var panel = new OverlayPanel("切换演练项目", ChambyrinthApp.pixelFontFamily, 560);
-        panel.line("切换项目会重置靶场，工坊装备与进度保持不变。", 14, "#ADC5DA");
+        panel.line("不消耗工坊装备与进度。", 14, "#ADC5DA");
         panel.separator();
         var activeDrill = app.sandbox == null ? TacticalSandbox.Drill.SWITCH_COMBO : app.sandbox.drill;
-        var previewTitle = panel.line("演练说明 · " + activeDrill.title, 15, "#FFE080");
+        var previewTitle = panel.line(activeDrill.title, 15, "#FFE080");
         previewTitle.setId("sandbox-menu-preview-title");
         // Seed with the longest drill tip so OverlayPanel reserves full wrapped height upfront.
         var longestTip = java.util.Arrays.stream(TacticalSandbox.Drill.values())
@@ -459,7 +604,7 @@ final class OverlayCoordinator {
         previewPad.setId("sandbox-menu-preview-pad");
 
         Consumer<TacticalSandbox.Drill> showDrill = drill -> {
-            previewTitle.setText((drill == activeDrill ? "当前项目 · " : "演练说明 · ") + drill.title);
+            previewTitle.setText(drill.title + (drill == activeDrill ? "（当前）" : ""));
             previewTip.setText(sandboxDrillTip(drill));
             previewPad.setText("演练踏板：" + (drill.pad == null ? "无需踏板，直接开镜试射远靶" : drill.pad));
         };
@@ -730,7 +875,7 @@ final class OverlayCoordinator {
         var actions = new ArrayList<PauseButton>();
         actions.add(overlayButton(finalStage ? "凯旋回家" : "确认传送", Tier.PRIMARY, Decoration.NONE,
                 () -> transferTo(next, app.session::advanceStage)));
-        portal.line("传送奖励  ·  改枪券 +1", 16, "#58E6FF");
+        portal.line("传送奖励：改枪券 +1", 16, "#58E6FF");
         actions.add(overlayButton("继续探索", Tier.STANDARD, Decoration.ESC, this::closeInteraction));
         showOverlay(portal, actions);
     }
@@ -809,12 +954,12 @@ final class OverlayCoordinator {
         var summary = new OverlayPanel(app.loop.settlementTitle(won), ChambyrinthApp.pixelFontFamily, 520);
         int half = summary.halfButtonWidth();
         app.lastReportText = app.session.buildRunReport(won);
-        if (app.dailyRun) summary.line(DailyChallenge.label(app.dailyDate) + "  \u00b7  \u79cd\u5b50 " + app.runSeed, 15, "#FFE080");
-        summary.line(app.loop.label(app.stageNumber) + "  \u00b7  \u7528\u65f6 " + RunSession.formatDuration(app.session.runElapsed)
-                + "  \u00b7  \u6e05\u623f " + app.clearedRooms, 16, "#E2EEF8");
-        summary.line("\u5f39\u53cd " + app.session.parryCount + "\uff08\u5b8c\u7f8e " + app.session.perfectParryCount
-                + "\uff09  \u00b7  \u673a\u5173\u51fb\u6740 " + app.session.trapKills, 15, "#B8E6D0");
-        summary.line("\u5f00\u7bb1 " + app.chestsTaken + "  \u00b7  \u91d1\u5e01 " + app.vitals.coins(), 16, "#FFE080");
+        if (app.dailyRun) summary.line(DailyChallenge.label(app.dailyDate) + "    种子 " + app.runSeed, 15, "#FFE080");
+        summary.line(app.loop.label(app.stageNumber) + "    用时 " + RunSession.formatDuration(app.session.runElapsed)
+                + "    清房 " + app.clearedRooms, 16, "#E2EEF8");
+        summary.line("弹反 " + app.session.parryCount + "（完美 " + app.session.perfectParryCount
+                + "）    机关击杀 " + app.session.trapKills, 15, "#B8E6D0");
+        summary.line("开箱 " + app.chestsTaken + "    金币 " + app.vitals.coins(), 16, "#FFE080");
         String equipment = app.weapons.loadoutText();
         if (!equipment.isEmpty()) {
             summary.separator();
@@ -889,7 +1034,7 @@ final class OverlayCoordinator {
         switch (type) {
             case ALTAR -> {
                 var offers = event.altarOffers(app.weapons);
-                panel.line("最大生命 -1  ·  顶级改件优先装入空槽，否则放入背包", 14, "#FF7B92");
+                panel.line("最大生命 -1，顶级改件优先装入空槽，否则放入背包", 14, "#FF7B92");
                 if (app.vitals.maxHealth() <= 1) {
                     panel.line("最大生命仅剩 1 点，无法献祭", 14, "#A9B7C6");
                 } else if (offers.isEmpty()) {
@@ -897,7 +1042,7 @@ final class OverlayCoordinator {
                 } else {
                     var preview = new LinkedHashMap<PauseButton, WeaponMod>();
                     for (var mod : offers) {
-                        var choice = overlayButton(mod.name + "  ·  " + mod.theme.name + "流派",
+                        var choice = overlayButton(mod.name + "（" + mod.theme.name + "流派）",
                                 Tier.PRIMARY, full, Decoration.NONE, () -> claimAltar(event, mod));
                         choice.setAccessibleText("献祭最大生命 1 点，换取" + mod.name);
                         choice.setAccessibleHelp(mod.name + "\n" + app.economy.partDetails(mod));
@@ -1005,14 +1150,14 @@ final class OverlayCoordinator {
         int half = panel.halfButtonWidth();
         int pageSize = 4;
         int pages = Math.max(1, (choices.size() + pageSize - 1) / pageSize);
-        String stepLine = first == null ? "选择第 1 件库存改件（不耗已装备）" : "已选 " + first.name + "  ·  选择第 2 件";
-        if (pages > 1) stepLine += "  ·  %d/%d".formatted(page + 1, pages);
+        String stepLine = first == null ? "选择第 1 件库存改件（不耗已装备）" : "已选 " + first.name + "，选择第 2 件";
+        if (pages > 1) stepLine += "（%d/%d）".formatted(page + 1, pages);
         panel.line(stepLine, 14, "#91E7CC");
         if (choices.isEmpty()) panel.line("库存中无可重铸为更高品质的组合", 14, "#A9B7C6");
         var preview = new LinkedHashMap<PauseButton, WeaponMod>();
         for (var mod : choices.stream().skip((long) page * pageSize).limit(pageSize).toList()) {
             int count = app.weapons.reserveCount(mod) - (first == mod ? 1 : 0);
-            var choice = overlayButton(mod.name + "  ×" + count + "  ·  " + mod.quality.label,
+            var choice = overlayButton(mod.name + " ×" + count + "（" + mod.quality.label + "）",
                     Tier.STANDARD, full, Decoration.NONE, () -> {
                         if (first == null) showEventForge(event, mod, 0);
                         else confirmEventForge(event, event.forgeOffer(app.weapons, first, mod), page);
@@ -1064,7 +1209,7 @@ final class OverlayCoordinator {
         var panel = new OverlayPanel(event.type.title, ChambyrinthApp.pixelFontFamily, 520);
         int full = panel.buttonWidth();
         int half = panel.halfButtonWidth();
-        panel.line("消耗库存  ·  " + offer.first().name + " + " + offer.second().name, 14, "#FF7B92");
+        panel.line("消耗库存：" + offer.first().name + " + " + offer.second().name, 14, "#FF7B92");
         panel.line("重铸获得  →  " + offer.result().name + "（入库）", 15, "#91E7CC");
         var confirm = overlayButton("确认重铸", Tier.PRIMARY, full, Decoration.NONE, () -> forgeEvent(event, offer));
         confirm.setAccessibleText("确认消耗 " + offer.first().name + " 与 " + offer.second().name
@@ -1128,7 +1273,7 @@ final class OverlayCoordinator {
             extinguish.run();
         }
         closeInteraction();
-        app.noticeText.setText("改件熔炉  ·  "+offer.result().name+" 已入库\n"+app.economy.partDetails(offer.result()));
+        app.noticeText.setText("改件熔炉："+offer.result().name+" 已入库\n"+app.economy.partDetails(offer.result()));
         app.noticeTime=5;
         app.updateCombatHud(0);
     }
@@ -1159,6 +1304,7 @@ final class OverlayCoordinator {
         }
         // Delegated actions own their tick. Blocked modes stay silent.
         switch (app.mode) {
+            case INTRO -> { finishOpeningIntro(true); return; }
             case MAP -> { toggleMap(); return; }
             case DEFEAT -> {
                 if (app.training != null) {

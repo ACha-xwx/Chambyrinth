@@ -75,7 +75,7 @@ class CorrectnessAuditTest {
         var date = LocalDate.of(2026, 12, 27);
         assertEquals(DailyChallenge.seed(date), DailyChallenge.seed(date));
         assertNotEquals(DailyChallenge.seed(date), DailyChallenge.seed(date.plusDays(1)));
-        assertEquals("每日挑战 · 2026-12-27", DailyChallenge.label(date));
+        assertEquals("每日挑战 2026-12-27", DailyChallenge.label(date));
     }
 
     @Test

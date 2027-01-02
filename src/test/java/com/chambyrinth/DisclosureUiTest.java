@@ -178,7 +178,7 @@ class DisclosureUiTest {
             root.getChildren().setAll(panel);
             inspect(root, problems);
             action(panel, "枪械配件").fire();
-            var part = action(panel, "购买 · 3 金币 + 抵扣 7");
+            var part = action(panel, "购买 3 金币 + 抵扣 7");
             assertFalse(part.isDisabled());
             part.fire();
             inspect(root, problems);
@@ -186,15 +186,15 @@ class DisclosureUiTest {
             action(panel, "取消").fire();
             assertEquals(7, run.shopCredit(shelf));
             action(panel, "药水").fire();
-            action(panel, "购买 · 全额抵扣 4 金币").fire();
+            action(panel, "购买 全额抵扣 4 金币").fire();
             assertEquals(3, run.vitals.coins());
             assertEquals(3, run.shopCredit(shelf));
-            action(panel, "购买 · 3 金币 + 抵扣 3").fire();
+            action(panel, "购买 3 金币 + 抵扣 3").fire();
             inspect(root, problems);
             action(panel, "支付 3 金币").fire();
             assertEquals(0, run.vitals.coins());
             assertEquals(0, run.shopCredit(shelf));
-            assertTrue(action(panel, "金币不足 · 6 金币").isDisabled());
+            assertTrue(action(panel, "金币不足 6 金币").isDisabled());
             action(panel, "交换随身药").fire();
             assertEquals(RunEconomy.Potion.ENERGY_SMALL, run.carried());
             assertTrue(problems.isEmpty(), () -> "Truncated labels " + problems);
@@ -224,7 +224,7 @@ class DisclosureUiTest {
                 root.getChildren().setAll(panel);
                 inspect(root, problems);
                 assertTrue(panel.lookupAll(".button").stream()
-                        .anyMatch(b -> ("购买 · 26 金币，" + potion.title).equals(b.getAccessibleText())));
+                        .anyMatch(b -> ("购买 26 金币，" + potion.title).equals(b.getAccessibleText())));
             }
             for (var mod : WeaponMod.values()) {
                 if (!mod.availableInDemo()) continue;
@@ -233,8 +233,8 @@ class DisclosureUiTest {
                 root.getChildren().setAll(panel);
                 action(panel, "枪械配件").fire();
                 inspect(root, problems);
-                assertEquals("购买 · 30 金币，" + mod.name, action(panel, "购买 · 30 金币").getAccessibleText());
-                var offer = action(panel, "购买 · 30 金币");
+                assertEquals("购买 30 金币，" + mod.name, action(panel, "购买 30 金币").getAccessibleText());
+                var offer = action(panel, "购买 30 金币");
                 assertTrue(offer.getAccessibleHelp().contains(mod.weaponLabel()));
                 offer.fire();
                 var payment = action(panel, "支付 30 金币");

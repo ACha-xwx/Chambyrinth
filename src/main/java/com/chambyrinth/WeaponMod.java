@@ -63,10 +63,10 @@ enum WeaponMod {
     RESONANCE(Theme.MAGNET, Slot.IMPACT, Quality.RARE, "谐振磁核", "射程 +20%，首击留下 2 秒磁锚，牵引 2 格内的后续子弹", Weapon.PISTOL_AND_SHOTGUN),
     MAGNET_LOCK(Theme.MAGNET, Slot.IMPACT, Quality.TOP, "磁场过载", "角色周围 3 格环绕磁场每秒推开普通敌人 2 格", Weapon.PISTOL_AND_SHOTGUN),
     PROXIMITY_FUSE(Theme.MAGNET, Slot.IMPACT, Quality.COMMON, "感应引信", "主弹靠近敌人时提前引爆，溅射范围 1.2 格", Weapon.PISTOL_AND_SHOTGUN),
-    ELECTROMAGNETIC(Theme.MAGNET, Slot.ACTION, Quality.COMMON, "电磁线圈", "射速 +6%，每约 1.5 秒射击量释放磁脉冲，偏转 3 格内普通敌弹", Weapon.PISTOL_AND_SHOTGUN),
+    ELECTROMAGNETIC(Theme.MAGNET, Slot.ACTION, Quality.COMMON, "电磁线圈", "射速 +6%，每射击约 1.5 秒释放磁脉冲，偏转 3 格内普通敌弹", Weapon.PISTOL_AND_SHOTGUN),
     SUPERCONDUCTOR(Theme.MAGNET, Slot.ACTION, Quality.COMMON, "超导回路", "每次开火能耗 −10%", Weapon.PISTOL_AND_SHOTGUN),
     MAGNET_RESIST(Theme.MAGNET, Slot.ACTION, Quality.RARE, "磁阻枪机", "停火 1 秒后蓄势 3 秒，期间射速 +25%", Weapon.PISTOL_AND_SHOTGUN),
-    FULL_CHARGE(Theme.MAGNET, Slot.ACTION, Quality.RARE, "满充击发", "能量高于 80% 时，每约 1.5 秒射击量使首击散出 8 枚各 15% 的短程磁针", Weapon.PISTOL_AND_SHOTGUN),
+    FULL_CHARGE(Theme.MAGNET, Slot.ACTION, Quality.RARE, "满充击发", "能量高于 80% 时，每射击约 1.5 秒使首击散出 8 枚各 15% 的短程磁针", Weapon.PISTOL_AND_SHOTGUN),
     ALTERNATOR(Theme.MAGNET, Slot.ACTION, Quality.FLAWED, "交变枪机", "奇数枪武器伤害 +100%，偶数枪武器伤害 −80%", Weapon.PISTOL_AND_SHOTGUN),
 
     BURNING(Theme.FIRE, Slot.TRAJECTORY, Quality.COMMON, "燃烧弹头", "命中点燃 3 秒，每 0.5 秒造成 2% 基值灼烧", Weapon.PISTOL_AND_SHOTGUN),
@@ -97,7 +97,7 @@ enum WeaponMod {
     PREDATORY(Theme.HIVE, Slot.IMPACT, Quality.COMMON, "掠食本能", "首击后目标生命低于 35% 时放出两只各 25% 的追猎蜂，优先残血，冷却 1.5 秒", Weapon.PISTOL_AND_SHOTGUN),
     SWARM_RAGE(Theme.HIVE, Slot.IMPACT, Quality.COMMON, "蜂群激怒", "击杀使环绕蜂伤害 +2%，本场战斗累积", Weapon.PISTOL_AND_SHOTGUN),
     HIVE_SCHEDULER(Theme.HIVE, Slot.ACTION, Quality.RARE, "蜂群调度", "每第四次开火额外发射与主弹数量相同的 25% 基值蜂弹", Weapon.PISTOL_AND_SHOTGUN),
-    HIGH_FREQUENCY(Theme.HIVE, Slot.ACTION, Quality.COMMON, "高频振翅", "射速 +10%，每约 1.2 秒射击量放出两只各 20% 的追踪蜂", Weapon.PISTOL_AND_SHOTGUN),
+    HIGH_FREQUENCY(Theme.HIVE, Slot.ACTION, Quality.COMMON, "高频振翅", "射速 +10%，每射击约 1.2 秒放出两只各 20% 的追踪蜂", Weapon.PISTOL_AND_SHOTGUN),
     HIVE_ENERGY(Theme.HIVE, Slot.ACTION, Quality.COMMON, "蜂群能量学", "每枚环绕蜂使开火能耗 −5%，最多 −15%", Weapon.PISTOL_AND_SHOTGUN),
     HIVE_COMMAND(Theme.HIVE, Slot.ACTION, Quality.FLAWED, "蜂王指令", "环绕蜂数量 +1，环绕蜂伤害 −30%", Weapon.PISTOL_AND_SHOTGUN),
     HIVE_CELL(Theme.HIVE, Slot.ACTION, Quality.COMMON, "巢穴供能", "蓝盾上限 +1，被击破时释放四只各 30% 的自爆蜂，回满后重新就绪", Weapon.PISTOL_AND_SHOTGUN),
@@ -181,7 +181,7 @@ enum WeaponMod {
         return "狙击枪保持单发，" + trigger + "伤害 +" + sniperDamageBonus() + "%";
     }
     String detailsFor(WeaponState.Profile profile) {
-        return theme.name+"流派 · "+quality.label+" · "+slot.name+"槽 · "
+        return theme.name+"流派 "+quality.label+" "+slot.name+"槽 "
                 +(weaponLabel().isEmpty() ? "通用" : weaponLabel())+"\n"+descriptionFor(profile);
     }
     String weaponLabel() {

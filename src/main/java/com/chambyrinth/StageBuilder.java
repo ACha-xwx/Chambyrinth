@@ -124,8 +124,8 @@ final class StageBuilder {
         addFurnishing("display-end", 124, 60);
         addResident(-84, 96, null);
         addSolidShape(-119, 80, 70, 16, Color.TRANSPARENT);
-        addFixture("改枪老虎机", -70, -42, "转机 · 改枪老虎机", "投入一张改枪券，三个相同图案连成一线就能铸出配件。", Color.web("#e1b45e"));
-        addFixture("试射靶", 73, -101, "试射位 · 演武场", "工坊内左键免费试射\nDPS 为最近一秒伤害", Color.web("#d07852"));
+        addFixture("改枪老虎机", -70, -42, "改枪老虎机", "投入一张改枪券，三个相同图案连成一线就能铸出配件。", Color.web("#e1b45e"));
+        addFixture("试射靶", 73, -101, "试射位", "工坊内左键免费试射\nDPS 为最近一秒伤害", Color.web("#d07852"));
         addFixture("workshopExit", 152, 20, "进入 "+app.loop.label(app.stageNumber), "离开工坊，进入草坪。", Color.web("#79d5ac"));
         app.playerX = returning ? 146 : -140;
         app.playerY = returning ? 43 : 0;
@@ -416,7 +416,7 @@ final class StageBuilder {
         app.bountyNoticeTime=0;
         app.exploration = new ExplorationState(app.gameMap);
         app.currentRoomId = app.gameMap.entranceId();
-        app.activeFloor = app.loop.label(app.stageNumber)+"  ·  " + app.session.roomName(app.gameMap.room(app.currentRoomId).kind());
+        app.activeFloor = app.loop.label(app.stageNumber)+"  " + app.session.roomName(app.gameMap.room(app.currentRoomId).kind());
         app.uiLayer.getChildren().clear();
         prepareFloor();
         app.bossDefeated = app.saves.restoring != null && app.saves.restoring.bossDefeated();
@@ -449,7 +449,7 @@ final class StageBuilder {
         if (app.session.bossFloor()) {
             var exit = app.gameMap.room(app.gameMap.exitId());
             if (app.bossDefeated) {
-                if (app.stageNumber == CampaignLoop.LAST_STAGE) app.music.silenceAfterBoss();
+                app.music.silenceAfterBoss();
                 placeBossExit(new Point2D(exit.centerX()*16, exit.centerY()*16));
             } else app.startBoss(exit);
         }
@@ -477,7 +477,7 @@ final class StageBuilder {
         app.saves.attachPlayer();
         app.showHud();
         if (preview) {
-            app.noticeText.setText("沿桥进房 · F1–F2 / F4 / F6–F10 / F12 / 主键盘 3–9 选房 · R 重试");
+            app.noticeText.setText("沿桥进房  F1–F2 / F4 / F6–F10 / F12 / 主键盘 3–9 选房  R 重试");
             app.noticeTime = 12;
         }
         if (app.page != null && app.floorTransfer == null) {
@@ -775,7 +775,7 @@ final class StageBuilder {
                 if(roll<35) {
                     SlotMachine slot=SlotMachine.chestMachine(outcome.nextLong());
                     app.session.themeMachines.put(room.id(),slot);
-                    addFixture("主题机",x,y,slot.theme.name+"老虎机",slot.theme.name+"主题改件 · 最多免费3次",
+                    addFixture("主题机",x,y,slot.theme.name+"老虎机",slot.theme.name+"主题改件，最多免费 3 次",
                             Color.web(slot.theme.color));
                     continue;
                 }
@@ -1052,7 +1052,7 @@ final class StageBuilder {
         if (app.saves.restoring != null) return;
         app.saves.profile.keepsakes.add(PlayerProfile.Keepsake.MINI_WINDMILL);
         app.saves.checkpoint();
-        app.noticeText.setText("五轴齐鸣 · 北边的轴座里滑出一张工单");
+        app.noticeText.setText("五轴齐鸣，北边的轴座里滑出一张工单");
         app.noticeTime=3;
         GameSound.INTERACT.play();
     }
@@ -1215,7 +1215,7 @@ final class StageBuilder {
             practiceMeter = new PracticeDamageMeter();
             practiceReadout = caption;
             practiceTarget = entity;
-            caption.setText("试射靶 · 演武场");
+            caption.setText("试射靶");
             caption.setId("practice-readout");
             caption.setTranslateY(object.getFitHeight()-23);
             caption.setMouseTransparent(true);
@@ -1327,7 +1327,7 @@ final class StageBuilder {
             captions.resize(90,45);
             captions.setAlignment(Pos.TOP_CENTER);
             captions.setMouseTransparent(true);
-            var marker=addWorldNode(captions,null,x-33,y+10,false);
+            var marker=addWorldNode(captions,null,x-45,y+10,false);
             marker.setZIndex(39000);
             app.interactables.add(new ChambyrinthApp.Fixture("master",x,y,"工坊老匠","",sprite,body,marker,prompt,null));
         }
@@ -1401,7 +1401,7 @@ final class StageBuilder {
                 app.saves.visit(layout);
                 app.announceRoomProps(layout);
                 if (ChambyrinthApp.ROOM_STUDY && layout!=null) studyCheckpoint = layout;
-                app.activeFloor = app.loop.label(app.stageNumber)+"  ·  " + (layout==null ? app.session.roomName(next.kind()) : layout.title);
+                app.activeFloor = app.loop.label(app.stageNumber)+"  " + (layout==null ? app.session.roomName(next.kind()) : layout.title);
                 app.drawRoomMap();
                 app.saves.checkpoint();
                 return;

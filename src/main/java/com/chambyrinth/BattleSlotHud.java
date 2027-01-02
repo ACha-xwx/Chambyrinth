@@ -131,7 +131,7 @@ final class BattleSlotHud extends Group {
         drawResultPlaque(g, elapsed, prize, caption, settled, tripleMatch);
 
         reels.setAccessibleText(settled
-                ? roll.left().title + " · " + roll.center().title + " · " + roll.right().title + "  " + caption + "  " + prize.effect
+                ? roll.left().title + " / " + roll.center().title + " / " + roll.right().title + "  " + caption + "  " + prize.effect
                 : "绝境老虎机摇奖中");
     }
 

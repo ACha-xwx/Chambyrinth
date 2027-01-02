@@ -102,7 +102,7 @@ final class RoomResident {
             frame.setX(-half - 6.5);
             frame.setWidth(2 * half + 13);
         }
-        bubble.setPosition(x, y - (walkingArea == null ? 92 : 46));
+        bubble.setPosition(x, y - (walkingArea == null ? 58 : 46));
         bubble.setVisible(clock.opacity() > 0);
         bubble.getViewComponent().setOpacity(clock.opacity());
     }

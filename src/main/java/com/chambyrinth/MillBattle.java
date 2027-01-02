@@ -32,7 +32,7 @@ final class MillBattle extends BossBattle {
     private final List<Entity> entities;
     private final List<SolidBounds> brakes = new ArrayList<>();
     private final SolidBounds[] bags = new SolidBounds[SACKS.size()];
-    private boolean engaged, disposed, releasedEnergy;
+    private boolean engaged, disposed;
     private double angle, contactDelay, flashTime, clock, current, trackedHp;
 
     MillBattle(Point2D center, ShotField shots, GrassBattle.World world, Runnable victory) {
@@ -186,10 +186,9 @@ final class MillBattle extends BossBattle {
             }
             default -> { }
         }
-        if (active() && model.enraged() && !releasedEnergy) {
-            releasedEnergy = true;
-            world.reward(0, 30);
-            shots.effects.play("pickups/collect-burst", feet.getX(), feet.getY(), 48, .4);
+        if (active() && model.pollEnergyOrbCollected()) {
+            world.reward(0, BossEnergyOrb.FULL_ENERGY_REFILL);
+            shots.effects.play("pickups/collect-burst", feet.getX(), feet.getY() - 10, 56, .42);
             world.sound(GameSound.PICKUP);
         }
         if (finished()) {

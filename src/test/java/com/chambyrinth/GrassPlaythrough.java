@@ -669,7 +669,7 @@ public class GrassPlaythrough {
         tick(31);
         guns.shoot(false,false,false,false,false).round().hit(new SwitchCombo.Hit(dummy,2,1,false,false,false,1,4));
         tick(1);
-        check(prompt.isVisible() && "[Q] 完美切枪 · 贯穿重击".equals(prompt.getAccessibleText()),"focused volley prompt");
+        check(prompt.isVisible() && "[Q] 完美切枪 贯穿重击".equals(prompt.getAccessibleText()),"focused volley prompt");
         check(prompt.getParent()==field(app,"combatLoadout"),"prompt belongs to the weapon HUD");
         var fixedPosition=prompt.localToScene(prompt.getBoundsInLocal());
         snapshot("switch-edge");

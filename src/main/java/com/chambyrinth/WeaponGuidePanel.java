@@ -61,7 +61,7 @@ final class WeaponGuidePanel extends FieldGuidePanel {
                 ? String.valueOf(profile.costQuarters / 4)
                 : String.format(java.util.Locale.ROOT, "%.1f", profile.costQuarters / 4.0);
         int crit = (int) Math.round(profile.critChance * 100);
-        return "伤害 " + dmg + " · 耗能 " + cost + " · 暴击 " + crit + "%";
+        return "伤害 " + dmg + "  耗能 " + cost + "  暴击 " + crit + "%";
     }
 
     static String shortTrait(WeaponState.Profile profile) {

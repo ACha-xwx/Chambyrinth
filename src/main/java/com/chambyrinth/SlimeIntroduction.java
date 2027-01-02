@@ -140,7 +140,7 @@ final class SlimeIntroduction {
         overlay.setFocusTraversable(true);
         String introName = dealer ? DealerBattle.NAME : mill ? MillBattle.NAME : NAME;
         String introEpithet = dealer ? "转机机灵的试炼" : mill ? "逆流的守闸人" : EPITHET;
-        overlay.setAccessibleText(introName + " · " + introEpithet + " · 按 " + dashKey + " 跳过");
+        overlay.setAccessibleText(introName + " " + introEpithet + "，按 " + dashKey + " 跳过");
         overlay.getChildren().add(card);
         overlay.setOpacity(0);
         overlay.setMouseTransparent(false);
@@ -233,7 +233,7 @@ final class SlimeIntroduction {
         bg.setFill(GOLD_HI);
         bg.fillText(bossName, DOSSIER_X, 52);
 
-        String crest = dealer ? "首领 · 暴走改枪炉" : mill ? "首领 · 机关巨像" : "终幕首领 · 三位一体";
+        String crest = dealer ? "首领 暴走改枪炉" : mill ? "首领 机关巨像" : "终幕首领 三位一体";
         PauseFramePainter.drawTagPill(bg, crest, fontFamily, DOSSIER_RIGHT, 62,
                 dealer ? Color.web("#2B1F10") : mill ? Color.web("#2A121C") : Color.web("#102436"),
                 dealer ? BRASS : mill ? CRIMSON : CYAN,
@@ -246,7 +246,7 @@ final class SlimeIntroduction {
         bg.setFont(Font.font(fontFamily, 13));
         bg.setTextAlign(TextAlignment.LEFT);
         bg.setTextBaseline(VPos.CENTER);
-        String lore = dealer ? "半血后，斜线也算" : mill ? "水闸失控 · 断轴破防" : "三体共生 · 同源异相";
+        String lore = dealer ? "半血后，斜线也算" : mill ? "水闸失控，断轴破防" : "三体共生，同源异相";
         bg.setFill(INK);
         bg.fillText(lore, DOSSIER_X + 1, 173, loreMaxW);
         bg.setFill(Color.web("#8CA8C2"));
@@ -527,15 +527,15 @@ final class SlimeIntroduction {
         } else if (mill) {
             drawMillChip(chipReveal(seconds, 0.16), DOSSIER_X, y, 222, h, "避开脚下红圈",
                     MILL_CHIP_1, CRIMSON, CRIMSON_HI, true, pulse, seconds, flash);
-            drawMillChip(chipReveal(seconds, 0.34), DOSSIER_X + 234, y, 296, h, "射击亮轴 · 打断重碾",
+            drawMillChip(chipReveal(seconds, 0.34), DOSSIER_X + 234, y, 296, h, "射击亮轴，打断重碾",
                     MILL_CHIP_2, BRASS, GOLD_HI, false, pulse, seconds, flash);
         } else {
             int chipW = 168, gap = 13;
-            drawSlimeGemChip(chipReveal(seconds, 0.16), DOSSIER_X, y, chipW, h, "青翡翠 · 冰系",
+            drawSlimeGemChip(chipReveal(seconds, 0.16), DOSSIER_X, y, chipW, h, "青翡翠 冰系",
                     SLIME_CHIP_0, CYAN, CYAN_HI, 0, seconds, flash);
-            drawSlimeGemChip(chipReveal(seconds, 0.32), DOSSIER_X + chipW + gap, y, chipW, h, "紫晶 · 毒系",
+            drawSlimeGemChip(chipReveal(seconds, 0.32), DOSSIER_X + chipW + gap, y, chipW, h, "紫晶 毒系",
                     SLIME_CHIP_1, VIOLET, VIOLET_HI, 1, seconds, flash);
-            drawSlimeGemChip(chipReveal(seconds, 0.48), DOSSIER_X + 2 * (chipW + gap), y, chipW, h, "琥珀 · 火系",
+            drawSlimeGemChip(chipReveal(seconds, 0.48), DOSSIER_X + 2 * (chipW + gap), y, chipW, h, "琥珀 火系",
                     SLIME_CHIP_2, AMBER, AMBER_HI, 2, seconds, flash);
         }
     }

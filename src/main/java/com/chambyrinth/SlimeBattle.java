@@ -322,12 +322,7 @@ final class SlimeBattle extends BossBattle {
             stamp(fx,p.getX(),y-1,1);
         }
         if(model.orb!=null) {
-            Point2D p=model.orb;
-            double bob=Math.rint(Math.sin(clock*5)*2);
-            diamond(fx,p.getX(),p.getY()+bob,7,INK);
-            diamond(fx,p.getX(),p.getY()+bob,5,Color.web("#efda74"));
-            diamond(fx,p.getX(),p.getY()+bob-1,2,CREAM);
-            ring(floor,p,9,1,Color.web("#dbc87e"));
+            BossEnergyOrb.draw(floor, fx, model.orb, clock);
         }
         for(var b:model.bolts) {
             fx.setGlobalAlpha(b.fade>0?Math.min(1,b.fade/.18):1);

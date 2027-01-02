@@ -402,7 +402,7 @@ final class WorkshopSlotView extends Canvas {
     }
 
     String rulesText() {
-        if (machine.guidedWorkshop()) return "练习配装  ·  " + machine.lessonRecipe().title
+        if (machine.guidedWorkshop()) return "练习配装：" + machine.lessonRecipe().title
                 + "\n" + machine.lessonRecipe().recipe()
                 + "\n三枚相同图案连成一线，获得一件配件。"
                 + "\n未装完的配件会保留，按 E 重开练习机可继续安装。"

@@ -93,7 +93,7 @@ final class SwitchCombo {
             };
         }
         String grade() { return perfect ? "完美切枪" : "普通快切"; }
-        String label() { return grade() + " · " + skill.title; }
+        String label() { return grade() + " " + skill.title; }
     }
 
     // A round carries its route and firing conditions even if the projectile travels for several frames.

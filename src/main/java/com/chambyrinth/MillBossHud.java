@@ -493,7 +493,7 @@ final class MillBossHud extends Canvas {
         fill(SACK_HI, bx + 12, by + 7, 4, 2);
         if (shownSacks != count) {
             shownSacks = count;
-            sackLabel = "面粉囊 ×" + count + " · 打爆挡弹";
+            sackLabel = "面粉囊 ×" + count + "（打爆挡弹）";
             sackWidth = textWidth(sackLabel, tagFont);
         }
         int tx = bx + 24 + (bw - 30 - sackWidth) / 2;
@@ -507,11 +507,11 @@ final class MillBossHud extends Canvas {
     static String statusText(MillEncounter model) {
         if (model.step() == MillEncounter.Step.CLEARED) return "平息";
         return switch (model.step()) {
-            case WIND_UP, VOLLEY -> "飞谷·弹反金粒";
-            case SURGE_WARN, SURGE -> "逆水激流·冲避";
-            case SHOCK_WARN, SHOCKWAVE -> "磨轮震环·穿环";
-            case MARK -> model.dualBrake() ? "双轴急转·停机" : "重锤·击亮轴";
-            case STALLED -> "停转·伤害翻倍";
+            case WIND_UP, VOLLEY -> "飞谷：弹反金粒";
+            case SURGE_WARN, SURGE -> "逆水激流：冲避";
+            case SHOCK_WARN, SHOCKWAVE -> "磨轮震环：穿环";
+            case MARK -> model.dualBrake() ? "双轴急转：停机" : "重锤：击亮轴";
+            case STALLED -> "停转：伤害翻倍";
             default -> model.enraged() ? "半血逆转" : "重锤落击";
         };
     }

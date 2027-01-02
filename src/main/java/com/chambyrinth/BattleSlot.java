@@ -13,11 +13,11 @@ final class BattleSlot {
     static final double STOP_FIRST = .51, STOP_GAP = .20;
     private static final double EPS = 1e-9;
     enum Result {
-        ARC(WeaponMod.Theme.ARC, "电弧", "开火免费 · 命中连锁闪电", 8),
+        ARC(WeaponMod.Theme.ARC, "电弧", "免费开火，命中连锁闪电", 8),
         MIRROR(WeaponMod.Theme.MIRROR, "镜面", "全向自动完美弹反", 6),
-        FIRE(WeaponMod.Theme.FIRE, "燃点", "加速留火 · 冲刺爆破", 8),
+        FIRE(WeaponMod.Theme.FIRE, "燃点", "加速留火，冲刺爆破", 8),
         HIVE(WeaponMod.Theme.HIVE, "蜂巢", "每四枪放出追踪蜂", 8),
-        MIXED(null, "混搭", "清除弹幕 · 满盾 · 冲刺就绪", 0);
+        MIXED(null, "混搭", "清除弹幕，满盾且冲刺就绪", 0);
 
         final WeaponMod.Theme theme;
         final String title, effect;

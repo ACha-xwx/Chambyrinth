@@ -18,28 +18,28 @@ class FloorTransferTest {
         try { Platform.startup(() -> {}); } catch (IllegalStateException alreadyRunning) { }
         var checks = new FutureTask<Void>(() -> {
             var meadow = FloorTransfer.Region.of("草坪 1-2");
-            assertEquals("MEADOW  ·  STAGE 1-2", meadow.eyebrow());
+            assertEquals("MEADOW  STAGE 1-2", meadow.eyebrow());
             assertEquals(Color.web("#69ED98"), meadow.accent());
             assertEquals(0b000011, meadow.chambers());
             var second = FloorTransfer.Region.of("草坪 " + CampaignLoop.SECOND.label(3));
-            assertEquals("MEADOW  ·  STAGE 2-3", second.eyebrow());
+            assertEquals("MEADOW  STAGE 2-3", second.eyebrow());
             assertEquals(meadow.accent(), second.accent());
             assertEquals(0b000111, second.chambers());
             assertEquals(0b111111, FloorTransfer.Region.of("草坪 1-10").chambers());
-            assertEquals("WORKSHOP  ·  工坊", FloorTransfer.Region.of("独立改枪层").eyebrow());
-            assertEquals("WORKSHOP  ·  工坊", FloorTransfer.Region.of("安全工坊").eyebrow());
+            assertEquals("WORKSHOP  工坊", FloorTransfer.Region.of("独立改枪层").eyebrow());
+            assertEquals("WORKSHOP  工坊", FloorTransfer.Region.of("安全工坊").eyebrow());
             var canal1 = FloorTransfer.Region.of("运粮河 1-2");
-            assertEquals("CANAL  ·  STAGE 1-2", canal1.eyebrow());
+            assertEquals("CANAL  STAGE 1-2", canal1.eyebrow());
             assertEquals(Color.web("#69ED98"), canal1.accent());
             assertEquals(0b000011, canal1.chambers());
             var canal2 = FloorTransfer.Region.of("运粮河 " + CampaignLoop.SECOND.label(4));
-            assertEquals("CANAL  ·  STAGE 2-4", canal2.eyebrow());
+            assertEquals("CANAL  STAGE 2-4", canal2.eyebrow());
             assertEquals(Color.web("#D6A03E"), canal2.accent());
             assertEquals(0b001111, canal2.chambers());
             assertEquals(0b111111, FloorTransfer.Region.of("运粮河 1-10").chambers());
-            assertEquals("SANDBOX  ·  演武", FloorTransfer.Region.of("进阶战术演武场").eyebrow());
+            assertEquals("SANDBOX  演武", FloorTransfer.Region.of("进阶战术演武场").eyebrow());
             assertEquals(0b010101, FloorTransfer.Region.of("节奏弹反与空盾救援").chambers());
-            assertEquals("SAFEHOUSE  ·  起点", FloorTransfer.Region.of("角色之家").eyebrow());
+            assertEquals("SAFEHOUSE  起点", FloorTransfer.Region.of("角色之家").eyebrow());
             assertEquals(0b001001, FloorTransfer.Region.of("配枪坪").chambers());
             assertEquals(0b111111, FloorTransfer.Region.of("草坪结算").chambers());
             assertEquals("CHAMBYRINTH", FloorTransfer.Region.of("其他区域").eyebrow());

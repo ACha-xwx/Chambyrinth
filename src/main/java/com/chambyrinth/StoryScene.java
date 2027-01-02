@@ -71,7 +71,7 @@ final class StoryScene extends PauseSubmenu {
                                             List<RunEconomy.Passive> choices, Runnable choose,
                                             Runnable finish, Runnable cancelAction, String cancelText,
                                             String skipText, String finalActionText, InputRouter router) {
-        var panel=new StoryScene(font,stage==1 ? "序幕  ·  转机" : "安全工坊  ·  老匠", cancelText, cancelAction, null);
+        var panel=new StoryScene(font,stage==1 ? "序幕" : "安全工坊", cancelText, cancelAction, null);
         panel.setId("workshop-story");
         var beats=MillStory.workshop(stage, !choices.isEmpty());
         if (skipText != null) {
@@ -122,7 +122,7 @@ final class StoryScene extends PauseSubmenu {
 
     static StoryScene crossing(String font, int stage, MillStory.Crossing text, String destination,
                                Runnable travel, Runnable leave, Runnable repeat) {
-        var panel=new StoryScene(font,"运粮河  ·  1-"+stage,"继续探索",leave,repeat);
+        var panel=new StoryScene(font,"运粮河 1-"+stage,"继续探索",leave,repeat);
         panel.setId("river-crossing");
         panel.title.setText(text.title());
         panel.scene.setText(text.scene());

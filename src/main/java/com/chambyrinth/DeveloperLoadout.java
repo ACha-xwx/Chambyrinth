@@ -32,8 +32,8 @@ record DeveloperLoadout(Profile main, Profile spare, ModLink link, List<WeaponMo
 
     String preview() {
         if (link==null) return "起手  "+main.displayName+"   →   切入  "+spare.displayName;
-        if (split()) return main.displayName+" · "+parts.getFirst().name+"     "+spare.displayName+" · "+parts.getLast().name;
-        return main.displayName+" · "+link.recipe();
+        if (split()) return main.displayName+" "+parts.getFirst().name+"    "+spare.displayName+" "+parts.getLast().name;
+        return main.displayName+" "+link.recipe();
     }
 
     String note() {

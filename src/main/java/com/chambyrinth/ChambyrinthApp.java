@@ -262,7 +262,18 @@ public final class ChambyrinthApp extends GameApplication {
         fpsLayer.getChildren().add(fpsLabel);
 
         loadCharacterFrames();
-        overlays.showTitle();
+        if (shouldPlayOpeningIntro()) overlays.showOpeningIntro();
+        else overlays.showTitle();
+    }
+
+    static boolean shouldPlayOpeningIntro() {
+        String configured = System.getProperty("chambyrinth.intro");
+        if (configured != null && !configured.isBlank()) return Boolean.parseBoolean(configured.trim());
+        return !ROOM_STUDY
+                && System.getProperty("surefire.test.class.path") == null
+                && ChambyrinthApp.class.getResource("GrassPlaythrough.class") == null
+                && !"com.chambyrinth.PlaythroughPreferences".equals(
+                        System.getProperty("java.util.prefs.PreferencesFactory"));
     }
 
     @Override
@@ -369,7 +380,7 @@ public final class ChambyrinthApp extends GameApplication {
         if (depthOfField == null) return;
         if (vineBinding.active() || bossIntroduction != null) scoped = false;
         boolean scopeVisible = mode == RunMode.PLAYING && scoped;
-        depthOfField.setEnabled(mode != RunMode.TITLE);
+        depthOfField.setEnabled(mode != RunMode.TITLE && mode != RunMode.INTRO);
         depthOfField.setScopeCenter(scopeVisible ? router.screenAimPoint() : null);
         var cursor = switch (mode) {
             case PLAYING -> scopeVisible ? Cursor.NONE : equippedGun == null ? art.pointer : art.aim;
@@ -414,7 +425,8 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     void updateMusic() {
-        boolean onTitle = mode == RunMode.TITLE || (mode == RunMode.SETTINGS && !overlays.settingsFromPause);
+        boolean onTitle = mode == RunMode.TITLE || mode == RunMode.INTRO
+                || (mode == RunMode.SETTINGS && !overlays.settingsFromPause);
         GameMusic.Location location;
         if (onTitle) location = GameMusic.Location.TITLE;
         else if (player == null) location = GameMusic.Location.SILENT;
@@ -473,16 +485,16 @@ public final class ChambyrinthApp extends GameApplication {
         switch (result) {
             case ARC -> {
                 shots.slotCues.anchored("lightning/thunderclap",feet,136,.48,.80);
-                noticeText.setText("三电弧 · 8 秒免费开火，命中连锁闪电");
+                noticeText.setText("三电弧：8 秒免费开火，命中连锁闪电");
             }
             case MIRROR -> {
                 updatePlayerCues();
-                noticeText.setText("三镜面 · 6 秒全向完美弹反");
+                noticeText.setText("三镜面：6 秒全向完美弹反");
             }
-            case FIRE -> noticeText.setText("三燃点 · 8 秒疾行火轨与冲刺爆破");
+            case FIRE -> noticeText.setText("三燃点：8 秒疾行火轨与冲刺爆破");
             case HIVE -> {
                 shots.slotCues.play("explosions/plasma-explosion",playerX,playerY-10,96,.48,0,.80);
-                noticeText.setText("三蜂巢 · 8 秒每四枪召唤追踪蜂");
+                noticeText.setText("三蜂巢：8 秒每四枪召唤追踪蜂");
             }
             case MIXED -> {
                 shots.slotCues.anchored("lightning/thunderclap",feet,152,.48,.75);
@@ -491,7 +503,7 @@ public final class ChambyrinthApp extends GameApplication {
                 if (boss!=null) boss.clearHostileShots();
                 vitals.setShield(vitals.shieldCapacity());
                 dash.refresh();
-                noticeText.setText("混搭保底 · 弹幕清空，护盾、冲刺恢复");
+                noticeText.setText("混搭保底：弹幕清空，护盾、冲刺恢复");
             }
         }
         noticeTime=3;
@@ -507,8 +519,10 @@ public final class ChambyrinthApp extends GameApplication {
         updateFps(tpf);
         if (trainingRoomSweep != null && trainingRoomSweep.advance(tpf)) stages.clearTrainingRoomSweep();
         double realFrameElapsed=Math.min(tpf,.05);
+        music.advance(realFrameElapsed, mode);
         if (battle!=null) battle.advanceHitFlashes(realFrameElapsed);
-        if (mode == RunMode.TITLE && !GameSound.prewarmNext(3)) PixelFxLayer.prewarmNext(1);
+        if ((mode == RunMode.TITLE || mode == RunMode.INTRO) && !GameSound.prewarmNext(3)) PixelFxLayer.prewarmNext(1);
+        overlays.advanceOpeningIntro(realFrameElapsed);
         if (floorTransfer != null) {
             overlays.advanceTransfer(tpf);
             return;
@@ -758,7 +772,7 @@ public final class ChambyrinthApp extends GameApplication {
             if (remainingTenths != lastTrialTenths || trial.kills() != lastTrialKills
                     || trial.total() != lastTrialTotal) {
                 noticeText.setText("精英试炼  " + remainingTenths / 10 + "." + remainingTenths % 10
-                        + " 秒  ·  " + trial.kills() + " / " + trial.total());
+                        + " 秒  " + trial.kills() + " / " + trial.total());
                 lastTrialTenths = remainingTenths;
                 lastTrialKills = trial.kills();
                 lastTrialTotal = trial.total();
@@ -847,7 +861,7 @@ public final class ChambyrinthApp extends GameApplication {
                 shots.effects.play("impacts/parry", at.getX(), at.getY(), 48, .36);
             }
             shootingCamera.slam(.35 * visuals.get(VisualOptions.Channel.SHAKE));
-            noticeText.setText("护盾破损 · 冷却 7 秒");
+            noticeText.setText("护盾破损，冷却 7 秒");
             noticeTime = 1.4;
         }
         updateShieldView();
@@ -889,14 +903,15 @@ public final class ChambyrinthApp extends GameApplication {
             updatePose(dash.active() || router.inputX()!=0 || router.inputY()!=0);
             Point2D muzzle = equippedGun.muzzleInFrame().add(player.getX(), player.getY());
             boolean wide = move.skill().to == WeaponState.Profile.SHOTGUN;
-            var spec = weapons.automaticShot(workshop, vitals.shield()==vitals.shieldCapacity(),
+            boolean freePractice = freeFirePractice();
+            var spec = weapons.automaticShot(freePractice, vitals.shield()==vitals.shieldCapacity(),
                     dash.active() || walkMotion.velocity().magnitude() > 1e-9, economy.power());
             shots.playerPose(new Point2D(playerX,playerY),router.aimPoint(),weapons.equipped());
             syncShotResonances();
             var volley = shots.automaticVolley(move,spec,inPractice(),automaticEffects);
             if (shots.fireAutomatic(move, volley, new Point2D(playerX, playerY), muzzle,
                     equippedGun.angleRadians(), closedDoor())) {
-                weapons.automaticFired(spec,workshop);
+                weapons.automaticFired(spec,freePractice);
                 if (training != null) training.automaticFired(move, spec);
                 (wide ? GameSound.SHOTGUN : move.skill().to == WeaponState.Profile.SMG
                         ? GameSound.SMG : GameSound.BURST_PISTOL).play();
@@ -916,6 +931,10 @@ public final class ChambyrinthApp extends GameApplication {
         fireWeapon();
     }
 
+    boolean freeFirePractice() {
+        return workshop || sandbox != null || (training != null && training.area == WorkshopTraining.Area.MACHINE);
+    }
+
     void fireWeapon() {
         if (reflect.raised() || iceFreeze.active() || vineBinding.active()) return;
         boolean practice = inPractice();
@@ -926,8 +945,7 @@ public final class ChambyrinthApp extends GameApplication {
                 : dash.active() ? playerVelocity : walkMotion.slingReady() ? walkMotion.velocity() : Point2D.ZERO;
         boolean moving = dash.active() || launchVelocity.magnitude() > 1e-9;
         shots.playerPose(new Point2D(playerX,playerY),router.aimPoint(),weapons.equipped());
-        boolean trainingRange = training != null && training.area == WorkshopTraining.Area.MACHINE;
-        var shot = weapons.shoot(workshop || trainingRange,vitals.shield()==vitals.shieldCapacity(),
+        var shot = weapons.shoot(freeFirePractice(),vitals.shield()==vitals.shieldCapacity(),
                 moving,economy.power(),economy.saving(),weapons.slot.active(BattleSlot.Result.ARC),
                 chamberPress == weapons.equipped() ? vitals : null);
         if (shot == null) return;
@@ -961,7 +979,7 @@ public final class ChambyrinthApp extends GameApplication {
     void updateLoadoutHud(double dt) {
         if (combatLoadout == null) return;
         combatLoadout.update(dt, weapons, reflect, dash, economy, vitals,
-                dash.frozen() || iceFreeze.active(), workshop, settingsStore.visuals(), allowsBattleSlot());
+                dash.frozen() || iceFreeze.active(), workshop || sandbox != null, settingsStore.visuals(), allowsBattleSlot());
     }
     private void updateSwitchPrompt() {
         if (switchPrompt == null) return;
@@ -1055,7 +1073,7 @@ public final class ChambyrinthApp extends GameApplication {
     }
 
     private void announceLastStand() {
-        noticeText.setText("不屈发动 · 免死 2 秒");
+        noticeText.setText("不屈发动，免死 2 秒");
         noticeTime=1.5;
         GameSound.LAST_STAND.play();
     }
@@ -1445,8 +1463,8 @@ public final class ChambyrinthApp extends GameApplication {
                 if (session.activeBounty!=null) {
                     boolean earned=session.activeBounty.completeOnClear();
                     bountyText.setText(earned
-                            ? "悬赏完成 · 改枪券 +"+session.activeBounty.rewardTickets()
-                            : "悬赏未完成 · " + session.activeBounty.description());
+                            ? "悬赏完成：改枪券 +"+session.activeBounty.rewardTickets()
+                            : "悬赏未完成：" + session.activeBounty.description());
                     bountyNoticeTime=3;
                     if (earned) {
                         tickets+=session.activeBounty.rewardTickets();
@@ -1466,7 +1484,7 @@ public final class ChambyrinthApp extends GameApplication {
                 return settingsStore.visuals().get(VisualOptions.Channel.FLASH);
             }
             public void trialExpired() {
-                noticeText.setText("试炼超时  ·  击败剩余精英后离开");
+                noticeText.setText("试炼超时，击败剩余精英后离开");
                 noticeTime = 3;
             }
             public void trialFinished(int roomId, boolean success) {
@@ -1495,8 +1513,8 @@ public final class ChambyrinthApp extends GameApplication {
                     }
                 }
                 saves.cleared(roomId);
-                noticeText.setText(earned > 0 ? "试炼完成  ·  改枪券 +" + earned
-                        : "试炼结束  ·  未获得改枪券");
+                noticeText.setText(earned > 0 ? "试炼完成：改枪券 +" + earned
+                        : "试炼结束：未获得改枪券");
                 noticeTime=3;
                 updateCombatHud(0);
             }
@@ -2005,7 +2023,7 @@ public final class ChambyrinthApp extends GameApplication {
             stages.placeRewardChest(room.id(), center.add(48,32),"首领宝箱","草坪战利品");
             battleDoors.open();
             stages.placeBossExit(center);
-            if (stageNumber == 3) activeFloor = loop.label(stageNumber) + "  ·  " + session.roomName(room.kind());
+            if (stageNumber == 3) activeFloor = loop.label(stageNumber) + "  " + session.roomName(room.kind());
             saves.profile.bossCleared(loop, stageNumber);
             saves.cleared(room.id());
             if (loop == CampaignLoop.FIRST) {
@@ -2016,8 +2034,7 @@ public final class ChambyrinthApp extends GameApplication {
                 });
                 noticeTime = 4;
             }
-            if (stageNumber == 5) music.silenceAfterBoss();
-            else updateMusic();
+            music.fadeOutBossAfterVictory();
         };
         boss = switch (stageNumber) {
             case 3 -> new DealerBattle(center,shots,combatWorld,victory,loop);
@@ -2064,7 +2081,7 @@ public final class ChambyrinthApp extends GameApplication {
 
     static String altarNotice(WeaponMod mod, WeaponState.Profile target) {
         String destination = target == null ? "已放入背包" : "已自动装配至 " + target.displayName;
-        String headline = "旧炉祭坛  ·  " + mod.name + " " + destination + "  ·  最大生命 -1";
+        String headline = "旧炉祭坛：" + mod.name + " " + destination + "（最大生命 -1）";
         return target == null ? headline + "\n非战斗时可在暂停页「已安装配件」替换" : headline;
     }
 

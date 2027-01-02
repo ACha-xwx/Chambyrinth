@@ -271,14 +271,14 @@ final class RunEconomy {
     private void recordWeapon(Chest chest) {
         chest.weaponTaken=true;
         rememberGuaranteedWeapon.accept(chest.weapon);
-        chest.receipts.add("获得武器 · "+chest.weapon.displayName);
+        chest.receipts.add("获得武器 "+chest.weapon.displayName);
     }
     List<WeaponState.Profile> carriedWeapons() {
         return WeaponState.WEAPONS.stream().filter(weapons::unlocked).toList();
     }
     boolean declineWeapon(Chest chest) {
         if (!chest.opened || chest.weaponTaken || chest.weapon==null) return false;
-        chest.receipts.add("已放弃 · " + chest.weapon.displayName);
+        chest.receipts.add("已放弃 " + chest.weapon.displayName);
         chest.weapon = null;
         return true;
     }
@@ -315,7 +315,7 @@ final class RunEconomy {
         boolean store=storeOnly(c.part);
         if(install && !weapons.receive(c.part)) return;
         if(install) c.receivedPart=c.part;
-        c.receipts.add((!install?"已放弃 · ":store?"已入库 · ":"已安装 · ")+c.part.name);
+        c.receipts.add((!install?"已放弃 ":store?"已入库 ":"已安装 ")+c.part.name);
         c.part=null;
     }
 
@@ -403,6 +403,7 @@ final class RunEconomy {
         return weapons.compatibleProfile(part)==null || replacedBy(part)==part;
     }
     String partDetails(WeaponMod part) { return part.detailsFor(weapons.compatibleProfile(part)); }
+    String partDescription(WeaponMod part) { return part.descriptionFor(weapons.compatibleProfile(part)); }
     WeaponState.Profile switchFor(WeaponMod part) {
         var target = weapons.compatibleProfile(part);
         return target == weapons.equipped() ? null : target;
@@ -420,7 +421,7 @@ final class RunEconomy {
         for(var entry:doses.entrySet()) {
             if(count==0) text.append(fighting ? "生效中" : "下一战");
             if(count==3) text.append('\n');
-            text.append("  ").append(entry.getKey().title).append('·').append(entry.getValue()).append("战");
+            text.append("  ").append(entry.getKey().title).append(' ').append(entry.getValue()).append("战");
             readout.add(new HudDose(entry.getKey(),entry.getValue(),fighting));
             count++;
         }
@@ -428,7 +429,7 @@ final class RunEconomy {
         hudDoses=List.copyOf(readout);
     }
     List<String> passiveNames() { return acquired.stream().map(passive -> passive.title).toList(); }
-    String passiveText() { return String.join(" · ", passiveNames()); }
+    String passiveText() { return String.join("  ", passiveNames()); }
     String drink() {
         if(carried==null) return "药槽为空";
         var used=carried;
@@ -449,8 +450,8 @@ final class RunEconomy {
             }
         }
         carried=null;
-        if(used.rooms==0) return "已饮用"+used.title+" · "+used.effect;
-        return used.title+" · "+(fighting?"生效中":"下一战生效")+" · 剩余 "+doses.get(used)+" 场";
+        if(used.rooms==0) return "已饮用"+used.title+"："+used.effect;
+        return used.title+"（"+(fighting?"生效中":"下一战生效")+"，剩余 "+doses.get(used)+" 场）";
     }
     void beginBattle() {
         fighting=true;

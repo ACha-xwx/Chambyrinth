@@ -4,6 +4,7 @@ import com.chambyrinth.PauseButton.Decoration;
 import com.chambyrinth.PauseButton.Tier;
 import com.chambyrinth.RunEconomy.OfferKind;
 import com.chambyrinth.RunEconomy.Potion;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Cursor;
@@ -16,6 +17,8 @@ import javafx.scene.image.PixelReader;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -288,7 +291,7 @@ final class EconomyPanel {
         if (category == OfferKind.POTION && run.carried() != null)
             page.place(page.label("随身  " + run.slotText(), 15, MUTED), 196, 56, 166, 42);
         if (credit > 0) {
-            String hint = "本店可抵 " + credit + " 金币    ·    首购按余额补差，结账优先抵扣";
+            String hint = "本店可抵 " + credit + " 金币（结账优先抵扣）";
             page.place(centered(page.label(hint, 14, CYAN)), LEFT, 104, 652, creditHeight);
         }
 
@@ -357,7 +360,7 @@ final class EconomyPanel {
         String price = due == 0 ? "全额抵扣 " + item.price() + " 金币" : due + " 金币";
         if (due > 0 && due < item.price()) price += " + 抵扣 " + (item.price() - due);
         String caption = sold ? "售罄"
-                : (disabled ? "金币不足 · " : "购买 · ") + price;
+                : (disabled ? "金币不足 " : "购买 ") + price;
         if (left != null) caption = run.carried() == null ? "取回药水" : "交换随身药";
         var buy = button(caption, Tier.OFFER, 286, 36, () -> {
             feedback = "";
@@ -380,15 +383,52 @@ final class EconomyPanel {
                 : ticketBadge(52);
         if (disabled) art.setOpacity(.52);
         page.place(art, x + 14, y + 14, 52, 52);
-        page.place(name, x + 78, y + 12, 226, 26);
+        page.place(name, x + 78, y + 10, 226, 24);
         String description = potion != null ? potion.description() : mod != null ? run.partDetails(mod) : "改枪机摇奖 1 次";
-        if (left != null) description = "寄放 · " + description;
+        if (left != null) description = "寄放：" + description;
         buy.setAccessibleText(caption + "，" + name.getText());
         buy.setAccessibleHelp(description);
-        var effect = copy(page, description, mod==null ? 14 : 13, disabled ? "#829EB8" : MUTED);
-        effect.setAlignment(Pos.TOP_LEFT);
-        page.place(effect, x + 78, y + 40, 226, height - 92);
+        if (mod != null) {
+            var tags = modTags(page, mod);
+            if (disabled) tags.setOpacity(.62);
+            page.place(tags, x + 78, y + 36, 226, 22);
+            String bodyText = mod.weaponLabel().isEmpty()
+                    ? run.partDescription(mod)
+                    : mod.weaponLabel() + "。" + run.partDescription(mod);
+            var effect = copy(page, bodyText, 13, disabled ? "#829EB8" : MUTED);
+            effect.setAlignment(Pos.TOP_LEFT);
+            page.place(effect, x + 78, y + 60, 226, height - 112);
+        } else {
+            var effect = copy(page, description, 14, disabled ? "#829EB8" : MUTED);
+            effect.setAlignment(Pos.TOP_LEFT);
+            page.place(effect, x + 78, y + 40, 226, height - 92);
+        }
         page.place(buy, x + 16, y + height - 48, 286, 36);
+    }
+
+    private static Label modTag(PauseSubmenu page, String text, String textColor, String borderColor) {
+        var tag = page.label(text, 11, textColor);
+        tag.setMinWidth(Region.USE_PREF_SIZE);
+        tag.setPadding(new Insets(1, 5, 1, 5));
+        tag.setStyle("-fx-background-color: #0D1A25; -fx-border-color: " + borderColor
+                + "; -fx-border-width: 2; -fx-background-radius: 10; -fx-border-radius: 10;"
+                + " -fx-effect: dropshadow(one-pass-box, #050a14, 0, 1, 1, 1);");
+        return tag;
+    }
+
+    private static HBox modTags(PauseSubmenu page, WeaponMod mod) {
+        String qColor = switch (mod.quality) {
+            case TOP -> GOLD;
+            case RARE -> CYAN;
+            case COMMON -> MUTED;
+            case FLAWED -> "#FF869C";
+        };
+        var row = new HBox(4,
+                modTag(page, mod.quality.label, qColor, qColor),
+                modTag(page, mod.theme.name, mod.theme.color, mod.theme.color),
+                modTag(page, mod.slot.name + "槽", "#CFE2F0", "#52739B"));
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     private void finishPurchase(RunEconomy.Shop shelf, int index) {
@@ -408,7 +448,7 @@ final class EconomyPanel {
         var old = run.replacedBy(mod);
         var next = run.switchFor(mod);
         String action = next != null ? "切至" + next.displayName + "，"
-                : mod.weaponLabel().isEmpty() ? "" : mod.weaponLabel() + " · ";
+                : mod.weaponLabel().isEmpty() ? "" : mod.weaponLabel() + " ";
         return action + mod.slot.name + "槽装入" + mod.name + (old == null ? "" : "，收纳" + old.name);
     }
 
@@ -418,7 +458,7 @@ final class EconomyPanel {
 
     private void passiveView(int stage, String floorLabel) {
         var page = new PauseSubmenu(SHOP_WIDTH, 464, 154, "能力老虎机", font);
-        String prompt = floorLabel + "    印记转出了三项能力，任选一项。本局生效，不用券。";
+        String prompt = floorLabel + "    三选一，本局生效，不耗券";
         page.place(centered(page.label(prompt, 16, GOLD)), LEFT, 58, 652, 36);
         for (int x : new int[]{124, 616}) WorkshopFramePainter.drawDiamond(page.g, x, 75, BRASS);
         var choices = run.passives(stage);
@@ -530,7 +570,7 @@ final class EconomyPanel {
         };
         // Show every drop once. Weapons have their own row with the switch key.
         var receipts = chest.receipts.stream()
-                .filter(text -> chest.weapon == null || !text.equals("获得武器 · " + chest.weapon.displayName)).toList();
+                .filter(text -> chest.weapon == null || !text.equals("获得武器 " + chest.weapon.displayName)).toList();
         int bottleHeight = chest.waiting == Potion.POWER || run.carried() == Potion.POWER ? 102 : 84;
         int potionBlock = chest.waiting != null ? bottleHeight + 52 : chest.lastTaken != null ? 94 : 0;
         int partBlock = chest.part != null ? 152 : chest.receivedPart != null ? 84 : 0;
@@ -572,10 +612,20 @@ final class EconomyPanel {
             var mod = chest.part;
             PauseFramePainter.drawRecessedBox(page.g, LEFT, top, 552, 142, STEEL);
             page.place(PauseSubmenu.partBadge(mod, 48), 60, top + 18, 48, 48);
+            var titleName = page.label(mod.name, 16, PAPER);
+            titleName.setMinWidth(Region.USE_PREF_SIZE);
+            var tags = modTags(page, mod);
+            var spacer = new Region();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
+            var compat = page.label(mod.weaponLabel().isEmpty() ? "全武器通用" : mod.weaponLabel(), 12, MUTED);
+            compat.setMinWidth(Region.USE_PREF_SIZE);
+            var headRow = new HBox(6, titleName, tags, spacer, compat);
+            headRow.setAlignment(Pos.CENTER_LEFT);
+            page.place(headRow, 120, top + 6, 458, 24);
             String message = modReceipt(mod);
-            page.place(copy(page, message, 15, GOLD), 120, top + 6, 458, 22);
+            page.place(copy(page, message, 13, GOLD), 120, top + 31, 458, 18);
             String details=run.partDetails(mod);
-            page.place(copy(page, details, 14, PAPER), 120, top + 28, 458, 64);
+            page.place(copy(page, run.partDescription(mod), 13, PAPER), 120, top + 50, 458, 42);
             var install = button(run.storeOnly(mod) ? "收入库存" : "确认安装", Tier.PRIMARY, 254, 36, () -> resolve(chest, true));
             install.setAccessibleHelp(message + "。" + details);
             page.place(install, 60, top + 94, 254, 36);
@@ -635,7 +685,7 @@ final class EconomyPanel {
         page.place(page.label(potion == null ? "空" : potion.title, 18, PAPER), x + 74, y + 22, width - 88, 22);
         if (potion != null) {
             page.place(potionBadge(potion), x + 12, y + ((height - 52) / 2 & ~1), 52, 52);
-            String effect = potion.rooms == 0 ? potion.effect : potion.effect + " · " + potion.rooms + " 房";
+            String effect = potion.rooms == 0 ? potion.effect : potion.effect + "（" + potion.rooms + " 房）";
             page.place(copy(page, effect, 12, MUTED), x + 74, y + 45, width - 88, height - 51);
         }
     }

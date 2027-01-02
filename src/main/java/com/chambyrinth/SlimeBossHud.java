@@ -233,7 +233,7 @@ final class SlimeBossHud extends Pane {
             status = "平息";
             statusColor = CLEARED_TEXT;
         } else if (superArmor) {
-            status = "巨型 · 半场扫线";
+            status = "巨型：半场扫线";
             statusColor = SWEEP_TEXT;
         } else if (model.support == SlimeEncounter.Support.MEND) {
             status = "凝胶再生";

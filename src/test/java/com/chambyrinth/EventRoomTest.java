@@ -141,9 +141,9 @@ class EventRoomTest {
     }
 
     @Test void altarNoticeKeepsHealthCostInBothHeadlines() {
-        assertEquals("旧炉祭坛  ·  恒压枪机 已自动装配至 手枪  ·  最大生命 -1",
+        assertEquals("旧炉祭坛：恒压枪机 已自动装配至 手枪（最大生命 -1）",
                 ChambyrinthApp.altarNotice(WeaponMod.CONSTANT, WeaponState.Profile.PISTOL));
-        assertEquals("旧炉祭坛  ·  恒压枪机 已放入背包  ·  最大生命 -1\n非战斗时可在暂停页「已安装配件」替换",
+        assertEquals("旧炉祭坛：恒压枪机 已放入背包（最大生命 -1）\n非战斗时可在暂停页「已安装配件」替换",
                 ChambyrinthApp.altarNotice(WeaponMod.CONSTANT, null));
     }
 }

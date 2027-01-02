@@ -181,7 +181,7 @@ final class CombatLoadoutHud extends Group {
         discoveryTime=Math.max(0,discoveryTime-dt);
         if (discoveryTime==0) {
             if (discoveries.isEmpty()) return "";
-            discoveryText="发现联动  ·  "+discoveries.remove().title;
+            discoveryText="发现联动："+discoveries.remove().title;
             discoveryTime=2;
         }
         brush.save();

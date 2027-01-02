@@ -43,10 +43,10 @@ class CombatLoadoutHudTest {
             for (int x=90; x<186; x++) assertEquals(before.getArgb(x,272),after.getArgb(x,272));
             prompt.update(guns);
             assertTrue(prompt.isVisible());
-            assertEquals("[Q] 完美切枪 · 收束爆发",prompt.getAccessibleText());
+            assertEquals("[Q] 完美切枪 收束爆发",prompt.getAccessibleText());
             guns.advance(.55);
             prompt.update(guns);
-            assertEquals("[Q] 普通快切 · 收束爆发",prompt.getAccessibleText());
+            assertEquals("[Q] 普通快切 收束爆发",prompt.getAccessibleText());
             guns.advance(.451);
             prompt.update(guns);
             assertFalse(prompt.isVisible());

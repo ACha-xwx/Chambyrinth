@@ -12,10 +12,12 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Slider;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
+import javafx.scene.text.Font;
 import javafx.util.Duration;
 
 import java.util.ArrayList;
@@ -35,6 +37,13 @@ final class GameUi {
     }
     static void card(Region node) {
         node.getStyleClass().add("game-card");
+    }
+
+    static Tooltip tooltip(String text, String font) {
+        var tip = new Tooltip(text);
+        if (font != null && !font.isBlank()) tip.setFont(Font.font(font, 13));
+        tip.setShowDelay(Duration.millis(220));
+        return tip;
     }
 
     static void bindActionSound(ButtonBase control) {

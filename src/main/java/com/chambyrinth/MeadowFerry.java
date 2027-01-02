@@ -139,8 +139,8 @@ final class MeadowFerry {
 
     enum Status {
         NONE(""), DEPART("开船"), RECALL("拉杆叫船"), BOARD("走上甲板后可开船"),
-        SAILING("渡船航行中 · 可走动、射击"), ARRIVING("渡船驶来"),
-        ON_SHUTTLE("横移船 · 可走动、射击"), BOARD_SHUTTLE("沿甲板直接上船"),
+        SAILING("渡船航行中，可走动射击"), ARRIVING("渡船驶来"),
+        ON_SHUTTLE("横移船，可走动射击"), BOARD_SHUTTLE("沿甲板直接上船"),
         WAIT_SHUTTLE("横移船经过时可登船");
 
         final String caption;

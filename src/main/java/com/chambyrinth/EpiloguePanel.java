@@ -54,7 +54,7 @@ final class EpiloguePanel extends PauseSubmenu {
     }
 
     EpiloguePanel(String font, MillStory story, Runnable close, VisualOptions visuals) {
-        super(920, 492, 172, "第一章 · 初现转机", font);
+        super(920, 492, 172, "第一章 初现转机", font);
         this.story = story;
         this.visuals = visuals;
         this.stripFont = Font.font(font, 14);
@@ -297,9 +297,9 @@ final class EpiloguePanel extends PauseSubmenu {
         sg.setTextAlign(TextAlignment.LEFT);
         sg.setTextBaseline(VPos.CENTER);
         sg.setFill(INK);
-        sg.fillText("已获关键物 · 铜钥匙（侧门）", x + 49, y + 17);
+        sg.fillText("已获关键物：铜钥匙（侧门）", x + 49, y + 17);
         sg.setFill(GOLD_HI);
-        sg.fillText("已获关键物 · 铜钥匙（侧门）", x + 48, y + 16);
+        sg.fillText("已获关键物：铜钥匙（侧门）", x + 48, y + 16);
         sg.restore();
     }
 

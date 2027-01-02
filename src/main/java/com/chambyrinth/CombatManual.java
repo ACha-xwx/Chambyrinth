@@ -98,7 +98,7 @@ final class CombatManual {
     static String resonance(WeaponMod.Theme theme) {
         var mods = resonanceMods(theme);
         return "单把武器集齐 3 件同流派配件即可激活。\n\n" + theme.resonanceEffect
-                + "\n\n可用配件 · " + mods.size() + " 件\n" + mods.stream().map(m -> m.name).collect(Collectors.joining("、"));
+                + "\n\n可用配件（" + mods.size() + " 件）\n" + mods.stream().map(m -> m.name).collect(Collectors.joining("、"));
     }
 
     static String turnaround() { return turnaround("[R]"); }

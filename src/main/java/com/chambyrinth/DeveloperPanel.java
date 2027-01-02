@@ -18,7 +18,7 @@ final class DeveloperPanel extends PauseSubmenu {
         super(780, 596, 108, "开发者选项", font);
         setId("pause-sub-devtools");
         recess(LEFT, 56, 688, 32);
-        var note = label("仅本次运行生效   ·   传送保留随身物品", 15, "#BAD2E7");
+        var note = label("仅本次运行生效，传送保留随身物品", 15, "#BAD2E7");
         note.setAlignment(Pos.CENTER);
         place(note, LEFT + 14, 56, 660, 32);
         section("调试开关", LEFT, 98, COLUMN, CYAN);
@@ -43,7 +43,7 @@ final class DeveloperPanel extends PauseSubmenu {
         seedLabel.setId("devtools-seed");
         seedLabel.setAlignment(Pos.CENTER);
         place(seedLabel, LEFT + 10, 500, 240, 42);
-        guide("↑↓←→ 导航 · Space 开关", 310, 511, 226).setAlignment(Pos.CENTER);
+        guide("↑↓←→ 导航  Space 开关", 310, 511, 226).setAlignment(Pos.CENTER);
         place(back, 540, 500, 194, 42);
 
         var controls = new ArrayList<Control>();

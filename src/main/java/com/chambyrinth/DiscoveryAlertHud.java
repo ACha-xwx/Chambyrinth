@@ -518,11 +518,11 @@ final class DiscoveryAlertHud extends Pane {
     private static String enemyRoleTag(EnemyKind kind) {
         return switch (kind) {
             case SCOUT -> "快近战";
-            case RED_BUD -> "远·2连发";
+            case RED_BUD -> "远程 2连发";
             case AXEMAN -> "远投斧";
-            case BLUE_BUD -> "远·冰冻";
+            case BLUE_BUD -> "远程 冰冻";
             case GUARD -> "双连斩";
-            case VIOLET_BUD -> "远·留毒";
+            case VIOLET_BUD -> "远程 留毒";
             case THORN_CANNON -> "重核炮";
             case SCAVENGER -> "偷宝怪";
             case BOAR -> "冲锋";

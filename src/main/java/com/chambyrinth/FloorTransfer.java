@@ -46,23 +46,23 @@ final class FloorTransfer {
             if (meadow.matches()) {
                 String stage = meadow.group(2);
                 int count = stage.length() > 1 ? BLADES : Math.min(BLADES, Integer.parseInt(stage));
-                return new Region("MEADOW  ·  STAGE " + meadow.group(1) + "-" + stage, EMERALD, MINT, SUN, (1 << count) - 1);
+                return new Region("MEADOW  STAGE " + meadow.group(1) + "-" + stage, EMERALD, MINT, SUN, (1 << count) - 1);
             }
             var river = RIVER.matcher(destination);
             if (river.matches()) {
                 String loop = river.group(1), stage = river.group(2);
                 int count = stage.length() > 1 ? BLADES : Math.min(BLADES, Integer.parseInt(stage));
                 boolean loop2 = "2".equals(loop);
-                return new Region("CANAL  ·  STAGE " + loop + "-" + stage,
+                return new Region("CANAL  STAGE " + loop + "-" + stage,
                         loop2 ? GOLD : EMERALD, loop2 ? SUN : MINT, loop2 ? SILVER : SUN, (1 << count) - 1);
             }
             return switch (destination) {
-                case "独立改枪层", "安全工坊" -> new Region("WORKSHOP  ·  工坊", CYAN, ICE, SILVER, 1);
-                case "角色之家" -> new Region("SAFEHOUSE  ·  起点", CYAN, ICE, SILVER, 1);
-                case "配枪坪", "移动射击场" -> new Region("TRAINING  ·  试炼", CYAN, ICE, SUN, 0b001001);
+                case "独立改枪层", "安全工坊" -> new Region("WORKSHOP  工坊", CYAN, ICE, SILVER, 1);
+                case "角色之家" -> new Region("SAFEHOUSE  起点", CYAN, ICE, SILVER, 1);
+                case "配枪坪", "移动射击场" -> new Region("TRAINING  试炼", CYAN, ICE, SUN, 0b001001);
                 case "进阶战术演武场", "双枪快切派生靶", "节奏弹反与空盾救援", "狙击开镜远靶", "满充绝境转机演练" ->
-                        new Region("SANDBOX  ·  演武", GOLD, SUN, SILVER, 0b010101);
-                case "草坪结算" -> new Region("EXPEDITION  ·  结算", SUN, SILVER, SUN, 0b111111);
+                        new Region("SANDBOX  演武", GOLD, SUN, SILVER, 0b010101);
+                case "草坪结算" -> new Region("EXPEDITION  结算", SUN, SILVER, SUN, 0b111111);
                 default -> new Region("CHAMBYRINTH", CYAN, ICE, SUN, 1);
             };
         }

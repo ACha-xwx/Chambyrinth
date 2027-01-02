@@ -117,6 +117,8 @@ final class DealerEncounter {
     private double remaining = TRANSITION_SECONDS, duration = TRANSITION_SECONDS;
     private boolean phase2, shieldNextRound, cheatAttemptedThisRound;
     private boolean forceNextCheat;
+    private Point2D energyOrb;
+    private boolean energyOrbSpawned, energyOrbCollected;
     private int activeColumn = -1;
     private double columnRemaining, scrollTimer, lockCooldown, shieldHitDebounce;
     private int shieldedColumn = -1, shieldHitsRemaining;
@@ -314,6 +316,9 @@ final class DealerEncounter {
         if (!Double.isFinite(amount) || !(amount > 0) || hp <= 0 || step == Step.CLEARED || step == Step.PHASE_SHIFT) {
             return 0;
         }
+        if (fromLocal != null && Double.isFinite(fromLocal.getX()) && Double.isFinite(fromLocal.getY())) {
+            player = fromLocal;
+        }
         if (mirrorShieldRemaining > 0) {
             boolean blocked = mirrorFullShield || fromLocal == null || fromLocal.getY() >= -12;
             if (blocked) return 0;
@@ -357,6 +362,10 @@ final class DealerEncounter {
     private void enterPhaseShift() {
         phase2 = true;
         shieldNextRound = true;
+        if (!energyOrbSpawned) {
+            energyOrbSpawned = true;
+            energyOrb = BossEnergyOrb.spawnPoint(player, ARENA_RADIUS, 64);
+        }
         mirrorShieldRemaining = 0;
         mirrorFullShield = false;
         slowZoneRemaining = 0;
@@ -372,6 +381,7 @@ final class DealerEncounter {
 
     void defeat() {
         hp = 0;
+        energyOrb = null;
         mirrorShieldRemaining = 0;
         mirrorFullShield = false;
         slowZoneRemaining = 0;
@@ -385,6 +395,14 @@ final class DealerEncounter {
         step = Step.CLEARED;
         remaining = 0;
         duration = 1;
+    }
+
+    Point2D energyOrb() { return energyOrb; }
+
+    boolean pollEnergyOrbCollected() {
+        boolean collected = energyOrbCollected;
+        energyOrbCollected = false;
+        return collected;
     }
 
     // --- Target Plate Interaction ---
@@ -732,6 +750,10 @@ final class DealerEncounter {
             return;
         }
         player = localFeet;
+        if (energyOrb != null) {
+            energyOrb = BossEnergyOrb.stepPickup(energyOrb, localFeet, dt);
+            if (energyOrb == null) energyOrbCollected = true;
+        }
         lockCooldown = Math.max(0, lockCooldown - dt);
         shieldHitDebounce = Math.max(0, shieldHitDebounce - dt);
         shieldOpenRemaining = Math.max(0, shieldOpenRemaining - dt);

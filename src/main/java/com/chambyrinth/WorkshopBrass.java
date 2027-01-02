@@ -55,10 +55,10 @@ final class WorkshopBrass {
 
         g.setFont(Font.font(font, 12));
         String effect = s.condition() == WorkshopStrategy.Condition.DOUBLE_LINE_REBATE
-                ? "双线返券 · 剩" + rebatesLeft + "次" : s.condition().effect;
+                ? "双线返券（剩" + rebatesLeft + "次）" : s.condition().effect;
         shadowText(g, effect, 438, 60, 128, PAPER);
         String lock = s.lockCost() == 0 ? "锁" + s.nextLockCost() : "已锁" + s.lockCost();
-        shadowText(g, lock + "G · 拨" + s.nudgeCost() + "G", 438, 75, 128, COOL);
+        shadowText(g, lock + "G  拨" + s.nudgeCost() + "G", 438, 75, 128, COOL);
     }
 
     private static void drawHeatGauge(GraphicsContext g, String font, int heat) {

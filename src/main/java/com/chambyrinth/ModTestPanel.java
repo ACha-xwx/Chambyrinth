@@ -74,7 +74,7 @@ final class ModTestPanel extends PauseSubmenu {
         place(scroll, CONTENT_X, 206, CONTENT_WIDTH, 312);
         rule(CONTENT_X, 528, CONTENT_WIDTH);
         place(back, CONTENT_X, 540, 182, 40);
-        guide("↑↓ 选择 · Enter 安装/卸下 · Esc 返回", 240, 550, 456).setAlignment(Pos.CENTER);
+        guide("↑↓ 选择    Enter 安装/卸下    Esc 返回", 240, 550, 456).setAlignment(Pos.CENTER);
         place(resume, 708, 540, 166, 40);
 
         refreshPanel();
@@ -223,7 +223,7 @@ final class ModTestPanel extends PauseSubmenu {
             else slots.getChildren().set(index, card);
             index++;
         }
-        status.setText("当前武器  " + weapons.equipped().displayName + "    ·    免费安装，立即生效");
+        status.setText("当前武器  " + weapons.equipped().displayName + "（免费安装，立即生效）");
     }
 
     private void install(WeaponMod mod) {

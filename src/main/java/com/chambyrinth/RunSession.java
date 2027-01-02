@@ -311,7 +311,7 @@ final class RunSession {
         StringBuilder report = new StringBuilder("Chambyrinth \u672c\u5730\u6218\u62a5\n");
         if (app.dailyRun) report.append("\u65e5\u671f\uff1a").append(app.dailyDate).append('\n');
         report.append("\u6a21\u5f0f\uff1a").append(app.dailyRun ? "\u6bcf\u65e5\u6311\u6218" : "\u666e\u901a");
-        if (app.loop == CampaignLoop.SECOND) report.append(" \u00b7 \u4e8c\u5468\u76ee");
+        if (app.loop == CampaignLoop.SECOND) report.append(" 二周目");
         report.append('\n');
         report.append("\u79cd\u5b50\uff1a").append(app.runSeed).append("\n")
                 .append("关卡：").append(app.loop.label(app.stageNumber)).append("\n")
@@ -332,7 +332,7 @@ final class RunSession {
 
     private String archetypeText() {
         var themes = app.economy.resonances().stream().map(theme -> theme.name).toList();
-        if (!themes.isEmpty()) return String.join(" \u00b7 ", themes);
+        if (!themes.isEmpty()) return String.join(" / ", themes);
         String passive = app.economy.passiveText();
         return passive.isEmpty() ? "\u672a\u5f62\u6210" : passive;
     }

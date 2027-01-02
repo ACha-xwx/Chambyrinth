@@ -28,11 +28,11 @@ class SlimeEncounterTest {
 
     @Test void formationTitlesExplainHowStackCrossAndSplitAttacksDiffer() {
         var encounter=new SlimeEncounter(17);
-        assertEquals("叠阵·双环弹幕",encounter.title());
+        assertEquals("叠阵 双环弹幕",encounter.title());
         encounter.formation=SlimeEncounter.Formation.CROSS;
-        assertEquals("夹击·交叉弹幕",encounter.title());
+        assertEquals("夹击 交叉弹幕",encounter.title());
         encounter.formation=SlimeEncounter.Formation.SPLIT;
-        assertEquals("散阵·各自出招",encounter.title());
+        assertEquals("散阵 各自出招",encounter.title());
     }
 
     static SlimeEncounter.Body live(SlimeEncounter boss) {

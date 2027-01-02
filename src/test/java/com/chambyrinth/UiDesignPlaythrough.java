@@ -666,7 +666,7 @@ public final class UiDesignPlaythrough {
             actionMatching("凯旋回家"::equals).fire();
             finishTransfer();
             check(state("lastReportText").toString().contains("关卡：2-5")
-                    && state("lastReportText").toString().contains("模式：每日挑战 · 二周目"),
+                    && state("lastReportText").toString().contains("模式：每日挑战 二周目"),
                     "second-loop settlement reports its numbered stage and mode");
             check(visibleUi().lookupAll(".label").stream().map(Labeled.class::cast)
                     .anyMatch(label -> "二周目通关".equals(label.getText())), "second-loop settlement title");
@@ -752,11 +752,11 @@ public final class UiDesignPlaythrough {
             check(!run.passivePending(4), "Enter claims the selected passive");
             openShop();
         });
-        step(() -> checkFocused("购买 · 12 金币"));
+        step(() -> checkFocused("购买 12 金币"));
         capture("01-shop-potions", true);
         step(() -> menuKey(KeyCode.TAB, false));
         step(() -> {
-            checkFocused("购买 · 16 金币");
+            checkFocused("购买 16 金币");
             for (int i = 0; i < 4; i++) {
                 Event.fireEvent(scene().getFocusOwner(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "",
                         KeyCode.ENTER, false, false, false, false));
@@ -773,7 +773,7 @@ public final class UiDesignPlaythrough {
             check(run.vitals.coins() == 100, "cancel leaves the wallet untouched");
             run.putInBelt(RunEconomy.Potion.DASH);
             actionMatching("药水"::equals).fire();
-            actionMatching("购买 · 8 金币"::equals).fire();
+            actionMatching("购买 8 金币"::equals).fire();
         });
         step(() -> {
             inspectScreen("full potion slot confirmation", true);
@@ -1210,7 +1210,7 @@ public final class UiDesignPlaythrough {
             check(chips != null, "acquired passives shown");
             String text = ((RunEconomy) state("economy")).passiveText();
             var names = chips.lookupAll(".label").stream().map(Labeled.class::cast).map(Labeled::getText).toList();
-            check(names.containsAll(List.of(text.split(" · "))), "all acquired passive names rendered");
+            check(names.containsAll(List.of(text.split("  "))), "all acquired passive names rendered");
             checkInstalledSlotColors((WeaponState) state("weapons"));
         });
         capture("01-pause-default-passives", true);
@@ -1527,13 +1527,13 @@ public final class UiDesignPlaythrough {
         capture("shop-parts",true);
         step(()->{
             int coins=((PlayerVitals)state("vitals")).coins();
-            actionMatching("购买 · 16 金币"::equals).fire();
+            actionMatching("购买 16 金币"::equals).fire();
             check(((PlayerVitals)state("vitals")).coins()==coins,"part payment before confirmation");
             actionMatching("支付 16 金币"::equals).fire();
             check(((PlayerVitals)state("vitals")).coins()==coins-16,"stage 1-4 part price");
         });
         click("药水");
-        step(()->check(actionMatching("购买 · 10 金币"::equals)!=null,"stage 1-4 energy bottle on potion shelf"));
+        step(()->check(actionMatching("购买 10 金币"::equals)!=null,"stage 1-4 energy bottle on potion shelf"));
         step(GrassPlaythrough::esc);
         step(()->call("result",new Class<?>[]{boolean.class},true));
         step(GrassPlaythrough::esc);

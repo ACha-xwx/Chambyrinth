@@ -174,9 +174,10 @@ final class LoadoutPanel extends PauseSubmenu {
             var remove = action("卸下", "remove", () -> edit(card, null));
             remove.getStyleClass().add("loadout-action-remove");
             remove.setDisable(!editable);
-            var tags = new HBox(6,
-                    chip(part.theme.name + "流派", part.theme.color),
+            var tags = new HBox(5,
                     chip(part.quality.label, qualityColor(part.quality)),
+                    chip(part.theme.name, part.theme.color),
+                    chip(part.slot.name + "槽", "#52739B"),
                     chip(part.supports(gun) ? "已生效" : "休眠中", part.supports(gun) ? "#7DE89A" : "#FF9E80"));
             var title = new VBox(3, label(part.name, 17, PAPER), tags);
             title.setMaxWidth(Double.MAX_VALUE);
@@ -192,7 +193,7 @@ final class LoadoutPanel extends PauseSubmenu {
         lockCaption();
         var stock = new VBox(5);
         var scroll = new ScrollPane(stock);
-        var reserveHint = label("悬停或选中背包配件查看效果说明", 12, MUTED);
+        var reserveHint = label("选中背包配件查看效果", 12, MUTED);
         reserveHint.setId("loadout-reserve-hint");
         reserveHint.setWrapText(true);
         reserveHint.setMaxWidth(Double.MAX_VALUE);
@@ -212,8 +213,8 @@ final class LoadoutPanel extends PauseSubmenu {
             var install = action(part == null ? "安装" : "替换", "install-" + mod.name(), () -> edit(card, mod));
             install.setDisable(!editable || mod == part);
             install.setAccessibleHelp(mod.descriptionFor(gun));
-            install.setTooltip(new Tooltip(mod.name + "（" + mod.theme.name + " · " + mod.quality.label + "）\n"
-                    + mod.descriptionFor(gun)));
+            install.setTooltip(GameUi.tooltip(mod.name + "（" + mod.theme.name + " " + mod.quality.label + "）\n"
+                    + mod.descriptionFor(gun), font));
             var row = new HBox(7, partBadge(mod, 36), name, qTag, install);
             row.setAlignment(Pos.CENTER_LEFT);
             row.setPadding(new Insets(3, 6, 3, 5));
@@ -253,7 +254,7 @@ final class LoadoutPanel extends PauseSubmenu {
             scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
             scroll.getStyleClass().add("codex-detail-scroll");
             VBox.setVgrow(scroll, Priority.ALWAYS);
-            var headerLabel = label("背包 · " + card.slot.name + "槽（" + stock.getChildren().size() + "）", 13, GOLD);
+            var headerLabel = label("背包 " + card.slot.name + "槽（" + stock.getChildren().size() + "）", 13, GOLD);
             VBox.setMargin(reserveHint, new Insets(4, 0, 0, 0));
             details.getChildren().addAll(headerLabel, scroll, reserveHint);
         }

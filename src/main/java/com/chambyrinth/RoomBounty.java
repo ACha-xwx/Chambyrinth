@@ -84,21 +84,21 @@ final class RoomBounty {
 
     String description() {
         return switch (kind) {
-            case PERFECT_PARRY -> "精准转机 · 完美弹反 2 次";
-            case TRAP_KILL -> "借力打力 · 机关击倒 3 名敌人";
-            case SPEED_CLEAR -> "疾风清场 · 30 秒内清空房间";
-            case NO_HEALTH_LOSS -> "滴血不沾 · 不损失生命值通关";
+            case PERFECT_PARRY -> "精准转机：完美弹反 2 次";
+            case TRAP_KILL -> "借力打力：机关击倒 3 名敌人";
+            case SPEED_CLEAR -> "疾风清场：30 秒内清空房间";
+            case NO_HEALTH_LOSS -> "滴血不沾：不损失生命值通关";
         };
     }
 
     String status() {
-        if (failed) return "悬赏失败 · " + description();
-        if (objectiveComplete()) return "悬赏完成 · " + description();
+        if (failed) return "悬赏失败：" + description();
+        if (objectiveComplete()) return "悬赏完成：" + description();
         return switch (kind) {
             case PERFECT_PARRY -> "悬赏 " + progress + "/" + target + " 完美弹反";
             case TRAP_KILL -> "悬赏 " + progress + "/" + target + " 机关击杀";
             case SPEED_CLEAR -> "悬赏 " + Math.max(0, (int) Math.ceil(timeLimit - elapsed)) + " 秒内清房";
-            case NO_HEALTH_LOSS -> "悬赏 · 生命值保持满";
+            case NO_HEALTH_LOSS -> "悬赏：生命值保持满";
         };
     }
 

@@ -318,7 +318,7 @@ final class WeaponState {
         return true;
     }
     String loadoutText() {
-        java.util.StringJoiner text=new java.util.StringJoiner("  ·  ");
+        java.util.StringJoiner text=new java.util.StringJoiner("  ");
         for (var slot:WeaponMod.Slot.values()) {
             var mod=installed(slot);
             if (mod==null) continue;

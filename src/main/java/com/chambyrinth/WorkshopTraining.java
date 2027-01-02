@@ -369,7 +369,7 @@ final class WorkshopTraining {
 
     void automaticFired(SwitchCombo.Move move, ShotSpec shot) {
         if (step != Step.MACHINE || attachments == null || move.skill() != SwitchCombo.Skill.BURST) return;
-        if (attachments.completed(move, shot)) passage("极速点射  ·  万花筒");
+        if (attachments.completed(move, shot)) passage("极速点射 万花筒");
         else if (shot.extras().prisms() == 0) feedback("切早了，换回霰弹枪再试");
     }
 
@@ -679,7 +679,7 @@ final class WorkshopTraining {
 
     String feedbackText(ReflectShield shield) {
         if (step==Step.PASSAGE || step==Step.EXIT) return "";
-        if ((step==Step.BLOCK || step==Step.PARRY) && shield.broken()) return "护盾破损 · 冷却中";
+        if ((step==Step.BLOCK || step==Step.PARRY) && shield.broken()) return "护盾破损，冷却中";
         if (step==Step.PARRY && !perfect && !flying && shield.parryWindowExpired()) return "松开右键";
         return !achievement.isEmpty() ? achievement : correctionTime>0 ? correction : "";
     }

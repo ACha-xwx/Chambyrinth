@@ -243,12 +243,13 @@
     -fx-background-color: #29271e;
     -fx-border-color: #ffda5c;
 }
-.workshop-panel .workshop-quality {
+.workshop-panel .workshop-quality,
+.workshop-panel .workshop-tag {
     -fx-background-color: #0d1a25;
     -fx-border-width: 2;
     -fx-border-radius: 10;
     -fx-background-radius: 10;
-    -fx-padding: 1 6;
+    -fx-padding: 1 5;
 }
 .workshop-panel .workshop-card-separator { -fx-background-color: #324c56; }
 .workshop-panel .game-action.workshop-card-action {
@@ -548,6 +549,7 @@
     -fx-background-color: #08111B;
 }
 .codex-list .placeholder .label {
+    -fx-font-family: "Fusion Pixel";
     -fx-text-fill: #70859A;
 }
 .codex-list .list-cell {
@@ -558,6 +560,8 @@
     -fx-border-width: 2;
     -fx-border-radius: 0;
     -fx-padding: 0 10;
+    -fx-font-family: "Fusion Pixel";
+    -fx-font-size: 15px;
     -fx-text-fill: #E2EEF8;
 }
 .codex-list .list-cell:empty,

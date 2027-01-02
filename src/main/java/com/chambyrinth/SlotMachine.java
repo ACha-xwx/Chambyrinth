@@ -99,7 +99,7 @@ final class SlotMachine {
     }
     List<Prize> prizes() { return List.copyOf(pending); }
     String title() { return theme==null?"工坊改枪机":theme.name+"改枪机"; }
-    String pool() { return theme==null?"棱镜 · 镜面 · 电弧 · 磁枢 · 燃点 · 蜂群":theme.name+"专属"; }
+    String pool() { return theme==null?"棱镜 / 镜面 / 电弧 / 磁枢 / 燃点 / 蜂群":theme.name+"专属"; }
     boolean guaranteed() { return training || starter && spins==2 && !everWon; }
     WeaponMod.Theme symbolTheme(int symbol) {
         return theme!=null?theme:WeaponMod.Theme.values()[Math.floorMod(symbol,WeaponMod.Theme.values().length)];

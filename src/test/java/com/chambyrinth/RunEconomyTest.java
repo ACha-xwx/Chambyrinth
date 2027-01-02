@@ -296,7 +296,7 @@ class RunEconomyTest {
         economy.drink();assertNull(economy.carried());
         assertTrue(economy.effectText().contains("下一战"));
         for(int i=potion.rooms;i>0;i--) {
-            economy.beginBattle();assertTrue(economy.effectText().contains("·"+i+"战"));
+            economy.beginBattle();assertTrue(economy.effectText().contains(" "+i+"战"));
             economy.beginBattle();economy.clearBattle();economy.clearBattle();
         }
         assertEquals("",economy.effectText());
@@ -619,7 +619,7 @@ class RunEconomyTest {
         assertTrue(run.exchangeBottle(chest));
         run.drink();
         run.beginBattle();
-        assertTrue(run.effectText().contains("强力药·3战"));
+        assertTrue(run.effectText().contains("强力药 3战"));
     }
 
     @Test void pickerRoundsChestGoldUpAndHarvestHealsEveryFifteenKills() {

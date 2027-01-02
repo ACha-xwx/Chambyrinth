@@ -228,7 +228,7 @@ class TrainingHudTest {
             var training = new WorkshopTraining(Area.SHIELD, null, null);
             var dash = new DashState();
             var shield = new ReflectShield();
-            String instruction = "独立盾条 · 耗尽冷却 7 秒";
+            String instruction = "独立盾条，耗尽冷却 7 秒";
             hud.update(training, WorkshopTraining.PAD, dash, shield);
             checkMeter(hud, instruction, "就绪");
             assertEquals(Color.web("#F4FCFF"), pixels(hud.meterPanel).getColor(308, 36));
@@ -243,14 +243,14 @@ class TrainingHudTest {
             assertEquals(Color.web("#FF869C"), pixels(hud.meterPanel).getColor(80, 36));
             shield.advance(.56);
             hud.update(training, WorkshopTraining.PAD, dash, shield);
-            checkMeter(hud, "护盾破损 · 冷却中", "冷却中");
+            checkMeter(hud, "护盾破损，冷却中", "冷却中");
             var track = pixels(hud.meterPanel);
             assertEquals(Color.web("#FF869C"), track.getColor(58, 36));
             assertEquals(Color.web("#08111B"), track.getColor(80, 36));
             shield.advance(3.5);
             training.step = Step.PARRY;
             hud.update(training, WorkshopTraining.PAD, dash, shield);
-            checkMeter(hud, "护盾破损 · 冷却中", "冷却中");
+            checkMeter(hud, "护盾破损，冷却中", "冷却中");
             assertEquals(Color.web("#FF869C"), pixels(hud.meterPanel).getColor(80, 36));
             shield.advance(3.5);
             hud.update(training, WorkshopTraining.PAD, dash, shield);

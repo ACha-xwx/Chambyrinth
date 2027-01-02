@@ -126,7 +126,7 @@ record RunSaveData(int schemaVersion, long runSeed, CampaignLoop loop, boolean d
             app.exploration.restore(visited, revealed);
             var room = app.gameMap.room(currentRoomId);
             var layout = MeadowStudyLayout.forRoom(room);
-            app.activeFloor = loop.label(stageNumber) + "  ·  " +
+            app.activeFloor = loop.label(stageNumber) + "  " +
                     (layout == null ? session.roomName(room.kind()) : layout.title);
             app.battle.markRestoredCleared(clearedRoomIds);
             app.battle.restorePickups(pickups);
