@@ -2,15 +2,12 @@ package com.chambyrinth;
 
 import com.almasb.fxgl.entity.Entity;
 import javafx.geometry.Point2D;
-import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.effect.ColorAdjust;
 import javafx.scene.image.Image;
 import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
-import javafx.scene.text.TextAlignment;
 
 import java.net.URL;
 import java.util.*;
@@ -45,26 +42,14 @@ final class DealerBattle extends BossBattle {
     private static final Color INK = Color.web("#050A14");
     private static final Color GOLD = Color.web("#FFE080");
     private static final Color BRASS = Color.web("#D6A03E");
-    private static final Color BRASS_DARK = Color.web("#6C461D");
-    private static final Color LIGHT = Color.web("#FFF3BD");
     private static final Color CYAN = Color.web("#58E6FF");
     private static final Color CYAN_HI = Color.web("#DAFDFF");
     private static final Color RED = Color.web("#E8485C");
-    private static final Color RED_HI = Color.web("#FF90A4");
     private static final Color PURPLE = Color.web("#C864FF");
     private static final Color FIRE_ORANGE = Color.web("#FF7838");
     private static final Color FIRE_CORE = Color.web("#FFE89C");
     private static final Color HIVE_GREEN = Color.web("#74E882");
-    private static final Color HUD_NAVY = Color.web("#18274C");
-    private static final Color HUD_LINING = Color.web("#0A1422", .96);
-    private static final Color HUD_TROUGH = Color.web("#0A0F20");
-    private static final Color HUD_TROUGH_SHADOW = Color.web("#050812");
     private static final Color HUD_TICK = Color.web("#141E3A");
-    private static final Color HUD_LAG_TOP = Color.web("#D68A88");
-    private static final Color HUD_LAG_BODY = Color.web("#995351");
-    private static final Color[] HP_OVERHEAT = {Color.web("#DCFCFF"), Color.web("#58E6FF"), Color.web("#2B98C8"), Color.web("#185C84")};
-    private static final Color[] HP_PHASE2 = {Color.web("#FF94A8"), Color.web("#E8304C"), Color.web("#B41636"), Color.web("#740C22")};
-    private static final Color[] HP_NORMAL = {Color.web("#FFF2B8"), Color.web("#EAB440"), Color.web("#C2822A"), Color.web("#7A4C18")};
 
     private static final Map<String, Image> ART_CACHE = new HashMap<>();
 
@@ -92,15 +77,15 @@ final class DealerBattle extends BossBattle {
     private final Canvas floor = new Canvas(2 * HALF, 2 * HALF);
     private final Canvas body = new Canvas(CELL_W, CELL_H);
     private final Canvas air = new Canvas(2 * HALF, 2 * HALF);
-    private final Canvas panel = new Canvas(SlimeBattle.HUD_WIDTH, SlimeBossHud.HUD_HEIGHT);
+    private final DealerBossHud hud = new DealerBossHud();
+    private final SlimeMeterMotion bar;
     private final List<Entity> entities;
     private final SolidBounds[] plateBounds = new SolidBounds[3];
     private final double[] plateCrackFlash = new double[3];
     private final Map<Integer, BeeTarget> trackedBees = new HashMap<>();
 
-    private Font title = Font.getDefault(), hint = Font.getDefault(), badgeFont = Font.getDefault();
     private boolean engaged, disposed;
-    private double clock, flashTime, contactDelay, shownHp;
+    private double clock, flashTime, contactDelay, trackedHp;
     private double hurtAnimTime;
     private Point2D lastPlayerLocal = new Point2D(0, 120);
     private int armedPlateCol = -1;
@@ -116,7 +101,8 @@ final class DealerBattle extends BossBattle {
     DealerBattle(Point2D center, ShotField shots, GrassBattle.World world, Runnable victory,
                  CampaignLoop loop, Random rng) {
         this.model = new DealerEncounter(loop.dealerBossHealth(), rng);
-        this.shownHp = model.hp();
+        this.bar = new SlimeMeterMotion(model.maxHp());
+        this.trackedHp = model.hp();
         this.center = center;
         this.shots = shots;
         this.world = world;
@@ -133,19 +119,14 @@ final class DealerBattle extends BossBattle {
                 world.place(body, center.subtract(88, 122), 20000 + (int) center.getY() + 16),
                 world.place(air, center.subtract(HALF, HALF), 39000)
         );
-        panel.setVisible(false);
         drawFloor();
         drawBody();
         drawAir();
     }
 
     @Override Node hud(String family) {
-        title = Font.font(family, 16);
-        hint = Font.font(family, 13);
-        badgeFont = Font.font(family, 12);
-        panel.setMouseTransparent(true);
-        panel.getGraphicsContext2D().setImageSmoothing(false);
-        return panel;
+        hud.setFontFamily(family);
+        return hud;
     }
 
     @Override boolean active() { return engaged && !disposed && !finished(); }
@@ -160,14 +141,17 @@ final class DealerBattle extends BossBattle {
         if (engaged || disposed) return false;
         engaged = true;
         var box = new SolidBounds(center.getX() - 36, center.getY() - 68, 72, 74);
-        shots.trackHit(model, () -> box, () -> model.hp() == model.maxHp(), (amount, direction, critical) -> {
+        shots.trackVolleyHit(model, () -> box, () -> model.hp() == model.maxHp(), (amount, direction, critical, volley) -> {
+            double before = model.hp();
+            if (before != trackedHp) syncDamageMeter(trackedHp, null);
             if (shots.oneHitKill()) {
-                double rem = model.hp();
                 model.defeat();
-                return rem;
+                syncDamageMeter(before, volley);
+                return before;
             }
             boolean wasPhase2 = model.phase2();
             double actual = model.damage(amount, lastPlayerLocal);
+            syncDamageMeter(before, volley);
             if (actual > 0) {
                 flashTime = .09;
                 hurtAnimTime = .18;
@@ -181,10 +165,17 @@ final class DealerBattle extends BossBattle {
             return actual;
         });
         shots.trackBossHealth(model, () -> model.hp() / model.maxHp());
-        panel.setVisible(true);
+        if (model.hp() != trackedHp) syncDamageMeter(trackedHp, null);
+        hud.setVisible(true);
         syncPlates();
         drawHud();
         return true;
+    }
+
+    private void syncDamageMeter(double before, VolleyBudget volley) {
+        double after = model.hp();
+        if (after != before) bar.changed(before, after, 0, 0, volley);
+        trackedHp = after;
     }
 
     private void onPhaseShiftTriggered() {
@@ -331,7 +322,7 @@ final class DealerBattle extends BossBattle {
         disarmPlates();
         clearTrackedBees();
         shots.untrack(model);
-        panel.setVisible(false);
+        hud.setVisible(false);
         entities.forEach(world::remove);
     }
 
@@ -407,7 +398,9 @@ final class DealerBattle extends BossBattle {
 
         flashTime = Math.max(0, flashTime - dt);
         body.setEffect(flashTime > 0 ? flash : null);
-        shownHp = Math.max(model.hp(), shownHp - dt * model.maxHp() * 1.5);
+        // Capture parried orb counter damage or direct external model.damage() calls into the damage-chip meter.
+        if (model.hp() != trackedHp) syncDamageMeter(trackedHp, null);
+        bar.advance(dt);
 
         drawFloor();
         drawBody();
@@ -939,192 +932,10 @@ final class DealerBattle extends BossBattle {
         g.restore();
     }
 
-    // --- Boss HUD (666x96 matching SlimeBattle / MillBattle V3 HUD standard) ---
+    // --- Boss HUD (666x96 sculpted 2px-grid DealerBossHud matching SlimeBossHud / MillBossHud) ---
 
     private void drawHud() {
-        var g = panel.getGraphicsContext2D();
-        g.setImageSmoothing(false);
-        int w = (int) panel.getWidth(), h = (int) panel.getHeight();
-        g.clearRect(0, 0, w, h);
-
-        boolean overheat = model.step() == Step.OVERHEAT;
-        boolean phase2 = model.phase2();
-        boolean loop2 = model.maxHp() > MAX_HP;
-        Color frameRim = overheat ? CYAN : phase2 ? RED : BRASS;
-        Color frameHi = overheat ? CYAN_HI : phase2 ? RED_HI : GOLD;
-
-        // 1. Main V3 chamfered Boss bar housing
-        WorkshopFramePainter.fillOctagon(g, 50, 6, 636, 66, 8, INK);
-        WorkshopFramePainter.fillOctagon(g, 52, 8, 634, 64, 6, frameRim);
-        WorkshopFramePainter.fillOctagon(g, 54, 10, 632, 62, 4, HUD_NAVY);
-        WorkshopFramePainter.fillOctagon(g, 56, 12, 630, 60, 4, HUD_LINING);
-        g.setFill(frameHi);
-        g.fillRect(68, 8, 550, 2);
-        g.setFill(BRASS_DARK);
-        g.fillRect(68, 62, 550, 2);
-        g.setFill(GOLD);
-        g.fillRect(622, 14, 2, 2);
-        g.fillRect(622, 56, 2, 2);
-
-        // 2. Left octagonal Dealer Medallion
-        drawBossMedallion(g, 16, 10, overheat, phase2);
-
-        // 3. Header row: Name (+ Loop 2 badge), numeric HP, and live tactical phase cue
-        g.setTextBaseline(VPos.CENTER);
-        g.setTextAlign(TextAlignment.LEFT);
-        g.setFont(title);
-        hudShadowText(g, NAME, 78, 24, 100, overheat ? CYAN : GOLD);
-        if (loop2) {
-            g.setFill(INK);
-            g.fillRect(150, 15, 50, 18);
-            g.setFill(Color.web("#845A20"));
-            g.fillRect(152, 17, 46, 14);
-            g.setFill(Color.web("#2B1F12"));
-            g.fillRect(154, 19, 42, 10);
-            g.setFont(badgeFont);
-            g.setTextAlign(TextAlignment.CENTER);
-            hudShadowText(g, "二周目", 175, 24, 40, GOLD);
-        }
-
-        g.setFont(hint);
-        g.setTextAlign(TextAlignment.CENTER);
-        String hpReadout = (int) Math.ceil(model.hp()) + " / " + (int) model.maxHp();
-        hudShadowText(g, hpReadout, 270, 24, 110, LIGHT);
-
-        String cue = tacticalCue();
-        Color cueColor = overheat ? CYAN
-                : model.step() == Step.CHEAT_WINDOW ? PURPLE
-                : model.mirrorShieldActive() ? CYAN_HI
-                : model.step() == Step.SPIN_REELS ? GOLD : LIGHT;
-        g.setTextAlign(TextAlignment.RIGHT);
-        hudShadowText(g, cue, 616, 24, 276, cueColor);
-
-        // 4. Recessed multi-band HP trough
-        int tx = 76, ty = 38, tw = 540, th = 18;
-        g.setFill(INK);
-        g.fillRect(tx - 2, ty - 2, tw + 4, th + 4);
-        g.setFill(HUD_TROUGH);
-        g.fillRect(tx, ty, tw, th);
-        g.setFill(HUD_TROUGH_SHADOW);
-        g.fillRect(tx, ty, tw, 2);
-        g.setFill(HUD_TICK);
-        for (int tick = 30; tick < tw; tick += 30) g.fillRect(tx + tick, ty + 4, 2, 10);
-
-        int lagW = (int) Math.clamp(Math.round(tw * shownHp / model.maxHp()), 0, tw);
-        int hpW = (int) Math.clamp(Math.round(tw * model.hp() / model.maxHp()), 0, tw);
-        if (lagW > hpW) {
-            g.setFill(HUD_LAG_TOP);
-            g.fillRect(tx + hpW, ty, lagW - hpW, 2);
-            g.setFill(HUD_LAG_BODY);
-            g.fillRect(tx + hpW, ty + 2, lagW - hpW, th - 2);
-        }
-        if (hpW > 0) {
-            Color[] bands = overheat ? HP_OVERHEAT : phase2 ? HP_PHASE2 : HP_NORMAL;
-            g.setFill(bands[0]); g.fillRect(tx, ty, hpW, 2);
-            g.setFill(bands[1]); g.fillRect(tx, ty + 2, hpW, 6);
-            g.setFill(bands[2]); g.fillRect(tx, ty + 8, hpW, 6);
-            g.setFill(bands[3]); g.fillRect(tx, ty + 14, hpW, 4);
-            int sheenX = 2 * (int) Math.round(((clock % 3.2) / 3.2) * (tw + th) / 2);
-            for (int sy = 0; sy < th; sy += 2) {
-                int left = Math.max(0, sheenX - sy);
-                int right = Math.min(hpW, sheenX - sy + 6);
-                if (right > left) {
-                    g.setFill(sy < 6 ? Color.web("#FFFFFF", .34) : Color.web("#FFFFFF", .18));
-                    g.fillRect(tx + left, ty + sy, right - left, 2);
-                }
-            }
-            g.setFill(bands[0]);
-            g.fillRect(tx + Math.max(0, hpW - 2), ty, 2, th);
-        }
-
-        // 50% Phase threshold pin
-        int midX = tx + tw / 2;
-        g.setFill(INK);
-        g.fillRect(midX - 2, ty - 3, 6, th + 6);
-        g.setFill(phase2 ? Color.web("#6C5B54") : CYAN);
-        g.fillRect(midX, ty - 2, 2, th + 4);
-        WorkshopFramePainter.drawDiamond(g, midX + 1, ty - 2, phase2 ? Color.web("#846E64") : CYAN_HI);
-
-        // 5. Hanging live 3-Reel status tray below HP bar
-        int bx = 220, by = 68, bw = 226, bh = 26;
-        WorkshopFramePainter.fillOctagon(g, bx, by, bx + bw, by + bh, 4, INK);
-        WorkshopFramePainter.fillOctagon(g, bx + 2, by + 2, bx + bw - 2, by + bh - 2, 2, frameRim);
-        g.setFill(Color.web("#0E1A2A"));
-        g.fillRect(bx + 4, by + 4, bw - 8, bh - 8);
-        Image icons = reelIconsSheet();
-        for (int c = 0; c < 3; c++) {
-            int ix = bx + 12 + c * 28;
-            boolean lit = model.isPlateLit(c);
-            g.setFill(lit ? CYAN : Color.web("#2B3D52"));
-            g.fillRect(ix - 1, by + 3, 22, 20);
-            g.setFill(Color.web("#142234"));
-            g.fillRect(ix, by + 4, 20, 18);
-            Symbol s = model.symbolAt(1, c);
-            g.drawImage(icons, s.ordinal() * 20, 0, 20, 20, ix, by + 3, 20, 20);
-        }
-        g.setFont(badgeFont);
-        g.setTextAlign(TextAlignment.LEFT);
-        String trayText = overheat ? "炸膛 2× 易伤"
-                : phase2 ? "九宫斜线激活" : "中排两处故障炸膛";
-        hudShadowText(g, trayText, bx + 104, by + 13, 114, overheat ? CYAN : phase2 ? RED_HI : GOLD);
-    }
-
-    private String tacticalCue() {
-        return switch (model.step()) {
-            case TRANSITION -> model.phase2() ? "机灵：斜线也能让它炸膛！" : "机灵：盯紧中间一排！";
-            case SPIN_REELS -> model.isColumnShielded(model.activeColumn())
-                    ? "连打两次破盾，或用狙击枪穿透"
-                    : "打亮起的靶盘，停住第 " + (model.activeColumn() + 1) + " 列";
-            case RESULT_HOLD -> "九宫定格 · 结算连线";
-            case CHEAT_WINDOW -> "机灵：它要换牌，快打紫色靶盘！";
-            case OVERHEAT -> "机灵：趁现在，打炉心！";
-            case PHASE_SHIFT -> "机灵：这回斜线也算！";
-            case ATTACK -> {
-                if (model.mirrorShieldActive()) yield "镜面护盾 · 弹反重球破盾！";
-                StringBuilder sb = new StringBuilder();
-                for (Symbol s : new Symbol[]{Symbol.ARC, Symbol.FIRE, Symbol.MIRROR, Symbol.HIVE}) {
-                    int tier = model.activeTier(s);
-                    if (tier > 0) {
-                        if (!sb.isEmpty()) sb.append(" · ");
-                        sb.append(s.label).append("×").append(tier);
-                    }
-                }
-                yield sb.isEmpty() ? "哑火空转" : sb.toString();
-            }
-            case COOLDOWN -> "回收机械臂 · 喘息间隙";
-            case CLEARED -> "停转";
-        };
-    }
-
-    private void drawBossMedallion(GraphicsContext g, int x, int y, boolean overheat, boolean phase2) {
-        int s = 56;
-        Color rim = overheat ? CYAN : phase2 ? RED : BRASS;
-        WorkshopFramePainter.fillOctagon(g, x, y, x + s, y + s, 10, INK);
-        WorkshopFramePainter.fillOctagon(g, x + 2, y + 2, x + s - 2, y + s - 2, 8, rim);
-        WorkshopFramePainter.fillOctagon(g, x + 4, y + 4, x + s - 4, y + s - 4, 6, Color.web("#162336"));
-        WorkshopFramePainter.fillOctagon(g, x + 6, y + 6, x + s - 6, y + s - 6, 4, Color.web("#0A1220"));
-        int cx = x + s / 2, cy = y + s / 2;
-        double base = clock * (overheat ? 0.3 : phase2 ? 2.6 : 1.4);
-        for (int i = 0; i < 8; i++) {
-            double a = base + i * Math.PI / 4;
-            int px = cx + 2 * (int) Math.round(15 * Math.cos(a) / 2);
-            int py = cy + 2 * (int) Math.round(15 * Math.sin(a) / 2);
-            g.setFill(i % 2 == 0 ? rim : GOLD);
-            g.fillRect(px - 2, py - 2, 4, 4);
-        }
-        // Central Buddha-forge mask (gold smiling P1 / crimson wrath P2 / cyan smoke overheat)
-        Color mask = overheat ? Color.web("#4D768E") : phase2 ? Color.web("#C83044") : Color.web("#E0A83C");
-        Color maskHi = overheat ? CYAN_HI : phase2 ? RED_HI : GOLD;
-        WorkshopFramePainter.fillOctagon(g, cx - 10, cy - 10, cx + 10, cy + 10, 4, INK);
-        WorkshopFramePainter.fillOctagon(g, cx - 8, cy - 8, cx + 8, cy + 8, 2, mask);
-        g.setFill(maskHi);
-        g.fillRect(cx - 6, cy - 7, 12, 3);
-        Color eye = overheat ? CYAN : phase2 ? GOLD : Color.web("#2B1A0E");
-        g.setFill(eye);
-        g.fillRect(cx - 5, cy - 1, 4, 3);
-        g.fillRect(cx + 1, cy - 1, 4, 3);
-        g.setFill(phase2 ? INK : Color.web("#6A3A14"));
-        g.fillRect(cx - 4, cy + 4, 8, 2);
+        hud.render(model, bar, clock);
     }
 
     /**
@@ -1192,12 +1003,5 @@ final class DealerBattle extends BossBattle {
                 stamp(g, at.getX() + i * Math.cos(a), at.getY() + i * Math.sin(a), size, size, color);
             }
         }
-    }
-
-    private static void hudShadowText(GraphicsContext g, String text, double x, double y, double maxW, Color fill) {
-        g.setFill(INK);
-        g.fillText(text, x + 1, y + 1, maxW);
-        g.setFill(fill);
-        g.fillText(text, x, y, maxW);
     }
 }
