@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [switch]$Offline,
-    [string]$ReleaseVersion = 'V1.8',
+    [string]$ReleaseVersion = 'V2.0',
     [switch]$KeepFailedStage
 )
 
@@ -50,7 +50,9 @@ try {
     foreach ($dependency in $jars) { Copy-Item -LiteralPath $dependency -Destination $inputDir.FullName }
 
     $imageDir = Join-Path $stage 'image'
-    & $jpackage --type app-image --name $name --app-version $appVersion --input $inputDir.FullName `
+    $iconFile = Join-Path $PSScriptRoot 'src\main\resources\assets\ui\icons\chambyrinth.ico'
+    if (-not (Test-Path -LiteralPath $iconFile)) { throw "Application icon not found: $iconFile" }
+    & $jpackage --type app-image --name $name --app-version $appVersion --icon $iconFile --input $inputDir.FullName `
         --dest $imageDir --main-jar $mainJar --main-class com.chambyrinth.ChambyrinthApp `
         --java-options '--enable-native-access=ALL-UNNAMED'
     if ($LASTEXITCODE -ne 0) { throw 'jpackage failed to build the application image.' }
@@ -83,7 +85,7 @@ try {
 
     $stubPath = Join-Path $stage 'ChambyrinthLauncher.exe'
     $launcherSource = Join-Path $PSScriptRoot 'tools\ChambyrinthLauncher.cs'
-    & $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$stubPath" `
+    & $csc /nologo /target:winexe /platform:x64 /optimize+ "/win32icon:$iconFile" "/out:$stubPath" `
         /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll `
         /reference:System.Windows.Forms.dll $launcherSource
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile the single-file launcher.' }

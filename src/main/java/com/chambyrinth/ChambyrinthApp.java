@@ -216,7 +216,8 @@ public final class ChambyrinthApp extends GameApplication {
         settings.setManualResizeEnabled(true);
         settings.setScaleAffectedOnResize(true);
         settings.setTitle("转机 | Chambyrinth");
-        settings.setVersion("1.8 Demo");
+        settings.setVersion("2.0");
+        settings.setAppIcon("chambyrinth-icon-256.png");
         settings.setIntroEnabled(false);
         settings.setMainMenuEnabled(false);
         settings.setGameMenuEnabled(false);
@@ -235,6 +236,8 @@ public final class ChambyrinthApp extends GameApplication {
         Stage stage=getPrimaryStage();
         if(stage!=null) {
             Platform.runLater(() -> {
+                var icons = loadAppIcons();
+                if (!icons.isEmpty()) stage.getIcons().setAll(icons);
                 stage.setFullScreenExitKeyCombination(KeyCombination.NO_MATCH);
                 BorderlessWindow.bindFxglClientSize(stage.getScene());
                 applyWindowMode(fullscreen);
@@ -262,6 +265,15 @@ public final class ChambyrinthApp extends GameApplication {
         loadCharacterFrames();
         if (shouldPlayOpeningIntro()) overlays.showOpeningIntro();
         else overlays.showTitle();
+    }
+
+    static List<Image> loadAppIcons() {
+        var icons = new ArrayList<Image>(6);
+        for (int size : new int[]{16, 32, 48, 64, 128, 256}) {
+            var url = ChambyrinthApp.class.getResource("/assets/ui/icons/chambyrinth-icon-" + size + ".png");
+            if (url != null) icons.add(new Image(url.toExternalForm()));
+        }
+        return icons;
     }
 
     static boolean shouldPlayOpeningIntro() {

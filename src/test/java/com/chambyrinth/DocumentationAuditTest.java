@@ -24,7 +24,7 @@ class DocumentationAuditTest {
             var version = pom.getElementsByTagName(entry.getValue()).item(0).getTextContent();
             assertTrue(intro.contains(entry.getKey() + " " + version), entry.getKey());
         }
-        assertEquals("1.8.0", pom.getElementsByTagName("version").item(0).getTextContent());
+        assertEquals("2.0.0", pom.getElementsByTagName("version").item(0).getTextContent());
         assertEquals(ChambyrinthApp.class.getName(), pom.getElementsByTagName("mainClass").item(0).getTextContent());
     }
 
