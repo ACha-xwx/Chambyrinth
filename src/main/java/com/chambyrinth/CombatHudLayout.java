@@ -20,6 +20,11 @@ final class CombatHudLayout extends AnchorPane {
 
     CombatHudLayout(double width, double height, Node vitals, Node equipment, Canvas map,
                     Node wallet, Node modHint, Node notices, Node slot) {
+        this(width, height, vitals, equipment, map, wallet, modHint, notices, null, slot);
+    }
+
+    CombatHudLayout(double width, double height, Node vitals, Node equipment, Canvas map,
+                    Node wallet, Node modHint, Node notices, Node bounty, Node slot) {
         this.map = map;
         mapBackdrop = new Rectangle(width, height, Color.web("#050A14", .60));
         mapBackdrop.setId("hud-map-backdrop");
@@ -32,7 +37,13 @@ final class CombatHudLayout extends AnchorPane {
         setPrefSize(width, height);
         setMinSize(width, height);
         setMouseTransparent(true);
-        getChildren().addAll(vitals, equipment, wallet, modHint, notices, mapBackdrop, map, slot);
+        getChildren().addAll(vitals, equipment, wallet, modHint, notices);
+        if (bounty != null) {
+            getChildren().add(bounty);
+            setTopAnchor(bounty, EDGE);
+            setLeftAnchor(bounty, Math.rint((width - RoomBountyHud.WIDTH) / 2.0));
+        }
+        getChildren().addAll(mapBackdrop, map, slot);
         setTopAnchor(vitals, EDGE);
         setLeftAnchor(vitals, EDGE);
         setBottomAnchor(equipment, EDGE);

@@ -67,9 +67,7 @@ public final class ChambyrinthApp extends GameApplication {
     double noticeTime;
     Fixture trackedDormantMimic;
     private MimicRevealState dormantMimicReveal;
-    Label bountyText;
-    double bountyNoticeTime;
-    private String renderedBountyStatus;
+    RoomBountyHud bountyHud;
     private int lastTrialTenths = -1, lastTrialKills = -1, lastTrialTotal = -1;
     final SettingsStore settingsStore = new SettingsStore();
     private TiltShiftDepthOfField depthOfField;
@@ -1462,10 +1460,7 @@ public final class ChambyrinthApp extends GameApplication {
                 shots.clearPellets();
                 if (session.activeBounty!=null) {
                     boolean earned=session.activeBounty.completeOnClear();
-                    bountyText.setText(earned
-                            ? "悬赏完成：改枪券 +"+session.activeBounty.rewardTickets()
-                            : "悬赏未完成：" + session.activeBounty.description());
-                    bountyNoticeTime=3;
+                    if (bountyHud != null) bountyHud.showSettlement(session.activeBounty, earned);
                     if (earned) {
                         tickets+=session.activeBounty.rewardTickets();
                         GameSound.BOUNTY_COMPLETE.play();
@@ -1622,8 +1617,7 @@ public final class ChambyrinthApp extends GameApplication {
         VBox notices = new VBox(4, noticeText);
         notices.setFillWidth(false);
         notices.setMaxWidth(CombatHudLayout.NOTICES_MAX_WIDTH);
-        bountyText = hudCapsule(14, "#FFE7A3", "#58E6FF");
-        notices.getChildren().add(bountyText);
+        bountyHud = new RoomBountyHud(pixelFontFamily, settingsStore.visuals());
         if (!studyFerries.isEmpty()) {
             stages.ferryHint = hudCapsule(15, "#F3DE9E", "#58E6FF");
             stages.ferryPrompt = interactionPrompt(14);
@@ -1633,7 +1627,7 @@ public final class ChambyrinthApp extends GameApplication {
         mapExpanded = false;
         battleSlotHud = new BattleSlotHud(pixelFontFamily, getAppWidth(), getAppHeight());
         combatHud = new CombatHudLayout(getAppWidth(), getAppHeight(), combatVitals, combatLoadout,
-                miniMap, combatNavigation.wallet(), combatModHint, notices, battleSlotHud);
+                miniMap, combatNavigation.wallet(), combatModHint, notices, bountyHud, battleSlotHud);
         switchPrompt = new SwitchPrompt(pixelFontFamily);
         combatLoadout.getChildren().add(switchPrompt);
         uiLayer.getChildren().add(combatHud);
@@ -1685,18 +1679,11 @@ public final class ChambyrinthApp extends GameApplication {
     void updateCombatHud(double dt) {
         if (combatHud == null) return;
         hudClock += dt;
-        bountyNoticeTime=Math.max(0,bountyNoticeTime-dt);
-        if (bountyText!=null) {
-            if (session.activeBounty!=null) {
-                String status = session.activeBounty.status();
-                if (!status.equals(renderedBountyStatus)) {
-                    bountyText.setText(status);
-                    renderedBountyStatus = status;
-                }
-                bountyText.setVisible(hasText(bountyText));
+        if (bountyHud != null) {
+            if (session.activeBounty != null) {
+                bountyHud.showActive(session.activeBounty, dt);
             } else {
-                renderedBountyStatus = null;
-                bountyText.setVisible(bountyNoticeTime > 0 && hasText(bountyText));
+                bountyHud.tickIdle(dt);
             }
         }
         combatVitals.render(dt, vitals, Math.max(dash.freezeRemaining(), iceFreeze.remaining()), economy);
