@@ -416,7 +416,7 @@ final class StageBuilder {
 
         app.session.roomBounties.clear();
         app.session.activeBounty=null;
-        app.bountyNoticeTime=0;
+        if (app.bountyHud != null) app.bountyHud.clear();
         app.exploration = new ExplorationState(app.gameMap);
         app.currentRoomId = app.gameMap.entranceId();
         app.activeFloor = app.loop.label(app.stageNumber)+"  " + app.session.roomName(app.gameMap.room(app.currentRoomId).kind());
@@ -614,8 +614,8 @@ final class StageBuilder {
         app.mimic=null;
         app.session.activeBounty=null;
         app.session.roomBounties.clear();
-        app.bountyText=null;
-        app.bountyNoticeTime=0;
+        if (app.bountyHud != null) app.bountyHud.clear();
+        app.bountyHud = null;
         if(app.boss!=null){app.boss.dispose();app.boss=null;}
         if(app.bossHud!=null){app.uiLayer.getChildren().remove(app.bossHud);app.bossHud=null;}
         if (app.battle != null) app.battle.dispose();
@@ -1395,8 +1395,7 @@ final class StageBuilder {
                         app.session.activeBounty=app.session.roomBounties.get(neighborId);
                         if (app.session.activeBounty!=null) {
                             app.session.activeBounty.start();
-                            app.bountyText.setText(app.session.activeBounty.description());
-                            app.bountyNoticeTime=0;
+                            if (app.bountyHud != null) app.bountyHud.showActive(app.session.activeBounty, 0);
                         }
                     }
                 }
