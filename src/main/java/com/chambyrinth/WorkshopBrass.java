@@ -49,16 +49,16 @@ final class WorkshopBrass {
         for (int rx : new int[]{372, 500}) for (int ry : new int[]{32, 76}) rivet(g, rx, ry);
 
         g.setFont(Font.font(font, 13));
-        shadowText(g, s.condition().title + "  " + s.coins() + "G", 438, 41, 122, GOLD);
-        box(g, RULE, 376, 46, 124, 2);
-        box(g, BRASS, 436, 46, 4, 2);
+        shadowText(g, s.condition().title + "  " + s.coins() + "G", 438, 44, 122, GOLD);
+        box(g, RULE, 376, 48, 124, 2);
+        box(g, BRASS, 436, 48, 4, 2);
 
         g.setFont(Font.font(font, 12));
         String effect = s.condition() == WorkshopStrategy.Condition.DOUBLE_LINE_REBATE
                 ? "双线返券（剩" + rebatesLeft + "次）" : s.condition().effect;
-        shadowText(g, effect, 438, 60, 128, PAPER);
+        shadowText(g, effect, 438, 62, 128, PAPER);
         String lock = s.lockCost() == 0 ? "锁" + s.nextLockCost() : "已锁" + s.lockCost();
-        shadowText(g, lock + "G  拨" + s.nudgeCost() + "G", 438, 75, 128, COOL);
+        shadowText(g, lock + "G  拨" + s.nudgeCost() + "G", 438, 77, 128, COOL);
     }
 
     private static void drawHeatGauge(GraphicsContext g, String font, int heat) {

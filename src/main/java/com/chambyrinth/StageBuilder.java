@@ -401,7 +401,10 @@ final class StageBuilder {
     Chapter chapter() { return Chapter.MEADOW; }
 
     void startMeadow(long seed) {
-        app.music.beginGrass(app.mode, app.settingsStore.musicGainProperty());
+        boolean restoredClearedBoss = app.session.bossFloor()
+                && app.saves.restoring != null && app.saves.restoring.bossDefeated();
+        if (restoredClearedBoss) app.music.silenceAfterBoss();
+        else app.music.beginGrass(app.mode, app.settingsStore.musicGainProperty());
         app.saves.beginFloor(false, seed);
         if (app.saves.restoring == null) {
             app.economy.enterFreshFloor(app.stageNumber,app.loop.number());

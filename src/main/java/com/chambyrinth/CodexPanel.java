@@ -270,6 +270,9 @@ final class CodexPanel extends PauseSubmenu {
                     statusPill(entry.mod.quality.label, qColor, "#0D1A25", qColor),
                     statusPill(entry.mod.theme.name, entry.mod.theme.color, "#0D1A25", entry.mod.theme.color),
                     statusPill(entry.mod.slot.name + "槽", "#CFE2F0", "#0F202C", "#52739B"));
+            if (!entry.mod.weaponLabel().isEmpty()) {
+                tags.getChildren().add(statusPill(entry.mod.weaponLabel(), GOLD, "#0D1A25", "#845A20"));
+            }
             tags.setAlignment(Pos.CENTER_LEFT);
             subHead = tags;
         } else {

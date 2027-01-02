@@ -423,10 +423,10 @@ final class WorkshopPanel {
     }
     private static String qualityColor(WeaponMod.Quality quality) {
         return switch(quality) {
-            case COMMON -> "#c7d1c1";
-            case RARE -> "#88d9ef";
-            case TOP -> "#f1c96b";
-            case FLAWED -> "#e49389";
+            case COMMON -> "#ADC5DA";
+            case RARE -> "#58E6FF";
+            case TOP -> "#FFE080";
+            case FLAWED -> "#FF869C";
         };
     }
     private Button button(String title,Runnable fn,boolean primary) {
@@ -1007,7 +1007,7 @@ final class WorkshopPanel {
             reroll.setTooltip(GameUi.tooltip(rerollReason, font));
             reroll.setDisable(!canReroll);
             actions.getChildren().add(3, reroll);
-            position.setText(store ? "收入库存" : required.displayName);
+            position.setText(store ? (previous == mod ? "已装同名" : "保留配装") : required.displayName);
             for (var control : java.util.List.of(reroll, pick, skip)) {
                 control.setFont(Font.font(font, 14));
                 control.setMinWidth(Region.USE_PREF_SIZE);
@@ -1070,7 +1070,7 @@ final class WorkshopPanel {
         return card;
     }
     private Label partTag(String text, String textColor, String borderColor) {
-        var tag = label(text, 11, textColor);
+        var tag = label(text, 12, textColor);
         tag.getStyleClass().add("workshop-tag");
         tag.setStyle("-fx-text-fill: " + textColor + "; -fx-border-color: " + borderColor + ";");
         tag.setMinWidth(Region.USE_PREF_SIZE);

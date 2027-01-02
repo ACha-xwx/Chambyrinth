@@ -247,8 +247,8 @@
 .workshop-panel .workshop-tag {
     -fx-background-color: #0d1a25;
     -fx-border-width: 2;
-    -fx-border-radius: 10;
-    -fx-background-radius: 10;
+    -fx-border-radius: 0;
+    -fx-background-radius: 0;
     -fx-padding: 1 5;
 }
 .workshop-panel .workshop-card-separator { -fx-background-color: #324c56; }

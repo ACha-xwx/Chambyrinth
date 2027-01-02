@@ -112,7 +112,9 @@ class DisclosureUiTest {
             inspect(root,problems);
             assertEquals(0,weapons.reserveSize());
             assertTrue(loot.lookupAll(".label").stream().anyMatch(node ->
-                    run.partDetails(WeaponMod.SPLITTER).equals(((Labeled)node).getText())));
+                    run.partDescription(WeaponMod.SPLITTER).equals(((Labeled)node).getText())));
+            assertTrue(loot.lookupAll(".label").stream().anyMatch(node ->
+                    WeaponMod.SPLITTER.name.equals(((Labeled)node).getText())));
             root.getChildren().setAll(workshop);
             var beforeSwitch = weapons.equipped();
             var currentWeapon = (Button) workshop.lookup("#workshop-current-weapon");

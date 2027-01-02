@@ -8,34 +8,40 @@ import javafx.scene.paint.Color;
 final class BossEnergyOrb {
     static final int FULL_ENERGY_REFILL = 340;
     private static final double PICKUP_RADIUS = 18;
-    private static final double MAGNET_RADIUS = 52;
+    private static final double MAGNET_RADIUS = 34;
     private static final double MAGNET_SPEED = 148;
+    private static final double SPAWN_OFFSET = 76;
 
     private static final Color INK = Color.web("#050A14");
     private static final Color GOLD = Color.web("#FFE080");
-    private static final Color GOLD_HI = Color.web("#FFFCE4");
-    private static final Color GOLD_MID = Color.web("#E6A43C");
-    private static final Color GOLD_SHADE = Color.web("#8E521C");
+    private static final Color GOLD_HI = Color.web("#FFFCE8");
+    private static final Color GOLD_MID = Color.web("#F0A830");
+    private static final Color GOLD_SHADE = Color.web("#B36B1E");
+    private static final Color CYAN_HI = Color.web("#9CF7FF");
     private static final Color CYAN = Color.web("#58E6FF");
-    private static final Color CYAN_DEEP = Color.web("#143954");
-    private static final Color CYAN_CORE = Color.web("#2589B8");
+    private static final Color CYAN_RIM = Color.web("#25A4D8");
+    private static final Color CYAN_SHADE = Color.web("#186B99");
+    private static final Color CORE_DEEP = Color.web("#0F314D");
+    private static final Color CORE_MID = Color.web("#18527D");
+    private static final Color CORE_GLOW = Color.web("#297AA8");
 
     private static final String[] BOLT_GLYPH = {
-            "....KKKK..",
-            "...KWHFK..",
-            "..KWHFFK..",
-            ".KWHFFKKKK",
-            "KWHFFFFMDK",
-            "KKKKFFMDK.",
-            "...KFFDK..",
-            "..KFFDK...",
-            ".KMDKK....",
-            "..KK......"
+            ".....KKKK..",
+            "....KWWFK..",
+            "...KWWFFK..",
+            "..KWWFFKK..",
+            ".KWWFFKKKK.",
+            "KWWFFFFHMK.",
+            "KKKKKFFMK..",
+            "....KFFMK..",
+            "...KFFMK...",
+            "..KMMKK....",
+            "...KK......"
     };
 
     private BossEnergyOrb() {}
 
-    /** Picks a reachable, clearly visible arena spot between the player and center, clear of the boss body. */
+    /** Picks a reachable, clearly visible arena spot outside magnet range so players clearly see and grab the orb. */
     static Point2D spawnPoint(Point2D playerLocal, double arenaRadius, double minBossClearance) {
         double maxRadius = Math.max(minBossClearance + 16, arenaRadius - 24);
         if (playerLocal == null || !Double.isFinite(playerLocal.getX()) || !Double.isFinite(playerLocal.getY())) {
@@ -43,14 +49,15 @@ final class BossEnergyOrb {
         }
         double dist = playerLocal.magnitude();
         Point2D candidate;
-        if (dist >= minBossClearance + 46) {
-            // 40px toward the arena center from the player so it sits directly in view.
-            candidate = playerLocal.subtract(playerLocal.normalize().multiply(40));
+        if (dist >= minBossClearance + 58) {
+            // Pull clearly inward toward center so it lands in front of the player outside MAGNET_RADIUS.
+            double targetRadius = Math.max(minBossClearance, dist - SPAWN_OFFSET);
+            candidate = playerLocal.normalize().multiply(targetRadius);
         } else if (dist > 1) {
-            // Player is right next to the boss: offset tangentially to a safe reachable spot.
+            // Player is close to the boss: offset tangentially so the orb sits cleanly outside MAGNET_RADIUS.
             Point2D unit = playerLocal.normalize();
             Point2D tangent = new Point2D(-unit.getY(), unit.getX());
-            candidate = unit.multiply(Math.max(dist, minBossClearance + 14)).add(tangent.multiply(44));
+            candidate = unit.multiply(Math.max(dist, minBossClearance + 16)).add(tangent.multiply(SPAWN_OFFSET));
         } else {
             candidate = new Point2D(0, minBossClearance + 22);
         }
@@ -60,6 +67,12 @@ final class BossEnergyOrb {
             candidate = dir.multiply(minBossClearance + 12);
         } else if (cDist > maxRadius) {
             candidate = candidate.normalize().multiply(maxRadius);
+        }
+        // Final safeguard: if clamping pushed the orb near the player, rotate tangentially along the arena ring.
+        if (candidate.distance(playerLocal) < MAGNET_RADIUS + 20 && candidate.magnitude() > 1e-6) {
+            double r = Math.min(maxRadius, Math.max(minBossClearance + 8, candidate.magnitude()));
+            double ang = Math.atan2(playerLocal.getY(), playerLocal.getX()) + Math.toRadians(55);
+            candidate = new Point2D(Math.cos(ang) * r, Math.sin(ang) * r);
         }
         return candidate;
     }
@@ -90,52 +103,47 @@ final class BossEnergyOrb {
         double y = Math.rint(pos.getY());
         double pulse = (clock * 1.15) % 1.0;
 
-        // Crisp dark ground shadow beneath floating orb.
-        floor.setFill(Color.web("#050A14", 0.48));
-        floor.fillOval(x - 10, y + 3, 20, 7);
+        // Stepped pixel ground shadow beneath the hovering orb (no anti-aliased ovals).
+        floor.setFill(Color.web("#050A14", 0.44));
+        floor.fillRect(x - 5, y + 4, 11, 1);
+        floor.fillRect(x - 7, y + 5, 15, 2);
+        floor.fillRect(x - 5, y + 7, 11, 1);
 
-        // Steady inner cyan-gold floor ring so the pickup stands out on grass, planks, or stone.
-        pixelRing(floor, x, y + 2, 11, 2, Color.web("#FFE080", 0.85));
-        pixelRing(floor, x, y + 2, 8, 1, Color.web("#58E6FF", 0.72));
+        // Foreshortened ground-plane cyan beacon ellipses so the orb reads clearly on grass, wood, or stone.
+        pixelEllipse(floor, x, y + 5, 11, 5, Color.web("#58E6FF", 0.78));
+        pixelEllipse(floor, x, y + 5, 8, 3.5, Color.web("#B8FAFF", 0.46));
 
-        // Expanding subtle radar pulse ring for instant peripheral recognition.
-        double rippleR = 11 + pulse * 10;
-        double rippleAlpha = (1.0 - pulse) * 0.65;
+        // Expanding subtle radar ripple in ground perspective.
+        double rippleRx = 11 + pulse * 9;
+        double rippleAlpha = (1.0 - pulse) * 0.62;
         if (rippleAlpha > 0.04) {
-            pixelRing(floor, x, y + 2, rippleR, 1, Color.web("#58E6FF", rippleAlpha));
+            pixelEllipse(floor, x, y + 5, rippleRx, rippleRx * 0.46, Color.web("#7CF2FF", rippleAlpha));
         }
     }
 
     static void drawAir(GraphicsContext air, Point2D pos, double clock) {
         if (air == null || pos == null) return;
         double cx = Math.rint(pos.getX());
-        double cy = Math.rint(pos.getY() - 6 + Math.sin(clock * 5.2) * 2.5);
+        double cy = Math.rint(pos.getY() - 7 + Math.sin(clock * 5.0) * 2.2);
 
-        // Soft outer aura behind the orb.
-        air.setFill(Color.web("#58E6FF", 0.24 + 0.10 * Math.sin(clock * 8.0)));
-        air.fillRect(cx - 10, cy - 8, 20, 16);
-        air.fillRect(cx - 8, cy - 10, 16, 20);
+        // Soft pixel-stepped electric cyan halo behind the sphere.
+        fillPixelCircle(air, cx, cy, 10, Color.web("#58E6FF", 0.20 + 0.08 * Math.sin(clock * 8.0)));
 
-        // Octagonal dark-ink outline (18x18 world px = 36x36 screen px at 2x zoom).
-        fillOctagon(air, cx, cy, 9, INK);
-        // Beveled warm-brass gold frame.
-        fillOctagon(air, cx, cy, 8, GOLD_SHADE);
-        air.setFill(GOLD);
-        air.fillRect(cx - 5, cy - 8, 10, 2);
-        air.fillRect(cx - 8, cy - 5, 2, 10);
-        air.fillRect(cx - 7, cy - 7, 2, 2);
-        air.fillRect(cx + 5, cy - 7, 2, 2);
-        air.setFill(GOLD_MID);
-        air.fillRect(cx + 6, cy - 5, 2, 10);
-        air.fillRect(cx - 5, cy + 6, 10, 2);
+        // Odd-symmetric pixel energy sphere (19x19 logical px): dark ink outline + electric cyan rim + deep core.
+        fillPixelCircle(air, cx, cy, 9, INK);
+        fillPixelCircle(air, cx, cy, 8, CYAN_SHADE);
+        drawRimArc(air, cx, cy, 8);
+        fillPixelCircle(air, cx, cy, 7, CORE_DEEP);
+        fillPixelCircle(air, cx, cy, 6, CORE_MID);
 
-        // Radiant cyan energy core inside the casing.
-        fillOctagon(air, cx, cy, 6, CYAN_DEEP);
-        fillOctagon(air, cx, cy, 5, CYAN_CORE);
-        air.setFill(Color.web("#7CF2FF", 0.48 + 0.22 * Math.sin(clock * 9.0)));
-        air.fillRect(cx - 3, cy - 4, 6, 8);
+        // Pulsing inner core glow and top-left glass specular gleam.
+        double glowAlpha = 0.46 + 0.22 * Math.sin(clock * 8.5);
+        fillPixelCircle(air, cx, cy, 4, Color.web("#297AA8", glowAlpha));
+        air.setFill(CYAN_HI);
+        air.fillRect(cx - 4, cy - 5, 2, 1);
+        air.fillRect(cx - 5, cy - 4, 1, 2);
 
-        // Canonical HUD lightning bolt icon centered on the core.
+        // High-contrast white-gold HUD lightning bolt centered inside the dark-cyan sphere.
         double bx = cx - 5;
         double by = cy - 5;
         for (int row = 0; row < BOLT_GLYPH.length; row++) {
@@ -144,10 +152,9 @@ final class BossEnergyOrb {
                 Color pixel = switch (line.charAt(col)) {
                     case 'K' -> INK;
                     case 'W' -> GOLD_HI;
-                    case 'H' -> GOLD;
-                    case 'F' -> GOLD_MID;
-                    case 'M' -> Color.web("#CC802C");
-                    case 'D' -> GOLD_SHADE;
+                    case 'F' -> GOLD;
+                    case 'H' -> GOLD_MID;
+                    case 'M' -> GOLD_SHADE;
                     default -> null;
                 };
                 if (pixel != null) {
@@ -157,38 +164,57 @@ final class BossEnergyOrb {
             }
         }
 
-        // Three crisp orbiting electric spark pixels.
+        // Three cleanly detached orbiting electric spark pixels with symmetric 1px dark outlines.
         for (int i = 0; i < 3; i++) {
-            double ang = clock * 3.8 + i * (Math.PI * 2.0 / 3.0);
-            double sx = Math.rint(cx + Math.cos(ang) * 12);
-            double sy = Math.rint(cy + Math.sin(ang) * 9);
+            double ang = clock * 3.6 + i * (Math.PI * 2.0 / 3.0);
+            double sx = Math.rint(cx + Math.cos(ang) * 14.0);
+            double sy = Math.rint(cy + Math.sin(ang) * 10.5);
             air.setFill(INK);
             air.fillRect(sx - 1, sy - 1, 3, 3);
-            air.setFill(i == 0 ? GOLD_HI : CYAN);
-            air.fillRect(sx, sy, 2, 2);
+            air.setFill(i == 0 ? GOLD_HI : CYAN_HI);
+            air.fillRect(sx, sy, 1, 1);
         }
     }
 
-    private static void fillOctagon(GraphicsContext g, double cx, double cy, int r, Color color) {
+    private static void fillPixelCircle(GraphicsContext g, double cx, double cy, int r, Color color) {
         g.setFill(color);
-        int cut = Math.max(1, r / 3);
-        for (int dy = -r; dy < r; dy++) {
-            int inset = Math.max(0, Math.abs(dy) - (r - cut));
-            int w = 2 * (r - inset);
-            if (w > 0) g.fillRect(cx - (r - inset), cy + dy, w, 1);
+        int limit = r * r + r / 2;
+        for (int dy = -r; dy <= r; dy++) {
+            int rem = limit - dy * dy;
+            if (rem < 0) continue;
+            int half = (int) Math.floor(Math.sqrt(rem));
+            g.fillRect(cx - half, cy + dy, half * 2 + 1, 1);
         }
     }
 
-    private static void pixelRing(GraphicsContext g, double cx, double cy, double radius, int size, Color color) {
-        int r = (int) Math.round(radius);
+    private static void drawRimArc(GraphicsContext g, double cx, double cy, int r) {
+        int outer = r * r + r / 2;
+        int inner = (r - 1) * (r - 1) + (r - 1) / 2;
+        for (int dy = -r; dy <= r; dy++) {
+            for (int dx = -r; dx <= r; dx++) {
+                int d2 = dx * dx + dy * dy;
+                if (d2 <= outer && d2 > inner) {
+                    Color rim = dx + dy <= -5 ? CYAN_HI : dx + dy <= 1 ? CYAN : dx + dy <= 5 ? CYAN_RIM : CYAN_SHADE;
+                    g.setFill(rim);
+                    g.fillRect(cx + dx, cy + dy, 1, 1);
+                }
+            }
+        }
+    }
+
+    private static void pixelEllipse(GraphicsContext g, double cx, double cy, double rx, double ry, Color color) {
+        if (rx < 1 || ry < 1) return;
         g.setFill(color);
-        for (int x = 0; x <= r * 0.7072; x++) {
-            int y = (int) Math.round(Math.sqrt(Math.max(0, r * r - x * x)));
-            for (int i = 0; i < 4; i++) {
-                int sx = (i & 1) == 0 ? 1 : -1;
-                int sy = i < 2 ? 1 : -1;
-                g.fillRect(Math.rint(cx + sx * x), Math.rint(cy + sy * y), size, size);
-                g.fillRect(Math.rint(cx + sx * y), Math.rint(cy + sy * x), size, size);
+        int steps = Math.max(24, (int) Math.ceil(2 * Math.PI * Math.max(rx, ry) * 1.4));
+        int prevX = Integer.MIN_VALUE, prevY = Integer.MIN_VALUE;
+        for (int i = 0; i < steps; i++) {
+            double ang = (Math.PI * 2.0 * i) / steps;
+            int px = (int) Math.rint(cx + Math.cos(ang) * rx);
+            int py = (int) Math.rint(cy + Math.sin(ang) * ry);
+            if (px != prevX || py != prevY) {
+                g.fillRect(px, py, 1, 1);
+                prevX = px;
+                prevY = py;
             }
         }
     }

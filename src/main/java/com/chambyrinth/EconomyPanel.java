@@ -383,22 +383,28 @@ final class EconomyPanel {
                 : ticketBadge(52);
         if (disabled) art.setOpacity(.52);
         page.place(art, x + 14, y + 14, 52, 52);
-        page.place(name, x + 78, y + 10, 226, 24);
         String description = potion != null ? potion.description() : mod != null ? run.partDetails(mod) : "改枪机摇奖 1 次";
         if (left != null) description = "寄放：" + description;
         buy.setAccessibleText(caption + "，" + name.getText());
         buy.setAccessibleHelp(description);
         if (mod != null) {
+            name.setMinWidth(Region.USE_PREF_SIZE);
+            var spacer = new Region();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
+            var compat = page.label(mod.weaponLabel().isEmpty() ? "全武器通用" : mod.weaponLabel(), 12,
+                    disabled ? "#6E89A3" : MUTED);
+            compat.setMinWidth(Region.USE_PREF_SIZE);
+            var titleRow = new HBox(6, name, spacer, compat);
+            titleRow.setAlignment(Pos.CENTER_LEFT);
+            page.place(titleRow, x + 78, y + 10, 226, 24);
             var tags = modTags(page, mod);
             if (disabled) tags.setOpacity(.62);
-            page.place(tags, x + 78, y + 36, 226, 22);
-            String bodyText = mod.weaponLabel().isEmpty()
-                    ? run.partDescription(mod)
-                    : mod.weaponLabel() + "。" + run.partDescription(mod);
-            var effect = copy(page, bodyText, 13, disabled ? "#829EB8" : MUTED);
+            page.place(tags, x + 78, y + 36, 226, 24);
+            var effect = copy(page, run.partDescription(mod), 14, disabled ? "#829EB8" : "#D6E6F4");
             effect.setAlignment(Pos.TOP_LEFT);
-            page.place(effect, x + 78, y + 60, 226, height - 112);
+            page.place(effect, x + 78, y + 63, 226, height - 115);
         } else {
+            page.place(name, x + 78, y + 10, 226, 24);
             var effect = copy(page, description, 14, disabled ? "#829EB8" : MUTED);
             effect.setAlignment(Pos.TOP_LEFT);
             page.place(effect, x + 78, y + 40, 226, height - 92);
@@ -407,11 +413,11 @@ final class EconomyPanel {
     }
 
     private static Label modTag(PauseSubmenu page, String text, String textColor, String borderColor) {
-        var tag = page.label(text, 11, textColor);
+        var tag = page.label(text, 12, textColor);
         tag.setMinWidth(Region.USE_PREF_SIZE);
-        tag.setPadding(new Insets(1, 5, 1, 5));
+        tag.setPadding(new Insets(1, 6, 1, 6));
         tag.setStyle("-fx-background-color: #0D1A25; -fx-border-color: " + borderColor
-                + "; -fx-border-width: 2; -fx-background-radius: 10; -fx-border-radius: 10;"
+                + "; -fx-border-width: 2;"
                 + " -fx-effect: dropshadow(one-pass-box, #050a14, 0, 1, 1, 1);");
         return tag;
     }
@@ -420,10 +426,10 @@ final class EconomyPanel {
         String qColor = switch (mod.quality) {
             case TOP -> GOLD;
             case RARE -> CYAN;
-            case COMMON -> MUTED;
+            case COMMON -> "#ADC5DA";
             case FLAWED -> "#FF869C";
         };
-        var row = new HBox(4,
+        var row = new HBox(5,
                 modTag(page, mod.quality.label, qColor, qColor),
                 modTag(page, mod.theme.name, mod.theme.color, mod.theme.color),
                 modTag(page, mod.slot.name + "槽", "#CFE2F0", "#52739B"));
@@ -634,7 +640,20 @@ final class EconomyPanel {
             discard.setAccessibleHelp(details);
             page.place(discard, 326, top + 94, 254, 36);
         } else if (chest.receivedPart != null) {
-            page.place(copy(page,run.partDetails(chest.receivedPart),14,PAPER),LEFT+14,y,524,74);
+            int top = y;
+            var mod = chest.receivedPart;
+            PauseFramePainter.drawRecessedBox(page.g, LEFT, top, 552, 78, STEEL);
+            page.place(PauseSubmenu.partBadge(mod, 48), 60, top + 15, 48, 48);
+            var titleName = page.label(mod.name, 16, PAPER);
+            titleName.setMinWidth(Region.USE_PREF_SIZE);
+            var tags = modTags(page, mod);
+            var spacer = new Region();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
+            var statusTag = modTag(page, "已领取", GOLD, "#845A20");
+            var headRow = new HBox(6, titleName, tags, spacer, statusTag);
+            headRow.setAlignment(Pos.CENTER_LEFT);
+            page.place(headRow, 120, top + 8, 458, 24);
+            page.place(copy(page, run.partDescription(mod), 13, PAPER), 120, top + 34, 458, 38);
         }
         y += partBlock;
         if (replacing) {

@@ -979,7 +979,7 @@ public final class ChambyrinthApp extends GameApplication {
     void updateLoadoutHud(double dt) {
         if (combatLoadout == null) return;
         combatLoadout.update(dt, weapons, reflect, dash, economy, vitals,
-                dash.frozen() || iceFreeze.active(), workshop || sandbox != null, settingsStore.visuals(), allowsBattleSlot());
+                dash.frozen() || iceFreeze.active(), freeFirePractice(), settingsStore.visuals(), allowsBattleSlot());
     }
     private void updateSwitchPrompt() {
         if (switchPrompt == null) return;

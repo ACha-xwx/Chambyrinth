@@ -177,7 +177,7 @@ final class LoadoutPanel extends PauseSubmenu {
             var tags = new HBox(5,
                     chip(part.quality.label, qualityColor(part.quality)),
                     chip(part.theme.name, part.theme.color),
-                    chip(part.slot.name + "槽", "#52739B"),
+                    chip(part.slot.name + "槽", "#CFE2F0", "#52739B"),
                     chip(part.supports(gun) ? "已生效" : "休眠中", part.supports(gun) ? "#7DE89A" : "#FF9E80"));
             var title = new VBox(3, label(part.name, 17, PAPER), tags);
             title.setMaxWidth(Double.MAX_VALUE);
@@ -210,12 +210,14 @@ final class LoadoutPanel extends PauseSubmenu {
             HBox.setHgrow(name, Priority.ALWAYS);
             var qTag = chip(mod.quality.label, qualityColor(mod.quality));
             qTag.setMinWidth(Region.USE_PREF_SIZE);
-            var install = action(part == null ? "安装" : "替换", "install-" + mod.name(), () -> edit(card, mod));
+            var tTag = chip(mod.theme.name, mod.theme.color);
+            tTag.setMinWidth(Region.USE_PREF_SIZE);
+            var install = action(part == null ? "安装" : mod == part ? "已装备" : "替换", "install-" + mod.name(), () -> edit(card, mod));
             install.setDisable(!editable || mod == part);
             install.setAccessibleHelp(mod.descriptionFor(gun));
             install.setTooltip(GameUi.tooltip(mod.name + "（" + mod.theme.name + " " + mod.quality.label + "）\n"
                     + mod.descriptionFor(gun), font));
-            var row = new HBox(7, partBadge(mod, 36), name, qTag, install);
+            var row = new HBox(5, partBadge(mod, 36), name, qTag, tTag, install);
             row.setAlignment(Pos.CENTER_LEFT);
             row.setPadding(new Insets(3, 6, 3, 5));
             styleReserveRow(row, false);
@@ -255,6 +257,7 @@ final class LoadoutPanel extends PauseSubmenu {
             scroll.getStyleClass().add("codex-detail-scroll");
             VBox.setVgrow(scroll, Priority.ALWAYS);
             var headerLabel = label("背包 " + card.slot.name + "槽（" + stock.getChildren().size() + "）", 13, GOLD);
+            VBox.setMargin(headerLabel, new Insets(6, 0, 0, 0));
             VBox.setMargin(reserveHint, new Insets(4, 0, 0, 0));
             details.getChildren().addAll(headerLabel, scroll, reserveHint);
         }
@@ -320,9 +323,13 @@ final class LoadoutPanel extends PauseSubmenu {
     }
 
     private Label chip(String text, String color) {
-        var label = label(text, 12, color);
-        label.setPadding(new Insets(0, 4, 0, 4));
-        label.setStyle("-fx-background-color: #111D29; -fx-border-width: 2; -fx-border-color: " + color + ";");
+        return chip(text, color, color);
+    }
+
+    private Label chip(String text, String textColor, String borderColor) {
+        var label = label(text, 12, textColor);
+        label.setPadding(new Insets(1, 6, 1, 6));
+        label.setStyle("-fx-background-color: #111D29; -fx-border-width: 2; -fx-border-color: " + borderColor + ";");
         return label;
     }
 

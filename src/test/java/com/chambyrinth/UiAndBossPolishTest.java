@@ -37,7 +37,7 @@ class UiAndBossPolishTest {
 
     private static String loadPixelFont() {
         return Font.loadFont(UiAndBossPolishTest.class.getResourceAsStream(
-                "/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf"), 12).getFamily();
+                "/fonts/fusion-pixel-monospaced-zh-Hans-12px-square.ttf"), 12).getName();
     }
 
     private static void onFx(Runnable action) throws Exception {
@@ -75,7 +75,8 @@ class UiAndBossPolishTest {
             var firstMod = java.util.Arrays.stream(WeaponMod.values())
                     .filter(WeaponMod::availableInDemo).findFirst().orElseThrow();
             economy.discover(firstMod);
-            var back = new Button("返回");
+            var back = new PauseButton("返回", family, PauseButton.Tier.STANDARD, 194, 40,
+                    PauseButton.Decoration.ESC, weapons, () -> {});
             var panel = new CodexPanel(weapons, economy, family, back, false, null);
             root.getChildren().setAll(panel);
             panel.lookupAll(".button").stream().map(Button.class::cast)
@@ -143,6 +144,12 @@ class UiAndBossPolishTest {
                 assertFalse(txt.contains("·"), "Card label must not contain middle dot: " + txt);
                 assertFalse(txt.contains("射击量放出"), "Awkward phrasing should be cleaned: " + txt);
             }
+            var storeCard = panel.lookup("#prize-DENSE_FORMATION");
+            assertNotNull(storeCard);
+            var storeLabels = storeCard.lookupAll(".label").stream()
+                    .map(Labeled.class::cast).map(Labeled::getText).toList();
+            assertFalse(storeLabels.contains("收入库存"),
+                    () -> "Store-only prize card caption should explain why instead of echoing button text: " + storeLabels);
 
             // Switch to owned tab and verify stacked reserve DENSE_FORMATION ("霰弹枪与冲锋枪限定") never truncates.
             panel.lookupAll(".button").stream().map(Button.class::cast)
@@ -150,7 +157,7 @@ class UiAndBossPolishTest {
             collectTruncated(root, problems);
             assertTrue(problems.isEmpty(), () -> "Workshop owned cards truncated: " + problems);
 
-            // Also render Shop mod cards for snapshot & truncation check.
+            // Also render Shop mod cards for snapshot, clean weapon restriction header, & truncation check.
             var run = new RunEconomy(42, vitals, weapons, n -> {});
             var shop = new RunEconomy.Shop(List.of(
                     new RunEconomy.Offer(null, WeaponMod.HIGH_FREQUENCY, 16),
@@ -161,11 +168,47 @@ class UiAndBossPolishTest {
                     .filter(b -> "枪械配件".equals(b.getText())).findFirst().orElseThrow().fire();
             collectTruncated(root, problems);
             assertTrue(problems.isEmpty(), () -> "Shop mod cards truncated: " + problems);
+            for (Node n : shopPanel.lookupAll(".label")) {
+                String txt = ((Labeled) n).getText();
+                assertFalse(txt.contains("霰弹枪与冲锋枪限定。霰弹枪与冲锋枪"),
+                        "Shop mod body must not duplicate weapon restriction prefix: " + txt);
+            }
             maybeSaveSnapshot(shopPanel, "shop-mods.png");
 
-            // Also render LoadoutPanel with installed + reserve mods for snapshot & tag check.
+            // Verify chest post-claim mod card renders quality/theme/slot tags + clean body without middle dot.
+            var chest = new RunEconomy.Chest(RunEconomy.ChestKind.NORMAL);
+            chest.opened = true;
+            chest.receivedPart = WeaponMod.HIGH_FREQUENCY;
+            var chestPanel = EconomyPanel.chest(run, chest, () -> {}, () -> {}, family);
+            root.getChildren().setAll(chestPanel);
+            collectTruncated(root, problems);
+            assertTrue(problems.isEmpty(), () -> "Post-claim chest panel truncated: " + problems);
+            var chestLabels = chestPanel.lookupAll(".label").stream()
+                    .map(Labeled.class::cast).map(Labeled::getText).toList();
+            assertTrue(chestLabels.containsAll(List.of("高频振翅", "普通", "蜂群", "枪机槽", "已领取")),
+                    () -> "Post-claim chest should render mod tags cleanly, got: " + chestLabels);
+
+            // Verify OverlayPanel.partPreview uses unified [品质] [流派] [槽位] tag order with "槽" suffix.
+            var overlay = new OverlayPanel("事件预览", family, 560);
+            var choiceBtn = new PauseButton("确认", family, PauseButton.Tier.PRIMARY, 200, 36,
+                    PauseButton.Decoration.NONE, weapons, () -> {});
+            var choiceMap = new java.util.LinkedHashMap<PauseButton, WeaponMod>();
+            choiceMap.put(choiceBtn, WeaponMod.HIGH_FREQUENCY);
+            overlay.partPreview(choiceMap, mod -> mod.descriptionFor(WeaponState.Profile.PISTOL));
+            root.getChildren().setAll(overlay);
+            root.applyCss();
+            root.layout();
+            var previewLabels = overlay.lookupAll("#overlay-part-preview .label").stream()
+                    .map(Labeled.class::cast).map(Labeled::getText).toList();
+            int qIdx = previewLabels.indexOf("普通"), tIdx = previewLabels.indexOf("蜂群"), sIdx = previewLabels.indexOf("枪机槽");
+            assertTrue(qIdx >= 0 && tIdx > qIdx && sIdx > tIdx,
+                    () -> "OverlayPanel preview tags should be ordered [品质, 流派, 槽位], got: " + previewLabels);
+
+            // Also render LoadoutPanel with installed + reserve mods using production PauseButton.
             weapons.install(WeaponMod.HIGH_FREQUENCY);
-            var loadout = new LoadoutPanel(weapons, family, new Button("返回"), null, true, () -> {},
+            var loadoutBack = new PauseButton("返回暂停菜单", family, PauseButton.Tier.STANDARD, 194, 40,
+                    PauseButton.Decoration.ESC, weapons, () -> {});
+            var loadout = new LoadoutPanel(weapons, family, loadoutBack, null, true, () -> {},
                     p -> new WritableImage(24, 12));
             root.getChildren().setAll(loadout);
             collectTruncated(root, problems);
@@ -181,13 +224,19 @@ class UiAndBossPolishTest {
     @Test void bossEnergyOrbRendersDistinctCoreAndDropsAtHalfHpForDealerAndMill() throws Exception {
         // 1. Dealer Boss half-HP full-energy orb
         var dealer = new DealerEncounter(DealerEncounter.MAX_HP, new Random(77L));
-        dealer.advance(0.1, new Point2D(0, 120));
+        Point2D dealerPlayer = new Point2D(0, 120);
+        dealer.advance(0.1, dealerPlayer);
         assertNull(dealer.energyOrb());
-        dealer.damage(DealerEncounter.MAX_HP, new Point2D(0, 120));
+        dealer.damage(DealerEncounter.MAX_HP, dealerPlayer);
         assertTrue(dealer.phase2());
         assertNotNull(dealer.energyOrb(), "Dealer must drop an energy orb at 50% HP");
         assertTrue(dealer.energyOrb().magnitude() >= 64 - 1e-6);
         assertTrue(dealer.energyOrb().magnitude() <= DealerEncounter.ARENA_RADIUS - 24 + 1e-6);
+        assertTrue(dealer.energyOrb().distance(dealerPlayer) > 40,
+                "Orb should spawn outside magnet range so player clearly sees it: " + dealer.energyOrb());
+        // Standing still does NOT auto-collect the orb immediately.
+        dealer.advance(0.25, dealerPlayer);
+        assertNotNull(dealer.energyOrb(), "Orb should remain visible until player moves close");
         assertFalse(dealer.pollEnergyOrbCollected());
         dealer.advance(0.05, dealer.energyOrb());
         assertNull(dealer.energyOrb());
@@ -196,13 +245,18 @@ class UiAndBossPolishTest {
 
         // 2. Mill Boss half-HP full-energy orb + world reward 340
         var mill = new MillEncounter();
-        mill.advance(0.1, new Point2D(0, 130));
+        Point2D millPlayer = new Point2D(0, 130);
+        mill.advance(0.1, millPlayer);
         assertNull(mill.energyOrb());
         mill.damage(MillEncounter.MAX_HP);
         assertTrue(mill.enraged());
         assertNotNull(mill.energyOrb(), "Mill must drop an energy orb at 50% HP");
         assertTrue(mill.energyOrb().magnitude() >= 64 - 1e-6);
         assertTrue(mill.energyOrb().magnitude() <= 180 - 24 + 1e-6);
+        assertTrue(mill.energyOrb().distance(millPlayer) > 40,
+                "Mill orb should spawn outside magnet range: " + mill.energyOrb());
+        mill.advance(0.25, millPlayer);
+        assertNotNull(mill.energyOrb());
         mill.advance(0.05, mill.energyOrb());
         assertNull(mill.energyOrb());
         assertTrue(mill.pollEnergyOrbCollected());

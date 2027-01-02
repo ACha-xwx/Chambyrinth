@@ -124,9 +124,9 @@ final class ModTestPanel extends PauseSubmenu {
             name.setMinWidth(Region.USE_PREF_SIZE);
             var titleRow = new HBox(6,
                     name,
-                    metaChip(mod.theme.name, mod.theme.color),
                     metaChip(mod.quality.label, qualityColor(mod.quality)),
-                    metaChip(mod.slot.name + "槽", "#ADC5DA"));
+                    metaChip(mod.theme.name, mod.theme.color),
+                    metaChip(mod.slot.name + "槽", "#CFE2F0"));
             if (!mod.weaponLabel().isEmpty()) {
                 titleRow.getChildren().add(metaChip(mod.weaponLabel(), GOLD));
             }

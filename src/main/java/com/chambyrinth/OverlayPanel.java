@@ -162,14 +162,14 @@ final class OverlayPanel extends VBox {
                 return;
             }
             nameLabel.setText(mod.name);
-            styleChip(themeChip, mod.theme.name, mod.theme.color);
             styleChip(qualityChip, mod.quality.label, qualityColor(mod.quality));
-            styleChip(slotChip, mod.slot.name, "#ADC5DA", "#365280");
+            styleChip(themeChip, mod.theme.name, mod.theme.color);
+            styleChip(slotChip, mod.slot.name + "槽", "#CFE2F0", "#52739B");
             if (mod.weaponLabel().isEmpty()) {
-                tags.getChildren().setAll(themeChip, qualityChip, slotChip);
+                tags.getChildren().setAll(qualityChip, themeChip, slotChip);
             } else {
                 styleChip(weaponChip, mod.weaponLabel(), "#FFE080", "#845A20");
-                tags.getChildren().setAll(themeChip, qualityChip, slotChip, weaponChip);
+                tags.getChildren().setAll(qualityChip, themeChip, slotChip, weaponChip);
             }
             String desc = describe.apply(mod);
             effect.setText(desc == null ? "" : desc);
@@ -409,7 +409,7 @@ final class OverlayPanel extends VBox {
     private Label chip(String text, String color) {
         var chip = leftLabel(text, 12, color);
         chip.setMinWidth(Region.USE_PREF_SIZE);
-        chip.setPadding(new Insets(0, 5, 0, 5));
+        chip.setPadding(new Insets(1, 6, 1, 6));
         styleChip(chip, text, color);
         return chip;
     }

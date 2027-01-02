@@ -143,7 +143,7 @@ final class GameMusic {
             fadingBoss.pause();
             return;
         }
-        fadingBoss.play();
+        if (fadingBoss.getStatus() != MediaPlayer.Status.PLAYING) fadingBoss.play();
         if (!Double.isFinite(dt) || dt <= 0) return;
         bossFadeRemaining = Math.max(0, bossFadeRemaining - dt);
         double fraction = bossFadeDuration > 0 ? bossFadeRemaining / bossFadeDuration : 0;
